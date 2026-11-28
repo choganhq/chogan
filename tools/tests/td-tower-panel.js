@@ -15,6 +15,7 @@ module.exports = function (T) {
     ok(/\.td-tp \{\s*position: absolute; top: 0; right: 0; bottom: 0; left: 0;/.test(src), 'the panel lies over the bar instead of growing the side');
     ok(/\.td-slot--tower \.td-dock, \.td-slot--tower \.td-note \{ visibility: hidden; \}/.test(src), 'the hidden bar and note keep their room');
     ok(/nst = E\.towerStats\(selected\.kind, selected\.level \+ 1\)/.test(src), 'the board draws the range after the upgrade');
+    ok(/else \{ closePanel\(\); notEnough\(up\); \}/.test(panel), 'a refused upgrade closes the panel so the note line under it can show why');
     ok(/E\.upgrade\(S, t\)\) \{[^\n]*towerPanel\(t\); \}/.test(panel), 'the panel stays open after an upgrade');
   }
   return { testTdTowerPanelInline };
