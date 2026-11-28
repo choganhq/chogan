@@ -30,6 +30,17 @@ module.exports = function (T) {
     ok(S.x > 1 && S.x < 2, 'the bike slides toward its new lane (x ' + S.x.toFixed(2) + ')');
     run(S, 10);
     ok(S.x === 2, 'and settles there in about a sixth of a second');
+    // #1306: one swipe moves one lane, however long it is
+    ok(typeof E.swipe === 'function', 'the engine reads a swipe (#1306)');
+    if (typeof E.swipe === 'function') {
+      const g = { x: 100, dir: 0 };
+      const seen = [100, 110, 125, 150, 200, 260, 320].map((x) => E.swipe(g, x, 22));
+      ok(seen.filter((d) => d !== 0).length === 1 && seen[2] === 1, 'a long swipe right steers once (' + seen.join(',') + ')');
+      ok(E.swipe(g, 305, 22) === 0 && E.swipe(g, 290, 22) === -1 && E.swipe(g, 200, 22) === 0, 'turning back as far is one lane the other way, once');
+      const h = { x: 100, dir: 0 };
+      ok(E.swipe(h, 85, 22) === 0 && E.swipe(h, 115, 22) === 0 && h.dir === 0, 'a wobble shorter than a swipe steers nothing');
+    }
+    ok(/E\.swipe\(ptr, e\.clientX, SWIPE\)/.test(html) && !/further stretch/.test(html), 'the page steers by E.swipe');
 
     // crashes and near misses
     S = road([{ y: 6, cars: [car(1)] }]);
