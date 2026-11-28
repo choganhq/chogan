@@ -2829,8 +2829,9 @@ function testTd() {
     ok(ups === ML && tw.level === ML, kind + ': upgrades stop at the top level (' + ups + ' upgrades)');
   }
   const tdSrc = fs.readFileSync(path.join(ROOT, 'www/games/tower-defence/index.html'), 'utf8');
-  const panelSrc = (tdSrc.match(/function towerPanel\(t\) \{([\s\S]*?)\n  \}\n/) || [])[1] || '';
-  ok(panelSrc.length > 0, 'towerPanel found');
+  // #1301: the panel's numbers are written by fillPanel, so the inline panel can update them in place
+  const panelSrc = (tdSrc.match(/function fillPanel\(\) \{([\s\S]*?)\n  \}\n/) || [])[1] || '';
+  ok(panelSrc.length > 0, 'fillPanel found');
   ok(/E\.towerStats\(t\.kind, t\.level \+ 1\)/.test(panelSrc) && /grow\(Math\.round\(st\.dps\)/.test(panelSrc) && /grow\(st\.range/.test(panelSrc),
     'the tower panel shows damage and range now and after the upgrade');
 
