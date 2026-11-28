@@ -31,6 +31,23 @@ module.exports = function (T) {
     run(S, 10);
     ok(S.x === 2, 'and settles there in about a sixth of a second');
 
+    // #1306: one swipe is one lane, however long; coming back corrects once
+    ok(typeof E.swipeAt === 'function', 'the engine reads swipes (#1306)');
+    if (typeof E.swipeAt === 'function') {
+      const drag = (xs) => { const g = { x: xs[0], dir: 0 }, out = []; xs.slice(1).forEach((x) => { const d = E.swipeAt(g, x, 22); if (d) out.push(d); }); return { g, out }; };
+      const long = drag([100, 110, 130, 160, 200, 260, 330]);
+      ok(long.out.join() === '1', 'a long swipe to the right steers one lane (' + long.out.join() + ')');
+      const left = drag([300, 250, 180, 90, 10]);
+      ok(left.out.join() === '-1', 'and a long one to the left too (' + left.out.join() + ')');
+      const back = drag([100, 140, 200, 190, 170, 120, 60]);
+      ok(back.out.join() === '1,-1', 'a swipe and back inside one touch steers once each way (' + back.out.join() + ')');
+      const wobble = drag([100, 140, 130, 150]);
+      ok(wobble.out.join() === '1', 'a small wobble after a swipe does not steer back (' + wobble.out.join() + ')');
+      const tap = drag([100, 110, 92, 115]);
+      ok(tap.out.length === 0 && tap.g.dir === 0, 'a short move is still a tap');
+      ok(/E\.swipeAt\(ptr, e\.clientX, SWIPE\)/.test(html) && !/steer once more for each further stretch/.test(html), 'the page steers through it');
+    }
+
     // crashes and near misses
     S = road([{ y: 6, cars: [car(1)] }]);
     run(S, 120);
