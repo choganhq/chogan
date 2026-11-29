@@ -45,8 +45,10 @@ module.exports = function (T) {
     }
     const g0 = grabAt(1, 0), t1 = g0.t;
     ok(g0.grip === 'firm' && g0.got && g0.Rd.score === t1.pts && g0.left === E.level(1).toys.length - 1, 'a claw square on the toy holds it to the chute and scores its ' + t1.pts + ' points');
-    const gIn = grabAt(1, E.tolA(t1) * 0.95);
-    ok(gIn.grip === 'firm' && gIn.got, 'just inside the tolerance (' + E.tolA(t1).toFixed(2) + ') still holds');
+    // since #1302 how long a grip holds also depends on how far it is carried, so from the
+    // far end a grip just inside the tolerance is firm but slips; 0.7 of it reaches the chute
+    const gIn = grabAt(1, E.tolA(t1) * 0.95), gIn7 = grabAt(1, E.tolA(t1) * 0.7);
+    ok(gIn.grip === 'firm' && gIn7.grip === 'firm' && gIn7.got, 'just inside the tolerance (' + E.tolA(t1).toFixed(2) + ') is a firm grip, and 0.7 of it holds from the far end');
     const gEdge = grabAt(1, E.tolB(t1) * 0.97);
     ok(gEdge.grip === 'loose' && gEdge.slip && !gEdge.got && gEdge.left === E.level(1).toys.length, 'near the edge of the grip the toy slips on the way up and lies on the floor again');
     const gNudge = grabAt(1, E.tolB(t1) + 1);
@@ -77,7 +79,8 @@ module.exports = function (T) {
     for (let L = 1; L <= E.LEVELS; L++) remeasured.push([L, E.level(L).th, E.thresholds(E.level(L, true))]);
     ok(remeasured.length === 10 && remeasured.every(([, k, m]) => same(k, m) && k[0] >= 10 && k[0] < k[1] && k[1] < k[2]), 'the kept targets match the engine on all ten boards (' + remeasured.map(([L, k]) => L + ': ' + k.join('/')).join(', ') + ')');
 
-    // winnability bands, measured 2026-11-20: perfect timing clears every board; a player off
+    // winnability bands, measured 2026-11-20 and again under the slip by offset and distance
+    // (#1302, 2026-11-29; the same bands hold): perfect timing clears every board; a player off
     // by up to AIM frames when letting go gets three stars on every round of machines 1-5 and
     // on 65-100% of the later ones; random presses get three stars in at most 3% of 100 rounds,
     // and no single fixed hold reaches three stars
