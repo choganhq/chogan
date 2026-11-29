@@ -8596,7 +8596,7 @@ function testDartsVisit() {
     row.innerHTML = '';
     try {
       vm.runInNewContext(fnOf('scoreOf') + fnOf('drawPlayers') + 'drawPlayers();', {
-        G, playersRow: row, el: mk, labelOf: (x) => x, pname: (k) => 'p' + k, isBot: (k) => k === 1,
+        G, playersRow: row, el: mk, labelOf: (x) => x, pname: (k) => 'p' + k, isBot: (k) => k === 1, canRename: () => false,
         C: { num: String, t: (k) => k } });
     } catch (e) { return ['threw ' + e.message]; }
     return row.kids.map((b) => text(b.kids[2]));
