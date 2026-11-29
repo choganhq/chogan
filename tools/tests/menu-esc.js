@@ -1,0 +1,17 @@
+'use strict';
+module.exports = function (T) {
+  const { ok, head, fs, path, ROOT } = T;
+  // #1330: Esc in the menu search also puts the category and players filters back to All,
+  // in the saved settings and in the chips that show them
+  function testMenuEscResetsFilters() {
+    head('Menu: Esc in the search resets the filters (#1330)');
+    const html = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');
+    const h = (/searchIn\.addEventListener\('keydown', function \(e\) \{([\s\S]*?)\n    \}\);/.exec(html) || [])[1] || '';
+    ok(h.length > 0, 'the search field has a keydown handler');
+    ok(/e\.key !== 'Escape'/.test(h) && /cat !== 'all' \|\| people !== 'all'/.test(h), 'Esc acts when either filter is set, even with no text');
+    ok(/cat = people = C\.state\.settings\.gameCat = C\.state\.settings\.gamePeople = 'all'/.test(h) && /C\.store\.set\('settings'/.test(h), 'Esc sets both filters to all and saves them');
+    ok(/\[chips, pchips\]\.forEach/.test(h) && /aria-selected', i === 0/.test(h), 'Esc selects the first chip (All) in both rows');
+    ok(/\['all'\]\.concat\(CATS\)/.test(html) && /var PEOPLE = \['all',/.test(html), 'All is the first chip of both rows');
+  }
+  return { testMenuEscResetsFilters };
+};
