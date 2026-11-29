@@ -130,7 +130,9 @@ module.exports = function (T) {
       ' .ch-games--grid .ch-game__icon { width: 100%; height: auto; aspect-ratio: 1; } .own { aspect-ratio: 1; }' +
       ' .ce-wrap { --cw: clamp(44px, min(14cqw, (100cqh - 330px) / 2.6), 104px); }';
     const doc = {
-      documentElement: {},
+      // an engine without aspect-ratio also measures flex gap (#1313); this one has none
+      documentElement: { appendChild() {} },
+      createElement: () => ({ style: {}, scrollHeight: 0, appendChild() {}, parentNode: { removeChild() {} } }),
       addEventListener() {},
       querySelectorAll: (s) => (s === 'style' ? [{ textContent: sheet }] : /^link/.test(s) ? [] :
         all.filter((e) => s === e.sel || (s === '.ch-games--grid .ch-game__icon' && e === icon))),
@@ -177,7 +179,7 @@ module.exports = function (T) {
       'adding a class that is already there starts no pass');
     const seat = el('.pk .c', 2, 2);
     const u5 = load({ window: win, CSS, getComputedStyle: (e) => Object.assign(cs(e), { position: 'absolute' }),
-      document: { documentElement: {}, addEventListener() {}, querySelectorAll: (s) => (s === 'style'
+      document: { documentElement: doc.documentElement, createElement: doc.createElement, addEventListener() {}, querySelectorAll: (s) => (s === 'style'
         ? [{ textContent: '.pk .c { aspect-ratio: 5 / 7; } .pk .c { position: absolute; top: -2px; right: -2px; bottom: -2px; left: -2px; width: auto; }' }]
         : s === '.pk .c' ? [seat] : []) } });
     u5.aspectFallback();

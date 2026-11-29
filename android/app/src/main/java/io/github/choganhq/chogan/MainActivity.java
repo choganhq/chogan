@@ -48,7 +48,9 @@ public class MainActivity extends BridgeActivity {
             getBridge().getWebView().addJavascriptInterface(new FileBridge(this), "ChoganFiles");
         }
 
-        openShortcut(getIntent());
+        // On a WebView too old for the app the bridge has just loaded the update page; a
+        // shortcut would replace it with the broken layout (#1313)
+        if (getBridge() != null && getBridge().isMinimumWebViewInstalled()) openShortcut(getIntent());
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             // the page answers later: a second press meanwhile would find the tips already
