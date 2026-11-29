@@ -17,7 +17,7 @@ module.exports = function (T) {
     'hillrider', 'hillside', 'hokm', 'hues', 'koikoi', 'linkup', 'ludo', 'mancala', 'morris', 'motorush',
     'muncher', 'nainjaune', 'pasur', 'peak', 'pingpong', 'pushout', 'reversi', 'senet', 'shelem',
     'snooker', 'speed', 'tanks', 'wrigglers'];
-  const NUMERIC = ['liarsdice', 'shogi', 'xiangqi'];
+  const NUMERIC = ['liarsdice', 'passit', 'shogi', 'xiangqi'];
   // games that name easy/medium/hard but are not an opponent level, or already start on Easy
   const LEFT = {
     chess: 'its bot already starts on Easy (PREFS0)',
