@@ -27,6 +27,18 @@ module.exports = function (T) {
       ok(label(src, game, solo, '') === 'you', game + ': against a bot it is still "you"');
       ok(label(src, game, many, 'Sara') === 'Sara', game + ': the profile name wins');
     }
+    const page = g => fs.readFileSync(path.join(ROOT, 'www/games', g, 'index.html'), 'utf8');
+    for (const g of ['bowling', 'darts', 'goose', 'ludo', 'snakes']) {
+      ok(/G\.s\.turn === 0 && !\([^?]+\) \? C\.t\('yourTurn'\)/.test(page(g)), g + ': "Your turn" is not said on a shared phone');
+    }
+    const starts = (page('backgammon').match(/\n  function startsTitle\(i\) \{[\s\S]*?\n  \}/) || [''])[0];
+    const say = mode => starts && vm.runInNewContext(starts + '\nstartsTitle(1)', {
+      S: { mode: mode }, pname: () => 'p1', C: { state: { profile: { name: '' } }, t: k => k } });
+    ok(say('2p') === 'starts' && say('ai') === 'youStart', 'backgammon: "You start" is only said against the computer');
+    for (const [g, re] of [['chain', /lines: \(vsBots \? \[\{ label: C\.t\('movesLabel'\)/], ['ludo', /lines: vsBots \? \[/],
+      ['snakes', /lines: vsBots \? \[/], ['goose', /lines: solo \? \[/], ['darts', /var lines = G\.mode === 'people' \? \[\]/]]) {
+      ok(re.test(page(g)), g + ': the result window drops seat one\'s own counters on a shared phone');
+    }
     const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
     ok((core.match(/\n\s+seatOne: '[^']+',/g) || []).length === 11, 'the core names player one in all 11 languages');
   }
