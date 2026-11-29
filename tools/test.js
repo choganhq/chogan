@@ -9856,7 +9856,8 @@ function testMenuSearch() {
   head('Menu: search games by name (#521)');
   const html = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');
   const fold = (/^  function fold\(s\) \{[\s\S]*?^  \}$/m.exec(html) || [''])[0];
-  const match = (/^  function gameMatches\(g, q\) \{[\s\S]*?^  \}$/m.exec(html) || [''])[0];
+  // gameMatches leans on the Finglish helpers between the two (#1326), so take the whole block
+  const match = (/^  function fold\(s\) \{[\s\S]*?^  function gameMatches\(g, q\) \{[\s\S]*?^  \}$/m.exec(html) || [''])[0].slice(fold.length);
   ok(!!fold && !!match, 'the matcher found in the menu');
   if (!fold || !match) return;
   const sb = {};
