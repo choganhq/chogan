@@ -2589,7 +2589,9 @@
 
   // roundRect در وب‌ویوهای قدیمی نیست
   function rrect(g, x, y, w, h, r) {
-    r = Math.min(r, w / 2, h / 2);
+    // a box narrower than nothing (Goose's board on an Android 8 WebView, #1303) gave a
+    // negative radius, and arcTo throws on one, which stopped the game from starting
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
     g.beginPath();
     g.moveTo(x + r, y);
     g.arcTo(x + w, y, x + w, y + h, r);
@@ -4316,6 +4318,237 @@
     run();
     return run;
   };
+
+  // WebViews older than Chrome 88 drop aspect-ratio (#1303). On an Android 8 phone every
+  // menu icon had no height (names only), every card was a 2px line, and boards that take
+  // their height from it (Lights Off, Sums, Doubles, Number Drop…) were a flat strip.
+  // Seventy-odd rules in the core and the game pages use it, so instead of a pixel twin
+  // for each, the rules are read here from the raw CSS (the browser's own stylesheet
+  // objects no longer hold the dropped declaration) and the missing side is set in pixels.
+  // The card games size their cards with a --cw written in cq units, which the same
+  // WebViews (and every one before Chrome 105) drop, so the card had no width either: those
+  // custom properties are worked out here in pixels from the game area's size.
+  // Browsers that know aspect-ratio and container queries never run any of this.
+  ui.hasAspectRatio = function () {
+    return !!(window.CSS && CSS.supports && CSS.supports('aspect-ratio', '1'));
+  };
+  // Every rule with aspect-ratio in a stylesheet's text: its selector, its value, the @media
+  // conditions around it, and which side it is worked out from. 'h' means the rule gives a
+  // height but no width, so the width follows; a rule that gives both has nothing to fix.
+  // @container blocks are skipped: the same WebViews drop them whole. @supports is asked of
+  // the browser (supports(cond)), so a rule only for aspect-ratio browsers stays out.
+  var CQ_UNIT = /\d(?:cq(?:w|h|i|b|min|max))\b/;
+  // cq: an optional array that also gets the custom properties written in cq units, as
+  // { sel, vars: { '--cw': 'clamp(…)' }, media }: card widths such as --cw (#1303)
+  ui.aspectRules = function (css, supports, cq) {
+    var out = [];
+    function walk(t, media) {
+      var i = 0;
+      for (;;) {
+        var open = t.indexOf('{', i);
+        if (open < 0) return;
+        var head = t.slice(i, open), semi = head.lastIndexOf(';');
+        var sel = (semi >= 0 ? head.slice(semi + 1) : head).trim();
+        var depth = 1, j = open + 1;
+        while (j < t.length && depth) { var c = t.charAt(j); if (c === '{') depth++; else if (c === '}') depth--; j++; }
+        var body = t.slice(open + 1, j - 1);
+        i = j;
+        if (sel.charAt(0) === '@') {
+          var at = /^@(media|supports)\s+([\s\S]*)$/i.exec(sel);
+          if (at && at[1].toLowerCase() === 'media') walk(body, media.concat([at[2].trim()]));
+          else if (at && (!supports || supports(at[2].trim()))) walk(body, media);
+          continue;
+        }
+        var d = {};
+        body.split(';').forEach(function (s) {
+          var k = s.indexOf(':');
+          if (k > 0) d[s.slice(0, k).trim().toLowerCase()] = s.slice(k + 1).replace(/!important/i, '').trim();
+        });
+        if (cq && sel) {
+          var vars = null;
+          for (var name in d) if (name.indexOf('--') === 0 && CQ_UNIT.test(d[name])) (vars = vars || {})[name] = d[name];
+          if (vars) cq.push({ sel: sel, vars: vars, media: media });
+        }
+        var ar = (d['aspect-ratio'] || '').replace(/\bauto\b/, '').trim();
+        if (!ar || !sel) continue;
+        var hasW = !!d.width && d.width !== 'auto', hasH = !!d.height && d.height !== 'auto';
+        if (hasW && hasH) continue;
+        out.push({ sel: sel, ar: ar, media: media, from: hasH ? 'h' : 'w' });
+      }
+    }
+    walk(String(css).replace(/\/\*[\s\S]*?\*\//g, ''), []);
+    return out;
+  };
+  // A cq length turned into px for a container of content size w × h, so the rest of the
+  // expression (clamp, min, calc) is left for the browser, which knows those since Chrome 79
+  ui.cqPx = function (expr, w, h) {
+    return String(expr).replace(/(-?(?:\d+\.?\d*|\.\d+))cq(w|h|i|b|min|max)\b/g, function (_, n, u) {
+      var base = u === 'w' || u === 'i' ? w : u === 'h' || u === 'b' ? h : u === 'min' ? Math.min(w, h) : Math.max(w, h);
+      return (Math.round(n * base) / 100) + 'px';
+    });
+  };
+  // "5 / 7", "0.7", "calc(9 / 10)", with var(--x) read from the element by get(name)
+  ui.aspectValue = function (v, get) {
+    var s = String(v).replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^)]*))?\)/g, function (_, name, fb) {
+      return (get && String(get(name) || '').trim()) || (fb || '').trim();
+    }).trim();
+    var m = /^(?:calc\(\s*)?([\d.]+)\s*\/\s*([\d.]+)\s*\)?$/.exec(s);
+    var r = m ? +m[1] / +m[2] : parseFloat(s);
+    return r > 0 && isFinite(r) ? r : 0;
+  };
+  // The missing side for one measured box, in the units of the box's own box-sizing (#1303).
+  // m: { w, h } border box, pad and bord as { x, y } sums, border (box-sizing is
+  // border-box), maxH in px or Infinity. Returns the inline { width?, height? } in px.
+  ui.aspectBox = function (from, ar, m) {
+    function r(n) { return Math.max(0, Math.round(n * 100) / 100); }
+    // the ratio is of the box box-sizing names, and so are the width and height written back
+    if (from === 'h') return { width: r((m.border ? m.h : m.h - m.pad.y - m.bord.y) * ar) };
+    var h = (m.border ? m.w : m.w - m.pad.x - m.bord.x) / ar;
+    // a max-height binds the width too, as aspect-ratio does where it is known
+    if (h > m.maxH) return { height: r(m.maxH), width: r(m.maxH * ar) };
+    return { height: r(h) };
+  };
+  ui.aspectFallback = function () {
+    var noAr = !ui.hasAspectRatio(), noCq = !ui.hasContainerQueries();
+    if (!(noAr || noCq) || ui.aspectFallback.on) return;
+    ui.aspectFallback.on = true;
+    var rules = [], cqRules = [], queued = false, mo = null, texts = [];
+    var supports = function (c) { try { return CSS.supports(c); } catch (e) { return false; } };
+    function readStyles() {
+      var all = [], cq = [];
+      texts.concat(Array.prototype.map.call(document.querySelectorAll('style'), function (s) { return s.textContent; }))
+        .forEach(function (t) { all = all.concat(ui.aspectRules(t, supports, cq)); });
+      rules = noAr ? all : [];
+      cqRules = noCq ? cq : [];
+    }
+    function matches(r) {
+      for (var i = 0; i < r.media.length; i++) if (!window.matchMedia(r.media[i]).matches) return false;
+      return true;
+    }
+    function select(sel) {
+      try { return document.querySelectorAll(sel); } catch (e) { return []; }   // a selector this engine cannot parse
+    }
+    // cq units resolve against the nearest size container: the board slot or the game area
+    var cqDone = [];
+    function cqVars() {
+      var seen = [], stamp = {};
+      cqRules.forEach(function (r) {
+        if (!matches(r)) return;
+        Array.prototype.forEach.call(select(r.sel), function (el) {
+          var box = el.parentNode && el.parentNode.closest ? el.parentNode.closest('.ch-fit, .ch-gamemain') : null;
+          var w = window.innerWidth, h = window.innerHeight;
+          if (box) {
+            var bs = getComputedStyle(box);
+            w = box.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
+            h = box.clientHeight - parseFloat(bs.paddingTop) - parseFloat(bs.paddingBottom);
+          }
+          var mine = el.__chCq || (el.__chCq = {});
+          for (var name in r.vars) {
+            var cur = el.style.getPropertyValue(name);
+            if (cur && cur !== mine[name]) continue;        // a value the game set itself wins
+            var v = ui.cqPx(r.vars[name], w, h);
+            if (cur !== v) el.style.setProperty(name, v);
+            mine[name] = v;
+            (el.__chCqRun = el.__chCqRun || {})[name] = stamp;
+          }
+          if (seen.indexOf(el) < 0) seen.push(el);
+        });
+      });
+      // a value whose rule no longer applies (a @media after turning the phone) is taken back
+      cqDone.forEach(function (el) {
+        for (var name in el.__chCq) {
+          if (el.__chCqRun[name] === stamp || !el.__chCq[name]) continue;
+          if (el.style.getPropertyValue(name) === el.__chCq[name]) el.style.removeProperty(name);
+          el.__chCq[name] = '';
+        }
+      });
+      cqDone = seen;
+    }
+    function px(n) { return n + 'px'; }
+    function maxHeight(el, cs) {
+      var v = cs.maxHeight;
+      if (!v || v === 'none') return Infinity;
+      if (/px$/.test(v)) return parseFloat(v);
+      var p = /%$/.test(v) && el.parentNode && el.parentNode.nodeType === 1 ? el.parentNode : null;
+      if (!p) return Infinity;
+      var ps = getComputedStyle(p);
+      return (p.clientHeight - parseFloat(ps.paddingTop) - parseFloat(ps.paddingBottom)) * parseFloat(v) / 100 || Infinity;
+    }
+    function fix(el, rule) {
+      var s = el.style, mine = el.__chAr || (el.__chAr = {});
+      var side = rule.from === 'h' ? 'width' : 'height', other = rule.from === 'h' ? 'height' : 'width';
+      // an inline size the game set itself wins, as it would over the stylesheet
+      if (s[side] && s[side] !== mine[side]) return;
+      if (mine[other] && s[other] === mine[other]) { s[other] = ''; mine[other] = ''; }
+      var cs = getComputedStyle(el);
+      if (cs.display === 'none') return;
+      var ar = ui.aspectValue(rule.ar, function (n) { return cs.getPropertyValue(n); });
+      if (!ar) return;
+      var b = el.getBoundingClientRect();
+      // offsetWidth ignores transforms (a card mid-flight); an svg has none, so its box is used
+      var w = el.offsetWidth != null ? el.offsetWidth : b.width, h = el.offsetHeight != null ? el.offsetHeight : b.height;
+      var out = ui.aspectBox(rule.from, ar, {
+        w: w, h: h, border: cs.boxSizing === 'border-box',
+        pad: { x: parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), y: parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) },
+        bord: { x: parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth), y: parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) },
+        maxH: rule.from === 'h' ? Infinity : maxHeight(el, cs)
+      });
+      ['width', 'height'].forEach(function (k) {
+        if (out[k] == null) return;
+        var v = px(out[k]);
+        if (s[k] !== v) s[k] = v;
+        mine[k] = v;
+      });
+    }
+    function run() {
+      queued = false;
+      var list = [];
+      // the card width first: the aspect-ratio pass below measures boxes sized by it
+      cqVars();
+      rules.forEach(function (r) {
+        if (!matches(r)) return;
+        var els = select(r.sel);
+        for (var k = 0; k < els.length; k++) {
+          var el = els[k];
+          // the later rule wins, as in the cascade
+          if (el.__chArRun === run.n) list[el.__chArAt].rule = r;
+          else { el.__chArRun = run.n; el.__chArAt = list.length; list.push({ el: el, rule: r }); }
+        }
+      });
+      run.n++;
+      // outer boxes first: an inner box (Trio's symbol) can take its size from an outer one
+      list.sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; });
+      list.forEach(function (x) { fix(x.el, x.rule); });
+      if (mo) mo.takeRecords();                          // our own writes need no second pass
+    }
+    run.n = 1;
+    function later() {
+      if (queued) return;
+      queued = true;
+      (window.requestAnimationFrame || setTimeout)(run);
+    }
+    ui.aspectFallback.run = run;
+    readStyles();
+    if (window.MutationObserver) {
+      mo = new MutationObserver(later);
+      mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    }
+    window.addEventListener('resize', later);
+    window.addEventListener('orientationchange', later);
+    document.addEventListener('DOMContentLoaded', function () { readStyles(); later(); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+    // The core's own sheet is a <link>; its text is fetched once (the service worker has it offline)
+    Array.prototype.forEach.call(document.querySelectorAll('link[rel="stylesheet"]'), function (l) {
+      if (!/chogan\.css(\?|$)/.test(l.href) || !window.fetch) return;
+      fetch(l.href).then(function (r) { return r.text(); }).then(function (t) {
+        texts.push(t);
+        readStyles();
+        later();
+      }).catch(function () { /* offline without a cache: the page keeps what it has */ });
+    });
+    later();
+  };
+  ui.aspectFallback();
 
   Chogan.ui = ui;
 
