@@ -230,6 +230,35 @@ module.exports = function (T) {
     const strBlocks = LOCALE_CODES.map((l) => (html.match(new RegExp('\\n      ' + l + ': \\{[\\s\\S]*?\\n      \\}')) || [''])[0]);
     ok(strBlocks.length > 0 && strBlocks.every((b) => /wfHint: '[^']+'/.test(b) && /wfHintOn: '[^']+'/.test(b) && /wfHintOff: '[^']+'/.test(b)),
       'the key-light labels exist in every language');
+    // #1344: the phone's own keyboard behind the gear. Its letters arrive as input events,
+    // so the handler is run here on a fake field: letters typed one by one, a keyboard that
+    // composes a word, a correction that swaps the word, and a delete
+    ok(/C\.t\('wfKbd'\)/.test(setFn) && /prefs\.osk = v; ctx\.store\.set\('prefs', prefs\); setOsk\(\);/.test(setFn),
+      'the gear offers the phone keyboard, saves it and switches without a new run');
+    ok(/function oskOn\(\) \{ return prefs\.osk === true; \}/.test(html) && /\.wf-wrap--osk \.wf-kb \{ display: none; \}/.test(html) && /\.wf-type \{ display: none;/.test(html),
+      'the drawn keyboard stays the default; the phone field replaces it only when chosen');
+    ok(strBlocks.every((b) => ['wfKbd', 'wfKbdGame', 'wfKbdPhone', 'wfTypeHere'].every((k) => new RegExp(k + ": '[^']+'").test(b))),
+      'the keyboard choice and the field label exist in every language');
+    const oskSrc = (html.match(/  function oskOn\(\)[\s\S]*?\n  setOsk\(\);\n/) || [''])[0];
+    ok(oskSrc.length > 0, 'the phone keyboard handler is found in the page');
+    const run = (lang, steps) => {
+      const L = {};
+      const field = { value: '', L: L, addEventListener: (t, f) => { L[t] = f; }, blur() {} };
+      const log = [];
+      const env = { prefs: { osk: true }, wrap: { classList: { toggle() {} } }, typeIn: field, document: { activeElement: null }, E: E,
+        S: { lang: lang }, ended: false, waiting: false, press: (c) => log.push(c), letGo: () => log.push('DROP'), resume: () => log.push('RESUME') };
+      try { new Function(...Object.keys(env), oskSrc + '\nreturn null;')(...Object.values(env)); } catch (e) { return 'threw ' + e.message; }
+      if (!L.input || !L.compositionstart || !L.compositionend) return 'no input handler';
+      for (const s of steps) {
+        if (s === '[') L.compositionstart(); else if (s === ']') { L.compositionend(); }
+        else { field.value = s; L.input(); }
+      }
+      return log.join(',') + '|' + JSON.stringify(field.value);
+    };
+    ok(run('en', [' c', ' a', ' T']) === 'c,a,t|" "', 'letters typed one by one are each played, folded to lower case, and the field is emptied again (' + run('en', [' c', ' a', ' T']) + ')');
+    ok(run('en', ['[', ' c', ' ca', ' cat', ']']) === 'c,a,t|" "', 'a keyboard that composes a word plays each new letter once (' + run('en', ['[', ' c', ' ca', ' cat', ']']) + ')');
+    ok(run('en', ['[', ' teh', ' the', ' then', ']']) === 't,e,h,n|" "', 'a correction that rewrites the word plays nothing, only letters added after it (' + run('en', ['[', ' teh', ' the', ' then', ']']) + ')');
+    ok(run('en', ['']) === 'DROP|" "' && run('fa', [' ي', ' 1', ' ك']) === 'ی,ک|" "', 'a delete lets go of the word; Arabic yeh and kaf count as Persian, a digit is ignored (' + run('fa', [' ي', ' 1', ' ك']) + ')');
     ok(Date.now() - t0 < 3000, 'the Word Shower tests finish in under 3 s (' + (Date.now() - t0) + ' ms)');
   }
   return { testWordfall };
