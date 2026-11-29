@@ -17,14 +17,18 @@ module.exports = function (T) {
     ok(/href="index\.html"/.test(html), 'it always offers to open the app');
     const js = (html.match(/<script>([\s\S]*?)<\/script>/) || [])[1] || '';
     ok(js.length > 0 && !/=>|`|\b(const|let|class|async)\b|\?\.|\?\?/.test(js), 'its script is ES5');
-    function render(saved, device) {
-      const els = {}, root = {};
+    const chrome = (v) => 'Mozilla/5.0 (Linux; Android 10; wv) Chrome/' + v + '.0.0.0 Mobile Safari/537.36';
+    function render(saved, device, version, session) {
+      const els = {}, root = {}, went = [];
+      const mem = session || {};
       vm.runInNewContext(js, {
         localStorage: { getItem: () => saved },
-        navigator: { language: device },
+        navigator: { language: device, userAgent: chrome(version || 72) },
+        sessionStorage: { getItem: (k) => mem[k] || null, setItem: (k, v) => { mem[k] = v; } },
+        location: { replace: (u) => went.push(u) },
         document: { documentElement: root, getElementById: (id) => (els[id] = els[id] || {}) }
       });
-      return { lang: root.lang, dir: root.dir, title: (els.title || {}).textContent, text: (els.text || {}).textContent, go: (els.go || {}).textContent };
+      return { went: went.join(' '), lang: root.lang, dir: root.dir, title: (els.title || {}).textContent, text: (els.text || {}).textContent, go: (els.go || {}).textContent };
     }
     ok(LOCALE_CODES.length > 0, 'there are languages to check');
     const titles = new Set();
@@ -36,6 +40,13 @@ module.exports = function (T) {
     ok(titles.size === LOCALE_CODES.length, 'every language has its own words (' + titles.size + ')');
     ok(!!js && render(null, 'de-AT').lang === 'de', 'with no saved choice it follows the device');
     ok(!!js && render('{broken', 'xx').lang === 'en', 'a broken save and an unknown device language give English');
+    ok(!!js && render(null, 'en', 72).went === '' && render(null, 'en', 78).went === '', 'an old engine stays on the page');
+    const seen = {};
+    ok(!!js && render(null, 'en', 79, seen).went === 'index.html', 'an engine new enough goes straight back to the app');
+    ok(!!js && render(null, 'en', 140, seen).went === '', 'but only once, so a menu that fails to load cannot loop');
+    ok((html.match(/href="https:\/\/play\.google\.com\/store\/apps\/details\?id=com\./g) || []).length === 2, 'the update links also open without the Play app');
+    const act = fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/io/github/choganhq/chogan/MainActivity.java'), 'utf8');
+    ok(/isMinimumWebViewInstalled\(\)\) openShortcut\(getIntent\(\)\);/.test(act), 'a launcher shortcut does not skip the page');
   }
   return { testWebViewFloor };
 };
