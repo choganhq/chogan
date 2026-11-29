@@ -4343,7 +4343,8 @@
   // fill: an optional array of rules that pin all four insets, as { sel, media, width, height }.
   // Such an element takes its size from the insets, not from the ratio: Peak's seat cards
   // collapsed to 2x3px, worked out from the width they had before stretching.
-  ui.aspectRules = function (css, supports, cq, fill) {
+  // gaps: an optional array of rules that give a gap, as { sel, media }, for flex gap (#1313)
+  ui.aspectRules = function (css, supports, cq, fill, gaps) {
     var out = [];
     function walk(t, media) {
       var i = 0;
@@ -4376,6 +4377,9 @@
           // width only where the rule says auto: elsewhere the card's own --pw width stands
           var side = function (a, b) { return 'calc(100% - (' + d[a] + ') - (' + d[b] + '))'; };
           fill.push({ sel: sel, media: media, width: d.width === 'auto' ? side('left', 'right') : '', height: side('top', 'bottom') });
+        }
+        if (gaps && sel && ['gap', 'row-gap', 'column-gap'].some(function (k) { return d[k] && !/^(0(px)?|normal)(\s+(0(px)?|normal))?$/.test(d[k]); })) {
+          gaps.push({ sel: sel, media: media });
         }
         var ar = (d['aspect-ratio'] || '').replace(/\bauto\b/, '').trim();
         if (!ar || !sel) continue;
@@ -4433,17 +4437,55 @@
       return ui.layoutStyle(m.oldValue) !== ui.layoutStyle(now);
     });
   };
+  // WebViews older than Chrome 84 read gap on a flex box but leave no room (#1313): rows of
+  // buttons, chips and labels touched, and the menu's filter rows ran together. Over six
+  // hundred rules use it, so as with aspect-ratio the boxes are found from the raw CSS and
+  // the gap is given to the items as a margin. Every engine with aspect-ratio has flex gap
+  // too (Chrome 88, Firefox 89, Safari 15), so only those without it measure anything.
+  ui.hasFlexGap = function () {
+    if (ui.hasAspectRatio()) return true;
+    // a page that cannot measure gets no margins: adding them where gap works would double it
+    try {
+      var d = document.createElement('div');
+      d.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden';
+      d.appendChild(document.createElement('div'));
+      d.appendChild(document.createElement('div'));
+      (document.body || document.documentElement).appendChild(d);
+      var has = d.scrollHeight === 1;
+      d.parentNode.removeChild(d);
+      return has;
+    } catch (e) { return true; }
+  };
+  // Which margins stand in for a flex box's gap. box: its computed display, flexDirection,
+  // flexWrap, direction, columnGap and rowGap. Returns null for a box that needs nothing,
+  // else { main, gap } for the space between items on a line and, on a wrapping row,
+  // { cross, crossGap } for the space between lines.
+  ui.gapPlan = function (box) {
+    if (!/flex$/.test(box.display)) return null;                // a grid has its gap since Chrome 66
+    function len(v) { return /px$/.test(v) ? parseFloat(v) || 0 : 0; }
+    var col = box.flexDirection.indexOf('column') === 0, rev = /reverse$/.test(box.flexDirection);
+    var rtl = box.direction === 'rtl', cg = len(box.columnGap), rg = len(box.rowGap);
+    var plan = {
+      main: col ? (rev ? 'marginBottom' : 'marginTop') : (rev !== rtl ? 'marginRight' : 'marginLeft'),
+      gap: col ? rg : cg,
+      cross: !col && box.flexWrap === 'wrap' ? 'marginTop' : null,
+      crossGap: col ? 0 : rg
+    };
+    return plan.gap || (plan.cross && plan.crossGap) ? plan : null;
+  };
   ui.aspectFallback = function () {
     var noAr = !ui.hasAspectRatio(), noCq = !ui.hasContainerQueries();
     if (!(noAr || noCq) || ui.aspectFallback.on) return;
     ui.aspectFallback.on = true;
+    var noGap = noAr && !ui.hasFlexGap(), gapRules = [], gapDone = [];
     var rules = [], cqRules = [], fillRules = [], queued = false, mo = null, texts = [];
     var supports = function (c) { try { return CSS.supports(c); } catch (e) { return false; } };
     function readStyles() {
-      var all = [], cq = [], fill = [];
+      var all = [], cq = [], fill = [], gap = noGap ? [] : null;
       texts.concat(Array.prototype.map.call(document.querySelectorAll('style'), function (s) { return s.textContent; }))
-        .forEach(function (t) { all = all.concat(ui.aspectRules(t, supports, cq, fill)); });
+        .forEach(function (t) { all = all.concat(ui.aspectRules(t, supports, cq, fill, gap)); });
       fillRules = fill;
+      gapRules = gap || [];
       rules = noAr ? all : [];
       cqRules = noCq ? cq : [];
     }
@@ -4490,6 +4532,57 @@
       });
       cqDone = seen;
     }
+    // The flex boxes with a gap: the rules found above, and the boxes a page builds with an
+    // inline gap (el(…, { style: { gap: … } })). What the last pass wrote is taken back first,
+    // so every box is measured as its CSS lays it out.
+    function flexGaps() {
+      gapDone.forEach(function (k) {
+        for (var p in k.__chGap) if (k.style[p] === k.__chGap[p]) k.style[p] = '';
+        k.__chGap = null;
+      });
+      gapDone = [];
+      if (!noGap) return;
+      var boxes = [];
+      function add(el) { if (el.__chGapRun !== run.n) { el.__chGapRun = run.n; boxes.push(el); } }
+      gapRules.forEach(function (r) { if (matches(r)) Array.prototype.forEach.call(select(r.sel), add); });
+      Array.prototype.forEach.call(select('[style*="gap"]'), add);
+      function put(k, p, v) {
+        k.style[p] = v + 'px';
+        if (!k.__chGap) { k.__chGap = {}; gapDone.push(k); }
+        k.__chGap[p] = k.style[p];
+      }
+      // read everything first, then write, so the page is laid out twice and not per box
+      var jobs = [];
+      boxes.forEach(function (el) {
+        var plan = ui.gapPlan(getComputedStyle(el));
+        if (!plan) return;
+        var kids = Array.prototype.filter.call(el.children, function (k) {
+          var ks = getComputedStyle(k);
+          return ks.display !== 'none' && !/^(absolute|fixed)$/.test(ks.position);
+        }).map(function (k) {
+          var ks = getComputedStyle(k);
+          // an item that already has a margin on that side keeps it: it is spaced on purpose
+          return { el: k, main: parseFloat(ks[plan.main]) === 0, cross: plan.cross ? parseFloat(ks[plan.cross]) === 0 : false };
+        });
+        if (kids.length > 1) jobs.push({ plan: plan, kids: kids });
+      });
+      jobs.forEach(function (j) {
+        if (j.plan.gap) j.kids.forEach(function (k, i) { if (i && k.main) put(k.el, j.plan.main, j.plan.gap); });
+      });
+      // a wrapping row: the first item of each later line starts the line, and the gap goes above it
+      jobs.forEach(function (j) {
+        if (!j.plan.cross) return;
+        var tops = j.kids.map(function (k) { return k.el.offsetTop; });
+        j.kids.forEach(function (k, i) {
+          if (!i || tops[i] <= tops[i - 1] + 1) return;
+          if (k.el.__chGap && k.el.__chGap[j.plan.main] && k.el.style[j.plan.main] === k.el.__chGap[j.plan.main]) {
+            k.el.style[j.plan.main] = '';
+            delete k.el.__chGap[j.plan.main];
+          }
+          if (k.cross && j.plan.crossGap) put(k.el, j.plan.cross, j.plan.crossGap);
+        });
+      });
+    }
     function px(n) { return n + 'px'; }
     function maxHeight(el, cs) {
       var v = cs.maxHeight;
@@ -4531,6 +4624,8 @@
       var list = [];
       // the card width first: the aspect-ratio pass below measures boxes sized by it
       cqVars();
+      // then the gaps, which narrow the boxes on their line
+      flexGaps();
       rules.forEach(function (r) {
         if (!matches(r)) return;
         var els = select(r.sel);
