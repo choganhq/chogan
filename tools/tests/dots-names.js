@@ -20,8 +20,11 @@ module.exports = function (T) {
     };
     const pnameSrc = fnSrc('pname');
     ok(pnameSrc.length > 0, 'pname is in the page');
+    // since #1299 the names live in the core (C.players), shared by every game
     const mk = (S, prefs) => {
-      const fakeC = { state: { profile: { name: 'Sara' } }, t: (k, o) => '<' + k + (o && o.n ? ' ' + o.n : '') + '>', num: (n) => String(n) };
+      const saved = { 2: prefs.p2name || '', 3: prefs.p3name || '', 4: prefs.p4name || '' };
+      const fakeC = { state: { profile: { name: 'Sara' } }, t: (k, o) => '<' + k + (o && o.n ? ' ' + o.n : '') + '>', num: (n) => String(n),
+        players: { name: (seat) => saved[seat] || '' } };
       try {
         return vm.runInNewContext('(function (C, S, prefs) { ' + pnameSrc + ' return pname; })', {})(fakeC, S, prefs);
       } catch (e) { ok(false, 'pname did not run: ' + e.message); return () => undefined; }
@@ -47,8 +50,9 @@ module.exports = function (T) {
     ok(!cm(1) && cm(2) && !cm(3) && cm(4), 'multi: human seats 2 and 4 are renamable, seat 1 (profile) and the bot are not');
     ok(canFn({ mode: '2p', daily: false })(2) && !canFn({ mode: 'ai', daily: false })(2), 'two players: player 2 renamable; vs the bot: not');
     ok(!canFn({ mode: 'multi', seats: ['h', 'h', 'h'], daily: true })(2), 'never in the daily game');
-    const strings = (html.match(/ renameN: '[^']*\{n\}[^']*'/g) || []).length;
-    ok(strings === LOCALE_CODES.length, 'the "renameN" title has {n} in every language (' + strings + ' of ' + LOCALE_CODES.length + ')');
+    // the rename itself is the core's (#1299); its title strings are checked in player-names.js
+    ok(/C\.ui\.renamePlayer\(p,/.test(fnSrc('renamePlayer')), 'the seat rename opens the core\'s rename for that seat');
+    void LOCALE_CODES;
   }
   return { testDotsNames };
 };
