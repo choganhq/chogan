@@ -2593,7 +2593,9 @@
 
   // roundRect در وب‌ویوهای قدیمی نیست
   function rrect(g, x, y, w, h, r) {
-    r = Math.min(r, w / 2, h / 2);
+    // a box narrower than nothing (Goose's board on an Android 8 WebView, #1303) gave a
+    // negative radius, and arcTo throws on one, which stopped the game from starting
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
     g.beginPath();
     g.moveTo(x + r, y);
     g.arcTo(x + w, y, x + w, y + h, r);
@@ -4320,6 +4322,374 @@
     run();
     return run;
   };
+
+  // WebViews older than Chrome 88 drop aspect-ratio (#1303). On an Android 8 phone every
+  // menu icon had no height (names only), every card was a 2px line, and boards that take
+  // their height from it (Lights Off, Sums, Doubles, Number Drop…) were a flat strip.
+  // Seventy-odd rules in the core and the game pages use it, so instead of a pixel twin
+  // for each, the rules are read here from the raw CSS (the browser's own stylesheet
+  // objects no longer hold the dropped declaration) and the missing side is set in pixels.
+  // The card games size their cards with a --cw written in cq units, which the same
+  // WebViews (and every one before Chrome 105) drop, so the card had no width either: those
+  // custom properties are worked out here in pixels from the game area's size.
+  // Browsers that know aspect-ratio and container queries never run any of this.
+  ui.hasAspectRatio = function () {
+    return !!(window.CSS && CSS.supports && CSS.supports('aspect-ratio', '1'));
+  };
+  // Every rule with aspect-ratio in a stylesheet's text: its selector, its value, the @media
+  // conditions around it, and which side it is worked out from. 'h' means the rule gives a
+  // height but no width, so the width follows; a rule that gives both has nothing to fix.
+  // @container blocks are skipped: the same WebViews drop them whole. @supports is asked of
+  // the browser (supports(cond)), so a rule only for aspect-ratio browsers stays out.
+  var CQ_UNIT = /\d(?:cq(?:w|h|i|b|min|max))\b/;
+  // cq: an optional array that also gets the custom properties written in cq units, as
+  // { sel, vars: { '--cw': 'clamp(…)' }, media }: card widths such as --cw (#1303)
+  // fill: an optional array of rules that pin all four insets, as { sel, media, width, height }.
+  // Such an element takes its size from the insets, not from the ratio: Peak's seat cards
+  // collapsed to 2x3px, worked out from the width they had before stretching.
+  // gaps: an optional array of rules that give a gap, as { sel, media }, for flex gap (#1313)
+  ui.aspectRules = function (css, supports, cq, fill, gaps) {
+    var out = [];
+    function walk(t, media) {
+      var i = 0;
+      for (;;) {
+        var open = t.indexOf('{', i);
+        if (open < 0) return;
+        var head = t.slice(i, open), semi = head.lastIndexOf(';');
+        var sel = (semi >= 0 ? head.slice(semi + 1) : head).trim();
+        var depth = 1, j = open + 1;
+        while (j < t.length && depth) { var c = t.charAt(j); if (c === '{') depth++; else if (c === '}') depth--; j++; }
+        var body = t.slice(open + 1, j - 1);
+        i = j;
+        if (sel.charAt(0) === '@') {
+          var at = /^@(media|supports)\s+([\s\S]*)$/i.exec(sel);
+          if (at && at[1].toLowerCase() === 'media') walk(body, media.concat([at[2].trim()]));
+          else if (at && (!supports || supports(at[2].trim()))) walk(body, media);
+          continue;
+        }
+        var d = {};
+        body.split(';').forEach(function (s) {
+          var k = s.indexOf(':');
+          if (k > 0) d[s.slice(0, k).trim().toLowerCase()] = s.slice(k + 1).replace(/!important/i, '').trim();
+        });
+        if (cq && sel) {
+          var vars = null;
+          for (var name in d) if (name.indexOf('--') === 0 && CQ_UNIT.test(d[name])) (vars = vars || {})[name] = d[name];
+          if (vars) cq.push({ sel: sel, vars: vars, media: media });
+        }
+        if (fill && sel && ['top', 'right', 'bottom', 'left'].every(function (k) { return d[k] && d[k] !== 'auto'; })) {
+          // width only where the rule says auto: elsewhere the card's own --pw width stands
+          var side = function (a, b) { return 'calc(100% - (' + d[a] + ') - (' + d[b] + '))'; };
+          fill.push({ sel: sel, media: media, width: d.width === 'auto' ? side('left', 'right') : '', height: side('top', 'bottom') });
+        }
+        if (gaps && sel && ['gap', 'row-gap', 'column-gap'].some(function (k) { return d[k] && !/^(0(px)?|normal)(\s+(0(px)?|normal))?$/.test(d[k]); })) {
+          gaps.push({ sel: sel, media: media });
+        }
+        var ar = (d['aspect-ratio'] || '').replace(/\bauto\b/, '').trim();
+        if (!ar || !sel) continue;
+        var hasW = !!d.width && d.width !== 'auto', hasH = !!d.height && d.height !== 'auto';
+        if (hasW && hasH) continue;
+        out.push({ sel: sel, ar: ar, media: media, from: hasH ? 'h' : 'w' });
+      }
+    }
+    walk(String(css).replace(/\/\*[\s\S]*?\*\//g, ''), []);
+    return out;
+  };
+  // A cq length turned into px for a container of content size w × h, so the rest of the
+  // expression (clamp, min, calc) is left for the browser, which knows those since Chrome 79
+  ui.cqPx = function (expr, w, h) {
+    return String(expr).replace(/(-?(?:\d+\.?\d*|\.\d+))cq(w|h|i|b|min|max)\b/g, function (_, n, u) {
+      var base = u === 'w' || u === 'i' ? w : u === 'h' || u === 'b' ? h : u === 'min' ? Math.min(w, h) : Math.max(w, h);
+      return (Math.round(n * base) / 100) + 'px';
+    });
+  };
+  // "5 / 7", "0.7", "calc(9 / 10)", with var(--x) read from the element by get(name)
+  ui.aspectValue = function (v, get) {
+    var s = String(v).replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^)]*))?\)/g, function (_, name, fb) {
+      return (get && String(get(name) || '').trim()) || (fb || '').trim();
+    }).trim();
+    var m = /^(?:calc\(\s*)?([\d.]+)\s*\/\s*([\d.]+)\s*\)?$/.exec(s);
+    var r = m ? +m[1] / +m[2] : parseFloat(s);
+    return r > 0 && isFinite(r) ? r : 0;
+  };
+  // The missing side for one measured box, in the units of the box's own box-sizing (#1303).
+  // m: { w, h } border box, pad and bord as { x, y } sums, border (box-sizing is
+  // border-box), maxH in px or Infinity. Returns the inline { width?, height? } in px.
+  ui.aspectBox = function (from, ar, m) {
+    function r(n) { return Math.max(0, Math.round(n * 100) / 100); }
+    // the ratio is of the box box-sizing names, and so are the width and height written back
+    if (from === 'h') return { width: r((m.border ? m.h : m.h - m.pad.y - m.bord.y) * ar) };
+    var h = (m.border ? m.w : m.w - m.pad.x - m.bord.x) / ar;
+    // a max-height binds the width too, as aspect-ratio does where it is known
+    if (h > m.maxH) return { height: r(m.maxH), width: r(m.maxH * ar) };
+    return { height: r(h) };
+  };
+  // A style attribute without what cannot change a box's size. A card drag writes transform
+  // on every move, and a full pass per move halved the frame rate on a slow phone (#1303).
+  ui.layoutStyle = function (css) {
+    return String(css || '').split(';').map(function (d) { return d.trim(); }).filter(function (d) {
+      return d && !/^(transform|transition|opacity|z-index|will-change)[\w-]*\s*:/i.test(d);
+    }).join(';');
+  };
+  // classList.add of a class already there still records a change, as Spider's drag does
+  // on every move, so a class is compared with what it was too.
+  ui.aspectDirty = function (records) {
+    return Array.prototype.some.call(records, function (m) {
+      if (m.type !== 'attributes') return true;
+      var now = m.target.getAttribute(m.attributeName);
+      if (m.attributeName !== 'style') return m.oldValue !== now;
+      return ui.layoutStyle(m.oldValue) !== ui.layoutStyle(now);
+    });
+  };
+  // WebViews older than Chrome 84 read gap on a flex box but leave no room (#1313): rows of
+  // buttons, chips and labels touched, and the menu's filter rows ran together. Over six
+  // hundred rules use it, so as with aspect-ratio the boxes are found from the raw CSS and
+  // the gap is given to the items as a margin. Every engine with aspect-ratio has flex gap
+  // too (Chrome 88, Firefox 89, Safari 15), so only those without it measure anything.
+  ui.hasFlexGap = function () {
+    if (ui.hasAspectRatio()) return true;
+    // a page that cannot measure gets no margins: adding them where gap works would double it
+    try {
+      var d = document.createElement('div');
+      d.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden';
+      d.appendChild(document.createElement('div'));
+      d.appendChild(document.createElement('div'));
+      (document.body || document.documentElement).appendChild(d);
+      var has = d.scrollHeight === 1;
+      d.parentNode.removeChild(d);
+      return has;
+    } catch (e) { return true; }
+  };
+  // Which margins stand in for a flex box's gap. box: its computed display, flexDirection,
+  // flexWrap, direction, columnGap and rowGap. Returns null for a box that needs nothing,
+  // else { main, gap } for the space between items on a line and, on a wrapping row,
+  // { cross, crossGap } for the space between lines.
+  ui.gapPlan = function (box) {
+    if (!/flex$/.test(box.display)) return null;                // a grid has its gap since Chrome 66
+    function len(v) { return /px$/.test(v) ? parseFloat(v) || 0 : 0; }
+    var col = box.flexDirection.indexOf('column') === 0, rev = /reverse$/.test(box.flexDirection);
+    var rtl = box.direction === 'rtl', cg = len(box.columnGap), rg = len(box.rowGap);
+    var plan = {
+      main: col ? (rev ? 'marginBottom' : 'marginTop') : (rev !== rtl ? 'marginRight' : 'marginLeft'),
+      gap: col ? rg : cg,
+      cross: !col && box.flexWrap === 'wrap' ? 'marginTop' : null,
+      crossGap: col ? 0 : rg
+    };
+    return plan.gap || (plan.cross && plan.crossGap) ? plan : null;
+  };
+  ui.aspectFallback = function () {
+    var noAr = !ui.hasAspectRatio(), noCq = !ui.hasContainerQueries();
+    if (!(noAr || noCq) || ui.aspectFallback.on) return;
+    ui.aspectFallback.on = true;
+    var noGap = noAr && !ui.hasFlexGap(), gapRules = [], gapDone = [];
+    var rules = [], cqRules = [], fillRules = [], queued = false, mo = null, texts = [];
+    var supports = function (c) { try { return CSS.supports(c); } catch (e) { return false; } };
+    function readStyles() {
+      var all = [], cq = [], fill = [], gap = noGap ? [] : null;
+      texts.concat(Array.prototype.map.call(document.querySelectorAll('style'), function (s) { return s.textContent; }))
+        .forEach(function (t) { all = all.concat(ui.aspectRules(t, supports, cq, fill, gap)); });
+      fillRules = fill;
+      gapRules = gap || [];
+      rules = noAr ? all : [];
+      cqRules = noCq ? cq : [];
+    }
+    function matches(r) {
+      for (var i = 0; i < r.media.length; i++) if (!window.matchMedia(r.media[i]).matches) return false;
+      return true;
+    }
+    function select(sel) {
+      try { return document.querySelectorAll(sel); } catch (e) { return []; }   // a selector this engine cannot parse
+    }
+    // cq units resolve against the nearest size container: the board slot or the game area
+    var cqDone = [];
+    function cqVars() {
+      var seen = [], stamp = {};
+      cqRules.forEach(function (r) {
+        if (!matches(r)) return;
+        Array.prototype.forEach.call(select(r.sel), function (el) {
+          var box = el.parentNode && el.parentNode.closest ? el.parentNode.closest('.ch-fit, .ch-gamemain') : null;
+          var w = window.innerWidth, h = window.innerHeight;
+          if (box) {
+            var bs = getComputedStyle(box);
+            w = box.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
+            h = box.clientHeight - parseFloat(bs.paddingTop) - parseFloat(bs.paddingBottom);
+          }
+          var mine = el.__chCq || (el.__chCq = {});
+          for (var name in r.vars) {
+            var cur = el.style.getPropertyValue(name);
+            if (cur && cur !== mine[name]) continue;        // a value the game set itself wins
+            var v = ui.cqPx(r.vars[name], w, h);
+            if (cur !== v) el.style.setProperty(name, v);
+            mine[name] = v;
+            (el.__chCqRun = el.__chCqRun || {})[name] = stamp;
+          }
+          if (seen.indexOf(el) < 0) seen.push(el);
+        });
+      });
+      // a value whose rule no longer applies (a @media after turning the phone) is taken back
+      cqDone.forEach(function (el) {
+        for (var name in el.__chCq) {
+          if (el.__chCqRun[name] === stamp || !el.__chCq[name]) continue;
+          if (el.style.getPropertyValue(name) === el.__chCq[name]) el.style.removeProperty(name);
+          el.__chCq[name] = '';
+        }
+      });
+      cqDone = seen;
+    }
+    // The flex boxes with a gap: the rules found above, and the boxes a page builds with an
+    // inline gap (el(…, { style: { gap: … } })). What the last pass wrote is taken back first,
+    // so every box is measured as its CSS lays it out.
+    function flexGaps() {
+      gapDone.forEach(function (k) {
+        for (var p in k.__chGap) if (k.style[p] === k.__chGap[p]) k.style[p] = '';
+        k.__chGap = null;
+      });
+      gapDone = [];
+      if (!noGap) return;
+      var boxes = [];
+      function add(el) { if (el.__chGapRun !== run.n) { el.__chGapRun = run.n; boxes.push(el); } }
+      gapRules.forEach(function (r) { if (matches(r)) Array.prototype.forEach.call(select(r.sel), add); });
+      Array.prototype.forEach.call(select('[style*="gap"]'), add);
+      function put(k, p, v) {
+        k.style[p] = v + 'px';
+        if (!k.__chGap) { k.__chGap = {}; gapDone.push(k); }
+        k.__chGap[p] = k.style[p];
+      }
+      // read everything first, then write, so the page is laid out twice and not per box
+      var jobs = [];
+      boxes.forEach(function (el) {
+        var plan = ui.gapPlan(getComputedStyle(el));
+        if (!plan) return;
+        var kids = Array.prototype.filter.call(el.children, function (k) {
+          var ks = getComputedStyle(k);
+          return ks.display !== 'none' && !/^(absolute|fixed)$/.test(ks.position);
+        }).map(function (k) {
+          var ks = getComputedStyle(k);
+          // an item that already has a margin on that side keeps it: it is spaced on purpose
+          return { el: k, main: parseFloat(ks[plan.main]) === 0, cross: plan.cross ? parseFloat(ks[plan.cross]) === 0 : false };
+        });
+        if (kids.length > 1) jobs.push({ plan: plan, kids: kids });
+      });
+      jobs.forEach(function (j) {
+        if (j.plan.gap) j.kids.forEach(function (k, i) { if (i && k.main) put(k.el, j.plan.main, j.plan.gap); });
+      });
+      // a wrapping row: the first item of each later line starts the line, and the gap goes above it
+      jobs.forEach(function (j) {
+        if (!j.plan.cross) return;
+        var tops = j.kids.map(function (k) { return k.el.offsetTop; });
+        j.kids.forEach(function (k, i) {
+          if (!i || tops[i] <= tops[i - 1] + 1) return;
+          if (k.el.__chGap && k.el.__chGap[j.plan.main] && k.el.style[j.plan.main] === k.el.__chGap[j.plan.main]) {
+            k.el.style[j.plan.main] = '';
+            delete k.el.__chGap[j.plan.main];
+          }
+          if (k.cross && j.plan.crossGap) put(k.el, j.plan.cross, j.plan.crossGap);
+        });
+      });
+    }
+    function px(n) { return n + 'px'; }
+    function maxHeight(el, cs) {
+      var v = cs.maxHeight;
+      if (!v || v === 'none') return Infinity;
+      if (/px$/.test(v)) return parseFloat(v);
+      var p = /%$/.test(v) && el.parentNode && el.parentNode.nodeType === 1 ? el.parentNode : null;
+      if (!p) return Infinity;
+      var ps = getComputedStyle(p);
+      return (p.clientHeight - parseFloat(ps.paddingTop) - parseFloat(ps.paddingBottom)) * parseFloat(v) / 100 || Infinity;
+    }
+    function fix(el, rule) {
+      var s = el.style, mine = el.__chAr || (el.__chAr = {});
+      var side = rule.from === 'h' ? 'width' : 'height', other = rule.from === 'h' ? 'height' : 'width';
+      // an inline size the game set itself wins, as it would over the stylesheet
+      if (s[side] && s[side] !== mine[side]) return;
+      if (mine[other] && s[other] === mine[other]) { s[other] = ''; mine[other] = ''; }
+      var cs = getComputedStyle(el);
+      if (cs.display === 'none') return;
+      var ar = ui.aspectValue(rule.ar, function (n) { return cs.getPropertyValue(n); });
+      if (!ar) return;
+      var b = el.getBoundingClientRect();
+      // offsetWidth ignores transforms (a card mid-flight); an svg has none, so its box is used
+      var w = el.offsetWidth != null ? el.offsetWidth : b.width, h = el.offsetHeight != null ? el.offsetHeight : b.height;
+      var out = ui.aspectBox(rule.from, ar, {
+        w: w, h: h, border: cs.boxSizing === 'border-box',
+        pad: { x: parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), y: parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) },
+        bord: { x: parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth), y: parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) },
+        maxH: rule.from === 'h' ? Infinity : maxHeight(el, cs)
+      });
+      ['width', 'height'].forEach(function (k) {
+        if (out[k] == null) return;
+        var v = px(out[k]);
+        if (s[k] !== v) s[k] = v;
+        mine[k] = v;
+      });
+    }
+    function run() {
+      queued = false;
+      var list = [];
+      // the card width first: the aspect-ratio pass below measures boxes sized by it
+      cqVars();
+      // then the gaps, which narrow the boxes on their line
+      flexGaps();
+      rules.forEach(function (r) {
+        if (!matches(r)) return;
+        var els = select(r.sel);
+        for (var k = 0; k < els.length; k++) {
+          var el = els[k];
+          // the later rule wins, as in the cascade
+          if (el.__chArRun === run.n) list[el.__chArAt].rule = r;
+          else { el.__chArRun = run.n; el.__chArAt = list.length; list.push({ el: el, rule: r }); }
+        }
+      });
+      fillRules.forEach(function (r) {
+        if (!matches(r)) return;
+        Array.prototype.forEach.call(select(r.sel), function (el) { el.__chFillRun = run.n; el.__chFill = r; });
+      });
+      list = list.filter(function (x) {
+        if (x.el.__chFillRun !== run.n || !/^(absolute|fixed)$/.test(getComputedStyle(x.el).position)) return true;
+        // said in CSS, so it follows the parent; a <button> does not stretch by itself
+        var mine = x.el.__chAr || (x.el.__chAr = {});
+        ['width', 'height'].forEach(function (k) {
+          var s = x.el.style, v = x.el.__chFill[k];
+          if (s[k] && s[k] !== mine[k]) return;
+          if (s[k] !== v) s[k] = v;
+          mine[k] = s[k];                      // as the engine serialises calc()
+        });
+        return false;
+      });
+      run.n++;
+      // outer boxes first: an inner box (Trio's symbol) can take its size from an outer one
+      list.sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; });
+      list.forEach(function (x) { fix(x.el, x.rule); });
+      if (mo) mo.takeRecords();                          // our own writes need no second pass
+    }
+    run.n = 1;
+    function later() {
+      if (queued) return;
+      queued = true;
+      (window.requestAnimationFrame || setTimeout)(run);
+    }
+    ui.aspectFallback.run = run;
+    readStyles();
+    if (window.MutationObserver) {
+      mo = new MutationObserver(function (records) { if (ui.aspectDirty(records)) later(); });
+      mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style'] });
+    }
+    window.addEventListener('resize', later);
+    window.addEventListener('orientationchange', later);
+    document.addEventListener('DOMContentLoaded', function () { readStyles(); later(); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+    // The core's own sheet is a <link>; its text is fetched once (the service worker has it offline)
+    Array.prototype.forEach.call(document.querySelectorAll('link[rel="stylesheet"]'), function (l) {
+      if (!/chogan\.css(\?|$)/.test(l.href) || !window.fetch) return;
+      fetch(l.href).then(function (r) { return r.text(); }).then(function (t) {
+        texts.push(t);
+        readStyles();
+        later();
+      }).catch(function () { /* offline without a cache: the page keeps what it has */ });
+    });
+    later();
+  };
+  ui.aspectFallback();
 
   Chogan.ui = ui;
 
