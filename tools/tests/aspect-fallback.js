@@ -162,6 +162,27 @@ module.exports = function (T) {
     u4.aspectFallback();
     ok(fresh.style.height === '' && /^clamp\(44px, min\(56px/.test(freshWrap.style['--cw'] || ''),
       'with aspect-ratio but no container queries only the card width is written (' + (fresh.style.height || 'no height') + ', ' + freshWrap.style['--cw'] + ')');
+
+    // 5. Found by the independent check: a drag, and a card stretched by all four insets
+    const fill = [];
+    ui.aspectRules('.pk .c { position: absolute; top: -2px; right: -2px; bottom: -2px; left: -2px; width: auto; }' +
+      ' .a { top: 0; left: 0; } .b { top: 0; right: auto; bottom: 0; left: 0; }', null, null, fill);
+    ok(fill.map((x) => x.sel).join() === '.pk .c', 'only a rule with all four insets counts as stretched (' + fill.map((x) => x.sel).join() + ')');
+    const rec = (was, now, name) => [{ type: 'attributes', attributeName: name || 'style', oldValue: was, target: { getAttribute: () => now } }];
+    ok(typeof ui.aspectDirty === 'function' && !ui.aspectDirty(rec('top: 4px; transform: translate(1px, 2px);', 'top: 4px; transform: translate(9px, 8px); z-index: 5; transition: none;')),
+      'a drag move (transform, z-index, transition) starts no pass');
+    ok(typeof ui.aspectDirty === 'function' && ui.aspectDirty(rec('top: 4px', 'top: 4px; width: 20px')) && ui.aspectDirty([{ type: 'childList' }]) &&
+      ui.aspectDirty(rec('a', 'a b', 'class')), 'a new size, a new node or a new class still does');
+    ok(typeof ui.aspectDirty === 'function' && !ui.aspectDirty(rec('sp-card sp-card--drag', 'sp-card sp-card--drag', 'class')),
+      'adding a class that is already there starts no pass');
+    const seat = el('.pk .c', 2, 2);
+    const u5 = load({ window: win, CSS, getComputedStyle: (e) => Object.assign(cs(e), { position: 'absolute' }),
+      document: { documentElement: {}, addEventListener() {}, querySelectorAll: (s) => (s === 'style'
+        ? [{ textContent: '.pk .c { aspect-ratio: 5 / 7; } .pk .c { position: absolute; top: -2px; right: -2px; bottom: -2px; left: -2px; width: auto; }' }]
+        : s === '.pk .c' ? [seat] : []) } });
+    u5.aspectFallback();
+    ok(seat.style.height === 'calc(100% - (-2px) - (-2px))' && seat.style.width === 'calc(100% - (-2px) - (-2px))',
+      'a card stretched by all four insets is sized by them, not by the ratio (' + (seat.style.width || '-') + ' x ' + (seat.style.height || '-') + ')');
   }
   return { testAspectFallback };
 };

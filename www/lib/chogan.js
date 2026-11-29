@@ -4340,7 +4340,10 @@
   var CQ_UNIT = /\d(?:cq(?:w|h|i|b|min|max))\b/;
   // cq: an optional array that also gets the custom properties written in cq units, as
   // { sel, vars: { '--cw': 'clamp(…)' }, media }: card widths such as --cw (#1303)
-  ui.aspectRules = function (css, supports, cq) {
+  // fill: an optional array of rules that pin all four insets, as { sel, media, width, height }.
+  // Such an element takes its size from the insets, not from the ratio: Peak's seat cards
+  // collapsed to 2x3px, worked out from the width they had before stretching.
+  ui.aspectRules = function (css, supports, cq, fill) {
     var out = [];
     function walk(t, media) {
       var i = 0;
@@ -4368,6 +4371,11 @@
           var vars = null;
           for (var name in d) if (name.indexOf('--') === 0 && CQ_UNIT.test(d[name])) (vars = vars || {})[name] = d[name];
           if (vars) cq.push({ sel: sel, vars: vars, media: media });
+        }
+        if (fill && sel && ['top', 'right', 'bottom', 'left'].every(function (k) { return d[k] && d[k] !== 'auto'; })) {
+          // width only where the rule says auto: elsewhere the card's own --pw width stands
+          var side = function (a, b) { return 'calc(100% - (' + d[a] + ') - (' + d[b] + '))'; };
+          fill.push({ sel: sel, media: media, width: d.width === 'auto' ? side('left', 'right') : '', height: side('top', 'bottom') });
         }
         var ar = (d['aspect-ratio'] || '').replace(/\bauto\b/, '').trim();
         if (!ar || !sel) continue;
@@ -4408,16 +4416,34 @@
     if (h > m.maxH) return { height: r(m.maxH), width: r(m.maxH * ar) };
     return { height: r(h) };
   };
+  // A style attribute without what cannot change a box's size. A card drag writes transform
+  // on every move, and a full pass per move halved the frame rate on a slow phone (#1303).
+  ui.layoutStyle = function (css) {
+    return String(css || '').split(';').map(function (d) { return d.trim(); }).filter(function (d) {
+      return d && !/^(transform|transition|opacity|z-index|will-change)[\w-]*\s*:/i.test(d);
+    }).join(';');
+  };
+  // classList.add of a class already there still records a change, as Spider's drag does
+  // on every move, so a class is compared with what it was too.
+  ui.aspectDirty = function (records) {
+    return Array.prototype.some.call(records, function (m) {
+      if (m.type !== 'attributes') return true;
+      var now = m.target.getAttribute(m.attributeName);
+      if (m.attributeName !== 'style') return m.oldValue !== now;
+      return ui.layoutStyle(m.oldValue) !== ui.layoutStyle(now);
+    });
+  };
   ui.aspectFallback = function () {
     var noAr = !ui.hasAspectRatio(), noCq = !ui.hasContainerQueries();
     if (!(noAr || noCq) || ui.aspectFallback.on) return;
     ui.aspectFallback.on = true;
-    var rules = [], cqRules = [], queued = false, mo = null, texts = [];
+    var rules = [], cqRules = [], fillRules = [], queued = false, mo = null, texts = [];
     var supports = function (c) { try { return CSS.supports(c); } catch (e) { return false; } };
     function readStyles() {
-      var all = [], cq = [];
+      var all = [], cq = [], fill = [];
       texts.concat(Array.prototype.map.call(document.querySelectorAll('style'), function (s) { return s.textContent; }))
-        .forEach(function (t) { all = all.concat(ui.aspectRules(t, supports, cq)); });
+        .forEach(function (t) { all = all.concat(ui.aspectRules(t, supports, cq, fill)); });
+      fillRules = fill;
       rules = noAr ? all : [];
       cqRules = noCq ? cq : [];
     }
@@ -4515,6 +4541,22 @@
           else { el.__chArRun = run.n; el.__chArAt = list.length; list.push({ el: el, rule: r }); }
         }
       });
+      fillRules.forEach(function (r) {
+        if (!matches(r)) return;
+        Array.prototype.forEach.call(select(r.sel), function (el) { el.__chFillRun = run.n; el.__chFill = r; });
+      });
+      list = list.filter(function (x) {
+        if (x.el.__chFillRun !== run.n || !/^(absolute|fixed)$/.test(getComputedStyle(x.el).position)) return true;
+        // said in CSS, so it follows the parent; a <button> does not stretch by itself
+        var mine = x.el.__chAr || (x.el.__chAr = {});
+        ['width', 'height'].forEach(function (k) {
+          var s = x.el.style, v = x.el.__chFill[k];
+          if (s[k] && s[k] !== mine[k]) return;
+          if (s[k] !== v) s[k] = v;
+          mine[k] = s[k];                      // as the engine serialises calc()
+        });
+        return false;
+      });
       run.n++;
       // outer boxes first: an inner box (Trio's symbol) can take its size from an outer one
       list.sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; });
@@ -4530,8 +4572,8 @@
     ui.aspectFallback.run = run;
     readStyles();
     if (window.MutationObserver) {
-      mo = new MutationObserver(later);
-      mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+      mo = new MutationObserver(function (records) { if (ui.aspectDirty(records)) later(); });
+      mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style'] });
     }
     window.addEventListener('resize', later);
     window.addEventListener('orientationchange', later);
