@@ -39,7 +39,8 @@ module.exports = function (T) {
     // board whose height came only from aspect-ratio.
     const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
     const at = core.indexOf('  ui.hasContainerQueries = function');
-    const end = core.indexOf('\n  Chogan.ui = ui;', at);
+    // up to the aspect-ratio fallback (#1303), which starts itself and has its own test
+    const end = core.indexOf('\n  // WebViews older than Chrome 88 drop aspect-ratio (#1303)', at);
     ok(at > 0 && end > at, 'chogan.js has ui.fitFallback to run');
     function run(aspect) {
       const kid = { style: {} };
