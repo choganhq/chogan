@@ -18,13 +18,17 @@ module.exports = function (T) {
       ['takhte nard', 'backgammon'], ['takhtenard', 'backgammon'], ['nard', 'backgammon'], ['noghte bazi', 'dots'],
       ['jahesh', 'hop'], ['dooz', 'morris'], ['manch', 'ludo'], ['mar o pele', 'snakes'], ['shatranj chini', 'xiangqi'],
       // from the start of a word only: «pasur» is not inside تپه‌سوار
-      ['pasur', 'pasur'], ['qqqzz', '']
+      ['pasur', 'pasur'], ['qqqzz', ''],
+      // h is written or left out at will (راه, قله, تخته), x is خ, and «kh» may be a suffix's k+h
+      ['rahbandan', 'gridlock'], ['rah bandan', 'gridlock'], ['gozargah', 'crossing'], ['takhtehnard', 'backgammon'],
+      ['xamooshi', 'lights'], ['tankha', 'tanks'], ['se tayi', 'trio'], ['setayi', 'trio']
     ];
     const bad = cases.filter(([q, want]) => find(q) !== want).map(([q, want]) => q + ' → ' + (find(q) || 'nothing') + ' (want ' + (want || 'nothing') + ')');
     ok(!bad.length, 'Finglish queries find their game (' + cases.length + ' queries)' + (bad.length ? ': ' + bad.join('; ') : ''));
-    // two consonants are too few to search inside names: «go» must not pull in every گ
-    const two = games.filter((g) => sb.m(g, 'gz')).map((g) => g.id);
-    ok(two.join() === 'goose', 'a two-letter skeleton matches only a whole word (gz → ' + two.join(',') + ')');
+    ok(/(^|,)peak(,|$)/.test(find('gheleh')) && /(^|,)peak(,|$)/.test(find('ghole')), 'قله is found as gheleh and as ghole');
+    // two consonants are too few to search inside names: «gz» must not pull in every word that starts with گز
+    const two = games.filter((g) => sb.m(g, 'gz')).map((g) => g.id).sort();
+    ok(two.join() === 'goose,hex', 'a two-letter skeleton matches only the rest of a name from a word on (gz → ' + two.join(',') + ')');
   }
   return { testMenuFinglish };
 };
