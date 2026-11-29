@@ -13,5 +13,17 @@ module.exports = function (T) {
     ok(!!rule && /display:\s*none/.test(rule[2]), 'ch-cats--off hides the chips with a two-class rule (' + (rule ? rule[2].trim() : 'no rule') + ')');
     ok(!/\n\.ch-cats--off \{[^}]*opacity/.test(css), 'the chips are no longer only faded');
   }
-  return { testMenuSearchHidesFilters };
+  // #1333: the clear button belongs 6px in, round inside the pill's round end, as in
+  // English; the padding was physical, so in Persian (RTL) the X sat 14px in instead
+  function testMenuSearchClearInset() {
+    head('Menu: the search clear button sits in the round end in both directions (#1333)');
+    const css = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.css'), 'utf8');
+    const pad = (re) => { const box = (re.exec(css) || [])[1] || ''; return ((/(?:^|[;\s])padding:\s*([^;]+);/.exec(box) || [])[1] || '').trim(); };
+    const ltr = pad(/\n\.ch-search \{([^}]*)\}/), rtl = pad(/\n\[dir="rtl"\] \.ch-search \{([^}]*)\}/);
+    ok(!!ltr, 'the .ch-search rule pads its ends (' + (ltr || 'none') + ')');
+    ok(ltr === '0 6px 0 14px', 'LTR: the X (right) end has 6px, the icon (left) end 14px (' + ltr + ')');
+    ok(rtl === '0 14px 0 6px', 'RTL mirrors it: the X (left) end has 6px, the icon (right) end 14px (' + (rtl || 'no rule') + ')');
+    ok(!/\.ch-search \{[^}]*padding-inline/.test(css), 'no padding-inline: WebView 79 lacks it');
+  }
+  return { testMenuSearchHidesFilters, testMenuSearchClearInset };
 };
