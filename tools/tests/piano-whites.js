@@ -24,6 +24,17 @@ module.exports = function (T) {
     ok(/E\.layout\(Z\.w, Z\.h - felt, prefs\.base, noBlacks\(\)\)/.test(html), 'the drawn and touched keyboard follows the choice');
     ok(/noBlacks\(\) && E\.isBlack\(m\)\)\) return;/.test(html), 'the computer keys of the hidden black keys play nothing');
     ok(/C\.t\('pnBlacks'\)/.test(html) && /prefs\.blacks = v; savePrefs\(\); allOff\(\); draw\(\);/.test(html), 'the choice is behind the gear and takes effect at once');
+    // help drops the "(S D G H J are the black keys)" note while they are hidden, in every language
+    const fn = (html.match(/function kbWhat\(key\) \{[^\n]*\n/) || [''])[0];
+    ok(/kb\('Z X C V B N M', kbWhat\('pnKLowWhat'\)\), kb\('Q W E R T Y U I', kbWhat\('pnKHighWhat'\)\)/.test(html) && fn, 'help names no black keys while they are hidden');
+    if (fn) {
+      const vals = (html.match(/pnK(?:Low|High)What: '[^']*'/g) || []).map((m) => m.replace(/^[^']*'|'$/g, ''));
+      let hidden = true, s;
+      const run = new Function('C', 'noBlacks', fn + 'return kbWhat;');
+      const bad = vals.filter((v) => { s = run({ t: () => v }, () => hidden)('x'); return /[(（]/.test(s) || !s.trim(); });
+      const kept = vals.filter((v) => { hidden = false; return run({ t: () => v }, () => hidden)('x') === v; });
+      ok(vals.length >= 22 && !bad.length && kept.length === vals.length, 'help keys: ' + vals.length + ' lines, ' + bad.length + ' still name black keys, ' + kept.length + ' unchanged when shown');
+    }
     const langs = html.match(/\n {6}[a-z]{2}: \{\n/g) || [];
     const labelled = (html.match(/pnBlacks: '[^']+', pnBlkShow: '[^']+', pnBlkHide: '[^']+'/g) || []).length;
     ok(langs.length >= 11 && labelled === langs.length, 'the labels exist in every language (' + labelled + ' of ' + langs.length + ')');
