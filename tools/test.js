@@ -356,10 +356,10 @@ function testDots() {
     else if (dtHtml[i] === '}' && --pd === 0) { pEnd = i + 1; break; }
   }
   const mkName = (profileName, mode) => {
-    const fakeC = { state: { profile: { name: profileName } }, t: (k) => '<' + k + '>' };
+    const fakeC = { state: { profile: { name: profileName } }, t: (k) => '<' + k + '>', players: { name: () => '' } };
     try {
       return vm.runInNewContext('(function (C, S, prefs) { ' + dtHtml.slice(pAt, pEnd) + ' return pname; })', {})(
-        fakeC, { mode, level: 'hard' }, { p2name: '' });
+        fakeC, { mode, level: 'hard' }, {});
     } catch (e) { ok(false, 'pname اجرا نشد: ' + e.message); return () => undefined; }
   };
   ok(mkName('', '2p')(1) === '<player1>', 'دونفره بی‌نام: بازیکن یک، نه «تو»');
@@ -1648,10 +1648,10 @@ function testBackgammon() {
   const stSrc = fnBody('startsTitle'), pnSrc = fnBody('pname');
   ok(stSrc && pnSrc, 'startsTitle و pname در صفحه‌ی تخته‌نرد هستند');
   const title = (profileName, i) => {
-    const fakeC = { state: { profile: { name: profileName } }, t: (k, o) => '<' + k + (o && o.n ? ':' + o.n : '') + '>' };
+    const fakeC = { state: { profile: { name: profileName } }, t: (k, o) => '<' + k + (o && o.n ? ':' + o.n : '') + '>', players: { name: () => '' } };
     try {
       return vm.runInNewContext('(function (C, S, prefs) { ' + stSrc + pnSrc + ' return startsTitle; })', {})(
-        fakeC, { mode: 'ai', level: 'hard' }, { p2name: '' })(i);
+        fakeC, { mode: 'ai', level: 'hard' }, {})(i);
     } catch (e) { return 'خطا: ' + e.message; }
   };
   ok(title('', 1) === '<youStart>', 'بی‌نام و شروع با خودت: «تو شروع می‌کنی» (' + title('', 1) + ')');
