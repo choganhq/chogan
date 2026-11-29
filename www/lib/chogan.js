@@ -256,9 +256,45 @@
   // not recognise, never rename a key without it, and never delete what it cannot convert.
   // A save from a newer app than this one (a downgrade, an older F-Droid build) is left
   // alone and not stamped over.
-  var SCHEMA = 1;
+  var SCHEMA = 2;
   var SCHEMA_KEY = NS + '.' + APP + '.schema';
   var MIGRATIONS = [];
+  // 1 -> 2 (#1299): the names of players 2 to 4 on one phone lived in each game's own
+  // prefs (p2name, plus p3name and p4name in Dots and Boxes since #1144), so a name typed
+  // in Reversi was blank again in Checkers. They move to one app setting,
+  // settings.playerNames = { "2": "...", "3": ..., "4": ... }. When games disagree, the game
+  // played most recently wins. The old fields stay where they are: nothing reads them any
+  // more, and an older app (a downgrade) still finds its own.
+  var NAME_GAMES = ['dots', 'mancala', 'reversi', 'backgammon', 'morris', 'gomoku', 'go', 'checkers', 'corridor'];
+  var NAME_MAX = 16;
+  function cleanPlayerName(v) { return typeof v === 'string' ? v.trim().slice(0, NAME_MAX) : ''; }
+  MIGRATIONS[1] = function (io) {
+    function json(k) { var r = io.get(k); if (r == null) return null; try { return JSON.parse(r); } catch (e) { return null; } }
+    function plain(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+    var recent = json(NS + '.' + APP + '.recent');
+    var order = (Array.isArray(recent) ? recent : []).filter(function (id) { return NAME_GAMES.indexOf(id) >= 0; });
+    NAME_GAMES.forEach(function (id) { if (order.indexOf(id) < 0) order.push(id); });
+    var found = {}, any = false;
+    order.forEach(function (id) {
+      var prefs = json(NS + '.' + id + '.prefs');
+      if (!plain(prefs)) return;
+      for (var seat = 2; seat <= 4; seat++) {
+        var n = cleanPlayerName(prefs['p' + seat + 'name']);
+        if (n && !found[seat]) { found[seat] = n; any = true; }
+      }
+    });
+    if (!any) return;
+    var sk = NS + '.' + APP + '.settings', settings = json(sk);
+    if (!plain(settings)) {
+      // settings that are there but unreadable are left alone rather than replaced
+      if (io.get(sk) != null) return;
+      settings = {};
+    }
+    var names = plain(settings.playerNames) ? settings.playerNames : {};
+    for (var s in found) if (!cleanPlayerName(names[s])) names[s] = found[s];
+    settings.playerNames = names;
+    io.set(sk, JSON.stringify(settings));
+  };
   function migrateSaves(io, target, steps) {
     var cur = parseInt(io.get(SCHEMA_KEY), 10);
     if (!(cur >= 0)) cur = 0;
@@ -369,6 +405,7 @@
         else delete state.settings[sk];
       }
     }
+    if (state.settings.playerNames !== undefined) state.settings.playerNames = cleanNames(state.settings.playerNames);
     if (!isObj(state.profile)) state.profile = { name: '', country: '', uid: '' };
     ['name', 'country', 'uid'].forEach(function (k) { if (typeof state.profile[k] !== 'string') state.profile[k] = ''; });
     if (!isNum(state.coins)) state.coins = 0;
@@ -460,6 +497,7 @@
 
   var STR = {
     fa: {
+      pnSeat: 'بازیکن {n}', pnRename: 'نام بازیکن {n}', pnShared: 'این نام در همه‌ی بازی‌ها برای همین جایگاه می‌ماند.',
       appName: 'چوگان', home: 'خانه', daily: 'روزانه', league: 'لیگ',
       achievements: 'دستاوردها', profile: 'پروفایل', settings: 'تنظیمات',
       play: 'بازی', resume: 'ادامه', newGame: 'بازی تازه', again: 'دوباره',
@@ -510,6 +548,7 @@
       tutorial: 'آموزش', gotIt: 'فهمیدم', stars: 'ستاره'
     },
     en: {
+      pnSeat: 'Player {n}', pnRename: 'Player {n} name', pnShared: 'This name is kept for this seat in every game.',
       appName: 'Chogan', home: 'Home', daily: 'Daily', league: 'League',
       achievements: 'Awards', profile: 'Profile', settings: 'Settings',
       play: 'Play', resume: 'Resume', newGame: 'New game', again: 'Again',
@@ -560,6 +599,7 @@
       tutorial: 'How to play', gotIt: 'Got it', stars: 'stars'
     },
     pl: {
+      pnSeat: 'Gracz {n}', pnRename: 'Imię gracza {n}', pnShared: 'To imię zostaje dla tego miejsca we wszystkich grach.',
       appName: 'Chogan', home: 'Główna', daily: 'Dziennie', league: 'Liga',
       achievements: 'Osiągnięcia', profile: 'Profil', settings: 'Ustawienia',
       play: 'Graj', resume: 'Wznów', newGame: 'Nowa gra', again: 'Jeszcze raz',
@@ -610,6 +650,7 @@
       tutorial: 'Jak grać', gotIt: 'Rozumiem', stars: 'gwiazdki'
     },
     fr: {
+      pnSeat: 'Joueur {n}', pnRename: 'Nom du joueur {n}', pnShared: 'Ce nom est gardé pour cette place dans tous les jeux.',
       appName: 'Chogan', home: 'Accueil', daily: 'Défi', league: 'Ligue',
       achievements: 'Trophées', profile: 'Profil', settings: 'Réglages',
       play: 'Jouer', resume: 'Reprendre', newGame: 'Nouvelle partie', again: 'Rejouer',
@@ -660,6 +701,7 @@
       tutorial: 'Comment jouer', gotIt: 'Compris', stars: 'étoiles'
     },
     ar: {
+      pnSeat: 'اللاعب {n}', pnRename: 'اسم اللاعب {n}', pnShared: 'يبقى هذا الاسم لهذا المقعد في كل الألعاب.',
       appName: 'Chogan', home: 'الرئيسية', daily: 'يومي', league: 'الدوري',
       achievements: 'الجوائز', profile: 'الملف', settings: 'الإعدادات',
       play: 'العب', resume: 'تابع', newGame: 'لعبة جديدة', again: 'مرة أخرى',
@@ -710,6 +752,7 @@
       tutorial: 'طريقة اللعب', gotIt: 'فهمت', stars: 'نجوم'
     },
     hi: {
+      pnSeat: 'खिलाड़ी {n}', pnRename: 'खिलाड़ी {n} का नाम', pnShared: 'यह नाम हर खेल में इसी जगह के लिए रहता है।',
       appName: 'Chogan', home: 'होम', daily: 'रोज़ाना', league: 'लीग',
       achievements: 'पुरस्कार', profile: 'प्रोफ़ाइल', settings: 'सेटिंग्स',
       play: 'खेलें', resume: 'जारी रखें', newGame: 'नया खेल', again: 'फिर खेलें',
@@ -760,6 +803,7 @@
       tutorial: 'कैसे खेलें', gotIt: 'समझ आ गया', stars: 'सितारे'
     },
     ru: {
+      pnSeat: 'Игрок {n}', pnRename: 'Имя игрока {n}', pnShared: 'Это имя сохранится для этого места во всех играх.',
       appName: 'Chogan', home: 'Главная', daily: 'Задание дня', league: 'Лига',
       achievements: 'Награды', profile: 'Профиль', settings: 'Настройки',
       play: 'Играть', resume: 'Продолжить', newGame: 'Новая игра', again: 'Ещё раз',
@@ -810,6 +854,7 @@
       tutorial: 'Как играть', gotIt: 'Понятно', stars: 'звёзды'
     },
     pt: {
+      pnSeat: 'Jogador {n}', pnRename: 'Nome do jogador {n}', pnShared: 'Este nome fica para este lugar em todos os jogos.',
       appName: 'Chogan', home: 'Início', daily: 'Diário', league: 'Liga',
       achievements: 'Conquistas', profile: 'Perfil', settings: 'Configurações',
       play: 'Jogar', resume: 'Continuar', newGame: 'Novo jogo', again: 'De novo',
@@ -860,6 +905,7 @@
       tutorial: 'Como jogar', gotIt: 'Entendi', stars: 'estrelas'
     },
     zh: {
+      pnSeat: '玩家{n}', pnRename: '玩家{n}的名字', pnShared: '这个名字会在所有游戏中用于这个座位。',
       appName: 'Chogan', home: '主页', daily: '每日', league: '联赛',
       achievements: '成就', profile: '个人', settings: '设置',
       play: '开始', resume: '继续', newGame: '新游戏', again: '再来一局',
@@ -910,6 +956,7 @@
       tutorial: '玩法', gotIt: '明白了', stars: '星'
     },
     de: {
+      pnSeat: 'Spieler {n}', pnRename: 'Name von Spieler {n}', pnShared: 'Dieser Name gilt für diesen Platz in allen Spielen.',
       appName: 'Chogan', home: 'Start', daily: 'Täglich', league: 'Liga',
       achievements: 'Erfolge', profile: 'Profil', settings: 'Einstellungen',
       play: 'Spielen', resume: 'Weiter', newGame: 'Neues Spiel', again: 'Nochmal',
@@ -960,6 +1007,7 @@
       tutorial: 'Anleitung', gotIt: 'Verstanden', stars: 'Sterne'
     },
     es: {
+      pnSeat: 'Jugador {n}', pnRename: 'Nombre del jugador {n}', pnShared: 'Este nombre se guarda para este puesto en todos los juegos.',
       appName: 'Chogan', home: 'Inicio', daily: 'Diario', league: 'Liga',
       achievements: 'Logros', profile: 'Perfil', settings: 'Ajustes',
       play: 'Jugar', resume: 'Seguir', newGame: 'Nueva partida', again: 'Otra vez',
@@ -2474,6 +2522,40 @@
     }
   };
 
+  /* ======================================= player names on one phone (#1299) */
+  // Seat 1 is the profile name; seats 2 to 4 are the people passing the phone round. Some
+  // games let player 2 have a name and others did not, each kept its own copy, and a name
+  // typed in one game was missing in the next. One setting now holds them for every game.
+  function cleanNames(v) {
+    var out = {};
+    if (!isObj(v)) return out;
+    for (var seat = 2; seat <= 4; seat++) {
+      var n = cleanPlayerName(v[seat]);
+      if (n) out[seat] = n;
+    }
+    return out;
+  }
+  Chogan.players = {
+    max: NAME_MAX,
+    // the saved name of a seat, or '' so the game shows its own label ("Player 2", "White")
+    name: function (seat) {
+      var names = state.settings.playerNames;
+      return isObj(names) && typeof names[seat] === 'string' ? names[seat] : '';
+    },
+    set: function (seat, name) {
+      if (!(seat >= 2 && seat <= 4 && seat === Math.floor(seat))) return '';
+      // read the settings again first: another page open at the same time may have changed them
+      var fresh = appStore.get('settings', null);
+      if (isObj(fresh)) state.settings = Object.assign({}, DEFAULT_SETTINGS, fresh);
+      tidyState();
+      var names = cleanNames(state.settings.playerNames), n = cleanPlayerName(name);
+      if (n) names[seat] = n; else delete names[seat];
+      state.settings.playerNames = names;
+      saveSettings();
+      return n;
+    }
+  };
+
   /* ==================================================== اشتراک‌گذاری */
 
   // A shared record is only a challenge if the friend can open the game and try to beat it
@@ -3707,6 +3789,44 @@
       // بستن با Escape یا کلیک بیرون هم یعنی انصراف
       onClose: function () { if (!done && o.onCancel) o.onCancel(); }
     });
+  };
+
+  // The one way to name a seat on a shared phone (#1299). o.placeholder is the game's own
+  // label for that seat; o.onDone(name) runs after a save so the game can redraw.
+  ui.renamePlayer = function (seat, o) {
+    o = o || {};
+    var title = Chogan.t('pnRename', { n: Chogan.num(seat) });
+    var input = el('input', {
+      class: 'ch-field', type: 'text', value: Chogan.players.name(seat), maxlength: String(NAME_MAX),
+      placeholder: o.placeholder || Chogan.t('pnSeat', { n: Chogan.num(seat) }), 'aria-label': title,
+      autocomplete: 'off', spellcheck: 'false', dir: 'auto'
+    });
+    function save() {
+      var n = Chogan.players.set(seat, input.value);
+      if (o.onDone) o.onDone(n);
+    }
+    var m = ui.modal({
+      title: title,
+      body: [input, el('p', { class: 'ch-dim', style: { 'margin-top': 'var(--s-2)', 'font-size': '.9em' }, text: Chogan.t('pnShared') })],
+      actions: [{ label: Chogan.t('cancel') }, { label: Chogan.t('done'), kind: 'primary', onClick: save }]
+    });
+    input.addEventListener('keydown', function (e) {
+      // Enter saves; it must not also reach the game, where Enter plays a move
+      if (e.key !== 'Enter') return;
+      e.preventDefault(); e.stopPropagation();
+      m.close('action');
+      save();
+    });
+    // after the modal's own focus (40 ms) on its first button
+    setTimeout(function () { try { input.focus(); input.select(); } catch (e) { /* gone already */ } }, 60);
+    return m;
+  };
+  // Makes a player's box open that rename on a tap, the same in every game.
+  ui.renamable = function (node, seat, o) {
+    node.classList.add('ch-tap');
+    node.setAttribute('title', Chogan.t('pnRename', { n: Chogan.num(seat) }));
+    node.addEventListener('click', function () { ui.renamePlayer(seat, o); });
+    return node;
   };
 
   // the player's own Animations: Off, apart from the system preference
