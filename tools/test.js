@@ -2944,7 +2944,8 @@ function testFiles() {
 
   // Five languages wrapped onto two rows at every phone width, Español alone below (#291)
   const langCss = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const langPad = +((langCss.match(/\.ch-seg\.ch-langs button \{[^}]*padding-inline: (\d+)px/) || [])[1] || 99);
+  // a left/right pair since #1313 (padding-inline is dropped before Chrome 87)
+  const langPad = +((langCss.match(/\.ch-seg\.ch-langs button \{[^}]*padding-left: (\d+)px; padding-right: \1px/) || [])[1] || 99);
   ok(/function langPicker[\s\S]{0,250}classList\.add\([^)]*'ch-langs'/.test(menu) && langPad <= 6, 'the language picker uses narrow buttons so five languages fit one phone row (padding ' + langPad + ')');
   // A sixth language sat alone on a full-width second row (#542); the fixed column count
   // that fixed it overflowed with eleven (#1152), so tools/tests/lang-picker.js now checks
@@ -10397,7 +10398,7 @@ function testPeopleFilter() {
   // Measured in Playwright (#674): with Nunito's Latin, 7–10px of chip padding put the English
   // players row and the Polish categories on two lines at 360 and 390px; 6px fits them again.
   const css = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.css'), 'utf8');
-  const pads = [...css.matchAll(/\.ch-seg\.ch-cats button \{ padding-inline: (\d+)px; \}/g)].map((m) => +m[1]);
+  const pads = [...css.matchAll(/\.ch-seg\.ch-cats button \{ padding-left: (\d+)px; padding-right: \1px; \}/g)].map((m) => +m[1]);
   ok(/pchips\.classList\.add\('ch-seg--wrap', 'ch-cats', 'ch-people'\)/.test(html) && pads.length === 1 && pads[0] <= 6,
     'the category and players chips share one padding of at most 6px, at every width (' + pads.join(', ') + ')');
 }

@@ -20,7 +20,7 @@ module.exports = function (T) {
     // Nunito bold measures about 0.53em a letter (Português drew 67px at 14px in Chrome), so
     // 0.55em is a safe bound; a label's button adds its inline padding on both sides.
     const fsSm = +((css.match(/--fs-sm: (\d+)px;/) || [])[1] || 0);
-    const pad = +((css.match(/\.ch-seg\.ch-langs button \{[^}]*padding-inline: (\d+)px/) || [])[1] || 0);
+    const pad = +((css.match(/\.ch-seg\.ch-langs button \{[^}]*padding-left: (\d+)px; padding-right: \1px/) || [])[1] || 0);
     ok(fsSm > 0 && pad > 0, 'font size and padding read (' + fsSm + 'px, ' + pad + 'px)');
     const need = Math.max(...labels.map((l) => [...l].length * fsSm * 0.55 + 2 * pad));
     const min = fit ? +fit[1] : 0;
