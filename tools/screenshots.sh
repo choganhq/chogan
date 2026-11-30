@@ -3,6 +3,10 @@
 # Output goes straight into fastlane/metadata/android/*/images/phoneScreenshots/.
 # Usage: tools/screenshots.sh
 set -euo pipefail
+
+# Headless Chrome looks up Google update and sign-in hosts on every fresh profile; many runs
+# flooded the network's DNS (#1375). These pages are local, so nothing else is resolved.
+QUIET=(--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" --disable-background-networking --disable-component-update --no-first-run)
 cd "$(dirname "$0")/.."
 
 CHROME="${CHROME:-$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)}"
@@ -71,7 +75,7 @@ trap cleanup EXIT
 sleep 1
 
 shot() {
-  "$CHROME" --headless --disable-gpu --no-sandbox --hide-scrollbars \
+  "$CHROME" "${QUIET[@]}" --headless --disable-gpu --no-sandbox --hide-scrollbars \
     --virtual-time-budget=8000 --window-size=450,900 --force-device-scale-factor=2.4 \
     --screenshot="$OUT/$4/$1.png" \
     "http://127.0.0.1:$PORT/_shot.html?theme=$3&lang=$4${5:+&welcome=1}&to=$2" >/dev/null 2>&1
@@ -119,7 +123,7 @@ copy_to hi-IN hi
 copy_to ru-RU ru
 copy_to pt-BR pt
 mkdir -p fastlane/metadata/android/en-US/images
-"$CHROME" --headless --disable-gpu --no-sandbox --hide-scrollbars --virtual-time-budget=5000 \
+"$CHROME" "${QUIET[@]}" --headless --disable-gpu --no-sandbox --hide-scrollbars --virtual-time-budget=5000 \
   --window-size=1024,500 --screenshot="fastlane/metadata/android/en-US/images/featureGraphic.png" \
   "http://127.0.0.1:$PORT/_feature.html" >/dev/null 2>&1
 echo "  en-US/images/featureGraphic.png"
