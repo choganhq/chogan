@@ -3692,6 +3692,9 @@
   };
 
   ui.modal = function (o) {
+    var reads = readingNext;
+    readingNext = false;
+    if (reads) readingOpen();
     var scrim = el('div', { class: 'ch-scrim', role: 'dialog', 'aria-modal': 'true' });
     var box = el('div', { class: 'ch-modal' });
     if (o.title || o.closeButton) {
@@ -3724,7 +3727,8 @@
       setTimeout(function () { if (scrim.parentNode) scrim.parentNode.removeChild(scrim); }, 110);
       document.removeEventListener('keydown', onKey);
       // از هر مسیری که بسته شد — دکمه، ضربدر، Escape یا کلیک بیرون — یک بار صدا می‌خورد
-      if (o.onClose) o.onClose(via || 'action');
+      // a throwing onClose must not leave the game paused for good (#1366)
+      try { if (o.onClose) o.onClose(via || 'action'); } finally { if (reads) readingClosed(); }
     };
     if (o.actions && o.actions.length) {
       var row = el('div', { class: 'ch-modal__actions' });
@@ -4114,7 +4118,7 @@
     return pad;
   };
 
-  ui.help = function (title, rows) {
+  ui.help = function (title, rows, onClose) {
     var list = el('div', { class: 'ch-list' });
     rows.forEach(function (r) {
       list.appendChild(el('div', { class: 'ch-item' }, [
@@ -4125,12 +4129,13 @@
     return ui.modal({
       title: title,
       body: [list],
-      actions: [{ label: Chogan.t('done'), kind: 'primary' }]
+      actions: [{ label: Chogan.t('done'), kind: 'primary' }],
+      onClose: onClose
     });
   };
 
   // آموزش دو سه صفحه‌ای بار اول. بعداً از دکمه‌ی راهنما در دسترس است.
-  ui.tutorial = function (pages, onDone) {
+  ui.tutorial = function (pages, onDone, onClose) {
     var i = 0;
     var art = el('div', { class: 'ch-tut__art' });
     var h = el('h2', { class: 'ch-center' });
@@ -4181,7 +4186,8 @@
       ],
       dismissable: false,
       // back skips the tips, as the Skip button on the first card does
-      onBack: done
+      onBack: done,
+      onClose: onClose
     });
     var btns = m.box.querySelectorAll('.ch-modal__actions .ch-btn');
     leftBtn = btns[0]; nextBtn = btns[1];
@@ -4736,10 +4742,24 @@
   function firePause() { if (restoredElsewhere()) return; for (var i = 0; i < pauseHooks.length; i++) { try { pauseHooks[i](); } catch (e) { /* یکی خراب بود بقیه بمانند */ } } }
   function fireResume() { for (var i = 0; i < resumeHooks.length; i++) { try { resumeHooks[i](); } catch (e) { /* همان */ } } }
 
+  // The game clock kept running while the player read the rules (#1366). Help and tips now stop
+  // the game the way the background does; coming back from the background with them still open
+  // does not start it again.
+  var reading = 0;
+  function readingOpen() { reading++; if (reading === 1) firePause(); }
+  function readingClosed() { if (reading > 0 && --reading === 0 && !document.hidden) fireResume(); }
+  // #1366: every game opens its own help with ui.modal from the «?» button, not through
+  // ctx.showHelp, so the window that button opens is marked here and ui.modal counts it.
+  var readingNext = false;
+  function asReading(fn) {
+    return function () { readingNext = true; try { return fn.apply(this, arguments); } finally { readingNext = false; } };
+  }
+  Chogan.reading = function () { return reading > 0; };
+
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { firePause(); audioApi.stopMusic(0.25); }
     else if (restoredElsewhere()) global.location.reload();
-    else { fireResume(); if (state.settings.music && audioReady && music.moodName) audioApi.music(music.moodName); }
+    else { if (!reading) fireResume(); if (state.settings.music && audioReady && music.moodName) audioApi.music(music.moodName); }
   });
   global.addEventListener('pagehide', firePause);
   global.addEventListener('pageshow', function (e) {
@@ -4872,7 +4892,8 @@
           type: 'button',
           'aria-label': o.label
         }, [Chogan.icon(o.icon, 22)]);
-        b.addEventListener('click', function () { Chogan.feedback('tap'); o.onClick(b); });
+        var onClick = o.icon === 'help' ? asReading(o.onClick) : o.onClick;
+        b.addEventListener('click', function () { Chogan.feedback('tap'); onClick(b); });
         bar.appendChild(b);
         return b;
       },
@@ -4894,11 +4915,12 @@
       /* ---- آموزش و راهنما ---- */
       tutorialIfNew: function (pages) {
         if (store.get('tutSeen', false)) return false;
-        ui.tutorial(pages, function () { store.set('tutSeen', true); });
+        readingOpen();
+        ui.tutorial(pages, function () { store.set('tutSeen', true); }, readingClosed);
         return true;
       },
-      showTutorial: function (pages) { ui.tutorial(pages, function () { store.set('tutSeen', true); }); },
-      showHelp: function (rows) { ui.help(Chogan.t('help'), rows); },
+      showTutorial: function (pages) { readingOpen(); ui.tutorial(pages, function () { store.set('tutSeen', true); }, readingClosed); },
+      showHelp: function (rows) { readingOpen(); ui.help(Chogan.t('help'), rows, readingClosed); },
 
       /* ---- پایان یک دور ---- */
       finish: function (o) {

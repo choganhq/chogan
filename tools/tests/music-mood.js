@@ -22,6 +22,7 @@ module.exports = function (T) {
         state: { settings: { music: false } }, saveSettings() {}, SFX: {},
         AC: { state: 'running', resume() {} }, ensureAudio() { return ctx.AC; }, audioReady: true,
         now: () => 0, musBus: { gain }, scheduleMusic() {}, setInterval: () => 1, clearInterval() {},
+        reading: 0, // #1366: open help or tips; declared outside the slice
         fireResume() {}, firePause() {}, restoredElsewhere: () => false, global: { location: { reload() {} } },
         document: { hidden: false, addEventListener: (n, f) => { listeners[n] = f; } }
       };
