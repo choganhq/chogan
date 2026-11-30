@@ -43,7 +43,16 @@ module.exports = function (T) {
       ['ar', 'winsN', 'winsOne', 100, '100 انتصار'],
       ['en', 'winsN', 'winsOne', 2, '2 wins'],
       ['en', 'playedTimes', 'playedOnce', 1, 'played once'],
+      // Arabic «2 محلولة» had no noun and no agreement: the label form reads right at any count
+      ['ar', 'solvedN', 'solvedOne', 2, 'المحلولة: 2'],
+      ['ar', 'clearedN', 'clearedOne', 3, 'المُنجزة: 3'],
+      ['ru', 'winsN', 'winsOne', 1, 'Побед: 1'],
+      ['ru', 'winsN', 'winsOne', 2, 'Побед: 2'],
       ['ru', 'winsN', 'winsOne', 3, 'Побед: 3'],
+      ['ru', 'winsN', 'winsOne', 11, 'Побед: 11'],
+      ['ru', 'playedTimes', 'playedOnce', 1, 'сыграно один раз'],
+      ['ru', 'playedTimes', 'playedOnce', 2, 'сыграно раз: 2'],
+      ['ru', 'playedTimes', 'playedOnce', 11, 'сыграно раз: 11'],
       ['ru', 'playedTimes', 'playedOnce', 21, 'сыграно раз: 21'],
       ['pl', 'playedTimes', 'playedOnce', 5, 'rozegrano 5 razy'],
     ];
@@ -51,6 +60,13 @@ module.exports = function (T) {
       const got = read(l, many, one, n);
       ok(got === text, l + ' ' + many + ' at ' + n + ' reads «' + text + '» (' + got + ')');
     }
+    // a WebView without Intl.PluralRules keeps the single plural instead of breaking the menu
+    const old = { Intl: {}, C: Object.assign({}, ctx.C, { state: { settings: { lang: 'ar' } } }) };
+    old.C.t = (k, v) => { const save = ctx.C.state.settings.lang; ctx.C.state.settings.lang = 'ar'; try { return ctx.C.t(k, v); } finally { ctx.C.state.settings.lang = save; } };
+    vm.createContext(old);
+    let plain = null;
+    try { vm.runInContext(fnSrc + '\nthis.countT = countT;', old); plain = old.countT('winsN', 'winsOne', 3); } catch (e) { plain = 'threw: ' + e.message; }
+    ok(plain === '3 انتصار', 'without Intl.PluralRules Arabic falls back to the single plural (' + plain + ')');
     // an extra form is only ever a sibling of a count key, under an Intl category name
     const extra = [];
     for (const l of Object.keys(tables)) for (const k of Object.keys(tables[l])) { const m = /^(\w+)_(\w+)$/.exec(k); if (m) extra.push([l, m[1], m[2]]); }
