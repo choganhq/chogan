@@ -149,8 +149,7 @@ fi
 CHROME=$(find_chrome)
 [ -n "$CHROME" ] || { echo "dev.sh: Chrome not found; use --no-browser to run only the server" >&2; exit 2; }
 PROFILE=$(new_profile)
-# A person clicks links here, so only the background traffic is off
-"$CHROME" --disable-background-networking --disable-component-update --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check "$URL" >/dev/null 2>&1 &
+"$CHROME" "${QUIET[@]}" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check "$URL" >/dev/null 2>&1 &
 CHR=$!
 echo "Chrome opened with a fresh profile. Closing the window or Ctrl+C removes the server and the profile."
 wait "$CHR"
