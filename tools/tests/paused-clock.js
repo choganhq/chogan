@@ -33,11 +33,24 @@ module.exports = function (T) {
     // These shift their start (or stop their ticker) inside their own onPause/onResume, so they keep
     // the wall clock; the paused clock under them would take the pause off twice.
     const OWN = ['blockdrop', 'bridges', 'crazyeights', 'durak', 'freecell', 'ginrummy', 'gridlock', 'hues',
-      'jigsaw', 'klondike', 'koikoi', 'mahjong', 'maze', 'minesweeper', 'nainjaune', 'pairs', 'peak', 'petals',
+      'jigsaw', 'klondike', 'koikoi', 'maze', 'minesweeper', 'nainjaune', 'pairs', 'peak', 'petals',
       'quilt', 'shogi', 'sliding', 'speed', 'spider', 'sudoku', 'wayout', 'wordfall', 'xiangqi'];
+    // Every place a game reads the wall clock, counted. A search for clock-like names let a new
+    // `var t0 = Date.now()` clock through, and so did a pause hook that never stopped the shown
+    // countdown (#1382). Play time uses C.now(). A new read that is not play time (a bot's
+    // deadline, an animation, a seed), or one inside a game's own pause handling, raises its number
+    // here only after checking that no shown clock runs while the game is paused.
+    const WALL = {
+      apiary: 2, blockdrop: 4, bridges: 4, chess: 3, corners: 3, crazyeights: 7, durak: 6, fourfold: 2,
+      fourrow: 2, freecell: 6, ginrummy: 7, gridlock: 10, hillside: 2, hop: 2, hues: 7, jigsaw: 6,
+      klondike: 6, koikoi: 6, maze: 2, minesweeper: 7, motorush: 5, muncher: 1, nainjaune: 7,
+      nonogram: 2, numberdrop: 2, pairs: 7, peak: 6, petals: 5, piano: 6, pipes: 2, quilt: 3, senet: 2,
+      shogi: 8, sliding: 7, speed: 6, spider: 6, sudoku: 4, tanks: 1, wayout: 12, wordfall: 3,
+      xiangqi: 6
+    };
     const games = T.games();
     ok(games.length > 0, 'the catalogue lists games');
-    const timing = /startedAt|elapsed|runningSince|wonAt|\bstarted\b/;
+    const reads = (h) => (h.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n').match(/\bDate\.now\b|\bnew Date\b/g) || []).length;
     let onClock = 0;
     const wall = [], both = [], noHook = [];
     for (const g of games) {
@@ -47,12 +60,48 @@ module.exports = function (T) {
       const own = OWN.includes(g.id);
       if (own && !/C\.onPause\(/.test(h)) noHook.push(g.id);
       if (own && clock) both.push(g.id);
-      if (!own && h.split('\n').some((l) => timing.test(l) && /Date\.now\(\)/.test(l))) wall.push(g.id);
+      if (reads(h) !== (WALL[g.id] || 0)) wall.push(g.id + ' ' + reads(h) + ' not ' + (WALL[g.id] || 0));
     }
     ok(onClock >= 74, 'games time their play with the paused clock (' + onClock + ')');
-    ok(wall.length === 0, 'no game times its play with the wall clock unless its own pause hook manages it (' + wall.join(', ') + ')');
+    ok(wall.length === 0, 'no game reads the wall clock in a place nobody checked against the pause (' + wall.join(', ') + ')');
     ok(noHook.length === 0, 'every game that manages its own clock has a pause hook (' + noHook.join(', ') + ')');
     ok(both.length === 0, 'no game uses both its own clock handling and the paused clock (' + both.join(', ') + ')');
+    countdown();
+  }
+  // #1382: Mahjong's timed countdown, run as shipped against a paused core clock.
+  function countdown() {
+    const h = fs.readFileSync(path.join(ROOT, 'www/games/mahjong/index.html'), 'utf8');
+    const fns = (/\n  function timeLeft\(\)[^]*?(?=\n  function layoutSize)/.exec(h) || [''])[0];
+    const auto = (/\n  ctx\.autosave\(function \(\) \{[^]*?\n  \}\);/.exec(h) || [''])[0];
+    ok(fns.length > 0 && auto.length > 0, 'Mahjong has a countdown and an autosave to run');
+    let wall = 0, clock = 0, reading = false, toasts = 0, saver = null;
+    const badge = { textContent: '', classList: { toggle() {} } };
+    const sb = {
+      S: { timed: true, layout: 'turtle', done: false, history: [1], startedAt: 0 },
+      TIME_LIMIT: { turtle: 900000 }, timeUpShown: false, prefs: {},
+      top: { querySelector: () => badge }, document: { hidden: false },
+      Date: { now: () => wall },
+      C: { now: () => clock, reading: () => reading, time: (ms) => String(ms), t: (k) => k, ui: { toast: () => { toasts++; } } },
+      ctx: { autosave: (fn) => { saver = fn; } }
+    };
+    vm.createContext(sb);
+    vm.runInContext(fns + auto + '\nthis.tick = tickClock;', sb);
+    wall = clock = 2000; sb.tick();
+    ok(badge.textContent === '898000', 'the countdown runs while playing (' + badge.textContent + ')');
+    reading = true; wall += 5000; sb.tick();
+    ok(badge.textContent === '898000', 'the countdown stands still while the rules are open (' + badge.textContent + ')');
+    const first = saver().s.elapsed;
+    wall += 5000;
+    const second = saver().s.elapsed;
+    ok(first === 2000 && second === 2000, 'every autosave during one pause keeps the same time spent (' + first + ', ' + second + ')');
+    // time ran out between the last tick and the pause
+    clock = 900500; wall += 900000; sb.tick();
+    ok(toasts === 0, 'no "Time is up" over the rules');
+    reading = false; sb.document.hidden = true; sb.tick();
+    ok(toasts === 0, 'no "Time is up" while the app is in the background');
+    sb.document.hidden = false; sb.tick(); sb.tick();
+    ok(toasts === 1, '"Time is up" shows once, when the player is back (' + toasts + ')');
+    ok(/\n  C\.onResume\(tickClock\);/.test(h), 'the countdown is redrawn on resume');
   }
   return { testPausedClock };
 };
