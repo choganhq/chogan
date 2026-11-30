@@ -8200,7 +8200,10 @@ function testMenu() {
     t: (k, p) => '<' + k + '>' + (p && p.n !== undefined ? '(' + p.n + ')' : ''), num: (n) => String(n), time: (n) => 't' + n
   };
   let bestLine = () => undefined;
-  try { bestLine = vm.runInNewContext('(function (C) { ' + menu.slice(at, end) + ' return bestLine; })', {})(fakeC); }
+  // the singular/plural helper beside bestLine goes in too (#1353)
+  const countT = (/^  function countT\(many, one, n\) \{.*\}$/m.exec(menu) || [''])[0];
+  ok(countT.length > 0, 'the count helper is found');
+  try { bestLine = vm.runInNewContext('(function (C) { ' + countT + menu.slice(at, end) + ' return bestLine; })', {})(fakeC); }
   catch (e) { ok(false, 'bestLine اجرا نشد: ' + e.message); }
   ok(bestLine({ id: 'new-game' }) === '<winsN>(2)', 'بازی بدون خط مخصوص شمار بردهایش را نشان می‌دهد');
   ok(bestLine({ id: 'no-wins' }) === '<winsN>(0)', 'بازی بی‌برد هم مثل قبلِ نقطه‌بازی «۰ برد» نشان می‌دهد');
