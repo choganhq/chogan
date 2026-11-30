@@ -10,6 +10,8 @@ module.exports = function (T) {
     const kw = html.match(/\.kk-wrap \{ --cw: [^;]+; --tw: [^;]+; --kw: clamp\((\d+)px, ([^;]+), (\d+)px\);/);
     ok(!!kw && +kw[1] >= 26, 'portrait piles are at least 26px wide (' + (kw ? kw[1] : 'none') + ')');
     ok(!!kw && /100cqh/.test(kw[2]), 'portrait piles shrink on a short screen, so the hand stays on it');
+    // the first draft reserved 560px for bigger piles and shrank the desktop hand from 84px to 70px
+    ok(/\.kk-wrap \{ --cw: clamp\(40px, min\(11\.5cqw, \(100cqh - 400px\) \/ 2\.2\), 84px\);/.test(html) && !!kw && +kw[3] <= 32, 'the hand keeps its size: piles stop at 32px, as on a desktop before');
     // a tap or Enter opens the captures at full size, with a close button
     const fn = html.match(/function showCaps\(p\) \{[\s\S]*?\n  \}/);
     ok(!!fn, 'a function shows one side\'s captured cards');
