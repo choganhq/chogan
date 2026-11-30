@@ -4738,9 +4738,17 @@
   Chogan.onPause = function (fn) { pauseHooks.push(fn); };
   Chogan.onResume = function (fn) { resumeHooks.push(fn); };
 
+  // #1378: 37 games timed a game with Date.now() and had no pause hook, so their clock ran on
+  // while the rules were open or the app was in the background. Chogan.now() stands still
+  // between a pause and its resume; a game measures play time with it instead.
+  var pausedSince = 0, pausedTotal = 0;
+  Chogan.now = function () { return (pausedSince || Date.now()) - pausedTotal; };
+  function clockStop() { if (!pausedSince) pausedSince = Date.now(); }
+  function clockGo() { if (pausedSince) { pausedTotal += Date.now() - pausedSince; pausedSince = 0; } }
+
   // a page whose data was replaced by an import must not autosave its old game over it
-  function firePause() { if (restoredElsewhere()) return; for (var i = 0; i < pauseHooks.length; i++) { try { pauseHooks[i](); } catch (e) { /* یکی خراب بود بقیه بمانند */ } } }
-  function fireResume() { for (var i = 0; i < resumeHooks.length; i++) { try { resumeHooks[i](); } catch (e) { /* همان */ } } }
+  function firePause() { clockStop(); if (restoredElsewhere()) return; for (var i = 0; i < pauseHooks.length; i++) { try { pauseHooks[i](); } catch (e) { /* یکی خراب بود بقیه بمانند */ } } }
+  function fireResume() { clockGo(); for (var i = 0; i < resumeHooks.length; i++) { try { resumeHooks[i](); } catch (e) { /* همان */ } } }
 
   // The game clock kept running while the player read the rules (#1366). Help and tips now stop
   // the game the way the background does; coming back from the background with them still open
@@ -4766,6 +4774,9 @@
     if (!e.persisted) return;
     // back from the cache after an import elsewhere: its scripts hold the old profile
     if (restoredElsewhere()) { global.location.reload(); return; }
+    // pagehide stopped the play clock; not every browser sends a visible visibilitychange after a
+    // restore from the cache, so start it here, or the timer would stand still for good (#1378).
+    if (!document.hidden && !reading) clockGo();
     Chogan.reloadState();
     Chogan.keepAwake.refresh();
     if (Chogan.onRestore) Chogan.onRestore();

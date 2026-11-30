@@ -13,7 +13,7 @@ module.exports = function (T) {
     const stale = list.filter((g) => !/^\d{4}-\d{2}-\d{2}$/.test(g.updated || ''));
     ok(stale.length === 0, 'every game has an updated date' + (stale.length ? ': ' + stale.map((g) => g.id).join(', ') : ''));
     const by = Object.fromEntries(list.map((g) => [g.id, g.updated]));
-    ok(by.wrigglers === '2026-11-09', 'Wrigglers carries the day of its light theme (' + by.wrigglers + ')');
+    ok(by.wrigglers >= '2026-11-09', 'Wrigglers carries the day of its light theme (' + by.wrigglers + ')');
     ok(by.doubles >= '2026-11-09', 'Doubles carries the day of its arrow pad (' + by.doubles + ')');
     ok(by.jigsaw >= '2026-11-10', 'Jigsaw carries the day of its crop fix (' + by.jigsaw + ')');
     ok(by.minesweeper >= '2026-11-10', 'Minesweeper carries the day of its tap fix (' + by.minesweeper + ')');
