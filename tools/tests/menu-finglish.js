@@ -48,6 +48,14 @@ module.exports = function (T) {
     ok(!lost.length, 'شطرنج stays in the list at every step of «shatranj»' + (lost.length ? ' (lost at ' + lost.join(', ') + ')' : ''));
     const sha = games.filter((g) => sb.m(g, 'sha')).map((g) => g.id).sort().join();
     ok(sha === 'chess,shelem,shogi,xiangqi', '«sha» finds the names that start with ش (' + sha + ')');
+    // the same gap one letter before sh, ch, kh: «jahes» lost جهش until «jahesh»
+    const half = [['jahes', 'hop'], ['khamoos', 'lights'], ['lolekes', 'pipes'], ['ajors', 'breakout'], ['ramzs', 'mastermind'], ['mik', 'peg']];
+    const gone = half.filter(([q, id]) => !sb.m(games.find((g) => g.id === id), q)).map(([q, id]) => q + ' → ' + id);
+    ok(!gone.length, 'a name typed up to the first letter of sh, ch or kh is still found' + (gone.length ? ' (lost: ' + gone.join(', ') + ')' : ''));
+    // a one-letter start must be typed as a sound (sh, ch, kh); doubles and vowel+consonant
+    // brought a dozen unrelated games on the first draft of this change
+    const noisy = ['gg', 'pp', 'dh', 'qq', 'ag', 'ug'].map((q) => [q, games.filter((g) => sb.m(g, q)).length]).filter(([, n]) => n > 7);
+    ok(!noisy.length, 'two letters that make one consonant do not pull in every name starting with it' + (noisy.length ? ' (' + noisy.map((x) => x.join(': ')).join(', ') + ')' : ''));
   }
   return { testMenuFinglish, testMenuFinglishPrefix };
 };
