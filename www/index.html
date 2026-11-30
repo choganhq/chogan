@@ -518,28 +518,38 @@
     if (!/^[a-z\s'-]+$/.test(q) || /(.)\1\1/.test(q)) return [];
     q = q.replace(/[\s'-]/g, '');
     var out = [];
-    [['X', 'X'], ['k', 'ks']].forEach(function (v) {
+    // a word typed up to the first letter of sh, ch, kh, zh or gh («jahes», «khamoos») is
+    // also read as if that sound were complete, or the name vanished for one letter (#1355)
+    var qs = /[sckzg]$/.test(q) ? [q, q + 'h'] : [q];
+    qs.forEach(function (q) { [['X', 'X'], ['k', 'ks']].forEach(function (v) {
       var s = skel(q.replace(/ch/g, 'C').replace(/sh/g, 'S').replace(/kh/g, v[0]).replace(/zh/g, 'Z').replace(/gh/g, 'g')
         .replace(/q/g, 'g').replace(/c/g, 'k').replace(/x/g, v[1]).replace(/[aeiouyvwh]/g, ''));
       if (s && out.indexOf(s) < 0) out.push(s);
-    });
+    }); });
     return out;
   }
   function gameMatches(g, q) {
-    var lats = latSkeletons(q);
+    var q0 = q, lats = latSkeletons(q);
     q = fold(q);
     if (!q) return true;
-    if ([g.id].concat(Object.keys(g.name).map(function (k) { return g.name[k]; }))
+    // tags are words a player searches by that are not in the name, like «ماشین» for the
+    // three driving games (#1357); like names, every language's tags are searched
+    var tags = [];
+    Object.keys(g.tags || {}).forEach(function (k) { tags = tags.concat(g.tags[k]); });
+    if ([g.id].concat(Object.keys(g.name).map(function (k) { return g.name[k]; }), tags)
       .some(function (n) { return fold(n).indexOf(q) >= 0; })) return true;
     if (!lats.length || !g.name.fa) return false;
     // matched from the start of a word, or «pasur» found پاسور and also تپه‌سوار; a skeleton
     // of one or two letters would match half the menu, so it must be the whole rest of the
-    // name from a word on (سه‌تایی is only «st»)
+    // name from a word on (سه‌تایی is only «st»), or the start of the name: typing «shatranj»
+    // lost شطرنج at sh, sha and shat (#1355). A start of one letter counts only when it was
+    // typed as sh, ch, kh, zh or gh; «gg», «ag» or «dh» would otherwise bring a dozen games.
     var words = g.name.fa.split(/[\s\u200c]+/).map(faSkeleton);
+    var start = /^(sh|ch|kh|zh|gh)/.test(fold(q0));
     return lats.some(function (lat) {
       return words.some(function (w, i) {
         var tail = skel(words.slice(i).join(''));
-        return lat.length >= 3 ? tail.indexOf(lat) === 0 : w === lat || tail === lat;
+        return lat.length >= 3 || (i === 0 && (lat.length >= 2 || start)) ? tail.indexOf(lat) === 0 : w === lat || tail === lat;
       });
     });
   }
@@ -869,11 +879,11 @@
       var still = r.top < 0 || r.bottom > window.innerHeight || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (Math.abs(top) > 2) search.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
     });
-    searchIn.addEventListener('keydown', function (e) {
-      // Esc starts the list over: the text, and the category and players chips too, so a
-      // card-games-for-one filter does not hide games after the search is gone (#1330)
-      if (e.key !== 'Escape' || !(searchIn.value || cat !== 'all' || people !== 'all')) return;
-      e.preventDefault();
+    // Esc starts the list over: the text, and the category and players chips too, so a
+    // card-games-for-one filter does not hide games after the search is gone (#1330).
+    // It is kept outside the field too: with the focus on a chip or a card, Esc did nothing (#1354).
+    escReset = function () {
+      if (!searchIn.isConnected || !(searchIn.value || cat !== 'all' || people !== 'all')) return false;
       searchIn.value = '';
       cat = people = C.state.settings.gameCat = C.state.settings.gamePeople = 'all';
       C.store.set('settings', C.state.settings);
@@ -881,7 +891,12 @@
         Array.prototype.forEach.call(row.querySelectorAll('button'), function (b, i) { b.setAttribute('aria-selected', i === 0 ? 'true' : 'false'); });
       });
       onSearch();
+      return true;
+    };
+    searchIn.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && escReset()) e.preventDefault();
     });
+    escFocus = function () { if (searchIn.isConnected) searchIn.focus({ preventScroll: true }); };
     var search = el('div', { class: 'ch-search', role: 'search' }, [C.icon('search', 18), searchIn, clearBtn]);
     function drawGames() {
       box.innerHTML = '';
@@ -2401,6 +2416,8 @@
     var m = /^Digit([1-5])$/.exec(e.code || '');
     return m && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey ? m[1] - 1 : -1;
   }
+  // set by the games list while it is built; false when there is nothing to clear (#1354)
+  var escReset = null, escFocus = function () {};
   // a dialog or the welcome screen covers the menu: its keys must not act behind it (#1216)
   function covered() { return !!(wHost || document.querySelector('.ch-scrim')); }
   // WebViews before Chrome 86 throw a SyntaxError on ':focus-visible', so every arrow key on
@@ -2421,6 +2438,18 @@
     }
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || covered()) return;
     var cur = document.activeElement;
+    // a field you type in keeps its own Esc (the search field handled it already); a checkbox,
+    // a slider or a button does not, or Esc would still do nothing there (#1354)
+    var typing = !!cur && (cur.isContentEditable || /^(TEXTAREA|SELECT)$/.test(cur.tagName) ||
+      (cur.tagName === 'INPUT' && !/^(button|submit|reset|checkbox|radio|range|color|file|image)$/.test(cur.type)));
+    if (e.key === 'Escape' && escReset && !typing) {
+      if (escReset()) {
+        e.preventDefault();
+        // the list is drawn again, so a focused card is gone; keep the keyboard in the menu
+        if (!document.activeElement || document.activeElement === document.body) escFocus();
+      }
+      return;
+    }
     var inMenu = !!cur && cur !== document.body && (app.contains(cur) || navIn.contains(cur));
     var card = inMenu && cur.classList.contains('ch-kbnav');
     // a button the mouse focused keeps the arrows scrolling the page, as before
