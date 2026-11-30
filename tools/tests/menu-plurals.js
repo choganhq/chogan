@@ -55,7 +55,15 @@ module.exports = function (T) {
       ['ru', 'playedTimes', 'playedOnce', 11, 'сыграно раз: 11'],
       ['ru', 'playedTimes', 'playedOnce', 21, 'сыграно раз: 21'],
       ['pl', 'playedTimes', 'playedOnce', 5, 'rozegrano 5 razy'],
+      ['ru', 'playedTimes', 'playedOnce', 3, 'сыграно раз: 3'],
+      ['ar', 'solvedN', 'solvedOne', 3, 'المحلولة: 3'],
+      ['ar', 'solvedN', 'solvedOne', 11, 'المحلولة: 11'],
+      ['ar', 'clearedN', 'clearedOne', 2, 'المُنجزة: 2'],
+      ['ar', 'clearedN', 'clearedOne', 11, 'المُنجزة: 11'],
     ];
+    for (const k of ['solvedN', 'clearedN']) {
+      for (const n of [2, 3, 11]) want.push(['ru', k, k.replace('N', 'One'), n, tables.ru[k].split('{n}').join(String(n))]);
+    }
     for (const [l, many, one, n, text] of want) {
       const got = read(l, many, one, n);
       ok(got === text, l + ' ' + many + ' at ' + n + ' reads «' + text + '» (' + got + ')');
