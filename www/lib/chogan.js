@@ -3727,8 +3727,8 @@
       setTimeout(function () { if (scrim.parentNode) scrim.parentNode.removeChild(scrim); }, 110);
       document.removeEventListener('keydown', onKey);
       // از هر مسیری که بسته شد — دکمه، ضربدر، Escape یا کلیک بیرون — یک بار صدا می‌خورد
-      if (o.onClose) o.onClose(via || 'action');
-      if (reads) readingClosed();
+      // a throwing onClose must not leave the game paused for good (#1366)
+      try { if (o.onClose) o.onClose(via || 'action'); } finally { if (reads) readingClosed(); }
     };
     if (o.actions && o.actions.length) {
       var row = el('div', { class: 'ch-modal__actions' });

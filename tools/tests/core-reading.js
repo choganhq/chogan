@@ -35,7 +35,7 @@ module.exports = function (T) {
     // the window that button opens, and that window pauses the game until it closes
     ok(/var onClick = o\.icon === 'help' \? asReading\(o\.onClick\) : o\.onClick;/.test(src), 'the game bar\'s help button opens its window as reading');
     ok(/ui\.modal = function \(o\) \{\n\s*var reads = readingNext;\n\s*readingNext = false;\n\s*if \(reads\) readingOpen\(\);/.test(src)
-      && /if \(o\.onClose\) o\.onClose\(via \|\| 'action'\);\n\s*if \(reads\) readingClosed\(\);/.test(src), 'a window opened from the help button pauses until it closes');
+      && /try \{ if \(o\.onClose\) o\.onClose\(via \|\| 'action'\); \} finally \{ if \(reads\) readingClosed\(\); \}/.test(src), 'a window opened from the help button pauses until it closes');
     const fnSrc = (/\n  function asReading\(fn\) \{[^]*?\n  \}\n/.exec(src) || [''])[0];
     const sb2 = { readingNext: false };
     vm.createContext(sb2);
@@ -56,6 +56,22 @@ module.exports = function (T) {
     ok(games.length > 0, 'the catalogue lists games');
     const direct = games.filter((g) => /C\.ui\.(help|tutorial)\(/.test(fs.readFileSync(path.join(ROOT, 'www/games', g.id, 'index.html'), 'utf8'))).map((g) => g.id);
     ok(direct.length === 0, 'no game opens help or tips around the core (' + direct.join(', ') + ')');
+    // the rules and the background can both pause before a single resume; a game that moves its
+    // pause mark on the second pause loses the time between the two (Shogi and Xiangqi did)
+    const marks = [];
+    const moved = games.filter((g) => {
+      const h = fs.readFileSync(path.join(ROOT, 'www/games', g.id, 'index.html'), 'utf8');
+      const at = h.indexOf('C.onPause(');
+      if (at < 0) return false;
+      const body = h.slice(at, h.indexOf('});', at));
+      const m = /([\w.]+) = Date\.now\(\)/.exec(body);
+      if (!m) return false;
+      marks.push(g.id);
+      return body.indexOf('if (!' + m[1] + ')') < 0;
+    }).map((g) => g.id);
+    ok(marks.length > 0 && moved.length === 0, 'a second pause keeps the first pause mark (' + marks.length + ' games mark it; moved: ' + moved.join(', ') + ')');
+    const close = (/\n  ui\.modal = function \(o\) \{[^]*?\n  \};\n/.exec(src) || [''])[0];
+    ok(/try \{ if \(o\.onClose\)/.test(close), 'a help window whose onClose throws still ends the pause');
   }
   return { testReadingPausesGame };
 };
