@@ -7130,7 +7130,7 @@ function testFitScreen() {
 function testTutorialBack() {
   head('Core: the how-to-play cards go back as well as forward (#598)');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
-  const a = core.indexOf('  ui.tutorial = function (pages, onDone) {'), b = core.indexOf('\n  };\n', a);
+  const a = core.indexOf('  ui.tutorial = function (pages, onDone, onClose) {'), b = core.indexOf('\n  };\n', a);
   ok(a > 0 && b > a, 'ui.tutorial found in the core');
   if (!(a > 0 && b > a)) return;
   const make = () => { const n = { textContent: '', innerHTML: '', kids: [], on: {}, appendChild(k) { n.kids.push(k); }, addEventListener(t, f) { n.on[t] = f; } }; return n; };
