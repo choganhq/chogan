@@ -9,6 +9,10 @@
 #   unreadable games.json left the page list empty and printed success without
 #   checking a single page. Both were green (#53).
 set -uo pipefail
+
+# Headless Chrome looks up Google update and sign-in hosts on every fresh profile; many runs
+# flooded the network's DNS (#1375). These pages are local, so nothing else is resolved.
+QUIET=(--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" --disable-background-networking --disable-component-update --no-first-run)
 cd "$(dirname "$0")/.."
 
 cannot() { echo "browser-check: cannot test: $1" >&2; exit 2; }
@@ -33,8 +37,16 @@ fi
 EXPECTED=$(printf '%s\n' "$PAGES" | grep -c .)
 [ "$EXPECTED" -ge 2 ] || cannot "Page list is shorter than the menu plus one game ($EXPECTED) — check games.json"
 
+# One test run at a time on a machine: several at once, each already using every core,
+# took the load on a 4-core host past 50 (#1375). tools/test.js takes the same lock and
+# sets CHOGAN_TEST_LOCK so the runs it starts itself don't wait for their parent.
+if [ -z "${CHOGAN_TEST_LOCK:-}" ] && command -v flock >/dev/null 2>&1; then
+  exec 9>>"${CHOGAN_LOCK_FILE:-/tmp/chogan-tests.lock}"
+  flock -n 9 || { echo "browser-check: waiting for another test run to finish"; flock 9; }
+fi
+
 PORT="${PORT:-8731}"
-python3 -m http.server "$PORT" -d www --bind 127.0.0.1 >/dev/null 2>&1 &
+python3 -m http.server "$PORT" -d www --bind 127.0.0.1 >/dev/null 2>&1 9>&- &
 SRV=$!
 TMP=$(mktemp -d)
 trap 'kill $SRV 2>/dev/null; rm -rf "$TMP"' EXIT
@@ -46,7 +58,7 @@ kill -0 "$SRV" 2>/dev/null || cannot "Local server did not start on port $PORT"
 # seconds and one retry; a page that hangs twice fails the run by name.
 LIMIT="${CHROME_TIMEOUT:-60}"
 load() {
-  timeout -k 5 "$LIMIT" "$CHROME" --headless --disable-gpu --no-sandbox --enable-logging=stderr --log-level=0 \
+  timeout -k 5 "$LIMIT" "$CHROME" "${QUIET[@]}" --headless --disable-gpu --no-sandbox --enable-logging=stderr --log-level=0 \
     --virtual-time-budget=6000 --window-size=420,900 \
     --dump-dom "http://127.0.0.1:$PORT/$1" >"$TMP/dom.html" 2>"$2"
 }

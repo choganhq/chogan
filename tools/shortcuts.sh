@@ -7,6 +7,10 @@
 # Run after adding or renaming a game; tools/test.js catches any mismatch.
 # Usage: tools/shortcuts.sh
 set -euo pipefail
+
+# Headless Chrome looks up Google update and sign-in hosts on every fresh profile; many runs
+# flooded the network's DNS (#1375). These pages are local, so nothing else is resolved.
+QUIET=(--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" --disable-background-networking --disable-component-update --no-first-run)
 cd "$(dirname "$0")/.."
 
 CHROME="${CHROME:-$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)}"
@@ -28,7 +32,7 @@ for id in $ids; do
   [ -f "$svg" ] || { echo "shortcuts.sh: missing $svg" >&2; exit 1; }
   printf '<!doctype html><style>html,body{margin:0;background:transparent}img{display:block}</style><img src="file://%s" width="192" height="192">' "$svg" > "$TMP/$id.html"
   rm -f "$png"
-  "$CHROME" --headless --disable-gpu --hide-scrollbars --no-first-run --user-data-dir="$TMP/profile" \
+  "$CHROME" "${QUIET[@]}" --headless --disable-gpu --hide-scrollbars --no-first-run --user-data-dir="$TMP/profile" \
     --default-background-color=00000000 --window-size=192,192 \
     --screenshot="$PWD/$png" "file://$TMP/$id.html" >/dev/null 2>&1
   [ -s "$png" ] || { echo "shortcuts.sh: $png was not created" >&2; exit 1; }

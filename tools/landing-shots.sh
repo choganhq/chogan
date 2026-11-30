@@ -5,6 +5,10 @@
 # Writes worker/landing/public/shots/{fa,en}-dark-*.webp and the dark entries of
 # worker/landing/shots-data.js. Own server on port 8771; stops only its own PIDs.
 set -euo pipefail
+
+# Headless Chrome looks up Google update and sign-in hosts on every fresh profile; many runs
+# flooded the network's DNS (#1375). These pages are local, so nothing else is resolved.
+QUIET=(--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" --disable-background-networking --disable-component-update --no-first-run)
 cd "$(dirname "$0")/.."
 CHROME="${CHROME:-$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)}"
 [ -n "$CHROME" ] || { echo "Chrome not found" >&2; exit 2; }
@@ -37,7 +41,7 @@ PAGES=("index.html" "games%2Fhokm%2Findex.html" "games%2Feightball%2Findex.html"
 rm -f "$SHOTS"/*-dark-*.webp
 for lang in fa en; do
   for i in 1 2 3 4 5 6; do
-    "$CHROME" --headless --disable-gpu --no-sandbox --hide-scrollbars --virtual-time-budget=8000 \
+    "$CHROME" "${QUIET[@]}" --headless --disable-gpu --no-sandbox --hide-scrollbars --virtual-time-budget=8000 \
       --window-size=450,900 --force-device-scale-factor=2.4 --screenshot="$OUT/$lang-$i.png" \
       "http://127.0.0.1:$PORT/_shot.html?lang=$lang&to=${PAGES[$((i-1))]}" >/dev/null 2>&1
     [ -s "$OUT/$lang-$i.png" ] || { echo "no screenshot for $lang $i" >&2; exit 1; }
