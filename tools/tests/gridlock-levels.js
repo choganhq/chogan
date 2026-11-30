@@ -45,5 +45,31 @@ module.exports = function (T) {
     const found = LOCALE_CODES.filter((c) => /chooseLevel: '[^']+'/.test(block(c)));
     ok(LOCALE_CODES.length > 0 && found.length === LOCALE_CODES.length, '«Choose a level» in every language (' + found.length + '/' + LOCALE_CODES.length + ')');
   }
-  return { testGridlockLevels };
+  // #1361 also asked to look at other level games: Breakout, Claw, Pachinko, Pegfall and Star Raid
+  // already had a level list; Way Out did not, so it gets the same badge and list (without stars).
+  function testWayOutLevels() {
+    head('Way Out: choose an earlier level (#1361)');
+    const E = loadEngine('wayout', 'WayOutEngineFactory');
+    const html = fs.readFileSync(path.join(ROOT, 'www/games/wayout/index.html'), 'utf8');
+    ok(typeof E.openLevels === 'function' && typeof E.nextLevel === 'function', 'the engine lists the open levels and the next level');
+    const P = E.progress();
+    ok(typeof E.openLevels === 'function' && E.openLevels(P).join() === '1', 'a new player has level 1 only');
+    for (let L = 1; L <= 4; L++) E.levelDone(P, L);
+    const open = typeof E.openLevels === 'function' ? E.openLevels(P) : [];
+    ok(open.length === P.level && open[0] === 1 && open[open.length - 1] === P.level, 'every level up to the one reached is open (' + open.join() + ', reached ' + P.level + ')');
+    const before = JSON.stringify(P);
+    E.levelDone(P, 2);
+    ok(JSON.stringify(P) === before, 'clearing level 2 again changes nothing in the progress record');
+    ok(typeof E.nextLevel === 'function' && E.nextLevel(P, 2) === 3 && E.nextLevel(P, P.level) === P.level, 'Next follows the replayed level and never passes the level reached');
+    ok(/class: 'ch-badge ch-badge--accent wo-lvbtn', type: 'button'/.test(html) && /lb\.addEventListener\('click', showLevels\)/.test(html),
+      'the level badge is a button that opens the level list');
+    ok(/onAgain: S\.daily \? null : function \(\) \{ newGame\(next\); \}/.test(html), 'Next level opens the level after the one just played');
+    ok(/resume\.level >= 1 && resume\.level <= prog\.level/.test(html), 'a replayed level in progress is resumed, not dropped');
+    ok(/if \(!S \|\| S\.daily \|\| S\.done\) return;/.test(html), 'the daily board has no level list');
+    ok(/C\.keyIs\(e, 'l'\)/.test(html), 'L opens the level list from the keyboard');
+    const block = (c) => (new RegExp('\\n      ' + c + ': \\{\\n([^]*?)\\n      \\}').exec(html) || ['', ''])[1];
+    const found = LOCALE_CODES.filter((c) => /chooseLevel: '[^']+'/.test(block(c)));
+    ok(LOCALE_CODES.length > 0 && found.length === LOCALE_CODES.length, '«Choose a level» in every language (' + found.length + '/' + LOCALE_CODES.length + ')');
+  }
+  return { testGridlockLevels, testWayOutLevels };
 };
