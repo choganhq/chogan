@@ -32,6 +32,7 @@ module.exports = function (T) {
     const ctx = {
       Chogan: { t: (k) => k, feedback() {}, icon: node, isRtl: () => false },
       ui: {}, el: node, setTimeout: () => 0, global: { CloseWatcher },
+      readingNext: false, readingOpen() {}, readingClosed() {}, // #1366: the reading count lives outside the slice
       document: { body: node(), addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [] }
     };
     vm.createContext(ctx);
