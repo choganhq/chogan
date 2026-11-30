@@ -4774,6 +4774,9 @@
     if (!e.persisted) return;
     // back from the cache after an import elsewhere: its scripts hold the old profile
     if (restoredElsewhere()) { global.location.reload(); return; }
+    // pagehide stopped the play clock; not every browser sends a visible visibilitychange after a
+    // restore from the cache, so start it here, or the timer would stand still for good (#1378).
+    if (!document.hidden && !reading) clockGo();
     Chogan.reloadState();
     Chogan.keepAwake.refresh();
     if (Chogan.onRestore) Chogan.onRestore();
