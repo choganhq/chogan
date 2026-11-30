@@ -49,7 +49,11 @@ module.exports = function (T) {
     // the menu page
     const menu = read('www/index.html');
     const menuEn = blocks(menu, 'en')[0] || '', menuAr = blocks(menu, 'ar')[0] || '';
-    ok(menuEn.length > 0 && keys(menuAr) === keys(menuEn), 'the menu has every string in Arabic');
+    // Arabic adds plural forms of English keys (winsN_two, winsN_few …, #1371)
+    const pluralKeys = keys(menuAr).split(',').filter((k) => /_(zero|two|few|many)$/.test(k));
+    const enKeys = keys(menuEn).split(',');
+    ok(menuEn.length > 0 && keys(menuAr).split(',').filter((k) => !pluralKeys.includes(k)).join(',') === keys(menuEn), 'the menu has every string in Arabic');
+    ok(pluralKeys.length > 0 && pluralKeys.every((k) => enKeys.includes(k.replace(/_[a-z]+$/, ''))), 'each Arabic plural form belongs to an English key (' + pluralKeys.join(',') + ')');
 
     // games.json and each game's page
     const games = JSON.parse(read('www/games.json')).games;

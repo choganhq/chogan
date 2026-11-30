@@ -3519,7 +3519,8 @@ function testLocales() {
       if (c === 'en') continue;
       const d = dict(c);
       if (!d) { ok(c !== 'fa', f + ': دیکشنری ' + c + ' اختیاری است'); continue; }
-      const stray = [...d].filter((k) => !en.has(k));
+      // plural forms of en keys are fine (#1371)
+      const stray = [...d].filter((k) => !en.has(k) && !(/_(zero|two|few|many)$/.test(k) && en.has(k.replace(/_[a-z]+$/, ''))));
       ok(stray.length === 0, f + ' · ' + c + ': کلید بی‌جفت ندارد' + (stray.length ? ' (' + stray.join(',') + ')' : ''));
     }
   }
@@ -8197,11 +8198,13 @@ function testMenu() {
   const fakeC = {
     stats: { get: () => ({ byGame }) },
     // the label's parameters show too, so a count passed into a template is checked as well (#352)
-    t: (k, p) => '<' + k + '>' + (p && p.n !== undefined ? '(' + p.n + ')' : ''), num: (n) => String(n), time: (n) => 't' + n
+    state: { settings: { lang: 'en' } },
+    // like C.t, a missing plural form gives its key (#1371)
+    t: (k, p) => /_(zero|one|two|few|many|other)$/.test(k) ? k : '<' + k + '>' + (p && p.n !== undefined ? '(' + p.n + ')' : ''), num: (n) => String(n), time: (n) => 't' + n
   };
   let bestLine = () => undefined;
-  // the singular/plural helper beside bestLine goes in too (#1353)
-  const countT = (/^  function countT\(many, one, n\) \{.*\}$/m.exec(menu) || [''])[0];
+  // the singular/plural helper beside bestLine goes in too (#1353, #1371)
+  const countT = (/^  var plural = null[\s\S]*?^  function countT\(many, one, n\) \{.*\}$/m.exec(menu) || [''])[0];
   ok(countT.length > 0, 'the count helper is found');
   try { bestLine = vm.runInNewContext('(function (C) { ' + countT + menu.slice(at, end) + ' return bestLine; })', {})(fakeC); }
   catch (e) { ok(false, 'bestLine اجرا نشد: ' + e.message); }
