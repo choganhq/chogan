@@ -5,6 +5,10 @@
 # Exit 0: every shot taken. 1: a shot is missing or empty. 2: cannot test (no
 # Chrome, busy port, unknown game).
 set -euo pipefail
+
+# Headless Chrome looks up Google update and sign-in hosts on every fresh profile; many runs
+# flooded the network's DNS (#1375). These pages are local, so nothing else is resolved.
+QUIET=(--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" --disable-background-networking --disable-component-update --no-first-run)
 cd "$(dirname "$0")/.."
 
 OUTDIR="${1:-}"; shift || true
@@ -43,7 +47,7 @@ sleep 1
 for id in "$@"; do
   # One profile per game, so one game's saved state never shows in the next
   rm -rf "$PROFILE"/*
-  "$CHROME" --headless --disable-gpu --no-sandbox --hide-scrollbars --no-first-run \
+  "$CHROME" "${QUIET[@]}" --headless --disable-gpu --no-sandbox --hide-scrollbars --no-first-run \
     --user-data-dir="$PROFILE" --virtual-time-budget=8000 \
     --window-size=420,840 --force-device-scale-factor=2 \
     --screenshot="$OUTDIR/$id.png" "http://127.0.0.1:$PORT/_tgshot.html?g=$id" >/dev/null 2>&1

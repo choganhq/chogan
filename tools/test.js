@@ -13,6 +13,8 @@ const { spawnSync, spawn } = require('child_process');
 const { Worker, isMainThread, workerData } = require('worker_threads');
 
 const ROOT = path.join(__dirname, '..');
+// One test run at a time on a machine (#1375)
+if (isMainThread && require.main === module) require('./one-run.js')();
 // زبان‌های اپ، به همان ترتیب جدول LOCALES در هسته
 const LOCALE_CODES = ['fa', 'en', 'zh', 'de', 'es', 'pl', 'fr', 'ar', 'hi', 'ru', 'pt'];
 let failures = 0;

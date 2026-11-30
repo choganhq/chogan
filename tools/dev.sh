@@ -19,6 +19,10 @@
 #
 # Kills only the process IDs it started itself, never by name.
 set -uo pipefail
+
+# Headless Chrome looks up Google update and sign-in hosts on every fresh profile; many runs
+# flooded the network's DNS (#1375). These pages are local, so nothing else is resolved.
+QUIET=(--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" --disable-background-networking --disable-component-update --no-first-run)
 cd "$(dirname "$0")/.."
 
 SEED=0; APP_LANG=fa; THEME=light; BROWSER=1; SELFTEST=0
@@ -107,7 +111,7 @@ HTML
   start_server
   probe() { # profile, query → marker value, or <none>, or <unreadable>
     local out
-    out=$("$CHROME" --headless=new --disable-gpu --no-sandbox --user-data-dir="$1" --virtual-time-budget=8000 \
+    out=$("$CHROME" "${QUIET[@]}" --headless=new --disable-gpu --no-sandbox --user-data-dir="$1" --virtual-time-budget=8000 \
       --dump-dom "http://127.0.0.1:$PORT/_dev/probe.html?$2" 2>/dev/null | grep -oE 'RESULT \{[^<]*\}' | head -n 1 | sed 's/&quot;/"/g')
     [ -n "$out" ] || { echo "<unreadable>"; return; }
     python3 -c 'import json,sys; v=json.loads(sys.argv[1][7:])["marker"]; print("<none>" if v is None else v)' "$out" 2>/dev/null || echo "<unreadable>"
@@ -145,7 +149,8 @@ fi
 CHROME=$(find_chrome)
 [ -n "$CHROME" ] || { echo "dev.sh: Chrome not found; use --no-browser to run only the server" >&2; exit 2; }
 PROFILE=$(new_profile)
-"$CHROME" --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check "$URL" >/dev/null 2>&1 &
+# A person clicks links here, so only the background traffic is off
+"$CHROME" --disable-background-networking --disable-component-update --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check "$URL" >/dev/null 2>&1 &
 CHR=$!
 echo "Chrome opened with a fresh profile. Closing the window or Ctrl+C removes the server and the profile."
 wait "$CHR"
