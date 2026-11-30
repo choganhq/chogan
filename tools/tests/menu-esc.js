@@ -26,7 +26,10 @@ module.exports = function (T) {
     const esc = doc.indexOf("e.key === 'Escape' && escReset");
     ok(esc > 0, 'the page handler runs the reset on Esc');
     ok(esc > doc.indexOf('covered())) return;'), 'not while a dialog covers the menu');
-    ok(/INPUT\|TEXTAREA\|SELECT/.test(doc.slice(esc, esc + 200)), 'another text field keeps its own Esc');
+    ok(/var typing = [^;]*isContentEditable[^;]*TEXTAREA\|SELECT[^;]*checkbox\|radio\|range[^;]*;/.test(doc) && /e\.key === 'Escape' && escReset && !typing/.test(doc),
+      'a field you type in keeps its own Esc; a checkbox, slider or button does not block it');
+    ok(/document\.activeElement === document\.body\) escFocus\(\)/.test(doc.slice(esc)) && /escFocus = function \(\) \{ if \(searchIn\.isConnected\) searchIn\.focus\(/.test(html),
+      'when the redrawn list drops the focused card, the keyboard lands in the search field');
     ok(/if \(!searchIn\.isConnected/.test(html), 'once the games list is gone (another tab), Esc does nothing');
   }
   return { testMenuEscResetsFilters, testMenuEscAnywhere };
