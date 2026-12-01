@@ -4583,9 +4583,9 @@
       try { return document.querySelectorAll(sel); } catch (e) { return []; }   // a selector this engine cannot parse
     }
     // cq units resolve against the nearest size container: the board slot or the game area
-    var cqDone = [], noMath = !ui.hasCssMath();
+    var cqDone = [], noMath = !ui.hasCssMath(), cqSig = '', cqMoved = false;
     function cqVars() {
-      var seen = [], stamp = {};
+      var seen = [], stamp = {}, written = {};
       cqRules.forEach(function (r) {
         if (!matches(r)) return;
         Array.prototype.forEach.call(select(r.sel), function (el) {
@@ -4610,6 +4610,7 @@
             }
             if (cur !== v) el.style.setProperty(name, v);
             mine[name] = v;
+            written[r.sel + ' ' + name + ' ' + v] = 1;
             (el.__chCqRun = el.__chCqRun || {})[name] = stamp;
           }
           if (seen.indexOf(el) < 0) seen.push(el);
@@ -4624,6 +4625,10 @@
         }
       });
       cqDone = seen;
+      // by rule and value, not by element: cards a game builds again must not count as new
+      var sig = Object.keys(written).sort().join(';');
+      cqMoved = sig !== cqSig;
+      cqSig = sig;
     }
     // The flex boxes with a gap: the rules found above, and the boxes a page builds with an
     // inline gap (el(…, { style: { gap: … } })). What the last pass wrote is taken back first,
@@ -4750,6 +4755,14 @@
       list.sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; });
       list.forEach(function (x) { fix(x.el, x.rule); });
       if (mo) mo.takeRecords();                          // our own writes need no second pass
+      // Card games lay their hand out from a measured card: while loading, and in their own
+      // resize handler, both before this pass. Nain Jaune's hand stayed 2px wide until
+      // something else happened to render it again (#1360), so they are told to do it now.
+      // The pass this queues finds the same values, so it sends nothing more.
+      if (cqMoved) {
+        cqMoved = false;
+        try { window.dispatchEvent(new Event('resize')); } catch (e) { /* the next real resize does it */ }
+      }
     }
     run.n = 1;
     function later() {
