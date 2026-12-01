@@ -10,6 +10,7 @@ export default {
   "ru": "Судоку",
   "pt": "Sudoku",
   "it": "Sudoku",
+  "el": "Σουντόκου",
   "zh": "数独",
   "de": "Sudoku",
   "es": "Sudoku"
@@ -24,6 +25,7 @@ export default {
   "ru": "Шахматы",
   "pt": "Xadrez",
   "it": "Scacchi",
+  "el": "Σκάκι",
   "zh": "国际象棋",
   "de": "Schach",
   "es": "Ajedrez"
@@ -38,6 +40,7 @@ export default {
   "ru": "Нарды",
   "pt": "Gamão",
   "it": "Backgammon",
+  "el": "Τάβλι",
   "zh": "双陆棋",
   "de": "Backgammon",
   "es": "Backgammon"
@@ -52,6 +55,7 @@ export default {
   "ru": "Хокм",
   "pt": "Hokm",
   "it": "Hokm",
+  "el": "Χοκμ",
   "zh": "霍克姆",
   "de": "Hokm",
   "es": "Hokm"
@@ -66,6 +70,7 @@ export default {
   "ru": "Пасур",
   "pt": "Pasur",
   "it": "Pasur",
+  "el": "Πασούρ",
   "zh": "帕苏尔",
   "de": "Pasur",
   "es": "Pasur"
@@ -80,6 +85,7 @@ export default {
   "ru": "Маджонг",
   "pt": "Mahjong",
   "it": "Mahjong",
+  "el": "Μαχτζόνγκ",
   "zh": "麻将接龙",
   "de": "Mahjong",
   "es": "Mahjong"
@@ -94,6 +100,7 @@ export default {
   "ru": "Сапёр",
   "pt": "Campo Minado",
   "it": "Campo minato",
+  "el": "Ναρκαλιευτής",
   "zh": "扫雷",
   "de": "Minesweeper",
   "es": "Buscaminas"
@@ -108,6 +115,7 @@ export default {
   "ru": "Японский кроссворд",
   "pt": "Nonograma",
   "it": "Nonogramma",
+  "el": "Νονόγραμμα",
   "zh": "数织",
   "de": "Nonogramm",
   "es": "Nonograma"
@@ -122,6 +130,7 @@ export default {
   "ru": "Шашки",
   "pt": "Damas",
   "it": "Dama",
+  "el": "Ντάμα",
   "zh": "西洋跳棋",
   "de": "Dame",
   "es": "Damas"
@@ -136,6 +145,7 @@ export default {
   "ru": "Лудо",
   "pt": "Ludo",
   "it": "Ludo",
+  "el": "Γκρινιάρης",
   "zh": "飞行棋",
   "de": "Ludo",
   "es": "Ludo"
@@ -150,6 +160,7 @@ export default {
   "ru": "Бильярд",
   "pt": "Sinuca",
   "it": "Palla 8",
+  "el": "Μπάλα 8",
   "zh": "八球",
   "de": "8-Ball",
   "es": "Bola 8"
@@ -164,6 +175,7 @@ export default {
   "ru": "Снукер",
   "pt": "Snooker",
   "it": "Snooker",
+  "el": "Σνούκερ",
   "zh": "斯诺克",
   "de": "Snooker",
   "es": "Snooker"
@@ -178,6 +190,7 @@ export default {
   "ru": "Двадцать одно",
   "pt": "Vinte e Um",
   "it": "Ventuno",
+  "el": "Εικοσιένα",
   "zh": "二十一点",
   "de": "Blackjack",
   "es": "Blackjack"
@@ -192,6 +205,7 @@ export default {
   "ru": "Косынка",
   "pt": "Paciência",
   "it": "Klondike",
+  "el": "Κλοντάικ",
   "zh": "克朗代克",
   "de": "Klondike",
   "es": "Solitario"
@@ -206,6 +220,7 @@ export default {
   "ru": "Паук",
   "pt": "Paciência Spider",
   "it": "Spider",
+  "el": "Αράχνη",
   "zh": "蜘蛛纸牌",
   "de": "Spider",
   "es": "Spider"
@@ -220,6 +235,7 @@ export default {
   "ru": "Защита башни",
   "pt": "Defesa de Torres",
   "it": "Difesa delle torri",
+  "el": "Άμυνα πύργων",
   "zh": "塔防",
   "de": "Turm­verteidigung",
   "es": "Defensa de torres"
@@ -234,6 +250,7 @@ export default {
   "ru": "Падающие блоки",
   "pt": "Chuva de Blocos",
   "it": "Pioggia di blocchi",
+  "el": "Πτώση κύβων",
   "zh": "落块",
   "de": "Blocksturz",
   "es": "Lluvia de bloques"
@@ -248,6 +265,7 @@ export default {
   "ru": "Гомоку",
   "pt": "Gomoku",
   "it": "Gomoku",
+  "el": "Γκομόκου",
   "zh": "五子棋",
   "de": "Gomoku",
   "es": "Gomoku"
@@ -262,6 +280,7 @@ export default {
   "ru": "Го",
   "pt": "Go",
   "it": "Go",
+  "el": "Γκο",
   "zh": "围棋",
   "de": "Go",
   "es": "Go"
@@ -276,6 +295,7 @@ export default {
   "ru": "Аэрохоккей",
   "pt": "Hóquei de Mesa",
   "it": "Air hockey",
+  "el": "Χόκεϊ αέρα",
   "zh": "桌上冰球",
   "de": "Airhockey",
   "es": "Air hockey"
@@ -290,6 +310,7 @@ export default {
   "ru": "Пинг-понг",
   "pt": "Pingue-Pongue",
   "it": "Ping pong",
+  "el": "Πινγκ πονγκ",
   "zh": "乒乓球",
   "de": "Pingpong",
   "es": "Ping-pong"
@@ -304,6 +325,7 @@ export default {
   "ru": "Выход",
   "pt": "Saída",
   "it": "Via d’uscita",
+  "el": "Έξοδος",
   "zh": "出路",
   "de": "Ausweg",
   "es": "Salida"
@@ -318,6 +340,7 @@ export default {
   "ru": "Пазл",
   "pt": "Quebra-Cabeça",
   "it": "Puzzle",
+  "el": "Παζλ",
   "zh": "拼图",
   "de": "Puzzle",
   "es": "Rompecabezas"
@@ -332,6 +355,7 @@ export default {
   "ru": "Манкала",
   "pt": "Mancala",
   "it": "Mancala",
+  "el": "Μανκάλα",
   "zh": "播棋",
   "de": "Mancala",
   "es": "Mancala"

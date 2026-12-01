@@ -335,6 +335,7 @@
       // Brazilian Portuguese; Portugal's pt-PT reads it far more easily than English
       if (/^pt\b|^pt-/.test(l)) return 'pt';
       if (/^it\b|^it-/.test(l)) return 'it';
+      if (/^el\b|^el-/.test(l)) return 'el';
       return 'en';
     } catch (e) { return 'fa'; }
   }
@@ -489,7 +490,9 @@
     // Brazilian Portuguese (#1091), Latin script, Nunito's Latin face covers its accents
     { code: 'pt', label: 'Português', dir: 'ltr', tag: 'pt-BR',   date: 'pt-BR' },
     // Italian (#1406), Latin script like Portuguese
-    { code: 'it', label: 'Italiano',  dir: 'ltr', tag: 'it',      date: 'it-IT' }
+    { code: 'it', label: 'Italiano',  dir: 'ltr', tag: 'it',      date: 'it-IT' },
+    // Greek (#1429): Nunito has no Greek, so it is drawn from the bundled Noto Sans Greek face
+    { code: 'el', label: 'Ελληνικά',  dir: 'ltr', tag: 'el',      date: 'el-GR' }
   ];
   function localeOf(code) {
     for (var i = 0; i < LOCALES.length; i++) if (LOCALES[i].code === code) return LOCALES[i];
@@ -967,6 +970,58 @@
       sun: 'D', mon: 'L', tue: 'M', wed: 'M', thu: 'G', fri: 'V', sat: 'S',
       unlocks: 'Temi e personaggi', unlockCost: 'Sblocca', owned: 'Sbloccato', apply: 'Scegli',
       tutorial: 'Come si gioca', gotIt: 'Ho capito', stars: 'stelle'
+    },
+    el: {
+      pnSeat: 'Παίκτης {n}', pnRename: 'Όνομα παίκτη {n}', pnShared: 'Αυτό το όνομα μένει σε αυτή τη θέση σε όλα τα παιχνίδια.',
+      appName: 'Chogan', home: 'Αρχική', daily: 'Ημερήσια', league: 'Λίγκα',
+      achievements: 'Διακρίσεις', profile: 'Προφίλ', settings: 'Ρυθμίσεις',
+      play: 'Παίξε', resume: 'Συνέχεια', newGame: 'Νέο παιχνίδι', again: 'Ξανά',
+      cardBack: 'Πλάτη φύλλων', backCarpet: 'Χαλί', backTermeh: 'Τερμέχ', cardSpeed: 'Ταχύτητα', speedSlow: 'Αργή', speedNormal: 'Κανονική', speedFast: 'Γρήγορη',
+      seatOne: 'Παίκτης 1',
+      menu: 'Μενού', back: 'Πίσω', undo: 'Αναίρεση', close: 'Κλείσιμο', cancel: 'Άκυρο', result: 'Αποτέλεσμα', seeBoard: 'Δες το ταμπλό',
+      saveImage: 'Αποθήκευση εικόνας', copyText: 'Αντιγραφή κειμένου',
+      updateReady: 'Μια νέα έκδοση είναι έτοιμη', updateNow: 'Ενημέρωση',
+      updRow: 'Ενημερώσεις', updCheck: 'Έλεγχος για ενημερώσεις', updChecking: 'Έλεγχος…', updLatest: 'Έχεις την τελευταία έκδοση.', updNew: 'Υπάρχει νέα έκδοση.', updFailed: 'Δεν ήταν δυνατός ο έλεγχος για ενημερώσεις. Δοκίμασε ξανά.', updDownloading: 'Η νέα έκδοση κατεβαίνει ακόμα. Δοκίμασε ξανά σε ένα λεπτό.',
+      updStore: 'Άνοιξε τη σελίδα στο κατάστημα', updStoreNote: 'Αυτή είναι η έκδοση που έχεις εγκαταστήσει. Άνοιξε τη σελίδα της εφαρμογής για να δεις αν υπάρχει νεότερη.',
+      installReady: 'Εγκατάστησε το Chogan ως εφαρμογή', installNow: 'Εγκατάσταση',
+      confirm: 'Επιβεβαίωση', done: 'OK', next: 'Επόμενο', skip: 'Παράλειψη',
+      start: 'Έναρξη', pause: 'Παύση', resumeGame: 'Συνέχεια', restart: 'Από την αρχή',
+      quit: 'Έξοδος στο μενού', help: 'Βοήθεια', share: 'Κοινοποίηση', copied: 'Αντιγράφηκε στο πρόχειρο', imageSaved: 'Αποθηκεύτηκε στη συλλογή σου',
+      best: 'Ρεκόρ', score: 'Σκορ', time: 'Χρόνος', coins: 'Κέρματα',
+      newBadge: 'Νέο', continueBadge: 'Συνέχεια', todayChallenge: 'Ημερήσια πρόκληση',
+      todayChallengeSub: 'Ένας νέος γρίφος κάθε μέρα, ίδιος για όλους',
+      won: 'Κέρδισες', lost: 'Έχασες', finished: 'Τέλος',
+      earned: 'Κέρδισες', weeklyPoints: 'Πόντοι εβδομάδας', tier: 'Κατηγορία',
+      promoted: 'Ανέβηκες', demoted: 'Υποβιβάστηκες', stayed: 'Κράτησες την κατηγορία σου',
+      bronze: 'Χάλκινη', silver: 'Ασημένια', gold: 'Χρυσή', diamond: 'Διαμαντένια', legend: 'Θρύλος',
+      seasonEnds: 'Η σεζόν τελειώνει σε', days: 'ημ', hours: 'ώ', minutes: 'λ',
+      rank: 'Θέση', points: 'Πόντοι', you: 'Εσύ',
+      playIn: 'Play Games: {name}', playOut: 'Play Games: δεν έχεις συνδεθεί', playSignIn: 'Σύνδεση',
+      offlineRivals: 'Αντίπαλοι εκτός σύνδεσης, φτιαγμένοι σε αυτή τη συσκευή',
+      playBoard: 'Εβδομαδιαία κατάταξη', playBoardIn: 'Πραγματικοί παίκτες στο Google Play Games. Οι πόντοι σου αυτής της εβδομάδας στέλνονται εκεί.', playBoardOut: 'Συνδέσου στο Play Games για να δεις πραγματικούς παίκτες.', playSeeAll: 'Δες τα όλα στο Play Games', playBoardEmpty: 'Κανένα σκορ ακόμα αυτή την εβδομάδα.',
+      streak: 'Σερί', dayStreak: 'μέρες στη σειρά', locked: 'Κλειδωμένο',
+      unlockedAt: 'Ξεκλειδώθηκε', totalPlays: 'Παιχνίδια', playTime: 'Χρόνος παιχνιδιού', thisWeek: 'Αυτή την εβδ.', lastWeek: 'Προηγ. εβδ.', weekMinutes: 'Χρόνος παιχνιδιού (λεπτά)', weekWins: 'Νίκες', weekDays: 'Μέρες παιχνιδιού', weekGames: 'Διαφορετικά παιχνίδια',
+      language: 'Γλώσσα', theme: 'Θέμα', themeAuto: 'Αυτόματο', themeLight: 'Φωτεινό', themeDark: 'Σκοτεινό', motion: 'Κινήσεις', motionAuto: 'Αυτόματα', motionOn: 'Ναι', motionOff: 'Όχι',
+      colors: 'Χρώματα', colorsDefault: 'Προεπιλογή', colorsPaper: 'Ζεστό χαρτί', colorsSlate: 'Ψυχρός σχιστόλιθος', colorsForest: 'Δάσος', colorsRose: 'Τριαντάφυλλο', colorsContrast: 'Υψηλή αντίθεση',
+      pattern: 'Φόντο μενού', patternNone: 'Απλό', patternDots: 'Πουά', patternStripes: 'Ρίγες', patternLattice: 'Δικτυωτό', patternGrid: 'Πλέγμα', patternWaves: 'Κύματα', patternRings: 'Κύκλοι',
+      sfx: 'Ηχητικά εφέ', music: 'Μουσική', haptics: 'Δόνηση', keepAwake: 'Οθόνη πάντα αναμμένη',
+      resetGame: 'Διαγραφή δεδομένων παιχνιδιού', resetAsk: 'Να διαγραφούν όλα τα δεδομένα αυτού του παιχνιδιού;',
+      resetWarn: 'Δεν αναιρείται.', resetDone: 'Διαγράφηκαν',
+      about: 'Σχετικά', version: 'Έκδοση', source: 'Πηγαίος κώδικας', commitHash: 'commit', license: 'Άδεια',
+      issuesList: 'Αναφορές και προτάσεις', reportForm: 'Ανάφερε ένα πρόβλημα ή μια ιδέα', reportNote: 'Η φόρμα μας ανοίγει στον περιηγητή και μας στέλνει την αναφορά ή την ιδέα σου.',
+      aboutText: 'Δωρεάν, ανοιχτού κώδικα, χωρίς διαφημίσεις και ιχνηλάτες, πλήρως εκτός σύνδεσης.',
+      appNamePlus: 'Chogan Plus', aboutTextPlus: 'Δωρεάν, χωρίς διαφημίσεις και αγορές μέσα στην εφαρμογή. Κάθε παιχνίδι λειτουργεί και εκτός σύνδεσης.',
+      name: 'Όνομα', country: 'Χώρα', optional: 'προαιρετικό',
+      hint: 'Υπόδειξη', hints: 'Υποδείξεις', notEnoughCoins: 'Δεν φτάνουν τα κέρματα', hintUsed: 'Χρησιμοποιήθηκε υπόδειξη',
+      coinsEarned: 'κέρματα κερδισμένα', playToEarn: 'Παίξε έναν γύρο για να κερδίσεις κέρματα',
+      keyboard: 'Πληκτρολόγιο', difficulty: 'Δυσκολία',
+      fullscreen: 'Πλήρης οθόνη', exitFullscreen: 'Έξοδος από πλήρη οθόνη',
+      easy: 'Εύκολο', medium: 'Μέτριο', hard: 'Δύσκολο', expert: 'Έμπειρος',
+      today: 'Σήμερα', dailyDone: 'Έγινε σήμερα', dailyOpen: 'Δεν παίχτηκε ακόμα',
+      emptyDaily: 'Τίποτα καταγεγραμμένο αυτή τη μέρα', noAchievements: 'Καμία διάκριση ακόμα',
+      sun: 'Κ', mon: 'Δ', tue: 'Τ', wed: 'Τ', thu: 'Π', fri: 'Π', sat: 'Σ',
+      unlocks: 'Θέματα και χαρακτήρες', unlockCost: 'Ξεκλείδωμα', owned: 'Ξεκλειδωμένο', apply: 'Επιλογή',
+      tutorial: 'Πώς παίζεται', gotIt: 'Κατάλαβα', stars: 'αστέρια'
     },
     zh: {
       pnSeat: '玩家{n}', pnRename: '玩家{n}的名字', pnShared: '这个名字会在所有游戏中用于这个座位。',

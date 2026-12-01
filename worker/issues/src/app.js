@@ -26,7 +26,7 @@ const CACHE_HOST = 'https://issues-cache.invalid/';
 export const LANGS = [
   ['fa', 'فارسی', 'rtl', 'fa-IR'], ['en', 'English', 'ltr', 'en-GB'], ['zh', '中文', 'ltr', 'zh-Hans'],
   ['de', 'Deutsch', 'ltr', 'de-DE'], ['es', 'Español', 'ltr', 'es-ES'], ['pl', 'Polski', 'ltr', 'pl-PL'],
-  ['fr', 'Français', 'ltr', 'fr-FR'], ['ar', 'العربية', 'rtl', 'ar-u-nu-latn'], ['hi', 'हिन्दी', 'ltr', 'hi-IN'], ['ru', 'Русский', 'ltr', 'ru-RU'], ['pt', 'Português', 'ltr', 'pt-BR'], ['it', 'Italiano', 'ltr', 'it-IT'],
+  ['fr', 'Français', 'ltr', 'fr-FR'], ['ar', 'العربية', 'rtl', 'ar-u-nu-latn'], ['hi', 'हिन्दी', 'ltr', 'hi-IN'], ['ru', 'Русский', 'ltr', 'ru-RU'], ['pt', 'Português', 'ltr', 'pt-BR'], ['it', 'Italiano', 'ltr', 'it-IT'], ['el', 'Ελληνικά', 'ltr', 'el-GR'],
 ];
 
 export const S = {
@@ -173,6 +173,18 @@ export const S = {
     refresh: 'L’elenco si aggiorna ogni cinque minuti. Il testo delle segnalazioni appare così come è stato scritto.',
     theme: 'Tema (automatico, chiaro, scuro)', langGo: 'Vai', back: 'Torna a Chogan', page: 'Pagina {n}',
     filter: 'Stato', labels: 'Etichette',
+  },
+  el: {
+    title: 'Αναφορές του Chogan', lead: 'Ένα αντίγραφο μόνο για ανάγνωση των δημόσιων αναφορών και προτάσεων του Chogan.',
+    report: 'Ανάφερε ένα πρόβλημα ή μια ιδέα', all: 'Όλες', open: 'Ανοιχτές', closed: 'Κλειστές',
+    stOpen: 'Ανοιχτή', stDone: 'Έγινε', stNotPlanned: 'Δεν προγραμματίζεται',
+    opened: 'Άνοιξε: {d}', closedOn: 'Έκλεισε: {d}', noBody: '(χωρίς περιγραφή)',
+    allOnGithub: 'Όλες οι αναφορές στο GitHub', newer: 'Νεότερες', older: 'Παλαιότερες', empty: 'Καμία αναφορά.',
+    error: 'Δεν ήταν δυνατή η φόρτωση της λίστας από το GitHub. Δοκίμασε ξανά σε λίγα λεπτά.',
+    stale: 'Το GitHub δεν απάντησε· αυτό είναι το τελευταίο αποθηκευμένο αντίγραφο.',
+    refresh: 'Η λίστα ανανεώνεται κάθε πέντε λεπτά. Το κείμενο των αναφορών εμφανίζεται όπως γράφτηκε.',
+    theme: 'Θέμα (αυτόματο, φωτεινό, σκοτεινό)', langGo: 'Μετάβαση', back: 'Πίσω στο Chogan', page: 'Σελίδα {n}',
+    filter: 'Κατάσταση', labels: 'Ετικέτες',
   },
 };
 

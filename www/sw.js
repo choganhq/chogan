@@ -30,7 +30,8 @@ const SHELL = [
   './fonts/vazirmatn-variable.woff2',
   './fonts/nunito-latin.woff2',
   './fonts/noto-devanagari.woff2',
-  './fonts/nunito-cyrillic.woff2'
+  './fonts/nunito-cyrillic.woff2',
+  './fonts/noto-greek.woff2'
 ];
 
 async function buildList() {
