@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>هرم — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* a card face in the dark theme is a step lighter than the surface, as in Klondike,
+     so the overlapping rows don't read as one dark block */
+  :root { --ch-pface: var(--c-surface); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ch-pface: var(--c-surface-3); } }
+  :root[data-theme="dark"] { --ch-pface: var(--c-surface-3); }
+
+  .py-wrap { flex: 1; min-height: 0; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
+  .py-top { display: flex; gap: var(--s-2); flex-wrap: wrap; justify-content: center; align-items: center; }
+  /* a table is a physical thing: the stock sits on the left in every language */
+  .py-board { direction: ltr; position: relative; flex: 1; min-height: 0; width: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .py-slot {
+    position: absolute; left: 0; top: 0; width: var(--cw); aspect-ratio: 5 / 7; box-sizing: border-box; border-radius: 8px;
+    border: 2px dashed var(--c-line); display: grid; place-items: center; color: var(--c-text-faint); font-size: calc(var(--cw) * .42);
+  }
+  .py-slot--stock { cursor: pointer; border-style: solid; }
+  .py-slot--stock .ch-icon { pointer-events: none; }
+  .py-count { position: absolute; left: 0; top: 0; min-width: 22px; padding: 1px 6px; box-sizing: border-box; border-radius: 999px; text-align: center;
+    background: var(--game); color: var(--game-ink, #fff); font-size: 12px; font-weight: 800; pointer-events: none; z-index: 900; }
+  .py-card { position: absolute; left: 0; top: 0; width: var(--cw); aspect-ratio: 5 / 7; transition: transform var(--py-move, 200ms) var(--ease); }
+  .py-card > .ch-pcard { --pw: var(--cw); position: absolute; top: 0; right: 0; bottom: 0; left: 0; cursor: pointer; transition: transform 120ms var(--ease); }
+  .py-card > .ch-pback { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: var(--cw); }
+  .py-card--down > .ch-pcard, .py-card:not(.py-card--down) > .ch-pback { display: none; }
+  .py-card--still { transition: none; }
+  /* the picked card rises and takes the game's ring, so the second tap has a clear partner to find */
+  .py-card--sel > .ch-pcard { transform: translateY(-6px); box-shadow: 0 0 0 3px var(--game), var(--sh-2); }
+  .py-focus { position: absolute; left: 0; top: 0; width: var(--cw); aspect-ratio: 5 / 7; border-radius: 8px; box-sizing: border-box;
+    border: 3px solid var(--game); pointer-events: none; display: none; }
+  .py-cascade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; z-index: 5000; }
+  .py-gear .ch-icon { pointer-events: none; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function PyramidEngineFactory() {
+  // A card is rank * 4 + suit, as in Chogan.cards: rank 0 is the ace, 12 the king.
+  // The pyramid has 7 rows, row r holds r + 1 cards, and card (r, i) is covered by
+  // (r + 1, i) and (r + 1, i + 1). Its index is r(r + 1)/2 + i.
+  var ROWS = 7, N = 28, PASSES = [3, 0];
+  function rowOf(i) { var r = 0; while ((r + 1) * (r + 2) / 2 <= i) r++; return r; }
+  function colOf(i) { var r = rowOf(i); return i - r * (r + 1) / 2; }
+  var KIDS = [];
+  for (var q = 0; q < N; q++) { var rq = rowOf(q); KIDS.push(rq === ROWS - 1 ? null : [q + rq + 1, q + rq + 2]); }
+  // CONE[i][j]: card j lies on top of card i (directly or through others), so the two
+  // can never be a pair: i is not free while j is there.
+  var CONE = [];
+  for (var a = N - 1; a >= 0; a--) {
+    CONE[a] = {};
+    if (KIDS[a]) KIDS[a].forEach(function (k) { CONE[a][k] = 1; for (var x in CONE[k]) CONE[a][x] = 1; });
+  }
+  function value(c) { return (c >> 2) + 1; }
+
+  function shuffled(rnd) {
+    var d = [];
+    for (var c = 0; c < 52; c++) d.push(c);
+    for (var k = 51; k > 0; k--) { var j = Math.floor(rnd() * (k + 1)); var t = d[k]; d[k] = d[j]; d[j] = t; }
+    return d;
+  }
+  // passes: how many times the player may go through the stock; 0 means no limit.
+  function deal(rnd, passes) {
+    var d = shuffled(rnd);
+    return { py: d.slice(0, N), gone: d.slice(0, N).map(function () { return 0; }), stock: d.slice(N).reverse(), waste: [],
+      pass: 1, passes: PASSES.indexOf(passes) >= 0 ? passes : 3, hist: [], undos: 0 };
+  }
+  function clone(S) {
+    var o = {};
+    for (var k in S) o[k] = Array.isArray(S[k]) ? S[k].slice() : S[k];
+    return o;
+  }
+  function exposed(S, i) {
+    if (S.gone[i]) return false;
+    var k = KIDS[i];
+    return !k || (S.gone[k[0]] === 1 && S.gone[k[1]] === 1);
+  }
+  // A spot is a pyramid index 0..27 or 'w' for the top of the waste.
+  function cardAt(S, s) {
+    if (s === 'w') return S.waste.length ? S.waste[S.waste.length - 1] : -1;
+    return typeof s === 'number' && s >= 0 && s < N && exposed(S, s) ? S.py[s] : -1;
+  }
+  function free(S) {
+    var out = [];
+    for (var i = 0; i < N; i++) if (exposed(S, i)) out.push(i);
+    if (S.waste.length) out.push('w');
+    return out;
+  }
+  function canPair(S, a, b) {
+    if (a === b) return false;
+    var x = cardAt(S, a), y = cardAt(S, b);
+    return x >= 0 && y >= 0 && value(x) + value(y) === 13;
+  }
+  function canKing(S, a) { var x = cardAt(S, a); return x >= 0 && value(x) === 13; }
+  function canDraw(S) { return S.stock.length > 0; }
+  function canRecycle(S) { return !S.stock.length && S.waste.length > 0 && (S.passes === 0 || S.pass < S.passes); }
+  function legal(S, m) {
+    if (!m) return false;
+    if (m.t === 'king') return canKing(S, m.a);
+    if (m.t === 'pair') return canPair(S, m.a, m.b);
+    if (m.t === 'draw') return canDraw(S);
+    if (m.t === 'recycle') return canRecycle(S);
+    return false;
+  }
+  // Every move is recorded with what it took, so undo puts back exactly that.
+  function play(S, m) {
+    if (!legal(S, m)) return false;
+    var h = { t: m.t };
+    if (m.t === 'king' || m.t === 'pair') {
+      var spots = m.t === 'king' ? [m.a] : [m.a, m.b];
+      h.s = spots.slice();
+      spots.forEach(function (s) { if (s === 'w') h.w = S.waste.pop(); else S.gone[s] = 1; });
+    } else if (m.t === 'draw') S.waste.push(S.stock.pop());
+    else { S.stock = S.waste.reverse(); S.waste = []; S.pass++; }
+    S.hist.push(h);
+    return true;
+  }
+  function undo(S) {
+    var h = S.hist.pop();
+    if (!h) return false;
+    if (h.s) h.s.forEach(function (s) { if (s === 'w') S.waste.push(h.w); else S.gone[s] = 0; });
+    else if (h.t === 'draw') S.stock.push(S.waste.pop());
+    else { S.waste = S.stock.reverse(); S.stock = []; S.pass--; }
+    S.undos++;
+    return true;
+  }
+  function cleared(S) { var n = 0; for (var i = 0; i < N; i++) n += S.gone[i]; return n; }
+  function won(S) { return cleared(S) === N; }
+  // Removals first: a king or a pair. The order is what the solver tries.
+  function moves(S) {
+    var out = [], f = free(S), i, j;
+    for (i = 0; i < f.length; i++) if (canKing(S, f[i])) out.push({ t: 'king', a: f[i] });
+    for (i = 0; i < f.length; i++) for (j = i + 1; j < f.length; j++) if (canPair(S, f[i], f[j])) out.push({ t: 'pair', a: f[i], b: f[j] });
+    if (canDraw(S)) out.push({ t: 'draw' });
+    else if (canRecycle(S)) out.push({ t: 'recycle' });
+    return out;
+  }
+  function stuck(S) { return !won(S) && moves(S).length === 0; }
+  // Nothing can ever be taken away again: no king or pair now, and no card still to
+  // come through the stock is a king or a partner for a free card. With no pass limit
+  // the stock never runs dry, so `stuck` alone would never end a lost deal.
+  function hopeless(S) {
+    if (won(S)) return false;
+    var f = free(S), i;
+    for (i = 0; i < f.length; i++) if (canKing(S, f[i])) return false;
+    for (i = 0; i < f.length; i++) for (var j = i + 1; j < f.length; j++) if (canPair(S, f[i], f[j])) return false;
+    var coming = S.stock.slice();
+    // the waste under its top comes round again only while a pass is left
+    if (S.passes === 0 || S.pass < S.passes) coming = coming.concat(S.waste.slice(0, -1));
+    var need = {};
+    for (i = 0; i < N; i++) if (exposed(S, i)) need[13 - value(S.py[i])] = 1;
+    for (i = 0; i < coming.length; i++) if (value(coming[i]) === 13 || need[value(coming[i])]) return false;
+    return true;
+  }
+  // The solver works on bit masks, not on the game's arrays: pyramid card i is bit i
+  // of `g` once gone, and the cards still to come through the stock are a list D in
+  // drawing order, with bit j of `r` set once D[j] has been paired away. `p` cards of
+  // the current pass have been drawn, so the waste is D[0..p) less the paired ones.
+  // The first version searched the arrays and took about 60,000 positions a deal,
+  // far too slow for a daily deal built on the phone.
+  var KMASK = [], CMASK = [];
+  for (var u = 0; u < N; u++) {
+    KMASK[u] = KIDS[u] ? (1 << KIDS[u][0]) | (1 << KIDS[u][1]) : 0;
+    var cm = 0;
+    for (var x in CONE[u]) cm |= 1 << +x;
+    CMASK[u] = cm;
+  }
+  var ALL = (1 << N) - 1;
+  // Depth-first search with a memo of positions already met. A king is always taken
+  // at once: it pairs with nothing, so leaving it can never help. A position where a
+  // card left in the pyramid has no partner left outside the cards lying on it is
+  // dead, and is not searched further.
+  function solve(S0, limit) {
+    var D = S0.waste.slice(), k, i, j;
+    for (k = S0.stock.length - 1; k >= 0; k--) D.push(S0.stock[k]);
+    var M = D.length, py = S0.py, pv = py.map(value), dv = D.map(value);
+    var g = 0, r = 0, p = S0.waste.length, pass = S0.pass, passes = S0.passes;
+    for (i = 0; i < N; i++) if (S0.gone[i]) g |= 1 << i;
+    var seen = new Set(), nodes = 0, path = [];
+    function top() { for (var q = p - 1; q >= 0; q--) if (!(r & (1 << q))) return q; return -1; }
+    function next() { for (var q = p; q < M; q++) if (!(r & (1 << q))) return q; return -1; }
+    function open(q) { return !(g & (1 << q)) && (g & KMASK[q]) === KMASK[q]; }
+    function dead() {
+      var left = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], q;
+      for (q = 0; q < M; q++) if (!(r & (1 << q))) left[dv[q]]++;
+      for (q = 0; q < N; q++) if (!(g & (1 << q))) left[pv[q]]++;
+      for (q = 0; q < N; q++) {
+        if (g & (1 << q) || pv[q] === 13) continue;
+        var need = 13 - pv[q], n = left[need];
+        if (!n) return true;
+        var c = CMASK[q] & ~g;
+        for (var z = q + 1; c && z < N; z++) if (c & (1 << z)) { if (pv[z] === need) n--; c &= ~(1 << z); }
+        if (n <= 0) return true;
+      }
+      return false;
+    }
+    function go() {
+      if ((g & ALL) === ALL) return true;
+      if (++nodes > limit) return false;
+      var key = g * 16777216 + r + '|' + p + '|' + (passes ? pass : 0);
+      if (seen.has(key)) return false;
+      // marked on entry: a position already on the path is a loop, not progress
+      seen.add(key);
+      if (dead()) return false;
+      var f = [], t = top(), q, ok;
+      for (q = 0; q < N; q++) if (open(q)) f.push(q);
+      // a king anywhere is the only move worth trying
+      for (q = 0; q < f.length; q++) if (pv[f[q]] === 13) {
+        g |= 1 << f[q]; path.push({ t: 'king', a: f[q] }); ok = go(); if (ok) return true; path.pop(); g &= ~(1 << f[q]); return false;
+      }
+      if (t >= 0 && dv[t] === 13) {
+        r |= 1 << t; path.push({ t: 'king', a: 'w' }); ok = go(); if (ok) return true; path.pop(); r &= ~(1 << t); return false;
+      }
+      for (q = 0; q < f.length; q++) {
+        for (var z = q + 1; z < f.length; z++) if (pv[f[q]] + pv[f[z]] === 13) {
+          var m = (1 << f[q]) | (1 << f[z]);
+          g |= m; path.push({ t: 'pair', a: f[q], b: f[z] }); if (go()) return true; path.pop(); g &= ~m;
+          if (nodes > limit) return false;
+        }
+        if (t >= 0 && pv[f[q]] + dv[t] === 13) {
+          g |= 1 << f[q]; r |= 1 << t; path.push({ t: 'pair', a: f[q], b: 'w' }); if (go()) return true; path.pop(); g &= ~(1 << f[q]); r &= ~(1 << t);
+          if (nodes > limit) return false;
+        }
+      }
+      var n = next();
+      if (n >= 0) {
+        var p0 = p; p = n + 1; path.push({ t: 'draw' }); if (go()) return true; path.pop(); p = p0;
+      } else if (t >= 0 && (!passes || pass < passes)) {
+        var p1 = p; p = 0; pass++; path.push({ t: 'recycle' }); if (go()) return true; path.pop(); p = p1; pass--;
+      }
+      return false;
+    }
+    var won = go();
+    return { solved: won, path: won ? path : null, nodes: nodes, gaveUp: !won && nodes > limit };
+  }
+  // A deal the solver can win; the first of a fixed number of tries from the same
+  // seed, so a daily deal is the same for everyone.
+  var TRIES = 40, SOLVE_LIMIT = 3000;
+  function winnableDeal(rnd, passes) {
+    var first = null;
+    for (var n = 0; n < TRIES; n++) {
+      var S = deal(rnd, passes);
+      if (!first) first = S;
+      if (solve(S, SOLVE_LIMIT).solved) { S.tries = n + 1; return S; }
+    }
+    first.tries = 0;
+    return first;
+  }
+  function validState(S) {
+    if (!S || typeof S !== 'object' || !Array.isArray(S.py) || !Array.isArray(S.gone) || !Array.isArray(S.stock) ||
+      !Array.isArray(S.waste) || !Array.isArray(S.hist)) return false;
+    if (S.py.length !== N || S.gone.length !== N || PASSES.indexOf(S.passes) < 0) return false;
+    if (typeof S.pass !== 'number' || S.pass < 1 || (S.passes && S.pass > S.passes) || typeof S.undos !== 'number') return false;
+    var seen = {}, all = S.py.concat(S.stock, S.waste), i;
+    for (i = 0; i < S.hist.length; i++) {
+      var h = S.hist[i];
+      if (!h || ['king', 'pair', 'draw', 'recycle'].indexOf(h.t) < 0) return false;
+      if (h.w !== undefined) all.push(h.w);
+    }
+    if (all.length !== 52) return false;
+    for (i = 0; i < 52; i++) {
+      var c = all[i];
+      if (typeof c !== 'number' || c < 0 || c > 51 || c !== Math.floor(c) || seen[c]) return false;
+      seen[c] = 1;
+    }
+    for (i = 0; i < N; i++) {
+      if (S.gone[i] !== 0 && S.gone[i] !== 1) return false;
+      // a card cannot be gone while a card covering it is still there
+      if (S.gone[i] && KIDS[i] && (!S.gone[KIDS[i][0]] || !S.gone[KIDS[i][1]])) return false;
+    }
+    // the history must undo back to a fresh deal: nothing gone, nothing drawn, pass 1
+    var T = clone(S);
+    while (T.hist.length) {
+      var top = T.hist[T.hist.length - 1];
+      if (top.t === 'draw' && !T.waste.length) return false;
+      if (top.t === 'recycle' && (T.waste.length || T.pass < 2)) return false;
+      if (top.s && top.s.some(function (s) { return s !== 'w' && (typeof s !== 'number' || s < 0 || s >= N || !T.gone[s]); })) return false;
+      undo(T);
+    }
+    return T.waste.length === 0 && T.pass === 1 && cleared(T) === 0;
+  }
+  return { ROWS: ROWS, N: N, PASSES: PASSES, TRIES: TRIES, SOLVE_LIMIT: SOLVE_LIMIT, rowOf: rowOf, colOf: colOf, KIDS: KIDS, value: value,
+    deal: deal, clone: clone, exposed: exposed, cardAt: cardAt, free: free, canPair: canPair, canKing: canKing, canDraw: canDraw,
+    canRecycle: canRecycle, legal: legal, play: play, undo: undo, cleared: cleared, won: won, moves: moves, stuck: stuck, hopeless: hopeless,
+    solve: solve, winnableDeal: winnableDeal, validState: validState };
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = PyramidEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = PyramidEngineFactory();
+  var ACCENT = '#483327';
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'pyramid',
+    name: { fa: 'هرم', en: 'Pyramid', zh: '金字塔', de: 'Pyramide', es: 'Pirámide', pl: 'Piramida', fr: 'Pyramide', ar: 'الهرم', hi: 'पिरामिड', ru: 'Пирамида', pt: 'Pirâmide' },
+    accent: ACCENT,
+    mood: 'sudoku',
+    cardSpeed: true,
+    strings: {
+      fa: {
+        table: 'میز ورق', moves: 'حرکت', movesN: '{n} حرکت', dailyPy: 'هرم روزانه', newDeal: 'دست تازه', restartDaily: 'از اول همین دست',
+        undoMove: 'برگرداندن حرکت', passRule: 'دور دسته', passes3: 'سه دور', passesAll: 'بی‌حد', passNote: 'از دست بعد اعمال می‌شود. روزانه همیشه سه دور است.',
+        passOf: 'دور {n} از {m}', passN: 'دور {n}', stock: 'دسته', waste: 'کارت رو', done28: 'کارت‌های رفته',
+        kbSpot: 'رفتن بین کارت‌های آزاد و دسته', kbPick: 'انتخاب یا جفت کردن', kbDraw: 'برداشتن از دسته', kbNew: 'دست تازه',
+        rules: 'هرم را با جفت‌هایی که جمعشان سیزده است پاک کن. آس یک است، سرباز یازده، بی‌بی دوازده و شاه سیزده، پس شاه تنها برداشته می‌شود. فقط کارتی آزاد است که هیچ کارتی رویش نباشد. با زدن دسته یک کارت رو می‌شود و کارت روی آن هم با کارت‌های آزاد هرم جفت می‌شود. وقتی دسته تمام شد، کارت‌های رو دوباره دسته می‌شوند: سه دور، یا بی‌حد اگر پشت چرخ‌دنده انتخابش کنی. وقتی هر ۲۸ کارت هرم رفتند، بردی. هر دستی که می‌گیری پیش از رسیدن به تو حل شده است.',
+        noMoves: 'جفتی نمانده', noMovesBody: 'دیگر هیچ جفتی ساخته نمی‌شود. چند حرکت برگردان یا این دست را تمام کن.', giveUp: 'تمام کردن دست',
+        cleared: 'پاک‌شده', clearedN: '{n} از {m}',
+        tutTitle0: 'جفت سیزده', tutText0: 'دو کارت آزاد را که جمعشان سیزده است بزن تا بروند: ده و سه، بی‌بی و آس. شاه را تنها بزن.',
+        tutTitle1: 'کارت آزاد', tutText1: 'فقط کارتی می‌رود که هیچ کارتی رویش نباشد. هرم را از پایین باز کن.',
+        tutTitle2: 'دسته', tutText2: 'دسته را بزن تا کارت تازه رو شود. کارت رو هم با کارت‌های هرم جفت می‌شود. برگرداندن بی‌حد است.'
+      },
+      en: {
+        table: 'Card table', moves: 'Moves', movesN: '{n} moves', dailyPy: 'Daily Pyramid', newDeal: 'New deal', restartDaily: 'Restart this deal',
+        undoMove: 'Undo move', passRule: 'Passes through the stock', passes3: 'Three', passesAll: 'No limit', passNote: 'Applies from the next deal. The daily deal always allows three.',
+        passOf: 'Pass {n} of {m}', passN: 'Pass {n}', stock: 'Stock', waste: 'Waste', done28: 'Cards taken away',
+        kbSpot: 'Move between the free cards and the stock', kbPick: 'Pick or pair', kbDraw: 'Draw from the stock', kbNew: 'New deal',
+        rules: 'Clear the pyramid with pairs that add up to 13. An ace is 1, a jack 11, a queen 12 and a king 13, so a king goes on its own. Only a card with nothing lying on it is free. Tap the stock to turn up a card; the top of the waste pairs with the free cards of the pyramid too. When the stock runs out, the waste turns back into the stock: three passes, or no limit if you choose it behind the gear. You win when all 28 pyramid cards are gone. Every deal you get has been solved before it reaches you.',
+        noMoves: 'No pairs left', noMovesBody: 'No pair can be made any more. Undo a few moves, or end this deal.', giveUp: 'End this deal',
+        cleared: 'Cleared', clearedN: '{n} of {m}',
+        tutTitle0: 'Pairs of 13', tutText0: 'Tap two free cards that add up to 13 to take them away: a 10 and a 3, a queen and an ace. Tap a king on its own.',
+        tutTitle1: 'Free cards', tutText1: 'Only a card with nothing on it can go. Open the pyramid from the bottom.',
+        tutTitle2: 'The stock', tutText2: 'Tap the stock for a new card. The face-up card pairs with the pyramid too. Undo as often as you like.'
+      },
+      zh: {
+        table: '牌桌', moves: '步数', movesN: '{n} 步', dailyPy: '每日金字塔', newDeal: '新一局', restartDaily: '重开本局',
+        undoMove: '撤销', passRule: '牌堆轮次', passes3: '三轮', passesAll: '不限', passNote: '从下一局开始生效。每日挑战总是三轮。',
+        passOf: '第 {n} 轮，共 {m} 轮', passN: '第 {n} 轮', stock: '牌堆', waste: '翻开的牌', done28: '已移走的牌',
+        kbSpot: '在可用的牌和牌堆之间移动', kbPick: '选牌或配对', kbDraw: '从牌堆翻牌', kbNew: '新一局',
+        rules: '用点数相加为 13 的两张牌清空金字塔。A 是 1，J 是 11，Q 是 12，K 是 13，所以 K 可以单独移走。只有上面没有压着牌的牌才可用。点牌堆翻开一张牌；翻开的牌也能和金字塔里可用的牌配对。牌堆翻完后，翻开的牌重新变成牌堆：共三轮，或在齿轮里选择不限。金字塔的 28 张牌全部移走就赢了。每一局在送到你面前之前都已被解开。',
+        noMoves: '没有对子了', noMovesBody: '已经配不出任何对子了。撤销几步，或者结束这一局。', giveUp: '结束这一局',
+        cleared: '已清除', clearedN: '{n} / {m}',
+        tutTitle0: '凑成 13', tutText0: '点两张相加为 13 的可用牌把它们移走：10 和 3，Q 和 A。K 单独点一下即可。',
+        tutTitle1: '可用的牌', tutText1: '只有上面没有压着牌的牌才能移走。从金字塔底部开始打开。',
+        tutTitle2: '牌堆', tutText2: '点牌堆翻一张新牌。翻开的牌也能和金字塔配对。撤销次数不限。'
+      },
+      de: {
+        table: 'Kartentisch', moves: 'Züge', movesN: '{n} Züge', dailyPy: 'Tägliche Pyramide', newDeal: 'Neues Spiel', restartDaily: 'Dieses Spiel neu starten',
+        undoMove: 'Zug zurück', passRule: 'Durchgänge durch den Stapel', passes3: 'Drei', passesAll: 'Unbegrenzt', passNote: 'Gilt ab dem nächsten Spiel. Das Tagesspiel erlaubt immer drei.',
+        passOf: 'Durchgang {n} von {m}', passN: 'Durchgang {n}', stock: 'Stapel', waste: 'Ablage', done28: 'Abgeräumte Karten',
+        kbSpot: 'Zwischen freien Karten und dem Stapel wechseln', kbPick: 'Wählen oder paaren', kbDraw: 'Vom Stapel ziehen', kbNew: 'Neues Spiel',
+        rules: 'Räume die Pyramide mit Paaren ab, die zusammen 13 ergeben. Ein Ass zählt 1, ein Bube 11, eine Dame 12 und ein König 13, also geht ein König allein. Frei ist nur eine Karte, auf der nichts liegt. Tippe auf den Stapel, um eine Karte aufzudecken; die oberste Karte der Ablage passt auch zu den freien Karten der Pyramide. Ist der Stapel leer, wird die Ablage wieder zum Stapel: drei Durchgänge, oder unbegrenzt, wenn du es hinter dem Zahnrad wählst. Du gewinnst, wenn alle 28 Karten der Pyramide weg sind. Jedes Spiel wurde gelöst, bevor es dich erreicht.',
+        noMoves: 'Keine Paare mehr', noMovesBody: 'Es lässt sich kein Paar mehr bilden. Nimm ein paar Züge zurück oder beende dieses Spiel.', giveUp: 'Spiel beenden',
+        cleared: 'Abgeräumt', clearedN: '{n} von {m}',
+        tutTitle0: 'Paare zu 13', tutText0: 'Tippe zwei freie Karten an, die zusammen 13 ergeben, um sie abzuräumen: eine 10 und eine 3, eine Dame und ein Ass. Einen König tippst du allein an.',
+        tutTitle1: 'Freie Karten', tutText1: 'Nur eine Karte, auf der nichts liegt, kann weg. Öffne die Pyramide von unten.',
+        tutTitle2: 'Der Stapel', tutText2: 'Tippe auf den Stapel für eine neue Karte. Die offene Karte passt auch zur Pyramide. Zurücknehmen so oft du willst.'
+      },
+      es: {
+        table: 'Mesa de cartas', moves: 'Movimientos', movesN: '{n} movimientos', dailyPy: 'Pirámide diaria', newDeal: 'Nueva partida', restartDaily: 'Reiniciar esta partida',
+        undoMove: 'Deshacer', passRule: 'Vueltas al mazo', passes3: 'Tres', passesAll: 'Sin límite', passNote: 'Se aplica desde la próxima partida. La diaria siempre permite tres.',
+        passOf: 'Vuelta {n} de {m}', passN: 'Vuelta {n}', stock: 'Mazo', waste: 'Descarte', done28: 'Cartas retiradas',
+        kbSpot: 'Moverse entre las cartas libres y el mazo', kbPick: 'Elegir o emparejar', kbDraw: 'Robar del mazo', kbNew: 'Nueva partida',
+        rules: 'Despeja la pirámide con parejas que sumen 13. El as vale 1, la jota 11, la reina 12 y el rey 13, así que el rey se retira solo. Solo está libre una carta que no tenga nada encima. Toca el mazo para descubrir una carta; la carta de arriba del descarte también se empareja con las cartas libres de la pirámide. Cuando el mazo se acaba, el descarte vuelve a ser el mazo: tres vueltas, o sin límite si lo eliges en el engranaje. Ganas cuando se han ido las 28 cartas de la pirámide. Cada partida está resuelta antes de llegar a ti.',
+        noMoves: 'No quedan parejas', noMovesBody: 'Ya no se puede formar ninguna pareja. Deshaz algunos movimientos o termina esta partida.', giveUp: 'Terminar la partida',
+        cleared: 'Retiradas', clearedN: '{n} de {m}',
+        tutTitle0: 'Parejas de 13', tutText0: 'Toca dos cartas libres que sumen 13 para retirarlas: un 10 y un 3, una reina y un as. El rey se toca solo.',
+        tutTitle1: 'Cartas libres', tutText1: 'Solo se va una carta que no tenga nada encima. Abre la pirámide desde abajo.',
+        tutTitle2: 'El mazo', tutText2: 'Toca el mazo para sacar una carta nueva. La carta descubierta también se empareja con la pirámide. Deshaz tantas veces como quieras.'
+      },
+      pl: {
+        table: 'Stół karciany', moves: 'Ruchy', movesN: '{n} ruchów', dailyPy: 'Codzienna Piramida', newDeal: 'Rozdaj nowe karty', restartDaily: 'Zacznij to rozdanie od nowa',
+        undoMove: 'Cofnij ruch', passRule: 'Przejścia przez stos', passes3: 'Trzy', passesAll: 'Bez limitu', passNote: 'Obowiązuje od następnego rozdania. Codzienne rozdanie zawsze pozwala na trzy.',
+        passOf: 'Przejście {n} z {m}', passN: 'Przejście {n}', stock: 'Stos główny', waste: 'Stos kart odkrytych', done28: 'Zdjęte karty',
+        kbSpot: 'Przechodź między wolnymi kartami a stosem', kbPick: 'Wybierz lub połącz w parę', kbDraw: 'Ciągnij ze stosu', kbNew: 'Rozdaj nowe karty',
+        rules: 'Oczyść piramidę parami kart, które razem dają 13. As to 1, walet 11, dama 12, a król 13, więc króla zdejmuje się samego. Wolna jest tylko karta, na której nic nie leży. Dotknij stosu, aby odkryć kartę; wierzchnia karta odkryta łączy się w parę także z wolnymi kartami piramidy. Gdy stos się skończy, odkryte karty znów stają się stosem: trzy przejścia albo bez limitu, jeśli wybierzesz to pod kołem zębatym. Wygrywasz, gdy znikną wszystkie 28 kart piramidy. Każde rozdanie zostało rozwiązane, zanim do Ciebie trafiło.',
+        noMoves: 'Brak par', noMovesBody: 'Nie da się już ułożyć żadnej pary. Cofnij kilka ruchów albo zakończ to rozdanie.', giveUp: 'Zakończ rozdanie',
+        cleared: 'Zdjęte', clearedN: '{n} z {m}',
+        tutTitle0: 'Pary do 13', tutText0: 'Dotknij dwóch wolnych kart, które razem dają 13, aby je zdjąć: 10 i 3, damy i asa. Króla dotknij samego.',
+        tutTitle1: 'Wolne karty', tutText1: 'Zdjąć można tylko kartę, na której nic nie leży. Otwieraj piramidę od dołu.',
+        tutTitle2: 'Stos', tutText2: 'Dotknij stosu, aby odkryć nową kartę. Odkryta karta też łączy się w parę z piramidą. Cofaj ruchy tyle razy, ile chcesz.'
+      },
+      fr: {
+        table: 'Table de jeu', moves: 'Coups', movesN: '{n} coups', dailyPy: 'Pyramide du jour', newDeal: 'Nouvelle donne', restartDaily: 'Recommencer cette donne',
+        undoMove: 'Annuler le coup', passRule: 'Passages du talon', passes3: 'Trois', passesAll: 'Sans limite', passNote: 'S’applique dès la prochaine donne. La donne du jour en permet toujours trois.',
+        passOf: 'Passage {n} sur {m}', passN: 'Passage {n}', stock: 'Talon', waste: 'Défausse', done28: 'Cartes retirées',
+        kbSpot: 'Passer entre les cartes libres et le talon', kbPick: 'Choisir ou former une paire', kbDraw: 'Piocher dans le talon', kbNew: 'Nouvelle donne',
+        rules: 'Vide la pyramide avec des paires dont la somme fait 13. L’as vaut 1, le valet 11, la dame 12 et le roi 13 : le roi part donc seul. Seule une carte sur laquelle rien ne repose est libre. Touche le talon pour retourner une carte ; la carte du dessus de la défausse forme aussi des paires avec les cartes libres de la pyramide. Quand le talon est vide, la défausse redevient le talon : trois passages, ou sans limite si tu le choisis derrière l’engrenage. Tu gagnes quand les 28 cartes de la pyramide sont parties. Chaque donne a été résolue avant de t’arriver.',
+        noMoves: 'Plus de paires', noMovesBody: 'Aucune paire ne peut plus être formée. Annule quelques coups ou termine cette donne.', giveUp: 'Terminer la donne',
+        cleared: 'Retirées', clearedN: '{n} sur {m}',
+        tutTitle0: 'Paires de 13', tutText0: 'Touche deux cartes libres dont la somme fait 13 pour les retirer : un 10 et un 3, une dame et un as. Un roi se touche seul.',
+        tutTitle1: 'Cartes libres', tutText1: 'Seule une carte sans rien dessus peut partir. Ouvre la pyramide par le bas.',
+        tutTitle2: 'Le talon', tutText2: 'Touche le talon pour une nouvelle carte. La carte retournée forme aussi des paires avec la pyramide. Annule autant que tu veux.'
+      },
+      ar: {
+        table: 'طاولة الأوراق', moves: 'النقلات', movesN: '{n} نقلات', dailyPy: 'الهرم اليومي', newDeal: 'توزيع جديد', restartDaily: 'أعد هذا التوزيع',
+        undoMove: 'تراجع', passRule: 'دورات المخزون', passes3: 'ثلاث', passesAll: 'بلا حد', passNote: 'يسري من التوزيع التالي. توزيع اليوم يسمح بثلاث دائمًا.',
+        passOf: 'الدورة {n} من {m}', passN: 'الدورة {n}', stock: 'المخزون', waste: 'المكشوفة', done28: 'الأوراق المزالة',
+        kbSpot: 'التنقل بين الأوراق الحرة والمخزون', kbPick: 'اختيار أو تكوين زوج', kbDraw: 'اسحب من المخزون', kbNew: 'توزيع جديد',
+        rules: 'أفرغ الهرم بأزواج مجموعها 13. الآس 1 والولد 11 والبنت 12 والملك 13، لذا يُزال الملك وحده. الورقة الحرة فقط هي التي لا تقع عليها ورقة. المس المخزون لتكشف ورقة؛ والورقة العليا من المكشوفة تكوّن زوجًا مع أوراق الهرم الحرة أيضًا. حين ينفد المخزون تعود المكشوفة مخزونًا: ثلاث دورات، أو بلا حد إن اخترت ذلك خلف الترس. تفوز حين تزول أوراق الهرم الـ28 كلها. كل توزيع حُلّ قبل أن يصلك.',
+        noMoves: 'لا أزواج باقية', noMovesBody: 'لم يعد ممكنًا تكوين أي زوج. تراجع بضع نقلات أو أنهِ هذا التوزيع.', giveUp: 'أنهِ التوزيع',
+        cleared: 'المزالة', clearedN: '{n} من {m}',
+        tutTitle0: 'أزواج الـ13', tutText0: 'المس ورقتين حرتين مجموعهما 13 لإزالتهما: 10 و3، أو بنت وآس. والملك تلمسه وحده.',
+        tutTitle1: 'الأوراق الحرة', tutText1: 'لا تُزال إلا ورقة لا تقع عليها ورقة أخرى. افتح الهرم من الأسفل.',
+        tutTitle2: 'المخزون', tutText2: 'المس المخزون لورقة جديدة. الورقة المكشوفة تكوّن زوجًا مع الهرم أيضًا. تراجع كلما شئت.'
+      },
+      hi: {
+        table: 'पत्तों की मेज़', moves: 'चालें', movesN: '{n} चालें', dailyPy: 'रोज़ का पिरामिड', newDeal: 'नई बाज़ी', restartDaily: 'यह बाज़ी फिर से',
+        undoMove: 'चाल वापस', passRule: 'गड्डी के चक्कर', passes3: 'तीन', passesAll: 'बिना सीमा', passNote: 'अगली बाज़ी से लागू होगा। रोज़ की बाज़ी में हमेशा तीन चक्कर होते हैं।',
+        passOf: 'चक्कर {n} / {m}', passN: 'चक्कर {n}', stock: 'गड्डी', waste: 'खुले पत्ते', done28: 'हटाए गए पत्ते',
+        kbSpot: 'खुले पत्तों और गड्डी के बीच जाएँ', kbPick: 'चुनें या जोड़ी बनाएँ', kbDraw: 'गड्डी से पत्ता उठाएँ', kbNew: 'नई बाज़ी',
+        rules: 'ऐसी जोड़ियों से पिरामिड साफ़ करें जिनका जोड़ 13 हो। इक्का 1, गुलाम 11, बेगम 12 और बादशाह 13 है, इसलिए बादशाह अकेला हटता है। सिर्फ़ वही पत्ता खुला है जिस पर कोई पत्ता न हो। एक पत्ता खोलने के लिए गड्डी छुएँ; खुले पत्तों का ऊपर वाला पत्ता भी पिरामिड के खुले पत्तों से जोड़ी बनाता है। गड्डी ख़त्म होने पर खुले पत्ते फिर गड्डी बन जाते हैं: तीन चक्कर, या गियर में चुनें तो बिना सीमा। पिरामिड के सारे 28 पत्ते हट जाएँ तो आप जीते। हर बाज़ी आप तक पहुँचने से पहले हल करके जाँची गई है।',
+        noMoves: 'कोई जोड़ी नहीं बची', noMovesBody: 'अब कोई जोड़ी नहीं बन सकती। कुछ चालें वापस लें या यह बाज़ी ख़त्म करें।', giveUp: 'बाज़ी ख़त्म करें',
+        cleared: 'हटाए गए', clearedN: '{m} में से {n}',
+        tutTitle0: '13 की जोड़ी', tutText0: 'जिन दो खुले पत्तों का जोड़ 13 हो, उन्हें छूकर हटाएँ: 10 और 3, बेगम और इक्का। बादशाह को अकेले छुएँ।',
+        tutTitle1: 'खुले पत्ते', tutText1: 'सिर्फ़ वही पत्ता हटता है जिस पर कुछ न हो। पिरामिड को नीचे से खोलें।',
+        tutTitle2: 'गड्डी', tutText2: 'नए पत्ते के लिए गड्डी छुएँ। खुला पत्ता भी पिरामिड से जोड़ी बनाता है। जितनी बार चाहें चाल वापस लें।'
+      },
+      ru: {
+        table: 'Карточный стол', moves: 'Ходы', movesN: 'Ходов: {n}', dailyPy: 'Пирамида дня', newDeal: 'Новая раздача', restartDaily: 'Начать раздачу заново',
+        undoMove: 'Отменить ход', passRule: 'Проходы по колоде', passes3: 'Три', passesAll: 'Без ограничений', passNote: 'Действует со следующей раздачи. В раздаче дня всегда три прохода.',
+        passOf: 'Проход {n} из {m}', passN: 'Проход {n}', stock: 'Колода', waste: 'Сброс', done28: 'Убранные карты',
+        kbSpot: 'Перейти между свободными картами и колодой', kbPick: 'Выбрать или собрать пару', kbDraw: 'Взять из колоды', kbNew: 'Новая раздача',
+        rules: 'Разберите пирамиду парами карт, которые в сумме дают 13. Туз — 1, валет — 11, дама — 12, король — 13, поэтому король уходит один. Свободна только карта, на которой ничего не лежит. Коснитесь колоды, чтобы открыть карту; верхняя карта сброса тоже составляет пару со свободными картами пирамиды. Когда колода кончается, сброс снова становится колодой: три прохода или без ограничений, если выбрать это за шестерёнкой. Вы победили, когда ушли все 28 карт пирамиды. Каждая раздача решена заранее.',
+        noMoves: 'Пар больше нет', noMovesBody: 'Ни одной пары больше не собрать. Отмените несколько ходов или закончите раздачу.', giveUp: 'Закончить раздачу',
+        cleared: 'Убрано', clearedN: '{n} из {m}',
+        tutTitle0: 'Пары на 13', tutText0: 'Коснитесь двух свободных карт с суммой 13, чтобы убрать их: 10 и 3, даму и туза. Короля касайтесь одного.',
+        tutTitle1: 'Свободные карты', tutText1: 'Уйти может только карта, на которой ничего нет. Открывайте пирамиду снизу.',
+        tutTitle2: 'Колода', tutText2: 'Коснитесь колоды, чтобы открыть новую карту. Открытая карта тоже составляет пару с пирамидой. Отменять можно сколько угодно.'
+      },
+      pt: {
+        table: 'Mesa de cartas', moves: 'Jogadas', movesN: '{n} jogadas', dailyPy: 'Pirâmide do dia', newDeal: 'Nova partida', restartDaily: 'Recomeçar esta partida',
+        undoMove: 'Desfazer jogada', passRule: 'Voltas pelo monte', passes3: 'Três', passesAll: 'Sem limite', passNote: 'Vale a partir da próxima partida. A partida diária sempre permite três.',
+        passOf: 'Volta {n} de {m}', passN: 'Volta {n}', stock: 'Monte', waste: 'Descarte', done28: 'Cartas retiradas',
+        kbSpot: 'Alternar entre as cartas livres e o monte', kbPick: 'Escolher ou formar par', kbDraw: 'Comprar do monte', kbNew: 'Nova partida',
+        rules: 'Limpe a pirâmide com pares que somam 13. O ás vale 1, o valete 11, a dama 12 e o rei 13, então o rei sai sozinho. Só está livre a carta que não tem nada por cima. Toque no monte para virar uma carta; a carta de cima do descarte também forma par com as cartas livres da pirâmide. Quando o monte acaba, o descarte volta a ser o monte: três voltas, ou sem limite se você escolher na engrenagem. Você vence quando as 28 cartas da pirâmide saem. Cada partida foi resolvida antes de chegar a você.',
+        noMoves: 'Sem pares', noMovesBody: 'Não dá mais para formar nenhum par. Desfaça algumas jogadas ou encerre esta partida.', giveUp: 'Encerrar a partida',
+        cleared: 'Retiradas', clearedN: '{n} de {m}',
+        tutTitle0: 'Pares de 13', tutText0: 'Toque em duas cartas livres que somam 13 para retirá-las: um 10 e um 3, uma dama e um ás. O rei você toca sozinho.',
+        tutTitle1: 'Cartas livres', tutText1: 'Só sai a carta que não tem nada por cima. Abra a pirâmide de baixo para cima.',
+        tutTitle2: 'O monte', tutText2: 'Toque no monte para uma carta nova. A carta virada também forma par com a pirâmide. Desfaça quantas vezes quiser.'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  // the daily deal always allows three passes, so everyone plays the same game
+  var DAILY_PASSES = 3;
+  var prefs = ctx.store.get('prefs', { passes: 3 });
+  if (E.PASSES.indexOf(prefs.passes) < 0) prefs.passes = 3;
+
+  var S = null, L = null, nodes = {}, sel = null, focus = -1, kbOn = false, pausedAt = 0, busy = false, warnedAt = -1;
+  var movesEl = null, passEl = null;
+
+  var board = el('div', { class: 'py-board', role: 'application', 'aria-label': C.t('table') });
+  var top = el('div', { class: 'py-top' });
+  var wrap = el('div', { class: 'py-wrap' }, [top, board]);
+  var stockSlot = el('div', { class: 'py-slot py-slot--stock', 'aria-label': C.t('stock') }, [C.icon('refresh', 22)]);
+  var wasteSlot = el('div', { class: 'py-slot', 'aria-label': C.t('waste') });
+  var outSlot = el('div', { class: 'py-slot', 'aria-label': C.t('done28') });
+  var stockCount = el('span', { class: 'py-count' });
+  var hint = el('div', { class: 'py-focus' });
+  [stockSlot, wasteSlot, outSlot, stockCount, hint].forEach(function (n) { board.appendChild(n); });
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'undo', label: C.t('undoMove'), onClick: undo });
+  ctx.button({ icon: 'refresh', label: C.t('newDeal'), onClick: askNew });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------ start */
+
+  function start(daily) {
+    // every deal is one the solver has won, the daily one too (seeded by the day)
+    S = daily ? E.winnableDeal(C.daily('pyramid', daily).rng, DAILY_PASSES) : E.winnableDeal(Math.random, prefs.passes);
+    delete S.tries;
+    S.daily = daily || null;
+    S.done = false;
+    S.startedAt = Date.now();
+    sel = null; warnedAt = -1;
+    build();
+    dealIn();
+  }
+  function resume(v) {
+    S = E.clone(v);
+    S.daily = v.daily || null;
+    S.done = false;
+    S.startedAt = Date.now() - (v.elapsed || 0);
+    delete S.elapsed;
+    sel = null; warnedAt = -1;
+    build();
+    render(true);
+  }
+
+  // one node per card for the whole game: a move is a change of place the browser animates
+  function build() {
+    Object.keys(nodes).forEach(function (k) { nodes[k].remove(); });
+    nodes = {};
+    for (var c = 0; c < 52; c++) {
+      var n = el('div', { class: 'py-card py-card--still' }, [C.cards.el(c), C.cards.back()]);
+      n.firstChild.tabIndex = -1;
+      n._c = c;
+      nodes[c] = n;
+      board.appendChild(n);
+    }
+    renderTop();
+  }
+
+  function renderTop() {
+    top.innerHTML = '';
+    if (S.daily) {
+      top.appendChild(el('span', { class: 'ch-badge ch-badge--accent' },
+        [C.icon('calendar', 14), el('span', { text: C.t('dailyPy') + ' — ' + C.num(S.daily) })]));
+    }
+    passEl = el('span', { class: 'ch-badge' });
+    movesEl = el('span', { class: 'ch-badge' });
+    top.appendChild(passEl);
+    top.appendChild(movesEl);
+    top.appendChild(C.cards.backPicker());
+    // options behind a gear in the top row: a fourth game-bar button cut the title (#409)
+    var gear = el('button', { class: 'ch-iconbtn py-gear', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+    gear.addEventListener('click', showSettings);
+    top.appendChild(gear);
+    setBadges();
+  }
+  function setBadges() {
+    if (movesEl) movesEl.textContent = C.t('movesN', { n: C.num(S.hist.length) });
+    if (passEl) passEl.textContent = S.passes ? C.t('passOf', { n: C.num(S.pass), m: C.num(S.passes) }) : C.t('passN', { n: C.num(S.pass) });
+  }
+
+  /* ----------------------------------------------------------- layout */
+
+  // The pyramid is seven cards wide and four cards tall (each row covers half of the
+  // one above). Its top corners are empty, so the stock and the waste sit in the
+  // top left one and the cards taken away in the top right: one shape for every screen.
+  function layout() {
+    var W = board.clientWidth, H = board.clientHeight;
+    if (!W || !H) return null;
+    var gap = Math.max(4, Math.round(Math.min(W, 760) * 0.012));
+    var cw = Math.floor((Math.min(W, 820) - gap * 8) / 7);
+    cw = Math.max(30, Math.min(cw, 112, Math.floor((H - gap * 2) / 4 / 1.4)));
+    var ch = Math.round(cw * 1.4), bw = cw * 7 + gap * 6;
+    board.style.setProperty('--cw', cw + 'px');
+    board.style.setProperty('--py-move', C.cards.pace(200) + 'ms');
+    var y0 = Math.max(gap, Math.round((H - ch * 4) / 2.4));
+    return { W: W, H: H, gap: gap, cw: cw, ch: ch, x0: Math.round((W - bw) / 2), y0: y0 };
+  }
+  function pyPos(i) {
+    var r = E.rowOf(i), c = E.colOf(i);
+    return { x: Math.round(L.x0 + (3 - r / 2 + c) * (L.cw + L.gap)), y: Math.round(L.y0 + r * L.ch / 2) };
+  }
+  function stockPos() { return { x: L.x0, y: L.y0 }; }
+  function wastePos() { return { x: L.x0, y: L.y0 + L.ch + L.gap * 2 }; }
+  function outPos() { return { x: L.x0 + 6 * (L.cw + L.gap), y: L.y0 }; }
+
+  // the cards taken away, in the order they went
+  function outOrder() {
+    var out = [];
+    S.hist.forEach(function (h) {
+      if (!h.s) return;
+      h.s.forEach(function (s) { out.push(s === 'w' ? h.w : S.py[s]); });
+    });
+    return out;
+  }
+
+  // where every card sits: { x, y, z, down, under } (a card under two others is hidden,
+  // or the stacked shadows add up to a dark halo)
+  function positions() {
+    var P = {}, i, sp = stockPos(), wp = wastePos(), op = outPos();
+    for (i = 0; i < S.stock.length; i++) P[S.stock[i]] = { x: sp.x, y: sp.y, z: 1 + i, down: true, under: i < S.stock.length - 2 };
+    for (i = 0; i < S.waste.length; i++) P[S.waste[i]] = { x: wp.x, y: wp.y, z: 60 + i, down: false, under: i < S.waste.length - 2 };
+    var out = outOrder();
+    for (i = 0; i < out.length; i++) P[out[i]] = { x: op.x, y: op.y, z: 120 + i, down: false, under: i < out.length - 2 };
+    for (i = 0; i < E.N; i++) if (!S.gone[i]) { var p = pyPos(i); P[S.py[i]] = { x: p.x, y: p.y, z: 200 + i, down: false }; }
+    return P;
+  }
+
+  function place(n, p) { n.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)'; }
+
+  function render(still) {
+    L = layout();
+    if (!L || !S) return;
+    place(stockSlot, stockPos());
+    place(wasteSlot, wastePos());
+    place(outSlot, outPos());
+    stockSlot.style.opacity = S.stock.length ? 0 : 1;
+    // an empty stock with no pass left shows no arrow: tapping it would do nothing
+    stockSlot.style.visibility = !S.stock.length && !E.canRecycle(S) ? 'hidden' : '';
+    stockCount.textContent = C.num(S.stock.length);
+    stockCount.style.display = S.stock.length ? '' : 'none';
+    var sp = stockPos();
+    stockCount.style.transform = 'translate(' + (sp.x + L.cw - 14) + 'px,' + (sp.y - 8) + 'px)';
+    var P = positions(), moved = [];
+    for (var k = 0; k < 52; k++) {
+      var n = nodes[k], p = P[k];
+      if (!p) continue;
+      var t = 'translate(' + p.x + 'px, ' + p.y + 'px)';
+      if (n.style.transform !== t) moved.push(n);
+      n.classList.toggle('py-card--still', !!still);
+      n.classList.toggle('py-card--down', p.down);
+      n.classList.toggle('py-card--sel', sel !== null && C_of(sel) === k);
+      n.style.transform = t;
+      n.style.zIndex = p.z;
+      n.style.visibility = p.under ? 'hidden' : '';
+    }
+    // cards on the move fly above the rest, then take their places in the pile
+    if (!still) moved.forEach(function (n, i) { n.style.zIndex = 1000 + i; });
+    clearTimeout(render.zt);
+    render.zt = setTimeout(function () { if (!S || !L) return; var P2 = positions(); for (var q in P2) nodes[q].style.zIndex = P2[q].z; }, C.cards.pace(240));
+    setBadges();
+    showFocus();
+  }
+  function C_of(spot) { return E.cardAt(S, spot); }
+
+  // a new deal: the pyramid flies out of the stock row by row, turning over as it lands
+  function dealIn() {
+    render(true);
+    if (C.ui.reduceMotion() || !L) return;
+    var from = stockSlot.getBoundingClientRect();
+    for (var i = 0; i < E.N; i++) C.ui.fly(nodes[S.py[i]], from, { ms: 240, delay: i * 26, flip: true });
+  }
+
+  /* ------------------------------------------------------------ moves */
+
+  function blocked() { return !S || S.done || busy || !!document.querySelector('.ch-scrim'); }
+
+  // the spot a card is on, if it can be played: a pyramid index, 'w', or 'stock'
+  function spotOf(c) {
+    if (S.stock.indexOf(c) >= 0) return 'stock';
+    if (S.waste.length && S.waste[S.waste.length - 1] === c) return 'w';
+    var i = S.py.indexOf(c);
+    if (i >= 0 && !S.gone[i]) return E.exposed(S, i) ? i : 'covered';
+    return null;
+  }
+
+  function stockTap() {
+    if (blocked()) return;
+    var m = E.canDraw(S) ? { t: 'draw' } : (E.canRecycle(S) ? { t: 'recycle' } : null);
+    if (!m) { C.feedback('bad'); checkEnd(); return; }
+    // a picked waste card is no longer on top after a draw
+    if (sel === 'w') sel = null;
+    E.play(S, m);
+    C.audio.sfx(m.t === 'draw' ? 'place' : 'riffle');
+    if (m.t === 'draw' && !C.ui.reduceMotion()) {
+      var n = nodes[S.waste[S.waste.length - 1]];
+      after();
+      C.ui.fly(n, stockSlot.getBoundingClientRect(), { ms: 220, flip: true });
+      return;
+    }
+    after();
+  }
+
+  function cardTap(c) {
+    if (blocked()) return;
+    var s = spotOf(c);
+    if (s === 'stock') { stockTap(); return; }
+    if (s === null) return;
+    if (s === 'covered') { C.feedback('bad'); C.ui.shake(nodes[c]); return; }
+    pick(s);
+  }
+
+  function pick(s) {
+    if (E.canKing(S, s)) { remove({ t: 'king', a: s }); return; }
+    if (sel === null || sel === s) {
+      sel = sel === s ? null : s;
+      C.feedback('tap');
+      render();
+      return;
+    }
+    if (E.canPair(S, sel, s)) { remove({ t: 'pair', a: sel, b: s }); return; }
+    // not a pair: the new card becomes the pick, so a wrong first choice costs nothing
+    C.feedback('bad');
+    C.ui.shake(nodes[C_of(s)]);
+    sel = s;
+    render();
+  }
+
+  function remove(m) {
+    var spots = m.t === 'king' ? [m.a] : [m.a, m.b];
+    var cards = spots.map(C_of);
+    E.play(S, m);
+    sel = null;
+    C.audio.sfx('pop');
+    C.haptic('tap');
+    // the sparks start where the pair was, before the cards slide to the pile
+    cards.forEach(function (c) { C.ui.burst(nodes[c], { count: 10, ring: 18, colors: ['#FBFAF6', '#C9A15B', ACCENT] }); });
+    after();
+  }
+
+  function after() {
+    render();
+    save();
+    if (E.won(S)) { win(); return; }
+    checkEnd();
+  }
+
+  // a deal that can never be finished asks once per position: undo, or end it
+  function checkEnd() {
+    if (!S || S.done || !E.hopeless(S) || warnedAt === S.hist.length) return;
+    warnedAt = S.hist.length;
+    var G = S;
+    setTimeout(function () {
+      if (S !== G || S.done || document.querySelector('.ch-scrim')) return;
+      C.ui.modal({
+        title: C.t('noMoves'),
+        body: C.t('noMovesBody'),
+        actions: [
+          { label: C.t('undoMove'), onClick: undo },
+          { label: C.t('giveUp'), kind: 'primary', onClick: lose }
+        ]
+      });
+    }, C.cards.pace(450));
+  }
+
+  function undo() {
+    if (!S || S.done || busy || document.querySelector('.ch-scrim')) return;
+    if (!E.undo(S)) { C.feedback('bad'); return; }
+    sel = null;
+    C.feedback('tap');
+    render();
+    save();
+  }
+
+  /* ------------------------------------------------------------ input */
+
+  // a tap is a click: no node is redrawn under the finger, so the click always lands (#750)
+  board.addEventListener('click', function (e) {
+    kbOn = false;
+    var n = e.target.closest ? e.target.closest('.py-card') : null;
+    if (n) { cardTap(n._c); return; }
+    if (e.target.closest && e.target.closest('.py-slot--stock')) { stockTap(); return; }
+    // a tap on the table drops the pick
+    if (sel !== null && !blocked()) { sel = null; render(); }
+  });
+
+  // Keyboard: ← → walk the stock, the waste and the free cards from left to right;
+  // Enter picks or pairs the card there (or draws on the stock)
+  function spots() {
+    var f = ['stock'];
+    if (S.waste.length) f.push('w');
+    var free = [];
+    for (var i = 0; i < E.N; i++) if (E.exposed(S, i)) free.push(i);
+    free.sort(function (a, b) { return pyPos(a).x - pyPos(b).x || pyPos(a).y - pyPos(b).y; });
+    return f.concat(free);
+  }
+  function spotBox(s) {
+    if (s === 'stock') return stockPos();
+    if (s === 'w') return wastePos();
+    return pyPos(s);
+  }
+  var focusSpot = null;
+  function showFocus() {
+    var list = S && L && kbOn && !S.done ? spots() : [];
+    if (list.length && list.indexOf(focusSpot) < 0) focusSpot = list[Math.max(0, Math.min(focus, list.length - 1))];
+    var b = list.length ? spotBox(focusSpot) : null;
+    hint.style.display = b ? 'block' : 'none';
+    if (b) { hint.style.transform = 'translate(' + b.x + 'px,' + b.y + 'px)'; hint.style.zIndex = 4000; }
+  }
+  window.addEventListener('keydown', function (e) {
+    if (blocked()) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
+    if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) { if (C.undoKey(e)) { undo(); e.preventDefault(); } return; }
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    var k = e.key;
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      var list = spots(), at = kbOn ? list.indexOf(focusSpot) : -1;
+      kbOn = true;
+      // the board is drawn left to right in every language, so the arrows are too
+      at = at < 0 ? 0 : (at + (k === 'ArrowRight' ? 1 : list.length - 1)) % list.length;
+      focus = at; focusSpot = list[at];
+      showFocus();
+      e.preventDefault();
+      return;
+    }
+    if (k === 'Enter') {
+      if (!kbOn) { kbOn = true; focus = 0; focusSpot = 'stock'; showFocus(); }
+      else if (focusSpot === 'stock') stockTap();
+      else if (focusSpot !== null && C_of(focusSpot) >= 0) pick(focusSpot);
+      e.preventDefault();
+      return;
+    }
+    if (k === ' ') { stockTap(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'n')) { askNew(); e.preventDefault(); }
+  });
+
+  /* ------------------------------------------------------------- end */
+
+  function win() {
+    S.done = true;
+    hint.style.display = 'none';
+    var G = S;
+    if (!C.ui.reduceMotion()) {
+      C.ui.burst(outSlot, { count: 26, speed: 260, ring: 34, colors: ['#FBFAF6', '#C9A15B', ACCENT] });
+      setTimeout(function () { if (S === G) C.ui.burst(board, { count: 30, speed: 320, ring: 40, colors: ['#FBFAF6', '#C9A15B', ACCENT] }); }, 260);
+    }
+    setTimeout(function () { if (S === G) finish(true); }, C.ui.reduceMotion() ? 0 : C.cards.pace(900));
+  }
+  function lose() {
+    if (!S || S.done) return;
+    S.done = true;
+    hint.style.display = 'none';
+    finish(false);
+  }
+
+  function finish(won) {
+    var ms = Date.now() - S.startedAt, n = E.cleared(S);
+    var clean = S.undos === 0, onePass = S.pass === 1, all = S.passes === 0;
+    var coins = won ? 12 + (all ? 0 : 3) + (clean ? 2 : 0) + (S.daily ? 8 : 0) : Math.max(1, Math.round(n / 7));
+    var points = won ? 48 + (all ? 0 : 12) + (S.daily ? 25 : 0) : Math.round(n * 0.8);
+    if (won) {
+      C.achievements.unlock('py-win');
+      if (clean) C.achievements.unlock('py-clean');
+      if (onePass) C.achievements.unlock('py-one');
+      C.stats.best('pyramid', 'timeMs' + S.passes, ms, true);
+      C.stats.best('pyramid', 'moves' + S.passes, S.hist.length, true);
+    }
+    var label = won ? C.t('movesN', { n: C.num(S.hist.length) }) : C.t('clearedN', { n: C.num(n), m: C.num(E.N) });
+    if (S.daily) {
+      if (won) C.achievements.unlock('py-daily');
+      var first = C.stats.daily('pyramid', S.daily, { label: label, win: won });
+      if (!first) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
+    }
+    ctx.clearSave();
+    var again = S.daily ? null : function () { start(null); };
+    ctx.finish({
+      won: won,
+      title: C.t(won ? 'won' : 'lost'),
+      timeMs: ms, coins: coins, points: points,
+      lines: [
+        { label: C.t('cleared'), value: C.t('clearedN', { n: C.num(n), m: C.num(E.N) }) },
+        { label: C.t('moves'), value: C.num(S.hist.length) },
+        { label: C.t('time'), value: C.time(ms) }
+      ],
+      shareText: 'چوگان · هرم' + (S.daily ? ('\nروزانه ' + S.daily) : '') + '\n' + (won ? '🔺 ' : '') + n + '/28 · ' + C.num(S.hist.length) + ' حرکت',
+      paint: pyramidPaint(n),
+      onAgain: again
+    });
+  }
+
+  // the share card: the pyramid's 28 places, filled where a card was taken away
+  function pyramidPaint(n) {
+    var gone = S.gone.slice();
+    return function (g, W, H, col) {
+      var cw = Math.min(W / 8.2, H / 6), ch = cw * 1.4, gap = cw * 0.14;
+      var x0 = (W - (cw * 7 + gap * 6)) / 2, y0 = (H - ch * 4) / 2;
+      for (var i = 0; i < 28; i++) {
+        var r = E.rowOf(i), c = E.colOf(i);
+        var x = x0 + (3 - r / 2 + c) * (cw + gap), y = y0 + r * ch / 2;
+        g.fillStyle = gone[i] ? col.game : col.surface2;
+        C.rrect(g, x, y, cw, ch, Math.max(2, cw * 0.1));
+        g.fill();
+        g.lineWidth = 1; g.strokeStyle = col.line || 'rgba(0,0,0,.15)'; g.stroke();
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------ save */
+
+  ctx.autosave(function () {
+    if (!S || S.done || !S.hist.length) return { inProgress: false };
+    return {
+      s: {
+        py: S.py, gone: S.gone, stock: S.stock, waste: S.waste, pass: S.pass, passes: S.passes,
+        hist: S.hist, undos: S.undos, daily: S.daily, elapsed: (pausedAt || Date.now()) - S.startedAt
+      }
+    };
+  });
+  function save() { ctx.save(); }
+
+  // the clock only runs while the app is open
+  C.onPause(function () { if (!pausedAt) pausedAt = Date.now(); });
+  C.onResume(function () {
+    if (pausedAt && S) S.startedAt += Date.now() - pausedAt;
+    pausedAt = 0;
+  });
+
+  function askNew() {
+    if (document.querySelector('.ch-scrim')) return;
+    var started = S && !S.done && S.hist.length;
+    if (S && S.daily) {
+      var dd = S.daily;
+      if (!started) { start(dd); return; }
+      C.ui.confirm({ title: C.t('restartDaily'), body: C.t('resetWarn'), onOk: function () { start(dd); } });
+      return;
+    }
+    if (!started) { start(null); return; }
+    C.ui.confirm({ title: C.t('newDeal'), body: C.t('resetWarn'), onOk: function () { start(null); } });
+  }
+
+  function showSettings() {
+    var seg = C.ui.segmented([{ value: 3, label: C.t('passes3') }, { value: 0, label: C.t('passesAll') }], prefs.passes, function (v) {
+      prefs.passes = v === 0 ? 0 : 3;
+      ctx.store.set('prefs', prefs);
+      // a deal not played yet simply starts again under the new rule
+      if (S && !S.daily && !S.done && !S.hist.length) start(null);
+    });
+    C.ui.modal({
+      title: C.t('settings'),
+      body: [el('div', { class: 'ch-list' }, [
+        el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: C.t('passRule') }), seg]),
+        C.cards.speedRow()
+      ]), el('p', { class: 'ch-dim', text: C.t('passNote') })],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('rules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kb('← →', C.t('kbSpot')),
+          kb('Enter', C.t('kbPick')),
+          kb('Space', C.t('kbDraw')),
+          kb('U / Ctrl+Z', C.t('undoMove')),
+          kb('N', C.t('kbNew'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+
+  function svgCard(x, y, label, red, opt) {
+    opt = opt || {};
+    if (opt.down) return '<rect x="' + x + '" y="' + y + '" width="30" height="42" rx="5" fill="#1F3A93" stroke="#FBF5E6" stroke-width="2"/>';
+    return '<rect x="' + x + '" y="' + y + '" width="30" height="42" rx="5" fill="var(--c-surface)" stroke="' + (opt.ring ? 'var(--game)' : 'var(--c-line)') + '" stroke-width="' + (opt.ring ? 3 : 1) + '"' + (opt.dim ? ' opacity=".55"' : '') + '/>' +
+      '<text x="' + (x + 4) + '" y="' + (y + 14) + '" font-size="12" font-weight="800" fill="' + (red ? 'var(--c-bad)' : 'var(--c-text)') + '"' + (opt.dim ? ' opacity=".55"' : '') + '>' + label + '</text>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle0'), text: C.t('tutText0'),
+      art: '<svg viewBox="0 0 200 110" width="100%" direction="ltr">' +
+        svgCard(22, 34, '10♠︎', false, { ring: true }) + '<text x="66" y="62" font-size="18" font-weight="800" fill="var(--game)">+</text>' +
+        svgCard(82, 34, '3♥︎', true, { ring: true }) + '<text x="122" y="62" font-size="18" font-weight="800" fill="var(--game)">=</text>' +
+        '<text x="140" y="63" font-size="22" font-weight="800" fill="var(--game)">13</text></svg>' },
+    { title: C.t('tutTitle1'), text: C.t('tutText1'),
+      art: '<svg viewBox="0 0 200 110" width="100%" direction="ltr">' +
+        svgCard(85, 8, 'Q♦︎', true, { dim: true }) + svgCard(68, 30, '7♣︎', false, { dim: true }) + svgCard(102, 30, '5♠︎', false, { dim: true }) +
+        svgCard(51, 52, '6♥︎', true, { ring: true }) + svgCard(85, 52, 'K♣︎', false, { ring: true }) + svgCard(119, 52, '8♦︎', true, { ring: true }) + '</svg>' },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'),
+      art: '<svg viewBox="0 0 200 110" width="100%" direction="ltr">' +
+        svgCard(28, 34, '', false, { down: true }) + svgCard(32, 34, '', false, { down: true }) +
+        '<path d="M72 55 H 100" stroke="var(--game)" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M92 47 l 9 8 -9 8" stroke="var(--game)" stroke-width="4" fill="none" stroke-linecap="round"/>' +
+        svgCard(112, 34, 'J♠︎', false, { ring: true }) + '<text x="148" y="62" font-size="14" font-weight="800" fill="var(--game)">+ 2</text></svg>' }
+  ];
+
+  window.addEventListener('resize', function () { render(true); });
+  if (window.ResizeObserver) new ResizeObserver(function () { render(true); }).observe(board);
+  // the face font arriving can change the board's room; place the cards again then
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { render(true); });
+
+  /* ------------------------------------------------------------ start */
+
+  var saved = ctx.loadSave();
+  var sv = saved && E.validState(saved.s) ? saved.s : null;
+  if (dailyDate) {
+    // the daily page has its own save slot, so the same deal goes on
+    if (sv && sv.daily === dailyDate) resume(sv);
+    else start(dailyDate);
+    if (C.stats.dailyDone('pyramid', dailyDate)) {
+      var rec = C.stats.dailyOf(dailyDate).pyramid;
+      C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+    }
+  } else if (sv && !sv.daily) {
+    resume(sv);
+  } else {
+    start(null);
+  }
+  ctx.tutorialIfNew(TUT);
+  requestAnimationFrame(function () { render(true); });
+})();
+</script>
+</body>
+</html>
