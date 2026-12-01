@@ -4803,8 +4803,11 @@
   function clockGo() { if (pausedSince) { pausedTotal += Date.now() - pausedSince; pausedSince = 0; } }
 
   // a page whose data was replaced by an import must not autosave its old game over it
-  function firePause() { clockStop(); if (restoredElsewhere()) return; for (var i = 0; i < pauseHooks.length; i++) { try { pauseHooks[i](); } catch (e) { /* یکی خراب بود بقیه بمانند */ } } }
-  function fireResume() { clockGo(); for (var i = 0; i < resumeHooks.length; i++) { try { resumeHooks[i](); } catch (e) { /* همان */ } } }
+  // one resume for each pause: a return can be reported twice (visibility and pageshow), and
+  // running a hook again would schedule a game's next move twice
+  var resumeDone = false;
+  function firePause() { resumeDone = false; clockStop(); if (restoredElsewhere()) return; for (var i = 0; i < pauseHooks.length; i++) { try { pauseHooks[i](); } catch (e) { /* یکی خراب بود بقیه بمانند */ } } }
+  function fireResume() { if (resumeDone) return; resumeDone = true; clockGo(); for (var i = 0; i < resumeHooks.length; i++) { try { resumeHooks[i](); } catch (e) { /* همان */ } } }
 
   // The game clock kept running while the player read the rules (#1366). Help and tips now stop
   // the game the way the background does; coming back from the background with them still open
@@ -4830,11 +4833,12 @@
     if (!e.persisted) return;
     // back from the cache after an import elsewhere: its scripts hold the old profile
     if (restoredElsewhere()) { global.location.reload(); return; }
-    // pagehide stopped the play clock; not every browser sends a visible visibilitychange after a
-    // restore from the cache, so start it here, or the timer would stand still for good (#1378).
-    if (!document.hidden && !reading) clockGo();
     Chogan.reloadState();
     Chogan.keepAwake.refresh();
+    // pagehide ran the pause hooks; not every browser sends a visible visibilitychange after a
+    // restore from the cache, so resume here, or the clock (#1378) and every game stopped by its
+    // pause hook would stay stopped (#1382).
+    if (!document.hidden && !reading) fireResume();
     if (Chogan.onRestore) Chogan.onRestore();
   });
 
