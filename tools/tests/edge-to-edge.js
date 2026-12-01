@@ -89,7 +89,8 @@ module.exports = function (T) {
     const twin = (k) => '--safe-' + k + ': var(--ch-inset-' + k + ', env(safe-area-inset-' + sides[k] + ', 0px));';
     const sup = css.indexOf('@supports not (width: max(1px, 2px))');
     const supEnd = sup < 0 ? -1 : css.indexOf('\n}', sup);
-    ok(sup > 0 && Object.keys(sides).every((k) => { const i = css.indexOf(twin(k)); return i > sup && i < supEnd; }),
+    // exactly once each, so a copy outside the block cannot slip past the stray filter below
+    ok(sup > 0 && Object.keys(sides).every((k) => { const i = css.indexOf(twin(k)); return i > sup && i < supEnd && css.indexOf(twin(k), i + 1) < 0; }),
       'below WebView 79 each --safe-* has a max()-free twin inside @supports not (width: max(...)) that prefers the app\'s inset');
     const stray = envUses.filter((l) => !/var\(--ch-inset-[trbl], 0px\)/.test(l) && !/var\(--tb-h\)/.test(l)
       && !Object.keys(sides).some((k) => l.trim() === twin(k)));
