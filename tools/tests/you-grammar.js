@@ -141,6 +141,9 @@ module.exports = function (T) {
     }
     ok(lines === pairs.length * LOCALE_CODES.length, 'every listed line was read in every language (' + lines + ')');
     ok(checked === pairs.length * (LOCALE_CODES.length - 1), 'every non-Chinese line was checked (' + checked + ')');
+    // matchLost names the top bot; a tie with the player must not leave the player (the core's «you») in that slot.
+    ok(/if \(!won && best === 0\) for \(p = 1; p < M\.n; p\+\+\) if \(M\.tokens\[p\] === M\.tokens\[0\]\)/.test(read('www/games/nainjaune/index.html')),
+      'nainjaune: a tie for first never names the player in matchLost');
   }
   return { testYouGrammar };
 };
