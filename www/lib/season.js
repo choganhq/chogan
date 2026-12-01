@@ -134,7 +134,8 @@
     // one unknown name (or 'off') shows nothing, like an unknown single id always did
     for (var i = 0; i < want.length; i++) if (IDS.indexOf(want[i]) < 0) return null;
     var ids = IDS.filter(function (id) { return want.indexOf(id) >= 0; });
-    return ids.length ? ids.join(',') : null;
+    // a date never shows more than two looks, so a preview of three would show a header no real day has
+    return ids.length ? ids.slice(0, 2).join(',') : null;
   }
   // The look to show now, or null: the player's switch first, then a preview, then the date
   function current() {

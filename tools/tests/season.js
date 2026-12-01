@@ -169,6 +169,7 @@ module.exports = function (T) {
     ok(run('?season=halloween,diwali', {}) === 'diwali,halloween', '?season=halloween,diwali previews both, in their order');
     ok(run('?season=easter+nowruz', {}) === 'nowruz,easter', "a '+' (a space in a query string) joins two looks");
     ok(run('?season=easter%2Cnowruz', {}) === 'nowruz,easter' && run('?season=easter%20nowruz', {}) === 'nowruz,easter', 'an encoded comma or space works too');
+    ok(run('?season=christmas,yalda,nowruz', {}).split(',').length === 2, 'a preview of three looks shows two, like the most any date does');
     ok(run('?season=easter,bogus', {}) === null, 'an unknown name in the list shows none');
     ok(['easter', 'tirgan', 'midautumn', 'halloween'].every((id) => run('?season=' + id, {}) === id), 'each new look has its preview');
   }
