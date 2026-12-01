@@ -24,11 +24,7 @@ module.exports = function (T) {
       sb.go(); t += 3000; ok(sb.Chogan.now() - t0 === 5000, 'after the resume it counts on from where it stopped (' + (sb.Chogan.now() - t0) + ')');
       sb.go(); ok(sb.Chogan.now() - t0 === 5000, 'an extra resume changes nothing');
     }
-    ok(/function firePause\(\) \{ clockStop\(\);/.test(src) && /function fireResume\(\) \{ clockGo\(\);/.test(src),
-      'the clock stops and starts with the same pause and resume the games hear');
-    const restore = (/addEventListener\('pageshow', function \(e\) \{\n    if \(!e\.persisted\) return;[^]*?\n  \}\);/.exec(src) || [''])[0];
-    ok(/if \(!document\.hidden && !reading\) clockGo\(\);/.test(restore),
-      'a page restored from the back/forward cache starts the clock that pagehide stopped');
+    restored(src);
     // Every game measures play time either with the paused clock or with its own pause hook.
     // These shift their start (or stop their ticker) inside their own onPause/onResume, so they keep
     // the wall clock; the paused clock under them would take the pause off twice.
@@ -83,22 +79,80 @@ module.exports = function (T) {
       reversi: 2, snooker: 3, spider: 1, spinner: 1, starraid: 3, storekeeper: 3, tanks: 6,
       tiletunes: 3, 'tower-defence': 7, towerup: 4, wordfall: 1, wrigglers: 2
     };
+    // A frame or timeout loop can show a clock too, so the places a time is formatted are counted
+    // as well: a new one is either a result (add it here) or a clock (also run it below).
+    const TIMES = {
+      blockdrop: 5, bridges: 3, dominoes: 1, freecell: 2, gridlock: 2, hillrider: 1, jigsaw: 4,
+      klondike: 2, lights: 1, mahjong: 4, maze: 3, minesweeper: 7, nonogram: 5, pairs: 1,
+      pipes: 1, shogi: 1, sliding: 2, spider: 2, storekeeper: 1, sudoku: 4, sums: 1,
+      territories: 1, trio: 5, watersort: 1, wayout: 3, xiangqi: 1
+    };
     // games that write a running time into the game bar, whatever drives it
     const BAR = ['blockdrop', 'minesweeper', 'nonogram', 'sudoku'];
     const moved = [], unrun = [];
     for (const g of games) {
       const code = fs.readFileSync(path.join(ROOT, 'www/games', g.id, 'index.html'), 'utf8')
         .split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
-      [['setInterval', /\bsetInterval\b/g, TICKERS], ['performance.now', /performance\.now/g, PERF]].forEach(([name, re, table]) => {
+      [['setInterval', /\bsetInterval\b/g, TICKERS], ['performance.now', /performance\.now/g, PERF], ['C.time', /\bC\.time\(/g, TIMES]].forEach(([name, re, table]) => {
         const n = (code.match(re) || []).length;
         if (n !== (table[g.id] || 0)) moved.push(g.id + ' ' + name + ' ' + n + ' not ' + (table[g.id] || 0));
       });
       if (/setStat\([^\n]*C\.time\(/.test(code) && !BAR.includes(g.id)) unrun.push(g.id);
     }
-    ok(moved.length === 0, 'no unlisted ticker or performance.now clock (' + moved.join(', ') + ')');
+    ok(moved.length === 0, 'no unlisted ticker, performance.now or shown time (' + moved.join(', ') + ')');
     ok(unrun.length === 0, 'every game with a time in its bar has its pause run below (' + unrun.join(', ') + ')');
     shownClocks(src, block);
     countdown();
+  }
+
+  // #1382: a restore from the back/forward cache may bring no visible visibilitychange. The core
+  // then restarted only its clock, so every game its pause hook had stopped stayed stopped (Tower
+  // Defence's loop and countdown, every `paused = true` game).
+  function restored(src) {
+    const core = (/\n  var pauseHooks = \[\];[^]*?if \(Chogan\.onRestore\) Chogan\.onRestore\(\);\n  \}\);\n/.exec(src) || [''])[0];
+    ok(core.length > 0, 'the core has its pause and resume code');
+    const h = fs.readFileSync(path.join(ROOT, 'www/games/tower-defence/index.html'), 'utf8');
+    const count = (/\n    if \(S && autoAt && !S\.waveActive && !S\.over\) \{[^]*?\n    \}\n/.exec(h) || [''])[0];
+    const hooks = (/\n  var heldAt = 0;[^]*?\n  C\.onResume\(function \(\) \{[^]*?\n  \}\);\n/.exec(h) || [''])[0];
+    ok(count.length > 0 && hooks.length > 0, 'Tower Defence has its countdown and hooks');
+    let wall = 100000, frames = [], launched = 0, resumed = 0;
+    const on = {};
+    const listen = (name, fn) => { (on[name] = on[name] || []).push(fn); };
+    const fire = (name, e) => (on[name] || []).forEach((f) => f(e || {}));
+    const sb = {
+      Chogan: { reloadState() {}, keepAwake: { refresh() {} } }, Date: { now: () => wall }, performance: { now: () => wall },
+      document: { hidden: false, addEventListener: listen }, global: { addEventListener: listen, location: { reload() {} } },
+      restoredElsewhere: () => false, audioApi: { stopMusic() {} }, state: { settings: {} }, music: {}, audioReady: false,
+      requestAnimationFrame: (fn) => { frames.push(fn); return frames.length; }, cancelAnimationFrame: () => { frames = []; },
+      S: { waveActive: false, over: false }, prefs: { auto: true }, autoAt: 103000, raf: 1, lastT: 0, AUTO_MS: 3000,
+      startBtn: { textContent: '' }, launchWave: () => { launched++; sb.autoAt = 0; }
+    };
+    vm.createContext(sb);
+    const play = (ms) => { for (let i = 0; i < ms; i += 100) { wall += 100; frames.splice(0).forEach((f) => f(wall)); } };
+    try {
+      vm.runInContext(core + 'var C = Chogan; C.t = function (k, v) { return v.n; }; C.num = String;\n' +
+        'function loop(now) { raf = requestAnimationFrame(loop); ' + count + ' }\n' + hooks +
+        'this.open = readingOpen; this.close = readingClosed; requestAnimationFrame(loop);', sb);
+      sb.Chogan.onResume(() => { resumed++; });
+      const t0 = sb.Chogan.now();
+      play(500);
+      fire('pagehide'); wall += 60000; fire('pageshow', { persisted: true });
+      ok(resumed === 1, 'a restore with no visibility change runs the resume hooks (' + resumed + ')');
+      ok(sb.Chogan.now() - t0 === 500, 'and starts the play clock without the time away');
+      play(500);
+      ok(sb.startBtn.textContent === '2' && launched === 0, 'Tower Defence counts on after the restore (' + sb.startBtn.textContent + ')');
+      play(2500);
+      ok(launched === 1, 'and launches its wave (' + launched + ')');
+      fire('visibilitychange');
+      ok(resumed === 1, 'a visible change after the restore does not resume a second time (' + resumed + ')');
+      sb.document.hidden = true; fire('visibilitychange'); fire('pagehide');
+      sb.document.hidden = false; fire('visibilitychange'); fire('pageshow', { persisted: true });
+      ok(resumed === 2, 'nor does a restore after the visible change (' + resumed + ')');
+      sb.open(); fire('pagehide'); fire('pageshow', { persisted: true });
+      ok(resumed === 2, 'a restore with the rules still open does not resume (' + resumed + ')');
+      sb.close();
+      ok(resumed === 3, 'closing them does (' + resumed + ')');
+    } catch (e) { ok(false, 'the restore runs (' + e.message + ')'); }
   }
 
   // A page for one game's own clock code: the core's real clock and pause order, with the wall
