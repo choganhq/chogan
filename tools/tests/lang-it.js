@@ -94,6 +94,21 @@ module.exports = function (T) {
     const itTitles = ach.map((l) => (l.match(/ it: '([^']+)'/) || [])[1]).filter(Boolean);
     ok(new Set(itTitles).size === itTitles.length, 'no two awards share an Italian title');
 
+    // The solo player's name can be «Tu», so a line that may name them cannot put a verb after the
+    // name: backgammon opened with «Tu ha tirato 4».
+    const named = { backgammon: ['openingRoll'], corners: ['passToast'], dicelands: ['reinforce'], go: ['passedNote'], gorillas: ['hitOther', 'roundTo2'], hex: ['swapDid'], mancala: ['extraTurn'], nainjaune: ['playedN', 'potWonN', 'leadsN'], reversi: ['passNote'] };
+    let seen = 0;
+    for (const [id, keys] of Object.entries(named)) {
+      const src = read('www/games/' + id + '/index.html');
+      const it = src.slice(src.search(/\n\s*it: \{/));
+      for (const k of keys) {
+        const v = (it.match(new RegExp('\\b' + k + ": (?:'((?:[^'\\\\]|\\\\.)*)'|\"([^\"]*)\")")) || []).slice(1).find((x) => x !== undefined);
+        if (v !== undefined) seen++;
+        ok(v !== undefined && !/\{(n|a|p)\} +\p{L}/u.test(v), id + '.' + k + ': no verb follows the player\'s name (' + v + ')');
+      }
+    }
+    ok(seen === 12, 'the twelve Italian lines that may name the player were read (' + seen + ')');
+
     // Store listing, Play's locale it-IT
     const dir = 'fastlane/metadata/android/it-IT/';
     const have = ['title.txt', 'short_description.txt', 'full_description.txt'].every((f) => fs.existsSync(path.join(ROOT, dir + f)));

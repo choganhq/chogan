@@ -55,9 +55,10 @@ module.exports = function (T) {
     // a one-letter start must be typed as a sound (sh, ch, kh); doubles and vowel+consonant
     // brought a dozen unrelated games on the first draft of this change
     // a name that holds the letters as written (Italian «Battaglia», «Allunaggio») is a real hit,
-    // not Finglish noise; twelve languages made «ag» a plain substring of nine names (#1406)
+    // not Finglish noise; twelve languages made «ag» a plain substring of nine names (#1406).
+    // Only the transliterated hits are counted, so their ceiling is what they really are: one.
     const plain = (g, q) => [g.id].concat(Object.values(g.name), ...Object.values(g.tags || {})).some((n) => sb.f(n).indexOf(sb.f(q)) >= 0);
-    const noisy = ['gg', 'pp', 'dh', 'qq', 'ag', 'ug'].map((q) => [q, games.filter((g) => sb.m(g, q) && !plain(g, q)).length]).filter(([, n]) => n > 7);
+    const noisy = ['gg', 'pp', 'dh', 'qq', 'ag', 'ug'].map((q) => [q, games.filter((g) => sb.m(g, q) && !plain(g, q)).length]).filter(([, n]) => n > 1);
     ok(!noisy.length, 'two letters that make one consonant do not pull in every name starting with it' + (noisy.length ? ' (' + noisy.map((x) => x.join(': ')).join(', ') + ')' : ''));
   }
   return { testMenuFinglish, testMenuFinglishPrefix };
