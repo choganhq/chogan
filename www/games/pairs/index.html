@@ -49,6 +49,26 @@
      card last clicked while the cursor moved on, and two cards were ringed (#490) */
   .pr-card:focus, .pr-card:focus-visible { outline: none; }
   .pr-sizes .ch-seg { flex-wrap: nowrap; }
+  /* Levels mode (#1364): the level badge opens the ladder */
+  /* with a fourth choice the row ran past the narrow side column of a phone in landscape */
+  .pr-sizes { max-width: 100%; }
+  .pr-sizes .ch-seg { display: flex; max-width: 100%; }
+  .pr-sizes .ch-seg button { flex: 1 1 auto; min-width: 0; padding-left: 10px; padding-right: 10px; }
+  .pr-lvbtn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .pr-lvstars { display: inline-flex; gap: 1px; color: var(--c-gold); }
+  .pr-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
+  /* a phone in landscape cut the list's title off; two rows of six fit its height */
+  @media (min-aspect-ratio: 3 / 2) and (max-height: 520px) { .pr-levels { grid-template-columns: repeat(6, 1fr); } .pr-lv { min-height: 52px; } }
+  .pr-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 60px;
+    border: 2px solid transparent; border-radius: var(--r-md); background: var(--c-surface-2); color: var(--c-text); cursor: pointer; font: inherit;
+    touch-action: manipulation; }
+  .pr-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .pr-lv small { font-size: var(--fs-xs); color: var(--c-text-dim); direction: ltr; }
+  .pr-lv--on { border-color: var(--game); }
+  .pr-lv--done { background: var(--game-soft); }
+  .pr-lv:disabled { cursor: default; opacity: .55; }
+  .pr-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+  .pr-lvtotal { text-align: center; margin-top: var(--s-3); }
 </style>
 </head>
 <body>
@@ -137,8 +157,58 @@ function PairsEngineFactory() {
     return S;
   }
 
+  /* Levels mode (#1364): a short ladder that ends, so a player who knows the game has
+     something to work toward without an endless grind. Each level is a table size and how
+     long a missed pair stays face up, in ms from the second tap: the same measure as free
+     play's 900, so levels 1 to 3 play exactly as free play does. */
+  var LEVELS = [
+    { n: 16, miss: 900 }, { n: 16, miss: 900 }, { n: 16, miss: 900 },
+    { n: 24, miss: 900 }, { n: 24, miss: 800 }, { n: 24, miss: 700 },
+    { n: 36, miss: 700 }, { n: 36, miss: 600 }, { n: 36, miss: 500 },
+    { n: 36, miss: 400 }, { n: 36, miss: 400 }, { n: 36, miss: 400 }
+  ];
+
+  // Moves for three and two stars, by table size: 1.75 and 2.25 moves a pair (14 and 18 on
+  // 4×4, as the request suggested). A perfect memory averages about 1.6, so three stars
+  // need a good memory, not luck alone. Finishing always earns one star: a level is never lost.
+  function starCuts(n) { var p = n / 2; return [Math.ceil(p * 1.75), Math.ceil(p * 2.25)]; }
+  function starsFor(n, moves) { var c = starCuts(n); return moves <= c[0] ? 3 : moves <= c[1] ? 2 : 1; }
+
+  // The saved ladder: { v, open, stars: { "<level>": 1..3 } }. Stars are keyed by level
+  // number, not by position in an array, so levels added later do not shift anyone's
+  // stars. A later change of shape bumps LADDER_V and converts the old shape here; anything
+  // unreadable falls back to a fresh ladder rather than throwing.
+  var LADDER_V = 1;
+  function ladder(raw) {
+    var P = { v: LADDER_V, open: 1, stars: {} };
+    if (!raw || typeof raw !== 'object' || !(raw.v >= 1)) return P;
+    var o = raw.open | 0;
+    P.open = Math.max(1, Math.min(LEVELS.length, o));
+    var st = raw.stars && typeof raw.stars === 'object' ? raw.stars : {};
+    for (var k in st) {
+      var lv = +k, s = st[k];
+      if (lv >= 1 && lv <= LEVELS.length && lv % 1 === 0 && (s === 1 || s === 2 || s === 3)) {
+        P.stars[String(lv)] = s;
+        // a finished level always opens the one after it
+        P.open = Math.max(P.open, Math.min(LEVELS.length, lv + 1));
+      }
+    }
+    return P;
+  }
+  // A finished level keeps its most stars and opens the next. Returns what changed.
+  function levelDone(P, lv, stars) {
+    var key = String(lv), had = P.stars[key] || 0, wasOpen = P.open;
+    if (stars > had) P.stars[key] = stars;
+    P.open = Math.max(P.open, Math.min(LEVELS.length, lv + 1));
+    return { had: had, better: stars > had, opened: P.open > wasOpen ? P.open : 0 };
+  }
+  function nextLevel(P, lv) { return Math.min(lv + 1, P.open, LEVELS.length); }
+  function totalStars(P) { var t = 0; for (var k in P.stars) t += P.stars[k]; return t; }
+
   return { SIZES: SIZES, ORDER: ORDER, DAILY_SIZE: DAILY_SIZE, SYMBOLS: SYMBOLS, make: make, flip: flip, settle: settle,
-    pairsLeft: pairsLeft, perfect: perfect, restore: restore };
+    pairsLeft: pairsLeft, perfect: perfect, restore: restore,
+    LEVELS: LEVELS, LADDER_V: LADDER_V, starCuts: starCuts, starsFor: starsFor, ladder: ladder, levelDone: levelDone,
+    nextLevel: nextLevel, totalStars: totalStars };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngineFactory;
 /* ==== ENGINE END ==== */
@@ -160,6 +230,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
         moves: 'حرکت', movesN: '{n} حرکت', fewestN: 'بهترین: {n} حرکت', size: 'اندازه', newDeal: 'چیدمان تازه', pairsLeftN: '{n} جفت مانده',
         allPairs: 'همه جفت شدند!', dailyPr: 'جفت‌های روزانه', board: 'میز کارت‌ها', cardDown: 'کارت پشت‌ورو', cardUp: 'کارت رو: {s}', cardFound: 'جفت‌شده: {s}',
         keysMove: 'رفتن بین کارت‌ها', keysFlip: 'برگرداندن کارت', slips: 'جفت‌های از دست‌رفته',
+        lvMode: 'مرحله‌ها', lvN: 'مرحله‌ی {n}', lvChoose: 'انتخاب مرحله', lvNext: 'مرحله‌ی بعد', lvGoal: '{s} تا {n} حرکت', lvLocked: 'قفل', lvStarsN: '{n} از {m} ستاره', lvOpened: 'مرحله‌ی {n} باز شد',
+        lvRules: 'حالت مرحله‌ها: دوازده مرحله که یکی‌یکی باز می‌شوند. هرچه بالاتر بروی میزها بزرگ‌تر می‌شوند و جفتی که یکی نیست زودتر برمی‌گردد. هر مرحله برای حرکت کم تا سه ستاره دارد؛ هیچ مرحله‌ای باختنی نیست و تمام کردنش دست‌کم یک ستاره دارد. مرحله‌ها جزو چالش روزانه نیستند.',
         rules: 'همه‌ی کارت‌ها پشت‌ورو هستند و هر نقش دو بار آمده. هر بار دو کارت را برگردان: اگر یکی بودند، رو می‌مانند؛ اگر نه، با ضربه‌ی بعدی دوباره پشت‌ورو می‌شوند. جای کارت‌ها را به خاطر بسپار و همه را با کمترین حرکت جفت کن. هر دو کارتی که برمی‌گردانی یک حرکت است. ساعتی در کار نیست. چالش روزانه یک میز ۴×۶ یکسان برای همه است.',
         tutTitle1: 'دو تا دو تا', tutText1: 'هر بار دو کارت را برگردان. اگر نقششان یکی بود، جفت شدند و رو می‌مانند.',
         tutTitle2: 'به خاطر بسپار', tutText2: 'اگر یکی نبودند، دوباره پشت‌ورو می‌شوند. جایشان را یادت بماند تا با حرکت کمتری ببری.',
@@ -170,6 +242,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
         moves: 'Moves', movesN: '{n} moves', fewestN: 'Best: {n} moves', size: 'Size', newDeal: 'New deal', pairsLeftN: '{n} pairs left',
         allPairs: 'All paired!', dailyPr: 'Daily Pairs', board: 'Card table', cardDown: 'Face-down card', cardUp: 'Face up: {s}', cardFound: 'Paired: {s}',
         keysMove: 'Move between the cards', keysFlip: 'Turn a card over', slips: 'Pairs missed',
+        lvMode: 'Levels', lvN: 'Level {n}', lvChoose: 'Choose a level', lvNext: 'Next level', lvGoal: '{s} in {n} moves or fewer', lvLocked: 'locked', lvStarsN: '{n} of {m} stars', lvOpened: 'Level {n} is open',
+        lvRules: 'Levels: twelve levels that open one after another. As you climb, the tables grow and a mismatched pair turns back sooner. Each level gives up to three stars for few moves; no level can be lost, and finishing one always earns at least one star. Levels are not part of the daily challenge.',
         rules: 'Every card lies face down, and each picture appears twice. Turn over two cards at a time: if they match, they stay up; if not, they turn back at your next tap. Remember where the cards are and pair them all in as few moves as you can. Every two cards you turn over is one move. There is no clock. The daily challenge is one 4×6 table, the same for everyone.',
         tutTitle1: 'Two at a time', tutText1: 'Turn over two cards. If the pictures match, they are a pair and stay face up.',
         tutTitle2: 'Remember', tutText2: 'If they don\'t match, they turn back. Remember where they were to win in fewer moves.',
@@ -180,6 +254,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
         moves: 'Ruchy', movesN: '{n} ruchów', fewestN: 'Najlepszy: {n} ruchów', size: 'Rozmiar', newDeal: 'Nowe rozdanie', pairsLeftN: 'Pozostałe pary: {n}',
         allPairs: 'Wszystkie sparowane!', dailyPr: 'Codzienne Pary', board: 'Stół karciany', cardDown: 'Zakryta karta', cardUp: 'Odkryta: {s}', cardFound: 'Sparowana: {s}',
         keysMove: 'Przemieść między kartami', keysFlip: 'Odwróć kartę', slips: 'Pominięte pary',
+        lvMode: 'Poziomy', lvN: 'Poziom {n}', lvChoose: 'Wybierz poziom', lvNext: 'Następny poziom', lvGoal: '{s}: najwyżej {n} ruchów', lvLocked: 'zablokowany', lvStarsN: 'Gwiazdki: {n} z {m}', lvOpened: 'Poziom {n} odblokowany',
+        lvRules: 'Poziomy: dwanaście poziomów odblokowywanych po kolei. Im wyżej, tym większe plansze i tym szybciej odwraca się niepasująca para. Każdy poziom daje do trzech gwiazdek za małą liczbę ruchów; poziomu nie da się przegrać, a jego ukończenie zawsze daje co najmniej jedną gwiazdkę. Poziomy nie są częścią codziennego wyzwania.',
         rules: 'Wszystkie karty leżą zakryte, a każdy obrazek pojawia się dwukrotnie. Odwracaj po dwie karty na raz: jeśli pasują do siebie, pozostają odkryte; jeśli nie, odwrócą się z powrotem przy Twoim następnym dotknięciu. Zapamiętuj położenie kart i sparuj je wszystkie w jak najmniejszej liczbie ruchów. Każde odwrócenie dwóch kart to jeden ruch. Gra nie jest na czas. Codzienne wyzwanie to jedna plansza 4×6, taka sama dla wszystkich.',
         tutTitle1: 'Dwie na raz', tutText1: 'Odwróć dwie karty. Jeśli obrazki pasują do siebie, tworzą parę i pozostają odkryte.',
         tutTitle2: 'Zapamiętaj', tutText2: 'Jeśli do siebie nie pasują, odwrócą się z powrotem. Zapamiętaj, gdzie leżały, aby wygrać w mniejszej liczbie ruchów.',
@@ -190,6 +266,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
         moves: 'Coups', movesN: '{n} coups', fewestN: 'Record : {n} coups', size: 'Taille', newDeal: 'Nouvelle donne', pairsLeftN: 'Encore {n} paires',
         allPairs: 'Tout est apparié !', dailyPr: 'Paires du jour', board: 'Table de cartes', cardDown: 'Carte face cachée', cardUp: 'Face visible : {s}', cardFound: 'Appariée : {s}',
         keysMove: 'Aller d’une carte à l’autre', keysFlip: 'Retourner une carte', slips: 'Paires ratées',
+        lvMode: 'Niveaux', lvN: 'Niveau {n}', lvChoose: 'Choisis un niveau', lvNext: 'Niveau suivant', lvGoal: '{s} en {n} coups ou moins', lvLocked: 'verrouillé', lvStarsN: '{n} étoiles sur {m}', lvOpened: 'Niveau {n} débloqué',
+        lvRules: 'Niveaux : douze niveaux qui s’ouvrent l’un après l’autre. Plus tu montes, plus les tables grandissent et plus une paire ratée se retourne vite. Chaque niveau donne jusqu’à trois étoiles si tu fais peu de coups ; aucun niveau ne se perd, et le finir rapporte toujours au moins une étoile. Les niveaux ne font pas partie du défi du jour.',
         rules: 'Toutes les cartes sont face cachée, et chaque image apparaît deux fois. Retourne deux cartes à la fois : si elles vont ensemble, elles restent visibles ; sinon, elles se retournent à ta touche suivante. Retiens où sont les cartes et forme toutes les paires en un minimum de coups. Chaque paire de cartes retournées compte pour un coup. Il n’y a pas de chrono. Le défi du jour est une table de 4×6, la même pour tous.',
         tutTitle1: 'Deux à la fois', tutText1: 'Retourne deux cartes. Si les images sont identiques, elles forment une paire et restent visibles.',
         tutTitle2: 'Mémorise', tutText2: 'Si elles sont différentes, elles se retournent. Retiens où elles étaient pour gagner en moins de coups.',
@@ -200,6 +278,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
         moves: 'الحركات', movesN: '{n} حركات', fewestN: 'الأفضل: {n} حركات', size: 'الحجم', newDeal: 'توزيع جديد', pairsLeftN: 'بقي {n} أزواج',
         allPairs: 'اكتملت الأزواج!', dailyPr: 'أزواج اليوم', board: 'طاولة الأوراق', cardDown: 'ورقة مقلوبة', cardUp: 'مكشوفة: {s}', cardFound: 'مطابقة: {s}',
         keysMove: 'تنقل بين الأوراق', keysFlip: 'اقلب ورقة', slips: 'أزواج فاتتك',
+        lvMode: 'المستويات', lvN: 'المستوى {n}', lvChoose: 'اختر مستوى', lvNext: 'المستوى التالي', lvGoal: '{s} بـ{n} حركات أو أقل', lvLocked: 'مقفل', lvStarsN: '{n} من {m} نجوم', lvOpened: 'فُتح المستوى {n}',
+        lvRules: 'المستويات: اثنا عشر مستوى تُفتح واحدًا بعد الآخر. كلما صعدت كبرت الطاولات وانقلبت الورقتان غير المتطابقتين أسرع. كل مستوى يمنح حتى ثلاث نجوم لمن ينهيه بحركات قليلة؛ لا يمكن خسارة أي مستوى، وإنهاؤه يمنح نجمة واحدة على الأقل. المستويات ليست جزءًا من تحدي اليوم.',
         rules: 'كل الأوراق مقلوبة على وجهها، وكل صورة تظهر مرتين. اقلب ورقتين في كل مرة: إن تطابقتا بقيتا مكشوفتين، وإلا انقلبتا عند نقرتك التالية. تذكّر أماكن الأوراق وطابقها كلها بأقل عدد ممكن من الحركات. كل ورقتين تقلبهما حركة واحدة. لا توجد ساعة. تحدي اليوم طاولة واحدة 4×6، هي نفسها للجميع.',
         tutTitle1: 'ورقتان كل مرة', tutText1: 'اقلب ورقتين. إن تطابقت الصورتان فهما زوج وتبقيان مكشوفتين.',
         tutTitle2: 'تذكّر', tutText2: 'إن لم تتطابقا انقلبتا من جديد. تذكّر مكانهما لتفوز بحركات أقل.',
@@ -210,6 +290,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
         moves: 'चालें', movesN: '{n} चालें', fewestN: 'सर्वश्रेष्ठ: {n} चालें', size: 'आकार', newDeal: 'नया खेल', pairsLeftN: '{n} जोड़ियाँ बाक़ी',
         allPairs: 'सब जोड़ियाँ बन गईं!', dailyPr: 'रोज़ की जोड़ियाँ', board: 'कार्डों की मेज़', cardDown: 'उल्टा कार्ड', cardUp: 'सीधा: {s}', cardFound: 'जोड़ी बनी: {s}',
         keysMove: 'कार्डों के बीच जाएँ', keysFlip: 'कार्ड पलटें', slips: 'छूटी जोड़ियाँ',
+        lvMode: 'स्तर', lvN: 'स्तर {n}', lvChoose: 'स्तर चुनें', lvNext: 'अगला स्तर', lvGoal: '{n} या कम चालों में {s}', lvLocked: 'बंद', lvStarsN: '{m} में से {n} सितारे', lvOpened: 'स्तर {n} खुल गया',
+        lvRules: 'स्तर: बारह स्तर जो एक के बाद एक खुलते हैं। आगे बढ़ने पर मेज़ बड़ी होती जाती है और बेमेल जोड़ी जल्दी उलटती है। हर स्तर कम चालों के लिए तीन सितारे तक देता है; कोई स्तर हारा नहीं जा सकता, और पूरा करने पर कम से कम एक सितारा हमेशा मिलता है। स्तर रोज़ की चुनौती का हिस्सा नहीं हैं।',
         rules: 'सारे कार्ड उल्टे रखे हैं, और हर चित्र दो बार आता है। एक बार में दो कार्ड पलटें: मेल खाएँ तो वे सीधे रहते हैं; न खाएँ तो अगली बार छूने पर फिर उल्टे हो जाते हैं। याद रखें कि कौन-सा कार्ड कहाँ है, और कम से कम चालों में सबकी जोड़ियाँ बनाएँ। हर दो पलटे कार्ड एक चाल हैं। कोई घड़ी नहीं है। रोज़ की चुनौती एक 4×6 मेज़ है, सबके लिए एक जैसी।',
         tutTitle1: 'दो-दो करके', tutText1: 'दो कार्ड पलटें। चित्र मेल खाएँ तो जोड़ी बनती है और वे सीधे रहते हैं।',
         tutTitle2: 'याद रखें', tutText2: 'मेल न खाएँ तो वे फिर उल्टे हो जाते हैं। उनकी जगह याद रखें ताकि कम चालों में जीतें।',
@@ -220,6 +302,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
         moves: 'Ходы', movesN: 'Ходов: {n}', fewestN: 'Рекорд — ходов: {n}', size: 'Размер', newDeal: 'Новая раскладка', pairsLeftN: 'Осталось пар: {n}',
         allPairs: 'Все пары найдены!', dailyPr: 'Пары дня', board: 'Стол с картами', cardDown: 'Карта рубашкой вверх', cardUp: 'Открыта: {s}', cardFound: 'Пара: {s}',
         keysMove: 'Переход между картами', keysFlip: 'Перевернуть карту', slips: 'Промахи',
+        lvMode: 'Уровни', lvN: 'Уровень {n}', lvChoose: 'Выбери уровень', lvNext: 'Следующий уровень', lvGoal: '{s}: не больше {n} ходов', lvLocked: 'закрыт', lvStarsN: 'Звёзд: {n} из {m}', lvOpened: 'Открыт уровень {n}',
+        lvRules: 'Уровни: двенадцать уровней, которые открываются по очереди. Чем выше, тем больше стол и тем быстрее переворачивается несовпавшая пара. Каждый уровень даёт до трёх звёзд за малое число ходов; проиграть уровень нельзя, и за его прохождение всегда есть хотя бы одна звезда. Уровни не входят в задание дня.',
         rules: 'Все карты лежат рубашкой вверх, и каждая картинка встречается дважды. Переворачивай по две карты: если они совпали, то остаются открытыми; если нет, переворачиваются обратно при следующем нажатии. Запоминай, где лежат карты, и собери все пары за как можно меньшее число ходов. Каждые две перевёрнутые карты — один ход. Часов нет. Ежедневное задание — одна раскладка 4×6, одинаковая для всех.',
         tutTitle1: 'По две', tutText1: 'Переверни две карты. Если картинки совпали, это пара, и карты остаются открытыми.',
         tutTitle2: 'Запоминай', tutText2: 'Если картинки не совпали, карты перевернутся обратно. Запомни, где они лежали, чтобы победить за меньшее число ходов.',
@@ -230,6 +314,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
         moves: 'Jogadas', movesN: '{n} jogadas', fewestN: 'Recorde: {n} jogadas', size: 'Tamanho', newDeal: 'Nova partida', pairsLeftN: 'Pares restantes: {n}',
         allPairs: 'Todos os pares feitos!', dailyPr: 'Jogo da Memória do dia', board: 'Mesa de cartas', cardDown: 'Carta virada para baixo', cardUp: 'Virada para cima: {s}', cardFound: 'Par feito: {s}',
         keysMove: 'Passar de uma carta a outra', keysFlip: 'Virar uma carta', slips: 'Pares errados',
+        lvMode: 'Níveis', lvN: 'Nível {n}', lvChoose: 'Escolha um nível', lvNext: 'Próximo nível', lvGoal: '{s} com até {n} jogadas', lvLocked: 'bloqueado', lvStarsN: '{n} de {m} estrelas', lvOpened: 'Nível {n} liberado',
+        lvRules: 'Níveis: doze níveis que se abrem um após o outro. Conforme você sobe, as mesas crescem e um par errado desvira mais depressa. Cada nível dá até três estrelas por poucas jogadas; nenhum nível pode ser perdido, e terminar um sempre vale ao menos uma estrela. Os níveis não fazem parte do desafio diário.',
         rules: 'Todas as cartas ficam viradas para baixo, e cada figura aparece duas vezes. Vire duas cartas por vez: se combinarem, ficam viradas para cima; se não, desviram no seu próximo toque. Lembre onde as cartas estão e forme todos os pares no menor número de jogadas. Cada duas cartas viradas contam uma jogada. Não há relógio. O desafio diário é uma mesa 4×6, igual para todos.',
         tutTitle1: 'Duas por vez', tutText1: 'Vire duas cartas. Se as figuras combinarem, formam um par e ficam viradas para cima.',
         tutTitle2: 'Memorize', tutText2: 'Se não combinarem, elas desviram. Lembre onde estavam para vencer em menos jogadas.',
@@ -240,6 +326,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
         moves: '步数', movesN: '{n} 步', fewestN: '最佳：{n} 步', size: '尺寸', newDeal: '新一局', pairsLeftN: '还剩 {n} 对',
         allPairs: '全部配对！', dailyPr: '每日翻牌配对', board: '牌桌', cardDown: '背面朝上的牌', cardUp: '已翻开：{s}', cardFound: '已配对：{s}',
         keysMove: '在牌之间移动', keysFlip: '翻开一张牌', slips: '错过的配对',
+        lvMode: '关卡', lvN: '第 {n} 关', lvChoose: '选择关卡', lvNext: '下一关', lvGoal: '{n} 步以内 {s}', lvLocked: '未解锁', lvStarsN: '{n} / {m} 颗星', lvOpened: '第 {n} 关已解锁',
+        lvRules: '关卡模式：十二个关卡依次解锁。越往后牌桌越大，没配上的两张牌也翻回得越快。每关按步数最多可得三颗星；关卡不会失败，完成就至少有一颗星。关卡不计入每日挑战。',
         rules: '所有牌都背面朝上，每个图案出现两次。每次翻开两张牌：相同就留着；不同的话，下一次点击时会翻回去。记住每张牌的位置，用尽量少的步数把它们全部配对。每翻开两张牌算一步。没有计时。每日挑战是同一个 4×6 牌桌，所有人都一样。',
         tutTitle1: '两张一组', tutText1: '每次翻开两张牌。图案相同就配对成功，并保持翻开。',
         tutTitle2: '记住位置', tutText2: '不同的话它们会翻回去。记住位置，就能用更少的步数获胜。',
@@ -250,6 +338,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
         moves: 'Züge', movesN: '{n} Züge', fewestN: 'Bestwert: {n} Züge', size: 'Größe', newDeal: 'Neu legen', pairsLeftN: 'noch {n} Paare',
         allPairs: 'Alle gefunden!', dailyPr: 'Paare des Tages', board: 'Kartentisch', cardDown: 'Verdeckte Karte', cardUp: 'Aufgedeckt: {s}', cardFound: 'Gefunden: {s}',
         keysMove: 'Zwischen den Karten wechseln', keysFlip: 'Karte umdrehen', slips: 'Verpasste Paare',
+        lvMode: 'Level', lvN: 'Level {n}', lvChoose: 'Level wählen', lvNext: 'Nächstes Level', lvGoal: '{s} mit höchstens {n} Zügen', lvLocked: 'gesperrt', lvStarsN: '{n} von {m} Sternen', lvOpened: 'Level {n} ist frei',
+        lvRules: 'Level: zwölf Level, die nacheinander freigeschaltet werden. Je höher du kommst, desto größer die Tische und desto schneller dreht sich ein falsches Paar zurück. Jedes Level gibt bis zu drei Sterne für wenige Züge; verlieren kann man keins, und wer es schafft, bekommt immer mindestens einen Stern. Die Level gehören nicht zur Tagesaufgabe.',
         rules: 'Alle Karten liegen verdeckt, und jedes Bild gibt es zweimal. Dreh jeweils zwei Karten um: Passen sie, bleiben sie offen; sonst drehen sie sich beim nächsten Tippen wieder um. Merk dir, wo die Karten liegen, und finde alle Paare mit möglichst wenigen Zügen. Je zwei umgedrehte Karten sind ein Zug. Es läuft keine Uhr. Die Tagesaufgabe ist ein 4×6-Tisch, für alle gleich.',
         tutTitle1: 'Immer zwei', tutText1: 'Dreh zwei Karten um. Passen die Bilder, sind sie ein Paar und bleiben offen.',
         tutTitle2: 'Merken', tutText2: 'Passen sie nicht, drehen sie sich zurück. Merk dir die Plätze, dann gewinnst du mit weniger Zügen.',
@@ -260,6 +350,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
         moves: 'Movimientos', movesN: '{n} movimientos', fewestN: 'Mejor: {n} movimientos', size: 'Tamaño', newDeal: 'Nuevo reparto', pairsLeftN: 'quedan {n} parejas',
         allPairs: '¡Todas emparejadas!', dailyPr: 'Parejas diarias', board: 'Mesa de cartas', cardDown: 'Carta boca abajo', cardUp: 'Boca arriba: {s}', cardFound: 'Emparejada: {s}',
         keysMove: 'Moverse entre las cartas', keysFlip: 'Girar una carta', slips: 'Parejas perdidas',
+        lvMode: 'Niveles', lvN: 'Nivel {n}', lvChoose: 'Elige un nivel', lvNext: 'Siguiente nivel', lvGoal: '{s} con {n} movimientos o menos', lvLocked: 'bloqueado', lvStarsN: '{n} de {m} estrellas', lvOpened: 'Nivel {n} desbloqueado',
+        lvRules: 'Niveles: doce niveles que se abren uno tras otro. A medida que subes, las mesas crecen y una pareja fallida se vuelve antes. Cada nivel da hasta tres estrellas por pocos movimientos; ningún nivel se pierde, y terminarlo siempre da al menos una estrella. Los niveles no forman parte del reto diario.',
         rules: 'Todas las cartas están boca abajo y cada dibujo aparece dos veces. Gira dos cartas cada vez: si coinciden, se quedan arriba; si no, se vuelven a girar con tu siguiente toque. Recuerda dónde están y empareja todas en el menor número de movimientos. Cada dos cartas que giras es un movimiento. No hay reloj. El reto diario es una mesa de 4×6, la misma para todos.',
         tutTitle1: 'De dos en dos', tutText1: 'Gira dos cartas. Si los dibujos coinciden, son pareja y se quedan boca arriba.',
         tutTitle2: 'Recuerda', tutText2: 'Si no coinciden, se vuelven a girar. Recuerda dónde estaban para ganar con menos movimientos.',
@@ -303,6 +395,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
 
   var prefs = ctx.store.get('prefs', null);
   if (!prefs || !E.SIZES[prefs.size]) prefs = { size: 16 };
+  // Levels mode (#1364) is a choice beside the sizes; an older { size } keeps free play
+  var LV = 'lv';
+  var ladder = E.ladder(ctx.store.get('levels', null));
+  function lvOf(v) { v = v | 0; return v >= 1 && v <= ladder.open ? v : 0; }
 
   var S = null, nodes = [], busy = false, cur = -1, missTimer = null;
   var startedAt = Date.now(), pausedAt = 0;
@@ -327,9 +423,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
   function renderTop() {
     top.innerHTML = '';
     if (dailyDate) { top.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('dailyPr') + ' — ' + C.num(dailyDate) })])); return; }
-    var seg = C.ui.segmented(E.ORDER.map(function (n) { return { value: n, label: sizeLabel(n) }; }), S.n, function (v) {
-      if (v === S.n) return;
-      var go = function () { prefs.size = v; ctx.store.set('prefs', prefs); newGame(v); };
+    var items = E.ORDER.map(function (n) { return { value: n, label: sizeLabel(n) }; });
+    items.push({ value: LV, label: C.t('lvMode') });
+    var seg = C.ui.segmented(items, S.level ? LV : S.n, function (v) {
+      if (v === (S.level ? LV : S.n)) return;
+      var go = function () {
+        if (v === LV) { prefs.mode = LV; ctx.store.set('prefs', prefs); startLevel(lvOf(prefs.level) || ladder.open); return; }
+        prefs.size = v; delete prefs.mode; ctx.store.set('prefs', prefs); newGame(v);
+      };
       // a table already worked on is not thrown away without asking
       if (S.moves > 0 && !S.done) {
         C.ui.confirm({ title: C.t('newDeal'), body: C.t('resetWarn'), onOk: go, onCancel: renderTop });
@@ -339,6 +440,53 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
       go();
     });
     top.appendChild(el('div', { class: 'pr-sizes' }, [seg]));
+    if (S.level) {
+      var st = ladder.stars[String(S.level)] || 0;
+      var lb = el('button', { class: 'ch-badge ch-badge--accent pr-lvbtn', type: 'button', title: C.t('lvChoose'),
+        'aria-label': C.t('lvN', { n: C.num(S.level) }) + ' — ' + C.t('lvChoose') },
+        [el('span', { text: C.t('lvN', { n: C.num(S.level) }) }), starRow(st, 12, 'pr-lvstars'), C.icon('grid', 14)]);
+      lb.addEventListener('click', showLevels);
+      top.appendChild(lb);
+    }
+  }
+
+  function starRow(st, size, cls) {
+    var row = el('span', { class: cls });
+    for (var k = 1; k <= 3; k++) {
+      var ic = C.icon('star', size);
+      if (k <= st) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+      row.appendChild(ic);
+    }
+    return row;
+  }
+
+  // The ladder: open levels can be played again for more stars, the rest show a lock
+  function showLevels() {
+    if (!S || S.daily || busy) return;
+    var m = null, list = el('div', { class: 'pr-levels' });
+    E.LEVELS.forEach(function (lv, i) {
+      var L = i + 1, open = L <= ladder.open, st = ladder.stars[String(L)] || 0;
+      var kids = [el('b', { text: C.num(L) }), el('small', { text: sizeLabel(lv.n) })];
+      kids.push(open ? starRow(st, 11, 'pr-lv__stars') : C.icon('lock', 14));
+      var b = el('button', {
+        class: 'pr-lv' + (L === S.level ? ' pr-lv--on' : '') + (st ? ' pr-lv--done' : ''), type: 'button',
+        'aria-label': C.t('lvN', { n: C.num(L) }) + (open ? (st ? ' — ' + C.t('lvStarsN', { n: C.num(st), m: C.num(3) }) : '') : ' — ' + C.t('lvLocked'))
+      }, kids);
+      b.disabled = !open;
+      b.addEventListener('click', function () { if (m) m.close(); pickLevel(L); });
+      list.appendChild(b);
+    });
+    var total = el('p', { class: 'ch-dim pr-lvtotal', text: C.t('lvStarsN', { n: C.num(E.totalStars(ladder)), m: C.num(E.LEVELS.length * 3) }) });
+    m = C.ui.modal({ title: C.t('lvChoose'), body: [list, total], actions: [{ label: C.t('cancel') }] });
+  }
+  function pickLevel(L) {
+    if (L === S.level && (S.moves === 0 || S.done)) return;
+    if (S.moves === 0 || S.done) { startLevel(L); return; }
+    C.ui.confirm({ title: C.t('lvChoose'), body: C.t('resetWarn'), onOk: function () { startLevel(L); } });
+  }
+  function startLevel(L) {
+    prefs.level = L; ctx.store.set('prefs', prefs);
+    newGame(E.LEVELS[L - 1].n, null, L);
   }
 
   // One button per card, kept for the whole game, so a flip is a class change the browser animates
@@ -374,8 +522,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
     var gap = Math.max(4, Math.round(board.clientWidth / S.cols * 0.08));
     board.style.setProperty('--pr-gap', gap + 'px');
     ctx.setStat('moves', C.num(S.moves));
-    var best = !dailyDate && C.stats.getBest('pairs', 'moves' + S.n);
-    status.textContent = S.done ? C.t('allPairs') : C.t('pairsLeftN', { n: C.num(E.pairsLeft(S)) }) + (best ? ' · ' + C.t('fewestN', { n: C.num(best) }) : '');
+    var best = !dailyDate && !S.level && C.stats.getBest('pairs', 'moves' + S.n);
+    var extra = best ? ' · ' + C.t('fewestN', { n: C.num(best) }) : '';
+    if (S.level) {
+      // the next star still in reach, so the goal is visible while playing
+      var cut = E.starCuts(S.n), k = S.moves <= cut[0] ? 3 : S.moves <= cut[1] ? 2 : 0;
+      if (k) extra = ' · ' + C.t('lvGoal', { s: '★'.repeat(k), n: C.num(cut[3 - k]) });
+    }
+    status.textContent = S.done ? C.t('allPairs') : C.t('pairsLeftN', { n: C.num(E.pairsLeft(S)) }) + extra;
   }
 
   /* ------------------------------------------------------------ moves */
@@ -398,7 +552,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
     } else if (r === 'miss') {
       ctx.setStat('moves', C.num(S.moves), true);
       // the two stay up long enough to be seen, or until the next tap
-      missTimer = setTimeout(function () { E.settle(S); render(); }, MISS_MS);
+      // a level's own time, shorter as the ladder climbs (#1364)
+      missTimer = setTimeout(function () { E.settle(S); render(); }, S.level ? E.LEVELS[S.level - 1].miss : MISS_MS);
     }
     render();
     if (r === 'won') { won(); return; }
@@ -423,7 +578,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
     if (n === 36) C.achievements.unlock('pr-big');
     if (sharp) C.achievements.unlock('pr-sharp');
     if (sharp) coins += 3;
-    if (S.daily) {
+    var level = S.level, stars = 0;
+    if (level) {
+      // a level never touches free play's bests; its record is the ladder (#1364)
+      stars = E.starsFor(n, S.moves);
+      var res = E.levelDone(ladder, level, stars);
+      ctx.store.set('levels', ladder);
+      if (res.opened) note = C.t('lvOpened', { n: C.num(res.opened) });
+    } else if (S.daily) {
       coins += 8; points += 25;
       if (!C.stats.daily('pairs', S.daily, { label: C.t('movesN', { n: C.num(S.moves) }), moves: S.moves, ms: elapsed })) {
         coins = Math.round(coins * 0.2); points = Math.round(points * 0.2);
@@ -433,18 +595,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
     }
     var shot = { cols: S.cols, rows: S.rows, cards: S.cards.slice() };
     ctx.clearSave();
-    ctx.finish({
-      won: true, title: C.t('allPairs'), note: note, timeMs: elapsed, coins: coins, points: points,
-      lines: [
+    var next = level ? E.nextLevel(ladder, level) : 0;
+    var lines = [
         S.daily ? { label: C.t('daily'), value: C.num(S.daily) } : { label: C.t('size'), value: sizeLabel(n) },
         { label: C.t('moves'), value: C.num(S.moves) },
         { label: C.t('slips'), value: C.num(S.misses) },
         { label: C.t('time'), value: C.time(elapsed) }
-      ],
-      shareText: 'چوگان · جفت‌ها' + (S.daily ? ('\nروزانه ' + S.daily) : ('\n' + sizeLabel(n))) + '\n' + C.t('movesN', { n: C.num(S.moves) }),
+      ];
+    if (level) lines.unshift({ label: C.t('lvMode'), value: C.num(level) });
+    ctx.finish({
+      won: true, title: level ? C.t('lvN', { n: C.num(level) }) : C.t('allPairs'), note: note, timeMs: elapsed, coins: coins, points: points,
+      stars: level ? stars : undefined,
+      lines: lines,
+      shareText: 'چوگان · جفت‌ها' + (S.daily ? ('\nروزانه ' + S.daily) : level ? ('\n' + C.t('lvN', { n: C.num(level) }) + ' ' + '★'.repeat(stars)) : ('\n' + sizeLabel(n))) + '\n' + C.t('movesN', { n: C.num(S.moves) }),
       paint: cardPaint(shot),
-      againLabel: S.daily ? null : C.t('newDeal'),
-      onAgain: S.daily ? null : function () { newGame(n); }
+      // the next level, or the last one again once the ladder is climbed
+      againLabel: S.daily ? null : level ? (next > level ? C.t('lvNext') : C.t('again')) : C.t('newDeal'),
+      onAgain: S.daily ? null : level ? function () { startLevel(next); } : function () { newGame(n); }
     });
   }
 
@@ -475,14 +642,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
 
   ctx.autosave(function () {
     if (!S || S.done || busy || S.moves === 0) return { inProgress: false };
-    return { s: { n: S.n, cards: S.cards, found: S.found, seen: S.seen, moves: S.moves, misses: S.misses }, daily: S.daily || null, elapsed: (pausedAt || Date.now()) - startedAt };
+    return { s: { n: S.n, cards: S.cards, found: S.found, seen: S.seen, moves: S.moves, misses: S.misses }, daily: S.daily || null, level: S.level || null, elapsed: (pausedAt || Date.now()) - startedAt };
   });
   function save() { ctx.save(); }
 
-  function newGame(n, daily) {
+  function newGame(n, daily, level) {
     clearTimeout(missTimer);
     S = E.make(n, daily ? C.daily('pairs', daily).rng : Math.random);
     S.daily = daily || null;
+    S.level = level || null;
     startedAt = Date.now();
     pausedAt = 0;
     busy = false; cur = -1;
@@ -493,8 +661,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
 
   function askNew() {
     if (!S || busy || S.daily) return;
-    if (S.done || S.moves === 0) { newGame(S.n); return; }
-    C.ui.confirm({ title: C.t('newDeal'), body: C.t('resetWarn'), onOk: function () { newGame(S.n); } });
+    var again = S.level ? function () { startLevel(S.level); } : function () { newGame(S.n); };
+    if (S.done || S.moves === 0) { again(); return; }
+    C.ui.confirm({ title: C.t('newDeal'), body: C.t('resetWarn'), onOk: again });
   }
 
   /* ------------------------------------------------------------ help */
@@ -504,11 +673,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
       title: C.t('help'),
       body: [
         el('p', { class: 'ch-dim', text: C.t('rules') }),
+        el('p', { class: 'ch-dim', text: C.t('lvRules') }),
         el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
         el('div', { class: 'ch-list' }, [
           kb('← ↑ → ↓', C.t('keysMove')),
           kb('Enter / Space', C.t('keysFlip')),
-          kb('R', C.t('newDeal'))
+          kb('R', C.t('newDeal')),
+          kb('L', C.t('lvChoose'))
         ])
       ],
       actions: [
@@ -557,6 +728,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var k = e.key;
     if (C.keyIs(e, 'r')) { askNew(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'l') && S.level) { showLevels(); e.preventDefault(); return; }
     // the table is not mirrored, so the arrows are geometric in every language
     var d = { ArrowUp: -S.cols, ArrowDown: S.cols, ArrowLeft: -1, ArrowRight: 1 }[k];
     if (d !== undefined) {
@@ -589,6 +761,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
   if (resume && !resume.done) {
     S = resume;
     S.daily = saved.daily || null;
+    // a saved level must still be open and still deal this table size
+    var sl = !S.daily && lvOf(saved.level);
+    S.level = sl && E.LEVELS[sl - 1].n === S.n ? sl : null;
     startedAt = Date.now() - (saved.elapsed || 0);
     renderTop();
     build();
@@ -598,6 +773,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PairsEngin
       var rec = C.stats.dailyOf(dailyDate).pairs;
       C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
     }
+  } else if (prefs.mode === LV) {
+    startLevel(lvOf(prefs.level) || ladder.open);
   } else {
     newGame(prefs.size);
   }
