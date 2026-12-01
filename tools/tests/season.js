@@ -79,6 +79,7 @@ module.exports = function (T) {
     ok(/ChoganSeason\.decorate\(head\)/.test(html) && /function render\(keep\) \{[\s\S]{0,300}ChoganSeason\.stop\(\)/.test(html), 'the home view decorates, and every render stops the particles first');
     const games = fs.readdirSync(path.join(ROOT, 'www/games')).filter((g) => fs.existsSync(path.join(ROOT, 'www/games', g, 'index.html')));
     ok(games.length > 0 && games.every((g) => !fs.readFileSync(path.join(ROOT, 'www/games', g, 'index.html'), 'utf8').includes('season.js')), 'no game loads it (' + games.length + ' games)');
+    ok(/@media \(max-width: 389px\)[^\n]*ch-sz-char/.test(src) && /@media \(max-width: 339px\)[^\n]*ch-sz-char/.test(src), 'narrow phones shrink the character, so the coin pill does not cover it');
     // every language has the switch's label, in the menu's own string table
     const starts = LOCALE_CODES.map((c) => ({ c, i: html.indexOf('\n    ' + c + ': {\n') }));
     ok(starts.every((s) => s.i > 0), 'every language block was found in index.html');
@@ -111,5 +112,19 @@ module.exports = function (T) {
     ok(run('?x=1&season=diwali', { seasonal: true }) === 'diwali', 'the parameter is read anywhere in the query');
   }
 
-  return { testSeasonDates, testSeasonTables, testSeasonWiring, testSeasonSwitch };
+  // Without the Persian calendar, Intl quietly answers in Gregorian: month 9 day 30 would
+  // read as Yalda in September and Nowruz would take over Christmas.
+  function testSeasonNoPersianCalendar() {
+    head('Seasonal looks: a browser with no Persian calendar (#1407)');
+    if (!fs.existsSync(FILE)) { ok(false, 'www/lib/season.js exists'); return; }
+    const fake = { DateTimeFormat: function (locale, opts) { return new Intl.DateTimeFormat('en-US-u-nu-latn', opts); } };
+    const win = { location: { search: '' }, document: { documentElement: { getAttribute: () => null } } };
+    T.vm.runInNewContext(fs.readFileSync(FILE, 'utf8'), { window: win, Intl: fake, Math, Date, Object, Number });
+    const at = (y, m, d) => win.ChoganSeason.at(new Date(y, m - 1, d));
+    ok(at(2027, 9, 29) === null, 'no Yalda in September');
+    ok(at(2026, 12, 24) === 'christmas', 'no Nowruz over Christmas');
+    ok(!/margin-block/.test(fs.readFileSync(FILE, 'utf8')), 'no margin-block, which Chrome 79 to 86 ignore');
+  }
+
+  return { testSeasonDates, testSeasonTables, testSeasonWiring, testSeasonSwitch, testSeasonNoPersianCalendar };
 };

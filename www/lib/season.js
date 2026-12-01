@@ -40,6 +40,8 @@
   function jalali(date) {
     try {
       if (!jfmt) jfmt = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', { month: 'numeric', day: 'numeric' });
+      // an engine without it silently formats Gregorian, which would move Yalda and Nowruz
+      if (!jfmt.resolvedOptions || jfmt.resolvedOptions().calendar !== 'persian') return null;
       var parts = jfmt.formatToParts(date), m = 0, d = 0;
       for (var i = 0; i < parts.length; i++) {
         if (parts[i].type === 'month') m = +parts[i].value;
@@ -119,7 +121,11 @@
     '.ch-sz-word--rtl .ch-sz-hat { right: -.2em; transform: scaleX(-1) rotate(-18deg); }',
     '.ch-sz-icon, .ch-sz-char { flex: none; pointer-events: none; }',
     '.ch-sz-icon { width: 30px; height: 30px; }',
-    '.ch-sz-char { width: 40px; height: 44px; margin-block: -6px; }',
+    '.ch-sz-char { width: 40px; height: 44px; margin-top: -6px; margin-bottom: -6px; }',
+    // On a phone the coins and the full-screen button leave the title about 130 to 190px:
+    // at full size the coin pill was drawn over the character (all LTR languages).
+    '@media (max-width: 389px) { html.ch-season .ch-head { gap: var(--s-2); } .ch-head h1.ch-sz-h1 { font-size: 1.5rem; gap: 3px; } .ch-sz-icon { width: 24px; height: 24px; } .ch-sz-char { width: 30px; height: 33px; } }',
+    '@media (max-width: 339px) { .ch-head h1.ch-sz-h1 { font-size: 1.25rem; gap: 2px; } .ch-sz-icon { width: 18px; height: 18px; } .ch-sz-char { width: 24px; height: 27px; } }',
     '.ch-sz-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: chSzFlicker 1.6s ease-in-out infinite alternate; }',
     '.ch-sz-tw { animation: chSzTwinkle 2.4s ease-in-out infinite alternate; }',
     '.ch-sz-sway { transform-box: fill-box; transform-origin: 50% 0; animation: chSzSway 4s ease-in-out infinite alternate; }',
