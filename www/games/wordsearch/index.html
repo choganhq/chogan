@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>کلمه‌یاب — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .wd-wrap > .ch-fit { --fit-ar: 1; }
+  .ch-fit > .wd-box { width: 100%; height: 100%; display: grid; place-items: center; }
+  /* the grid is laid out left to right in every language: a word's cells are geometric,
+     and Persian and Arabic words simply run from right to left inside it */
+  .wd-stage { position: relative; width: 100%; aspect-ratio: 1; max-width: 100%; max-height: 100%; direction: ltr;
+    border-radius: var(--r-lg); background: var(--c-surface); box-shadow: var(--sh-2); box-sizing: border-box; padding: 2%; }
+  .wd-lines { position: absolute; top: 2%; left: 2%; width: 96%; height: 96%; pointer-events: none; overflow: visible; }
+  .wd-board { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: repeat(var(--n), 1fr);
+    grid-template-rows: repeat(var(--n), 1fr); touch-action: none; user-select: none; -webkit-user-select: none; }
+  .wd-cell { border: 0; padding: 0; margin: 0; background: transparent; color: var(--c-text); cursor: pointer;
+    font: 700 var(--fs, 18px)/1 var(--f); display: grid; place-items: center; border-radius: 30%; min-width: 0; min-height: 0;
+    -webkit-tap-highlight-color: transparent; }
+  /* The deep accent read at 1.41:1 on the dark surface, so the focus ring, the first-tap ring,
+     the drag preview and the tutorial pictures take the lightened copy in the dark theme. */
+  body { --wd-ink: var(--game, var(--c-accent)); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body { --wd-ink: var(--game-text-dark, var(--game, var(--c-accent))); } }
+  :root[data-theme="dark"] body { --wd-ink: var(--game-text-dark, var(--game, var(--c-accent))); }
+  .wd-cell:focus-visible { outline: 3px solid var(--wd-ink); outline-offset: -2px; }
+  .wd-cell--pend { background: var(--game-soft, var(--c-accent-soft)); box-shadow: inset 0 0 0 2px var(--wd-ink); }
+  .wd-cell--hint { box-shadow: inset 0 0 0 2px #D9A23B; }
+  .wd-cell--pulse { animation: wd-pulse 900ms var(--ease) 2; }
+  @keyframes wd-pulse { 50% { transform: scale(1.25); background: rgba(217, 162, 59, .45); } }
+  .wd-board--done .wd-cell { cursor: default; }
+  .wd-stage--miss { animation: wd-shake 260ms var(--ease); }
+  @keyframes wd-shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .wd-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .wd-side { align-items: center; }
+  .wd-cat { font-weight: 800; text-align: center; }
+  .wd-words { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; max-width: 34em; }
+  .wd-word { padding: 3px 10px; border-radius: 999px; background: var(--c-surface-2, var(--c-surface)); font-weight: 700;
+    border: 1px solid var(--c-border, rgba(0, 0, 0, .12)); transition: opacity 200ms var(--ease); }
+  .wd-word--found { text-decoration: line-through; text-decoration-thickness: 2px; opacity: .5; }
+  .wd-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-variant-numeric: tabular-nums; }
+  .wd-dirs { display: flex; flex-direction: column; gap: var(--s-2); }
+  /* A phone in landscape cut the word list off below the board (the gear wrapped to its own row). */
+  @media (max-height: 480px) {
+    .wd-top { flex-wrap: nowrap; gap: 4px; }
+    .wd-top .ch-seg button { padding-left: 9px; padding-right: 9px; }
+    .wd-side { gap: var(--s-2); }
+    .wd-words { gap: 4px 6px; }
+    .wd-word { padding: 1px 8px; font-size: .9em; }
+  }
+  @media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .wd-cell--pulse, :root:not([data-motion="on"]) .wd-stage--miss { animation: none; } }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function WordSearchEngineFactory() {
+  'use strict';
+
+  var SIZES = [8, 10, 12];
+  var COUNT = { 8: 6, 10: 8, 12: 10 };
+  var MODES = ['line', 'diag', 'all'];
+  var CATS = ['animals', 'food', 'nature', 'home'];
+  var RTL = { fa: 1, ar: 1 };
+  var MAX = 8;
+
+  // Our own lists of everyday words, fourteen a category, in every language of the app.
+  // Persian is written with ی and ک (never the Arabic ي and ك), so a grid letter matches
+  // what the keyboard and the word list show.
+  var WORDS = {
+    'en': {
+      animals: 'tiger lion zebra horse rabbit monkey camel eagle turtle whale parrot donkey goat sheep',
+      food: 'apple bread cheese grape lemon mango melon orange pepper potato rice tomato honey carrot',
+      nature: 'river cloud forest island ocean rain snow storm valley desert flower garden stone sunset',
+      home: 'table chair window door lamp carpet kettle pillow mirror clock spoon plate blanket teapot'
+    },
+    'fa': {
+      animals: 'شیر ببر اسب گربه خرگوش میمون شتر عقاب نهنگ طوطی گوسفند زرافه روباه پلنگ',
+      food: 'سیب انگور لیمو انبه هندوانه پرتقال نان پنیر برنج گوجه هویج عسل خرما انار',
+      nature: 'رود ابر جنگل جزیره دریا باران برف طوفان دره بیابان ستاره سنگ کوه آسمان',
+      home: 'میز صندلی پنجره چراغ فرش کتری بالش آینه ساعت قاشق بشقاب پتو قوری کمد'
+    },
+    'ar': {
+      animals: 'أسد نمر حصان قطة أرنب قرد جمل نسر سلحفاة حوت ببغاء حمار ماعز خروف',
+      food: 'تفاح عنب ليمون مانجو بطيخ برتقال خبز جبن أرز طماطم جزر عسل تمر رمان',
+      nature: 'نهر سحاب غابة جزيرة بحر مطر ثلج عاصفة وادي صحراء زهرة حجر جبل سماء',
+      home: 'طاولة كرسي نافذة باب مصباح سجادة إبريق وسادة مرآة ساعة ملعقة صحن بطانية خزانة'
+    },
+    'zh': {
+      animals: '老虎 狮子 斑马 兔子 猴子 骆驼 老鹰 企鹅 鲸鱼 鹦鹉 熊猫 山羊 绵羊 大象',
+      food: '苹果 葡萄 柠檬 芒果 西瓜 橙子 面包 奶酪 米饭 番茄 胡萝卜 蜂蜜 饺子 豆腐',
+      nature: '河流 白云 森林 岛屿 海洋 雨水 雪花 风暴 山谷 沙漠 鲜花 石头 日落 彩虹',
+      home: '桌子 椅子 窗户 大门 台灯 地毯 水壶 枕头 镜子 时钟 勺子 盘子 毯子 茶壶'
+    },
+    'de': {
+      animals: 'Tiger Löwe Zebra Pferd Hase Affe Kamel Adler Wal Papagei Esel Ziege Schaf Fuchs',
+      food: 'Apfel Brot Käse Traube Zitrone Mango Melone Orange Paprika Reis Tomate Honig Möhre Nudel',
+      nature: 'Fluss Wolke Wald Insel Meer Regen Schnee Sturm Tal Wüste Blume Garten Stein Berg',
+      home: 'Tisch Stuhl Fenster Tür Lampe Teppich Kessel Kissen Spiegel Uhr Löffel Teller Decke Schrank'
+    },
+    'es': {
+      animals: 'tigre león cebra caballo conejo mono camello águila tortuga ballena loro burro cabra oveja',
+      food: 'manzana pan queso uva limón mango melón naranja pimiento papa arroz tomate miel pera',
+      nature: 'río nube bosque isla océano lluvia nieve tormenta valle flor jardín piedra montaña arena',
+      home: 'mesa silla ventana puerta lámpara alfombra tetera almohada espejo reloj cuchara plato manta armario'
+    },
+    'pl': {
+      animals: 'tygrys lew zebra koń królik małpa wielbłąd orzeł żółw wieloryb papuga osioł koza owca',
+      food: 'jabłko chleb ser cytryna mango melon papryka ryż pomidor miód marchew gruszka banan śliwka',
+      nature: 'rzeka chmura las wyspa morze deszcz śnieg burza dolina pustynia kwiat ogród kamień góra',
+      home: 'stół krzesło okno drzwi lampa dywan czajnik poduszka lustro zegar łyżka talerz koc szafa'
+    },
+    'fr': {
+      animals: 'tigre lion zèbre cheval lapin singe chameau aigle tortue baleine âne chèvre mouton renard',
+      food: 'pomme pain fromage raisin citron mangue melon orange poivron riz tomate miel carotte poire',
+      nature: 'rivière nuage forêt île océan pluie neige orage vallée désert fleur jardin pierre plage',
+      home: 'table chaise fenêtre porte lampe tapis bol coussin miroir horloge cuillère assiette drap armoire'
+    },
+    'ru': {
+      animals: 'тигр лев зебра лошадь кролик обезьяна верблюд орёл черепаха кит попугай осёл коза овца',
+      food: 'яблоко хлеб сыр виноград лимон манго дыня апельсин перец рис помидор мёд морковь груша',
+      nature: 'река облако лес остров море дождь снег буря долина пустыня цветок сад камень гора',
+      home: 'стол стул окно дверь лампа ковёр чайник подушка зеркало часы ложка тарелка одеяло шкаф'
+    },
+    'pt': {
+      animals: 'tigre leão zebra cavalo coelho macaco camelo águia baleia papagaio burro cabra ovelha raposa',
+      food: 'maçã pão queijo uva limão manga melão laranja pimentão batata arroz tomate pera cenoura',
+      nature: 'rio nuvem floresta ilha oceano chuva neve vento vale deserto flor jardim pedra montanha',
+      home: 'mesa cadeira janela porta lâmpada tapete chaleira almofada espelho relógio colher prato cobertor armário'
+    },
+    'hi': {
+      animals: 'बाघ शेर घोड़ा खरगोश बंदर ऊँट कछुआ तोता गधा बकरी भेड़ हाथी हिरण लोमड़ी',
+      food: 'सेब अंगूर नींबू आम तरबूज़ संतरा रोटी पनीर चावल टमाटर गाजर शहद खजूर अनार',
+      nature: 'नदी बादल जंगल टापू समुद्र बारिश बर्फ़ तूफ़ान घाटी रेगिस्तान फूल पत्थर पहाड़ आसमान',
+      home: 'मेज़ कुर्सी खिड़की दरवाज़ा लैंप कालीन केतली तकिया शीशा घड़ी चम्मच थाली कंबल अलमारी'
+    }
+  };
+  var LANGS = Object.keys(WORDS);
+  function langOf(l) { return WORDS[l] ? l : 'en'; }
+
+  // A word as grid cells. Persian and Arabic letters stand alone in a cell (joined only in
+  // the list); a Hindi cell is a whole syllable, its vowel signs and any half letter
+  // joined by a virama kept with it, so no cell ever shows a lone mark.
+  var MARK = /\p{M}/u;
+  function cells(lang, w) {
+    w = String(w).normalize('NFC').replace(/[‌‍\s]/g, '');
+    if (lang !== 'fa' && lang !== 'ar' && lang !== 'zh' && lang !== 'hi') w = w.toUpperCase();
+    var out = [], joinNext = false;
+    Array.from(w).forEach(function (ch) {
+      if (out.length && (joinNext || MARK.test(ch))) out[out.length - 1] += ch;
+      else out.push(ch);
+      joinNext = ch === '्';
+    });
+    return out;
+  }
+  function minCells(lang) { return lang === 'zh' || lang === 'hi' ? 2 : 3; }
+  function list(lang, cat) {
+    lang = langOf(lang);
+    return WORDS[lang][cat].split(' ').map(function (w) { return { w: w, cells: cells(lang, w) }; })
+      .filter(function (o) { return o.cells.length >= minCells(lang) && o.cells.length <= MAX; });
+  }
+  var pools = {};
+  // the filler letters of a language: every cell of every word in its lists, so a filled
+  // grid looks like the words and gives nothing away
+  function pool(lang) {
+    lang = langOf(lang);
+    if (pools[lang]) return pools[lang];
+    var p = [];
+    CATS.forEach(function (c) { list(lang, c).forEach(function (o) { p = p.concat(o.cells); }); });
+    return (pools[lang] = p);
+  }
+
+  // [row step, column step]. "line" is across in reading order and down, so a Persian or
+  // Arabic word across runs from right to left; "diag" adds the two diagonals that read
+  // forward; "all" also runs every word backwards.
+  function dirs(mode, lang) {
+    var h = RTL[lang] ? -1 : 1;
+    if (mode === 'line') return [[0, h], [1, 0]];
+    if (mode === 'diag') return [[0, h], [1, 0], [1, h], [-1, h]];
+    return [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  }
+
+  // Words a random filler must never spell, in any of the eight directions. An independent
+  // check of the first draft found RAPE in about one English grid in five (from the
+  // letters of GRAPE and PARROT) and Persian and Arabic vulgarities in hundreds of 3000.
+  // Written in each language's own letters; cells() turns them into grid cells.
+  var BLOCK = {
+    en: 'FUCK SHIT CUNT DICK COCK PISS TWAT SLUT WHORE NIGGER NIGGA FAG RAPE PORN ANUS PENIS TITS BITCH ASS NAZI KILL DIE SEX CUM TIT FART POOP POO HELL DAMN PUBE SPERM HOMO PEE GAY',
+    es: 'PUTA PUTO CULO MIERDA POLLA COÑO CACA PENE PEDO TETA MAMON VERGA PIJA CONCHA CHOCHO MARICON NAZI',
+    pt: 'PUTA CU MERDA PORRA CARALHO PICA BUCETA ROLA TETA CACETE XOTA BOSTA PAU NAZI',
+    fr: 'MERDE PUTE CUL CON CONNE BITE CHIER PINE ZOB NIQUE SALOPE CACA TETON NAZI',
+    de: 'FICK ARSCH SCHEISSE HURE NAZI FOTZE KACKE PIMMEL TITTE SAU HITLER SS',
+    pl: 'KURWA CHUJ PIZDA JEBAĆ JEBAC DUPA GÓWNO KUTAS CIPA SRAĆ SUKA HUJ',
+    ru: 'ХУЙ ХУЕ ПИЗДА ЕБАТЬ БЛЯ СУКА ЖОПА ГОВНО СРАТЬ ХЕР МУДАК ЕБЛО ДЕРЬМО ПИСЯ ЕБ',
+    fa: 'کیر کس کص کون جنده گه گوه گوز سکس لاشی کسکش کصکش کونی ریدم شاش تخم لخت جاکش پفیوز گاییدن گایید عن',
+    ar: 'كس زب زبر طيز شرموط قحبة قحبه عرص نيك خرا منيوك زبي كسم متناك خول',
+    hi: 'चूत लंड लौड़ा गांड भोसड़ी रंडी चोद मादरचोद बहनचोद कुत्ता कमीना हरामी साला गधा',
+    zh: '操 屎 屌 逼 屄 妈的 傻逼 鸡巴 婊子 王八 乌龟 狗屎 去死 鸡 色情 做爱'
+  };
+  var blocks = {};
+  function blocked(lang) {
+    lang = langOf(lang);
+    return blocks[lang] || (blocks[lang] = (BLOCK[lang] || '').split(' ').filter(Boolean).map(function (w) { return cells(lang, w); }));
+  }
+  var ALL8 = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  // Every run of cells that spells a blocked word, read any of the eight ways. A run that
+  // lies wholly inside one placed word is the word itself (ХЛЕБ holds ЕБ) and is allowed.
+  function offences(lang, n, grid, placed) {
+    var B = blocked(lang), out = [], owner = [];
+    (placed || []).forEach(function (w, k) {
+      for (var j = 0; j < w.cells.length; j++) { var i = (w.r + w.dr * j) * n + w.c + w.dc * j; (owner[i] = owner[i] || []).push(k); }
+    });
+    B.forEach(function (b) {
+      for (var s = 0; s < n * n; s++) {
+        if (grid[s] !== b[0]) continue;
+        var r = Math.floor(s / n), c = s % n;
+        (b.length === 1 ? [ALL8[0]] : ALL8).forEach(function (d) {
+          var idx = [];
+          for (var k = 0; k < b.length; k++) {
+            var rr = r + d[0] * k, cc = c + d[1] * k;
+            if (rr < 0 || cc < 0 || rr >= n || cc >= n || grid[rr * n + cc] !== b[k]) return;
+            idx.push(rr * n + cc);
+          }
+          var mine = (owner[idx[0]] || []).some(function (w) { return idx.every(function (i) { return (owner[i] || []).indexOf(w) >= 0; }); });
+          if (!mine) out.push(idx);
+        });
+      }
+    });
+    return out;
+  }
+
+  function key(cs) { return '\u0001' + cs.join('\u0001') + '\u0001'; }
+  function inside(a, b) { return key(b).indexOf(key(a)) >= 0 || key(b.slice().reverse()).indexOf(key(a)) >= 0; }
+
+  // A puzzle: words of one category placed longest first, crossing only on equal
+  // letters, then the rest filled with the language's letters. No chosen word sits inside
+  // another (forwards or backwards), so finding the long one never hands out the short.
+  function generate(o) {
+    var lang = langOf(o.lang), n = o.n, mode = MODES.indexOf(o.mode) >= 0 ? o.mode : 'line', rnd = o.rnd || Math.random;
+    var cat = CATS.indexOf(o.cat) >= 0 ? o.cat : CATS[Math.floor(rnd() * CATS.length)];
+    var D = dirs(mode, lang), want = COUNT[n], P = pool(lang);
+    for (var attempt = 0; attempt < 200; attempt++) {
+      var all = list(lang, cat).filter(function (x) { return x.cells.length <= n; }), pick = [];
+      for (var i = all.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), t = all[i]; all[i] = all[j]; all[j] = t; }
+      all.forEach(function (x) {
+        if (pick.length >= want) return;
+        if (pick.some(function (y) { return inside(x.cells, y.cells) || inside(y.cells, x.cells); })) return;
+        pick.push(x);
+      });
+      if (pick.length < want) return null;
+      pick.sort(function (a, b) { return b.cells.length - a.cells.length; });
+      var grid = new Array(n * n).fill(''), placed = [], ok = true;
+      for (var w = 0; w < pick.length && ok; w++) {
+        var cs = pick[w].cells, L = cs.length, done = false;
+        for (var tries = 0; tries < 300 && !done; tries++) {
+          var d = D[Math.floor(rnd() * D.length)], r = Math.floor(rnd() * n), c = Math.floor(rnd() * n);
+          var er = r + d[0] * (L - 1), ec = c + d[1] * (L - 1);
+          if (er < 0 || er >= n || ec < 0 || ec >= n) continue;
+          var fits = true;
+          for (var k = 0; k < L; k++) { var g = grid[(r + d[0] * k) * n + c + d[1] * k]; if (g && g !== cs[k]) { fits = false; break; } }
+          if (!fits) continue;
+          for (k = 0; k < L; k++) grid[(r + d[0] * k) * n + c + d[1] * k] = cs[k];
+          placed.push({ w: pick[w].w, cells: cs.slice(), r: r, c: c, dr: d[0], dc: d[1] });
+          done = true;
+        }
+        if (!done) ok = false;
+      }
+      if (!ok) continue;
+      var free = [];
+      for (i = 0; i < grid.length; i++) if (!grid[i]) { free[i] = true; grid[i] = P[Math.floor(rnd() * P.length)]; }
+      // Refill a filler cell of each blocked word the filler spelled, drawing from the same
+      // seeded random, so the daily grid is still the same on every load. A blocked word
+      // made of placed words alone cannot be refilled: place the words again.
+      var bad = offences(lang, n, grid, placed);
+      for (var fix = 0; bad.length && fix < 500; fix++) {
+        var opts = bad[0].filter(function (q) { return free[q]; });
+        if (!opts.length) break;
+        grid[opts[Math.floor(rnd() * opts.length)]] = P[Math.floor(rnd() * P.length)];
+        bad = offences(lang, n, grid, placed);
+      }
+      if (bad.length) continue;
+      // the list is shown in the language's alphabetical order, not in placing order
+      placed.sort(function (a, b) { return a.w.localeCompare(b.w, lang); });
+      return { lang: lang, n: n, mode: mode, cat: cat, grid: grid, words: placed };
+    }
+    return null;
+  }
+
+  // The cells from (r1, c1) to (r2, c2) when they lie on one row, column or diagonal
+  function line(n, r1, c1, r2, c2) {
+    var dr = r2 - r1, dc = c2 - c1;
+    if (dr && dc && Math.abs(dr) !== Math.abs(dc)) return null;
+    var len = Math.max(Math.abs(dr), Math.abs(dc)) + 1, sr = Math.sign(dr), sc = Math.sign(dc), out = [];
+    for (var k = 0; k < len; k++) out.push((r1 + sr * k) * n + c1 + sc * k);
+    return out;
+  }
+
+  // Which unfound word a selection spells, read either way; -1 if none. It goes by the
+  // letters, so a word the filler happened to spell again counts as well.
+  function match(P, found, r1, c1, r2, c2) {
+    var idx = line(P.n, r1, c1, r2, c2);
+    if (!idx || idx.length < 2) return -1;
+    var s = key(idx.map(function (i) { return P.grid[i]; }));
+    for (var w = 0; w < P.words.length; w++) {
+      if (found.indexOf(w) >= 0) continue;
+      var cs = P.words[w].cells;
+      if (cs.length === idx.length && (key(cs) === s || key(cs.slice().reverse()) === s)) return w;
+    }
+    return -1;
+  }
+  function end(word) { return [word.r + word.dr * (word.cells.length - 1), word.c + word.dc * (word.cells.length - 1)]; }
+
+  // Three stars without a hint, two with one or two, one beyond
+  function stars(hints) { return hints <= 0 ? 3 : hints <= 2 ? 2 : 1; }
+
+  function valid(o) {
+    if (!o || o.v !== 1 || !WORDS[o.lang] || SIZES.indexOf(o.n) < 0 || MODES.indexOf(o.mode) < 0 || CATS.indexOf(o.cat) < 0) return false;
+    var n = o.n;
+    if (!Array.isArray(o.grid) || o.grid.length !== n * n || !o.grid.every(function (g) { return typeof g === 'string' && g.length > 0; })) return false;
+    if (!Array.isArray(o.words) || !o.words.length || !Array.isArray(o.found) || !Array.isArray(o.lines)) return false;
+    if (typeof o.hints !== 'number' || o.hints < 0) return false;
+    var D = dirs(o.mode, o.lang);
+    var wordsOk = o.words.every(function (w) {
+      if (!w || !Array.isArray(w.cells) || w.cells.length < 2 || !D.some(function (d) { return d[0] === w.dr && d[1] === w.dc; })) return false;
+      var e = end(w);
+      if (w.r < 0 || w.r >= n || w.c < 0 || w.c >= n || e[0] < 0 || e[0] >= n || e[1] < 0 || e[1] >= n) return false;
+      return w.cells.every(function (ch, k) { return o.grid[(w.r + w.dr * k) * n + w.c + w.dc * k] === ch; });
+    });
+    if (!wordsOk) return false;
+    // a word listed twice in found would count twice toward the win
+    return o.found.every(function (i, k) { return i >= 0 && i < o.words.length && o.found.indexOf(i) === k; }) && o.found.length < o.words.length &&
+      o.lines.length === o.found.length && o.lines.every(function (l) { return Array.isArray(l) && l.length === 5 && l.every(function (v) { return typeof v === 'number'; }); });
+  }
+
+  return { SIZES: SIZES, COUNT: COUNT, MODES: MODES, CATS: CATS, RTL: RTL, MAX: MAX, WORDS: WORDS, LANGS: LANGS,
+    cells: cells, list: list, pool: pool, dirs: dirs, blocked: blocked, offences: offences, generate: generate, line: line, match: match, end: end, stars: stars, valid: valid };
+}
+if (typeof module !== 'undefined') module.exports = WordSearchEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = WordSearchEngineFactory();
+
+  C.boot({});
+  var ACCENT = '#4A2C4C';
+  var NAME = { fa: 'کلمه‌یاب', en: 'Word Search', zh: '找单词', de: 'Wortsuche', es: 'Sopa de letras', pl: 'Wykreślanka', fr: 'Mots mêlés', ar: 'البحث عن الكلمات', hi: 'शब्द खोज', ru: 'Поиск слов', pt: 'Caça-palavras' };
+  var ctx = C.game({
+    id: 'wordsearch',
+    name: NAME,
+    accent: ACCENT,
+    mood: 'menu',
+    strings: {
+      fa: {
+        wdBoard: 'جدول حروف', wdCell: 'ردیف {r}، ستون {c}: {l}', wdFoundOf: '{f} از {t} پیدا شد', wdAllFound: 'همه‌ی کلمه‌ها پیدا شد!', wdNoHint: 'بدون راهنمایی!',
+        wdDailyT: 'کلمه‌یاب روزانه', wdSizeN: '{n}×{n}', wdWordsL: 'کلمه‌ها', wdHintsL: 'راهنمایی', wdNew: 'جدول تازه',
+        wdDirs: 'جهت کلمه‌ها', wdLine: 'افقی و عمودی', wdDiag: 'با مورب', wdAll: 'همه‌ی جهت‌ها، برعکس هم', wdDirsNote: 'با تغییرش جدول تازه‌ای شروع می‌شود.',
+        wdAnimals: 'حیوان‌ها', wdFood: 'خوراکی‌ها', wdNature: 'طبیعت', wdHome: 'خانه', wdGot: 'پیدا شد: {w}',
+        wdKMove: 'جابه‌جایی بین حروف', wdKMark: 'علامت حرف اول، بعد حرف آخر', wdKCancel: 'لغو علامت', wdKHint: 'راهنمایی', wdKNew: 'جدول تازه',
+        wdRules: 'کلمه‌های فهرست در جدول حروف پنهان‌اند. انگشتت را از حرف اول یک کلمه تا حرف آخرش بکش، یا برعکس؛ زدن حرف اول و بعد حرف آخر هم کار می‌کند. کلمه‌ها روی خط راست‌اند: افقی از راست به چپ و عمودی از بالا به پایین، و اگر پشت چرخ‌دنده بخواهی، مورب یا در همه‌ی جهت‌ها و برعکس. راهنمایی جای شروع یک کلمه را نشان می‌دهد. بدون راهنمایی سه ستاره می‌گیری، با یکی یا دو تا دو ستاره. جدول روزانه برای همه‌ی کسانی که به یک زبان بازی می‌کنند یکی است.',
+        wdTutTitle1: 'کلمه‌ها را پیدا کن', wdTutText1: 'کلمه‌های فهرست روی خط راست در جدول پنهان‌اند.',
+        wdTutTitle2: 'بکش', wdTutText2: 'از حرف اول تا حرف آخر بکش. زدن دو سرش هم کار می‌کند.',
+        wdTutTitle3: 'جهت‌های بیشتر', wdTutText3: 'پشت چرخ‌دنده کلمه‌ها مورب یا برعکس هم می‌شوند.'
+      },
+      en: {
+        wdBoard: 'Letter grid', wdCell: 'Row {r}, column {c}: {l}', wdFoundOf: 'Found {f} of {t}', wdAllFound: 'All words found!', wdNoHint: 'No hints used!',
+        wdDailyT: 'Daily Word Search', wdSizeN: '{n}×{n}', wdWordsL: 'Words', wdHintsL: 'Hints', wdNew: 'New puzzle',
+        wdDirs: 'Word directions', wdLine: 'Across and down', wdDiag: 'With diagonals', wdAll: 'Every way, backwards too', wdDirsNote: 'Changing this starts a new puzzle.',
+        wdAnimals: 'Animals', wdFood: 'Food', wdNature: 'Nature', wdHome: 'At home', wdGot: 'Found: {w}',
+        wdKMove: 'Move between letters', wdKMark: 'Mark the first, then the last letter', wdKCancel: 'Clear the mark', wdKHint: 'Hint', wdKNew: 'New puzzle',
+        wdRules: 'The words in the list are hidden in the letter grid. Drag from the first letter of a word to its last, or the other way; tapping the first letter and then the last works too. Words run in straight lines: across in reading order and down, and behind the gear also diagonally, or every way including backwards. A hint shows where a word starts. No hints gives three stars, one or two give two. Everyone playing in the same language gets the same daily puzzle.',
+        wdTutTitle1: 'Find the words', wdTutText1: 'The words in the list hide in the grid in straight lines.',
+        wdTutTitle2: 'Drag across', wdTutText2: 'Drag from the first letter to the last. Tapping both ends works too.',
+        wdTutTitle3: 'More directions', wdTutText3: 'Behind the gear, words can also run diagonally or backwards.'
+      },
+      pl: {
+        wdBoard: 'Siatka liter', wdCell: 'Wiersz {r}, kolumna {c}: {l}', wdFoundOf: 'Znaleziono {f} z {t}', wdAllFound: 'Wszystkie słowa znalezione!', wdNoHint: 'Bez podpowiedzi!',
+        wdDailyT: 'Dzienna wykreślanka', wdSizeN: '{n}×{n}', wdWordsL: 'Słowa', wdHintsL: 'Podpowiedzi', wdNew: 'Nowa łamigłówka',
+        wdDirs: 'Kierunki słów', wdLine: 'Poziomo i pionowo', wdDiag: 'Także po skosie', wdAll: 'Wszędzie, też wspak', wdDirsNote: 'Zmiana rozpoczyna nową łamigłówkę.',
+        wdAnimals: 'Zwierzęta', wdFood: 'Jedzenie', wdNature: 'Przyroda', wdHome: 'W domu', wdGot: 'Znaleziono: {w}',
+        wdKMove: 'Ruch między literami', wdKMark: 'Zaznacz pierwszą, potem ostatnią literę', wdKCancel: 'Usuń zaznaczenie', wdKHint: 'Podpowiedź', wdKNew: 'Nowa łamigłówka',
+        wdRules: 'Słowa z listy są ukryte w siatce liter. Przeciągnij od pierwszej litery słowa do ostatniej albo odwrotnie; można też dotknąć pierwszej, a potem ostatniej litery. Słowa biegną w linii prostej: poziomo w kierunku czytania i w dół, a po zmianie pod zębatką także po skosie albo w każdą stronę, również wspak. Podpowiedź pokazuje, gdzie zaczyna się słowo. Bez podpowiedzi są trzy gwiazdki, z jedną lub dwiema dwie. Łamigłówka dnia jest taka sama dla wszystkich grających w tym samym języku.',
+        wdTutTitle1: 'Znajdź słowa', wdTutText1: 'Słowa z listy kryją się w siatce w liniach prostych.',
+        wdTutTitle2: 'Przeciągnij', wdTutText2: 'Przeciągnij od pierwszej do ostatniej litery. Dotknięcie obu końców też działa.',
+        wdTutTitle3: 'Więcej kierunków', wdTutText3: 'Pod zębatką słowa mogą biec też po skosie lub wspak.'
+      },
+      fr: {
+        wdBoard: 'Grille de lettres', wdCell: 'Ligne {r}, colonne {c} : {l}', wdFoundOf: '{f} trouvés sur {t}', wdAllFound: 'Tous les mots trouvés !', wdNoHint: 'Sans indice !',
+        wdDailyT: 'Mots mêlés du jour', wdSizeN: '{n}×{n}', wdWordsL: 'Mots', wdHintsL: 'Indices', wdNew: 'Nouvelle grille',
+        wdDirs: 'Sens des mots', wdLine: 'Horizontal et vertical', wdDiag: 'Avec les diagonales', wdAll: 'Tous les sens, à l’envers aussi', wdDirsNote: 'Changer ce choix lance une nouvelle grille.',
+        wdAnimals: 'Animaux', wdFood: 'Nourriture', wdNature: 'Nature', wdHome: 'À la maison', wdGot: 'Trouvé : {w}',
+        wdKMove: 'Se déplacer entre les lettres', wdKMark: 'Marquer la première, puis la dernière lettre', wdKCancel: 'Effacer la marque', wdKHint: 'Indice', wdKNew: 'Nouvelle grille',
+        wdRules: 'Les mots de la liste sont cachés dans la grille. Glisse de la première lettre d’un mot jusqu’à la dernière, ou l’inverse ; toucher la première lettre puis la dernière marche aussi. Les mots sont en ligne droite : à l’horizontale dans le sens de lecture et vers le bas, et derrière l’engrenage aussi en diagonale, ou dans tous les sens, même à l’envers. Un indice montre où commence un mot. Sans indice, trois étoiles ; avec un ou deux, deux. La grille du jour est la même pour tous ceux qui jouent dans la même langue.',
+        wdTutTitle1: 'Trouve les mots', wdTutText1: 'Les mots de la liste se cachent dans la grille, en ligne droite.',
+        wdTutTitle2: 'Glisse', wdTutText2: 'Glisse de la première lettre à la dernière. Toucher les deux bouts marche aussi.',
+        wdTutTitle3: 'Plus de sens', wdTutText3: 'Derrière l’engrenage, les mots vont aussi en diagonale ou à l’envers.'
+      },
+      ar: {
+        wdBoard: 'شبكة الحروف', wdCell: 'الصف {r}، العمود {c}: {l}', wdFoundOf: 'وجدت {f} من {t}', wdAllFound: 'وجدت كل الكلمات!', wdNoHint: 'بلا تلميح!',
+        wdDailyT: 'كلمات اليوم', wdSizeN: '{n}×{n}', wdWordsL: 'الكلمات', wdHintsL: 'تلميحات', wdNew: 'شبكة جديدة',
+        wdDirs: 'اتجاه الكلمات', wdLine: 'أفقي وعمودي', wdDiag: 'مع القُطري', wdAll: 'كل الاتجاهات والمعكوس', wdDirsNote: 'تغييره يبدأ شبكة جديدة.',
+        wdAnimals: 'حيوانات', wdFood: 'طعام', wdNature: 'طبيعة', wdHome: 'في البيت', wdGot: 'وجدت: {w}',
+        wdKMove: 'التنقل بين الحروف', wdKMark: 'علّم الحرف الأول ثم الأخير', wdKCancel: 'إلغاء العلامة', wdKHint: 'تلميح', wdKNew: 'شبكة جديدة',
+        wdRules: 'كلمات القائمة مخبأة في شبكة الحروف. اسحب من الحرف الأول للكلمة إلى آخرها، أو بالعكس؛ ويمكنك أيضًا لمس الحرف الأول ثم الأخير. الكلمات على خط مستقيم: أفقيًا من اليمين إلى اليسار وعموديًا إلى الأسفل، ومن خلف الترس قُطريًا أيضًا، أو في كل الاتجاهات حتى المعكوس. التلميح يُظهر أين تبدأ كلمة. بلا تلميح ثلاث نجوم، وبتلميح أو اثنين نجمتان. شبكة اليوم واحدة لكل من يلعب باللغة نفسها.',
+        wdTutTitle1: 'جد الكلمات', wdTutText1: 'كلمات القائمة مخبأة في الشبكة على خطوط مستقيمة.',
+        wdTutTitle2: 'اسحب', wdTutText2: 'اسحب من الحرف الأول إلى الأخير. لمس الطرفين يعمل أيضًا.',
+        wdTutTitle3: 'اتجاهات أكثر', wdTutText3: 'من خلف الترس تأتي الكلمات قُطرية أو معكوسة أيضًا.'
+      },
+      hi: {
+        wdBoard: 'अक्षरों का जाल', wdCell: 'पंक्ति {r}, स्तंभ {c}: {l}', wdFoundOf: '{t} में से {f} मिले', wdAllFound: 'सारे शब्द मिल गए!', wdNoHint: 'बिना संकेत के!',
+        wdDailyT: 'आज की शब्द खोज', wdSizeN: '{n}×{n}', wdWordsL: 'शब्द', wdHintsL: 'संकेत', wdNew: 'नई पहेली',
+        wdDirs: 'शब्दों की दिशा', wdLine: 'आड़ा और खड़ा', wdDiag: 'तिरछा भी', wdAll: 'हर दिशा, उल्टा भी', wdDirsNote: 'इसे बदलने से नई पहेली शुरू होती है।',
+        wdAnimals: 'जानवर', wdFood: 'खाना', wdNature: 'प्रकृति', wdHome: 'घर में', wdGot: 'मिला: {w}',
+        wdKMove: 'अक्षरों के बीच चलें', wdKMark: 'पहला, फिर आख़िरी अक्षर चुनें', wdKCancel: 'निशान हटाएँ', wdKHint: 'संकेत', wdKNew: 'नई पहेली',
+        wdRules: 'सूची के शब्द अक्षरों के जाल में छिपे हैं। किसी शब्द के पहले अक्षर से आख़िरी तक उँगली खींचें, या उल्टा; पहले अक्षर और फिर आख़िरी को छूना भी चलता है। शब्द सीधी रेखा में हैं: बाएँ से दाएँ और ऊपर से नीचे, और गियर के पीछे तिरछे भी, या हर दिशा में, उल्टे भी। संकेत बताता है कि शब्द कहाँ से शुरू होता है। बिना संकेत तीन सितारे, एक या दो संकेत पर दो। एक ही भाषा में खेलने वाले सबके लिए आज की पहेली एक जैसी है।',
+        wdTutTitle1: 'शब्द ढूँढें', wdTutText1: 'सूची के शब्द जाल में सीधी रेखा में छिपे हैं।',
+        wdTutTitle2: 'खींचें', wdTutText2: 'पहले अक्षर से आख़िरी तक खींचें। दोनों सिरों को छूना भी चलता है।',
+        wdTutTitle3: 'और दिशाएँ', wdTutText3: 'गियर के पीछे शब्द तिरछे या उल्टे भी हो सकते हैं।'
+      },
+      ru: {
+        wdBoard: 'Сетка букв', wdCell: 'Ряд {r}, столбец {c}: {l}', wdFoundOf: 'Найдено {f} из {t}', wdAllFound: 'Все слова найдены!', wdNoHint: 'Без подсказок!',
+        wdDailyT: 'Поиск слов дня', wdSizeN: '{n}×{n}', wdWordsL: 'Слова', wdHintsL: 'Подсказки', wdNew: 'Новая головоломка',
+        wdDirs: 'Направления слов', wdLine: 'По горизонтали и вниз', wdDiag: 'И по диагонали', wdAll: 'Во все стороны, и задом наперёд', wdDirsNote: 'Смена начинает новую головоломку.',
+        wdAnimals: 'Животные', wdFood: 'Еда', wdNature: 'Природа', wdHome: 'Дома', wdGot: 'Найдено: {w}',
+        wdKMove: 'Перемещение по буквам', wdKMark: 'Отметить первую, затем последнюю букву', wdKCancel: 'Снять отметку', wdKHint: 'Подсказка', wdKNew: 'Новая головоломка',
+        wdRules: 'Слова из списка спрятаны в сетке букв. Проведите пальцем от первой буквы слова до последней или наоборот; можно и коснуться первой, а потом последней буквы. Слова идут по прямой: по горизонтали в направлении чтения и сверху вниз, а за шестерёнкой ещё и по диагонали или во все стороны, даже задом наперёд. Подсказка показывает, где начинается слово. Без подсказок три звезды, с одной или двумя две. Головоломка дня одна для всех, кто играет на том же языке.',
+        wdTutTitle1: 'Найдите слова', wdTutText1: 'Слова из списка спрятаны в сетке по прямым линиям.',
+        wdTutTitle2: 'Проведите', wdTutText2: 'Ведите от первой буквы к последней. Можно и коснуться обоих концов.',
+        wdTutTitle3: 'Больше направлений', wdTutText3: 'За шестерёнкой слова идут и по диагонали, и задом наперёд.'
+      },
+      pt: {
+        wdBoard: 'Grade de letras', wdCell: 'Linha {r}, coluna {c}: {l}', wdFoundOf: '{f} de {t} encontradas', wdAllFound: 'Todas as palavras encontradas!', wdNoHint: 'Sem dicas!',
+        wdDailyT: 'Caça-palavras do dia', wdSizeN: '{n}×{n}', wdWordsL: 'Palavras', wdHintsL: 'Dicas', wdNew: 'Novo jogo',
+        wdDirs: 'Direção das palavras', wdLine: 'Horizontal e vertical', wdDiag: 'Com diagonais', wdAll: 'Todas, até de trás para frente', wdDirsNote: 'Mudar isto começa um jogo novo.',
+        wdAnimals: 'Animais', wdFood: 'Comida', wdNature: 'Natureza', wdHome: 'Em casa', wdGot: 'Encontrada: {w}',
+        wdKMove: 'Mover entre as letras', wdKMark: 'Marcar a primeira, depois a última letra', wdKCancel: 'Limpar a marca', wdKHint: 'Dica', wdKNew: 'Novo jogo',
+        wdRules: 'As palavras da lista estão escondidas na grade. Arraste da primeira letra de uma palavra até a última, ou ao contrário; tocar na primeira letra e depois na última também funciona. As palavras ficam em linha reta: na horizontal no sentido da leitura e para baixo, e atrás da engrenagem também na diagonal, ou em todas as direções, até de trás para frente. Uma dica mostra onde começa uma palavra. Sem dicas são três estrelas, com uma ou duas, duas. O jogo do dia é igual para todos que jogam no mesmo idioma.',
+        wdTutTitle1: 'Encontre as palavras', wdTutText1: 'As palavras da lista se escondem na grade em linha reta.',
+        wdTutTitle2: 'Arraste', wdTutText2: 'Arraste da primeira à última letra. Tocar nas duas pontas também funciona.',
+        wdTutTitle3: 'Mais direções', wdTutText3: 'Atrás da engrenagem, as palavras vão também na diagonal ou ao contrário.'
+      },
+      zh: {
+        wdBoard: '字格', wdCell: '第{r}行第{c}列：{l}', wdFoundOf: '已找到 {f}/{t}', wdAllFound: '全部找到了！', wdNoHint: '没用提示！',
+        wdDailyT: '每日找单词', wdSizeN: '{n}×{n}', wdWordsL: '单词', wdHintsL: '提示', wdNew: '新谜题',
+        wdDirs: '单词方向', wdLine: '横向和竖向', wdDiag: '加上斜向', wdAll: '所有方向，包括倒着', wdDirsNote: '更改后会开始新谜题。',
+        wdAnimals: '动物', wdFood: '食物', wdNature: '自然', wdHome: '家里', wdGot: '找到：{w}',
+        wdKMove: '在字之间移动', wdKMark: '先标记第一个字，再标记最后一个字', wdKCancel: '取消标记', wdKHint: '提示', wdKNew: '新谜题',
+        wdRules: '列表中的词藏在字格里。从一个词的第一个字拖到最后一个字，反过来也可以；先点第一个字再点最后一个字也行。词都在直线上：横向按阅读方向、竖向从上到下；在齿轮里还可以选斜向，或所有方向包括倒着。提示会显示一个词从哪里开始。不用提示得三颗星，用一两次得两颗。使用同一种语言的玩家，每日谜题都相同。',
+        wdTutTitle1: '找出单词', wdTutText1: '列表里的词沿直线藏在字格中。',
+        wdTutTitle2: '拖动', wdTutText2: '从第一个字拖到最后一个字。点两端也可以。',
+        wdTutTitle3: '更多方向', wdTutText3: '在齿轮里，词还可以斜着或倒着出现。'
+      },
+      de: {
+        wdBoard: 'Buchstabengitter', wdCell: 'Reihe {r}, Spalte {c}: {l}', wdFoundOf: '{f} von {t} gefunden', wdAllFound: 'Alle Wörter gefunden!', wdNoHint: 'Ohne Tipp!',
+        wdDailyT: 'Wortsuche des Tages', wdSizeN: '{n}×{n}', wdWordsL: 'Wörter', wdHintsL: 'Tipps', wdNew: 'Neues Rätsel',
+        wdDirs: 'Richtung der Wörter', wdLine: 'Waagerecht und senkrecht', wdDiag: 'Mit Diagonalen', wdAll: 'Alle Richtungen, auch rückwärts', wdDirsNote: 'Eine Änderung startet ein neues Rätsel.',
+        wdAnimals: 'Tiere', wdFood: 'Essen', wdNature: 'Natur', wdHome: 'Zu Hause', wdGot: 'Gefunden: {w}',
+        wdKMove: 'Zwischen Buchstaben wechseln', wdKMark: 'Ersten, dann letzten Buchstaben markieren', wdKCancel: 'Markierung aufheben', wdKHint: 'Tipp', wdKNew: 'Neues Rätsel',
+        wdRules: 'Die Wörter der Liste stecken im Buchstabengitter. Zieh vom ersten Buchstaben eines Worts bis zum letzten oder umgekehrt; den ersten und dann den letzten Buchstaben zu tippen geht auch. Die Wörter laufen gerade: waagerecht in Leserichtung und nach unten, hinter dem Zahnrad auch diagonal oder in alle Richtungen, sogar rückwärts. Ein Tipp zeigt, wo ein Wort beginnt. Ohne Tipp gibt es drei Sterne, mit einem oder zwei zwei. Das Tagesrätsel ist für alle gleich, die in derselben Sprache spielen.',
+        wdTutTitle1: 'Finde die Wörter', wdTutText1: 'Die Wörter der Liste verstecken sich gerade im Gitter.',
+        wdTutTitle2: 'Zieh drüber', wdTutText2: 'Zieh vom ersten zum letzten Buchstaben. Beide Enden zu tippen geht auch.',
+        wdTutTitle3: 'Mehr Richtungen', wdTutText3: 'Hinter dem Zahnrad laufen Wörter auch diagonal oder rückwärts.'
+      },
+      es: {
+        wdBoard: 'Cuadrícula de letras', wdCell: 'Fila {r}, columna {c}: {l}', wdFoundOf: '{f} de {t} encontradas', wdAllFound: '¡Todas las palabras encontradas!', wdNoHint: '¡Sin pistas!',
+        wdDailyT: 'Sopa de letras del día', wdSizeN: '{n}×{n}', wdWordsL: 'Palabras', wdHintsL: 'Pistas', wdNew: 'Sopa nueva',
+        wdDirs: 'Dirección de las palabras', wdLine: 'Horizontal y vertical', wdDiag: 'Con diagonales', wdAll: 'Todas, también al revés', wdDirsNote: 'Cambiarlo empieza una sopa nueva.',
+        wdAnimals: 'Animales', wdFood: 'Comida', wdNature: 'Naturaleza', wdHome: 'En casa', wdGot: 'Encontrada: {w}',
+        wdKMove: 'Moverse entre letras', wdKMark: 'Marcar la primera y luego la última letra', wdKCancel: 'Quitar la marca', wdKHint: 'Pista', wdKNew: 'Sopa nueva',
+        wdRules: 'Las palabras de la lista están escondidas en la cuadrícula. Arrastra desde la primera letra de una palabra hasta la última, o al revés; tocar la primera letra y luego la última también vale. Las palabras van en línea recta: en horizontal en el sentido de lectura y hacia abajo, y tras el engranaje también en diagonal, o en todas las direcciones, incluso al revés. Una pista muestra dónde empieza una palabra. Sin pistas, tres estrellas; con una o dos, dos. La sopa del día es igual para todos los que juegan en el mismo idioma.',
+        wdTutTitle1: 'Encuentra las palabras', wdTutText1: 'Las palabras de la lista se esconden en línea recta.',
+        wdTutTitle2: 'Arrastra', wdTutText2: 'Arrastra de la primera a la última letra. Tocar los dos extremos también vale.',
+        wdTutTitle3: 'Más direcciones', wdTutText3: 'Tras el engranaje, las palabras van también en diagonal o al revés.'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  var DAILY = { n: 10, mode: 'diag' };
+  var LANG = E.WORDS[C.state.settings.lang] ? C.state.settings.lang : 'en';
+  // literal keys, so the string check can see every one of them
+  var CAT_LABEL = { animals: C.t('wdAnimals'), food: C.t('wdFood'), nature: C.t('wdNature'), home: C.t('wdHome') };
+  var HUES = ['rgba(232, 163, 61, .45)', 'rgba(79, 163, 217, .45)', 'rgba(108, 192, 139, .5)', 'rgba(229, 122, 154, .45)', 'rgba(155, 138, 224, .45)', 'rgba(224, 195, 65, .5)'];
+  var prefs = ctx.store.get('prefs', null);
+  if (!prefs || E.SIZES.indexOf(prefs.n) < 0 || E.MODES.indexOf(prefs.mode) < 0) prefs = { n: 10, mode: 'line' };
+
+  var S = null, startedAt = 0, ended = false, focusAt = 0, pend = -1, drag = null;
+
+  var NS = 'http://www.w3.org/2000/svg';
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'wd-lines'); svg.setAttribute('aria-hidden', 'true');
+  var board = el('div', { class: 'wd-board', role: 'group', 'aria-label': C.t('wdBoard') });
+  var stage = el('div', { class: 'wd-stage' }, [svg, board]);
+  var cells = [];
+  var box = el('div', { class: 'wd-box' }, [stage]);
+  var top = el('div', { class: 'wd-top ch-above' });
+  var catEl = el('div', { class: 'wd-cat' });
+  var wordsEl = el('div', { class: 'wd-words' });
+  var status = el('div', { class: 'wd-status', role: 'status', 'aria-live': 'polite' });
+  var wrap = el('div', { class: 'wd-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side wd-side' }, [top, catEl, wordsEl, status])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'bulb', label: C.t('hint'), onClick: hint });
+  if (!dailyDate) ctx.button({ icon: 'refresh', label: C.t('wdNew'), onClick: askNew });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------- game */
+
+  function newPuzzle() {
+    var n = dailyDate ? DAILY.n : prefs.n, mode = dailyDate ? DAILY.mode : prefs.mode;
+    var rnd = dailyDate ? C.daily('wordsearch', dailyDate).rng : Math.random;
+    var P = E.generate({ lang: LANG, n: n, mode: mode, rnd: rnd });
+    S = { v: 1, lang: P.lang, n: P.n, mode: P.mode, cat: P.cat, grid: P.grid, words: P.words, found: [], lines: [], hints: 0, hinted: [], daily: dailyDate || null };
+    startedAt = C.now(); ended = false; pend = -1; focusAt = 0;
+    build();
+    save();
+  }
+  function askNew() {
+    if (S && S.found.length && !ended) C.ui.confirm({ title: C.t('wdNew'), body: C.t('resetWarn'), onOk: newPuzzle });
+    else newPuzzle();
+  }
+  function setPref(k, v, back) {
+    if (prefs[k] === v) return;
+    var go = function () { prefs[k] = v; ctx.store.set('prefs', prefs); newPuzzle(); };
+    if (S && S.found.length && !ended) C.ui.confirm({ title: C.t('wdNew'), body: C.t('resetWarn'), onOk: go, onCancel: back });
+    else go();
+  }
+
+  function rc(i) { return [Math.floor(i / S.n), i % S.n]; }
+  function select(a, b) {
+    var A = rc(a), B = rc(b), w = E.match(S, S.found, A[0], A[1], B[0], B[1]);
+    if (w < 0) {
+      C.feedback('bad');
+      stage.classList.remove('wd-stage--miss'); void stage.offsetWidth; stage.classList.add('wd-stage--miss');
+      return false;
+    }
+    S.found.push(w);
+    S.lines.push([A[0], A[1], B[0], B[1], w]);
+    status.textContent = C.t('wdGot', { w: S.words[w].cells.join('') });
+    if (S.found.length === S.words.length) { render(); win(); return true; }
+    C.feedback('select');
+    render(); save();
+    return true;
+  }
+  // a tap (or Space on a letter) marks the first letter; the next one on its line selects
+  function mark(i) {
+    if (!S || ended) return;
+    if (pend < 0 || pend === i) { pend = pend === i ? -1 : i; C.feedback('tap'); render(); return; }
+    var A = rc(pend), B = rc(i);
+    if (!E.line(S.n, A[0], A[1], B[0], B[1])) { pend = i; C.feedback('tap'); render(); return; }
+    var a = pend; pend = -1;
+    select(a, i);
+    render();
+  }
+
+  function hint() {
+    if (!S || ended) return;
+    var left = [];
+    for (var w = 0; w < S.words.length; w++) if (S.found.indexOf(w) < 0) left.push(w);
+    if (!left.length) return;
+    var fresh = left.filter(function (w) { return S.hinted.indexOf(w) < 0; });
+    // a word already hinted is only pulsed again, for free
+    var pick = fresh.length ? fresh[0] : left[0];
+    if (fresh.length) { S.hinted.push(pick); S.hints++; }
+    var word = S.words[pick], i = word.r * S.n + word.c;
+    C.feedback('tap');
+    render(); save();
+    var cell = cells[i];
+    cell.classList.remove('wd-cell--pulse'); void cell.offsetWidth; cell.classList.add('wd-cell--pulse');
+  }
+
+  function win() {
+    ended = true;
+    var st = E.stars(S.hints), clean = S.hints === 0;
+    var base = { 8: [3, 10], 10: [5, 18], 12: [8, 30] }[S.n], k = st === 3 ? 1 : st === 2 ? 0.7 : 0.4;
+    var coins = Math.max(1, Math.round(base[0] * k)), points = Math.max(1, Math.round(base[1] * k));
+    C.achievements.unlock('wd-win');
+    if (clean && S.n === 12 && S.mode === 'all') C.achievements.unlock('wd-sharp');
+    if (S.daily) {
+      if (!C.stats.daily('wordsearch', S.daily, { label: C.num(S.words.length) + ' · ' + C.t('wdHintsL') + ' ' + C.num(S.hints), win: true, stars: st })) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
+      C.achievements.unlock('wd-daily');
+    }
+    ctx.clearSave();
+    C.feedback('good');
+    var elapsed = C.now() - startedAt;
+    setTimeout(function () {
+      ctx.finish({
+        won: true, title: C.t('wdAllFound'), note: clean ? C.t('wdNoHint') : null, stars: st, timeMs: elapsed, coins: coins, points: points,
+        lines: [
+          S.daily ? { label: C.t('daily'), value: C.num(S.daily) } : { label: C.t('wdSizeN', { n: C.num(S.n) }), value: CAT_LABEL[S.cat] },
+          { label: C.t('wdWordsL'), value: C.num(S.words.length) },
+          { label: C.t('wdHintsL'), value: C.num(S.hints) },
+          { label: C.t('time'), value: C.time(elapsed) }
+        ],
+        // in the player's language: it was Persian for everyone in the first draft
+        shareText: C.t('appName') + ' · ' + (NAME[C.state.settings.lang] || NAME.en) + '\n' +
+          (S.daily ? C.t('daily') + ' ' + C.num(S.daily) : C.t('wdSizeN', { n: C.num(S.n) })) + '\n' + C.time(elapsed) + ' ' + '★'.repeat(st),
+        againLabel: S.daily ? null : C.t('wdNew'),
+        onAgain: S.daily ? null : newPuzzle
+      });
+    }, C.ui.reduceMotion() ? 200 : 650);
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  function build() {
+    board.innerHTML = '';
+    cells = [];
+    board.style.setProperty('--n', S.n);
+    svg.setAttribute('viewBox', '0 0 ' + S.n + ' ' + S.n);
+    if (S.lang === 'zh') board.setAttribute('lang', 'zh-CN'); else board.setAttribute('lang', S.lang);
+    for (var i = 0; i < S.n * S.n; i++) {
+      (function (k) {
+        var b = el('button', { class: 'wd-cell', type: 'button', tabindex: '-1', text: S.grid[k] });
+        // pointer input is handled on the board; a click with no pointer behind it is a key
+        b.addEventListener('click', function (e) { if (e.detail === 0) { focusAt = k; mark(k); } });
+        cells.push(b); board.appendChild(b);
+      })(i);
+    }
+    sizeFont();
+    render();
+  }
+  function sizeFont() {
+    if (!S || !board.clientWidth) return;
+    var f = { hi: 0.4, zh: 0.5 }[S.lang] || 0.56;
+    board.style.setProperty('--fs', Math.max(9, Math.floor(board.clientWidth / S.n * f)) + 'px');
+  }
+  if (window.ResizeObserver) new ResizeObserver(sizeFont).observe(board);
+  else window.addEventListener('resize', sizeFont);
+
+  function seg(r1, c1, r2, c2, color, width) {
+    var l = document.createElementNS(NS, 'line');
+    l.setAttribute('x1', c1 + 0.5); l.setAttribute('y1', r1 + 0.5); l.setAttribute('x2', c2 + 0.5); l.setAttribute('y2', r2 + 0.5);
+    l.setAttribute('stroke', color); l.setAttribute('stroke-width', width); l.setAttribute('stroke-linecap', 'round');
+    return l;
+  }
+  function drawLines() {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    S.lines.forEach(function (L, k) { svg.appendChild(seg(L[0], L[1], L[2], L[3], HUES[k % HUES.length], 0.74)); });
+    if (drag && drag.b !== drag.a) {
+      var A = rc(drag.a), B = rc(drag.b), s = seg(A[0], A[1], B[0], B[1], ACCENT, 0.74);
+      s.style.stroke = 'var(--wd-ink)';
+      s.setAttribute('opacity', '.45');
+      svg.appendChild(s);
+    }
+  }
+  function render() {
+    var hintAt = {};
+    S.hinted.forEach(function (w) { if (S.found.indexOf(w) < 0) hintAt[S.words[w].r * S.n + S.words[w].c] = 1; });
+    for (var i = 0; i < cells.length; i++) {
+      cells[i].classList.toggle('wd-cell--pend', i === pend || (!!drag && i === drag.a));
+      cells[i].classList.toggle('wd-cell--hint', !!hintAt[i]);
+      cells[i].setAttribute('aria-label', C.t('wdCell', { r: C.num(Math.floor(i / S.n) + 1), c: C.num(i % S.n + 1), l: S.grid[i] }));
+      cells[i].setAttribute('tabindex', i === focusAt ? '0' : '-1');
+    }
+    board.classList.toggle('wd-board--done', ended);
+    drawLines();
+    top.innerHTML = '';
+    if (S.daily) top.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('wdDailyT') + ' — ' + C.num(S.daily) })]));
+    else {
+      top.appendChild(C.ui.segmented(E.SIZES.map(function (n) { return { value: n, label: C.t('wdSizeN', { n: C.num(n) }) }; }), S.n, function (n) { setPref('n', n, render); }));
+      top.appendChild(el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings'), onclick: showSettings }, [C.icon('gear', 20)]));
+    }
+    catEl.textContent = CAT_LABEL[S.cat];
+    wordsEl.innerHTML = '';
+    S.words.forEach(function (w, k) {
+      wordsEl.appendChild(el('span', { class: 'wd-word' + (S.found.indexOf(k) >= 0 ? ' wd-word--found' : ''), lang: S.lang === 'zh' ? 'zh-CN' : S.lang, text: w.cells.join('') }));
+    });
+    if (!drag) status.textContent = C.t('wdFoundOf', { f: C.num(S.found.length), t: C.num(S.words.length) }) + (S.hints ? ' · ' + C.t('wdHintsL') + ' ' + C.num(S.hints) : '');
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  // Cell coordinates under a point, as fractions, from the first and last cells' centres:
+  // the grid is uniform, so two rects place every cell
+  function frac(x, y) {
+    var a = cells[0].getBoundingClientRect(), b = cells[cells.length - 1].getBoundingClientRect(), n = S.n;
+    var sx = (b.left - a.left) / (n - 1), sy = (b.top - a.top) / (n - 1);
+    return [(y - (a.top + a.height / 2)) / sy, (x - (a.left + a.width / 2)) / sx];
+  }
+  function cellAt(x, y) {
+    var f = frac(x, y), r = Math.round(f[0]), c = Math.round(f[1]);
+    if (r < 0 || c < 0 || r >= S.n || c >= S.n) return -1;
+    return r * S.n + c;
+  }
+  // A drag snaps to the nearest of the eight directions and stays on the grid, so a
+  // slightly crooked finger still selects a straight line
+  function snap(a, x, y) {
+    var A = rc(a), f = frac(x, y), dr = f[0] - A[0], dc = f[1] - A[1];
+    if (Math.abs(dr) < 0.5 && Math.abs(dc) < 0.5) return a;
+    var o = Math.round(Math.atan2(dr, dc) / (Math.PI / 4)), ur = Math.round(Math.sin(o * Math.PI / 4)), uc = Math.round(Math.cos(o * Math.PI / 4));
+    var len = Math.round((dr * ur + dc * uc) / (ur * ur + uc * uc));
+    while (len > 0) {
+      var r = A[0] + ur * len, c = A[1] + uc * len;
+      if (r >= 0 && c >= 0 && r < S.n && c < S.n) return r * S.n + c;
+      len--;
+    }
+    return a;
+  }
+  board.addEventListener('pointerdown', function (e) {
+    if (!S || ended || e.button > 0 || drag) return;
+    var i = cellAt(e.clientX, e.clientY);
+    if (i < 0) return;
+    e.preventDefault();
+    try { board.setPointerCapture(e.pointerId); } catch (err) { /* a synthetic pointer has no capture */ }
+    drag = { id: e.pointerId, a: i, b: i };
+    focusAt = i;
+    render();
+  });
+  board.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var b = snap(drag.a, e.clientX, e.clientY);
+    if (b !== drag.b) { drag.b = b; drawLines(); }
+  });
+  function release(e, cancel) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var d = drag;
+    drag = null;
+    if (cancel) { render(); return; }
+    if (d.b === d.a) { mark(d.a); return; }
+    pend = -1;
+    select(d.a, d.b);
+    render();
+  }
+  board.addEventListener('pointerup', function (e) { release(e, false); });
+  board.addEventListener('pointercancel', function (e) { release(e, true); });
+  // capture taken away (the page hidden, a dialog opening) must not leave a drag hanging
+  board.addEventListener('lostpointercapture', function (e) { release(e, true); });
+
+  board.addEventListener('keydown', function (e) {
+    var d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    if (!d || !S) return;
+    e.preventDefault();
+    var r = Math.floor(focusAt / S.n), c = focusAt % S.n;
+    r = Math.max(0, Math.min(S.n - 1, r + d[1])); c = Math.max(0, Math.min(S.n - 1, c + d[0]));
+    focusAt = r * S.n + c;
+    render();
+    cells[focusAt].focus();
+  });
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape' && pend >= 0) { pend = -1; render(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'h')) { hint(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'n') && !dailyDate) { askNew(); e.preventDefault(); return; }
+    // the first arrow from anywhere on the page lands on the grid
+    if (/^Arrow/.test(e.key) && cells.length && !board.contains(document.activeElement)) { cells[focusAt].focus(); e.preventDefault(); }
+  });
+
+  /* --------------------------------------------------------- settings */
+
+  function showSettings() {
+    var opts = [{ value: 'line', label: C.t('wdLine') }, { value: 'diag', label: C.t('wdDiag') }, { value: 'all', label: C.t('wdAll') }];
+    var m = C.ui.modal({
+      title: C.t('settings'),
+      body: [
+        el('h3', { text: C.t('wdDirs') }),
+        el('div', { class: 'ch-list wd-dirs' }, opts.map(function (o) {
+          return el('button', { class: 'ch-btn ' + (o.value === prefs.mode ? 'ch-btn--primary' : 'ch-btn--soft'), type: 'button', 'aria-pressed': o.value === prefs.mode ? 'true' : 'false',
+            onclick: function () { if (m && m.close) m.close(); setPref('mode', o.value, null); } }, [el('span', { text: o.label })]);
+        })),
+        el('p', { class: 'ch-dim', text: C.t('wdDirsNote') })
+      ],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  /* --------------------------------------------------------------- help */
+
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    var keys = [kb('← ↑ → ↓', C.t('wdKMove')), kb('Space / Enter', C.t('wdKMark')), kb('Esc', C.t('wdKCancel')), kb('H', C.t('wdKHint'))];
+    if (!dailyDate) keys.push(kb('N', C.t('wdKNew')));
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('wdRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, keys)
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // a 5×5 grid in the player's own script with one word on it: 'row' across in reading
+  // order, 'drag' the same with a finger at its end, 'diag' on a diagonal
+  function tArt(kind) {
+    var word = E.list(LANG, 'animals').filter(function (o) { return o.cells.length <= 5; })[0].cells, p = E.pool(LANG);
+    var rtl = !!E.RTL[LANG], at = {}, L = word.length, k;
+    for (k = 0; k < L; k++) {
+      var r = kind === 'diag' ? k : 2, c = kind === 'diag' ? k : (rtl ? 4 - k : k);
+      at[r * 5 + c] = word[k];
+    }
+    var s = '<svg viewBox="0 0 200 120" width="100%"><rect width="200" height="120" rx="10" fill="var(--game-soft, #EFE4F0)"/>';
+    var x0 = 50, y0 = 10, step = 20;
+    var A = kind === 'diag' ? [0, 0] : [2, rtl ? 4 : 0], B = kind === 'diag' ? [L - 1, L - 1] : [2, rtl ? 5 - L : L - 1];
+    s += '<line x1="' + (x0 + A[1] * step + 10) + '" y1="' + (y0 + A[0] * step + 10) + '" x2="' + (x0 + B[1] * step + 10) + '" y2="' + (y0 + B[0] * step + 10) +
+      '" stroke="' + (kind === 'drag' ? 'var(--wd-ink)' : '#E8A33D') + '" stroke-opacity="' + (kind === 'drag' ? '.35' : '.55') + '" stroke-width="15" stroke-linecap="round"/>';
+    for (var i = 0; i < 25; i++) {
+      var ch = at[i] || p[(i * 7 + 3) % p.length];
+      s += '<text x="' + (x0 + (i % 5) * step + 10) + '" y="' + (y0 + Math.floor(i / 5) * step + 15) + '" text-anchor="middle" font-family="Vazirmatn, sans-serif" font-weight="700" font-size="' + (LANG === 'hi' ? 9 : 13) + '" fill="var(--c-text)">' + ch + '</text>';
+    }
+    if (kind === 'drag') s += '<circle cx="' + (x0 + B[1] * step + 14) + '" cy="' + (y0 + B[0] * step + 18) + '" r="8" fill="var(--wd-ink)" fill-opacity=".6" stroke="var(--c-surface)" stroke-width="2"/>';
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('wdTutTitle1'), text: C.t('wdTutText1'), art: tArt('row') },
+    { title: C.t('wdTutTitle2'), text: C.t('wdTutText2'), art: tArt('drag') },
+    { title: C.t('wdTutTitle3'), text: C.t('wdTutText3'), art: tArt('diag') }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // the puzzle is saved after every word; the daily one has its own slot, and a save in
+  // another language is dropped, since its words would not match the list
+  ctx.autosave(function () {
+    if (!S || ended) return { inProgress: false };
+    return { v: 1, lang: S.lang, n: S.n, mode: S.mode, cat: S.cat, grid: S.grid, words: S.words, found: S.found, lines: S.lines, hints: S.hints, hinted: S.hinted, daily: S.daily, elapsed: C.now() - startedAt };
+  });
+  function save() { ctx.save(); }
+  var saved = ctx.loadSave();
+  if (saved && E.valid(saved) && saved.lang === LANG && (saved.daily || null) === (dailyDate || null)) {
+    S = { v: 1, lang: saved.lang, n: saved.n, mode: saved.mode, cat: saved.cat, grid: saved.grid.slice(), words: saved.words, found: saved.found.slice(), lines: saved.lines.slice(),
+      hints: saved.hints, hinted: Array.isArray(saved.hinted) ? saved.hinted.filter(function (w) { return w >= 0 && w < saved.words.length; }) : [], daily: saved.daily || null };
+    startedAt = C.now() - (saved.elapsed || 0);
+    build();
+  } else newPuzzle();
+  if (dailyDate && C.stats.dailyDone('wordsearch', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).wordsearch;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
