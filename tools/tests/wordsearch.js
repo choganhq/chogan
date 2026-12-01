@@ -56,6 +56,50 @@ module.exports = function (T) {
     ok(made === expect && failed === 0 && !broken.length,
       'every puzzle in every language, size, direction set and category holds all its words, found from either end (' + made + '/' + expect + (broken.length ? '; broken: ' + broken.slice(0, 4).join(', ') : '') + ')');
 
+    // No grid spells a rude word by chance (the first draft spelled RAPE in about one English
+    // grid in five, and Persian and Arabic vulgarities far more often). The words here are this
+    // test's own sample, kept apart from the engine's list, and the scan is its own: any of the
+    // eight directions, skipping a run that lies wholly inside one placed word (GRAPE, ХЛЕБ).
+    const RUDE = {
+      en: 'RAPE POO TIT ASS DIE PORN', fa: 'گه کس کون کیر شاش', ar: 'زب خرا عرص كس', zh: '乌龟 屎',
+      de: 'SAU FICK', es: 'CACA TETA PENE', pt: 'CU ROLA TETA', fr: 'CON CUL PINE', ru: 'ЕБ БЛЯ ХЕР ХУЙ', pl: 'DUPA CHUJ', hi: 'गधा चोद'
+    };
+    const ALL8 = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+    const rude = (l, n, grid, words) => {
+      const own = words.map((w) => new Set(w.cells.map((_, k) => (w.r + w.dr * k) * n + w.c + w.dc * k))), hits = [];
+      RUDE[l].split(' ').map((x) => E.cells(l, x)).forEach((b) => {
+        for (let s = 0; s < n * n; s++) ALL8.forEach((d) => {
+          const idx = [];
+          for (let k = 0; k < b.length; k++) {
+            const r = Math.floor(s / n) + d[0] * k, c = s % n + d[1] * k;
+            if (r < 0 || c < 0 || r >= n || c >= n || grid[r * n + c] !== b[k]) return;
+            idx.push(r * n + c);
+          }
+          if (!own.some((o) => idx.every((i) => o.has(i)))) hits.push(b.join(''));
+        });
+      });
+      return hits;
+    };
+    // the scan itself must see a planted word, read backwards on a diagonal, and skip one inside a placed word
+    const plant = new Array(64).fill('X');
+    'RAPE'.split('').forEach((ch, k) => { plant[(5 - k) * 8 + 5 - k] = ch; });
+    ok(rude('en', 8, plant, []).length === 1 && rude('en', 8, plant, [{ cells: 'EPAR'.split(''), r: 2, c: 2, dr: 1, dc: 1 }]).length === 0,
+      'the rude-word scan finds a planted word backwards on a diagonal and skips one inside a placed word');
+    ok(LOCALE_CODES.every((l) => RUDE[l] && typeof E.blocked === 'function' && E.blocked(l).length >= 10), 'every language has a list of words the filler must never spell');
+    let scanned = 0;
+    const rudeHits = {};
+    seed = 1303;
+    LOCALE_CODES.forEach((l) => {
+      for (let s = 0; s < 60; s++) {
+        const Q = E.generate({ lang: l, n: E.SIZES[s % 3], mode: E.MODES[(s / 3 | 0) % 3], rnd });
+        if (!Q) continue;
+        scanned++;
+        rude(l, Q.n, Q.grid, Q.words).forEach((h) => { rudeHits[l + ':' + h] = (rudeHits[l + ':' + h] || 0) + 1; });
+      }
+    });
+    ok(scanned === LOCALE_CODES.length * 60 && !Object.keys(rudeHits).length,
+      'no filled grid spells a rude word outside its own words, in any direction (' + scanned + ' grids; ' + (JSON.stringify(rudeHits).slice(0, 200)) + ')');
+
     // selections
     const P = E.generate({ lang: 'en', n: 10, mode: 'all', cat: 'animals', rnd: T.rng(1362) });
     ok(!!P && E.line(10, 0, 0, 2, 1) === null && E.line(10, 0, 0, 0, 3).join() === '0,1,2,3' && E.line(10, 3, 3, 0, 0).join() === '33,22,11,0',
@@ -64,7 +108,7 @@ module.exports = function (T) {
     ok(E.match(P, [0], w0.r, w0.c, e0[0], e0[1]) !== 0 && E.match(P, [], w0.r, w0.c, w0.r, w0.c) === -1, 'a found word does not count twice, and a single cell is never a word');
     ok(E.generate({ lang: 'de', n: 8, mode: 'line', cat: 'food', rnd: T.rng(8) }) !== null &&
       JSON.stringify(E.generate({ lang: 'fa', n: 10, mode: 'diag', rnd: T.rng(5) })) === JSON.stringify(E.generate({ lang: 'fa', n: 10, mode: 'diag', rnd: T.rng(5) })),
-      'the same seed makes the same puzzle, so the daily puzzle is the same for everyone');
+      'the same seed makes the same puzzle, so everyone playing in one language gets the same daily puzzle');
     ok(E.stars(0) === 3 && E.stars(1) === 2 && E.stars(2) === 2 && E.stars(3) === 1, 'no hint gives three stars, one or two give two, more give one');
 
     // saves
@@ -73,8 +117,9 @@ module.exports = function (T) {
     ok(E.valid(S), 'a game in the middle reopens');
     const bad = [null, edit((x) => { x.v = 2; }), edit((x) => { x.n = 9; }), edit((x) => { x.mode = 'x'; }), edit((x) => { x.grid[x.words[0].r * x.n + x.words[0].c] = '?'; }),
       edit((x) => { x.grid.pop(); }), edit((x) => { x.words[0].dr = 5; }), edit((x) => { x.found = x.words.map((_, i) => i); x.lines = x.found.map(() => [0, 0, 0, 0, 0]); }),
-      edit((x) => { x.lines = []; }), edit((x) => { x.hints = -1; })];
-    ok(bad.every((x) => !E.valid(x)), 'an edited or finished save is refused (version, size, directions, grid, words, found, lines, hints)');
+      edit((x) => { x.lines = []; }), edit((x) => { x.hints = -1; }),
+      edit((x) => { x.found = [1, 1]; x.lines = [[0, 0, 0, 3, 0], [0, 0, 0, 3, 0]]; })];
+    ok(bad.every((x) => !E.valid(x)), 'an edited or finished save is refused (version, size, directions, grid, words, found, a word found twice, lines, hints)');
     ok(/E\.valid\(saved\)/.test(html) && /ctx\.autosave\(/.test(html) && /ctx\.finish\(/.test(html), 'the page checks a save before reopening it, saves as it goes and ends through the core');
     ok(/C\.daily\('wordsearch', dailyDate\)\.rng/.test(html) && /DAILY = \{ ?n: 10, mode: 'diag' ?\}/.test(html), 'the daily puzzle is seeded by the day, 10×10 with diagonals');
 
