@@ -61,15 +61,15 @@ module.exports = function (T) {
       if (extra.length) gaps.push(r.id + ' has ' + extra.join(','));
     }
     ok(!gaps.length, 'every award has a title and a description in every language' + (gaps.length ? ': ' + gaps.slice(0, 8).join(' ') + (gaps.length > 8 ? ' …' : '') : ''));
-    // two awards with one title read as the same award on the Awards screen and in its notice.
-    // Polish and French were written in one pass (#1396) with no repeats; the older languages
-    // still repeat a few titles (fc-clean/pg-clean, lnk-hard/br-win, …), so they are not held to it yet.
+    // two awards with one title read as the same award on the Awards screen and in its notice;
+    // games drafted apart reused names such as "Clean sheet" in nine languages (#1399)
     const twins = [];
-    for (const l of ['pl', 'fr']) {
+    for (const l of LOCALE_CODES) {
       const seen = {};
       for (const r of rows) {
         if (typeof r[l] !== 'string') continue;
-        if (seen[r[l]]) twins.push(l + ': ' + seen[r[l]] + '/' + r.id); else seen[r[l]] = r.id;
+        const title = r[l].toLowerCase();
+        if (seen[title]) twins.push(l + ': ' + seen[title] + '/' + r.id); else seen[title] = r.id;
       }
     }
     ok(!twins.length, 'no two awards share a title in one language' + (twins.length ? ': ' + twins.slice(0, 8).join(' ') : ''));
