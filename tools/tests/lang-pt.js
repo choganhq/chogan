@@ -50,7 +50,7 @@ module.exports = function (T) {
   function testPortuguese() {
     head('Brazilian Portuguese (#1091)');
     ok(LOCALE_CODES.indexOf('pt') >= 0, 'pt is one of the test languages');
-    const core = read('www/lib/chogan.js');
+    const core = T.awardCore();
     const table = (core.match(/var LOCALES = \[([\s\S]*?)\];/) || [])[1] || '';
     ok(/\{ code: 'pt', label: 'Português',\s+dir: 'ltr', tag: 'pt-BR',\s+date: 'pt-BR' \}/.test(table), 'LOCALES lists Brazilian Portuguese, left to right, pt-BR dates');
     const fn = (core.match(/function deviceLang\(\)[\s\S]*?\n  \}/) || [])[0];

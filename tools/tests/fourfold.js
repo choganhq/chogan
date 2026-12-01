@@ -11,7 +11,7 @@ module.exports = function (T) {
     if (!fs.existsSync(file)) return;
     const E = loadEngine('fourfold', 'FourfoldEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
 
     // the pieces and the lines
     ok(E.PIECES === 16 && E.TRAITS.join() === '1,2,4,8', 'there are sixteen pieces, each a set of four yes/no traits');

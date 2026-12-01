@@ -12,7 +12,7 @@ module.exports = function (T) {
     if (!fs.existsSync(file)) return;
     const E = loadEngine('dicelands', 'DicelandsEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
 
     // the hex grid: every cell has six neighbour slots, the ones off the grid are -1
     const at = (r, c) => r * E.COLS + c;

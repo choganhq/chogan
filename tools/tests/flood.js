@@ -291,7 +291,7 @@ module.exports = function (T) {
     ok(!!gm && near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5 && html.indexOf("ACCENT = '" + gm.color + "'") > 0 && /accent: ACCENT/.test(html), 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + '), keeps white text at 4.5:1 and matches the page');
     const icon = fs.readFileSync(path.join(ROOT, 'www/games/flood/icon.svg'), 'utf8');
     ok(!!gm && new RegExp('^<svg[^>]*>\\s*<rect width="96" height="96" rx="22" fill="' + gm.soft + '"/>').test(icon.trim()), 'the icon starts on the soft tint of games.json');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const AW = ['fl-five', 'fl-cross', 'fl-long', 'fl-daily'];
     ok(AW.every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '[^\\n]*dpl: '[^\\n]*dfr: '").test(core) && html.indexOf("'" + id + "'") > 0), 'the four awards exist in every language and the game unlocks them');
     const titles = [...core.matchAll(/\{ id: '([a-z0-9-]+)',\s+icon: '[a-z]+',\s+fa: '([^']+)',\s+en: '([^']+)'/g)];

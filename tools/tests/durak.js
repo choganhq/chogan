@@ -11,7 +11,7 @@ module.exports = function (T) {
     if (!fs.existsSync(file)) return;
     const E = loadEngine('durak', 'DurakEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     // a card by its rank and suit (0 clubs, 1 diamonds, 2 hearts, 3 spades), in the core's numbering
     const RK = { 6: 5, 7: 6, 8: 7, 9: 8, 10: 9, J: 10, Q: 11, K: 12, A: 0 };
     const c = (r, s) => RK[r] * 4 + s;

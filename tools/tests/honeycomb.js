@@ -10,7 +10,7 @@ module.exports = function (T) {
     ok(fs.existsSync(file), 'the game page exists');
     const E = loadEngine('honeycomb', 'HoneycombEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const N = E.N, SH = E.SHAPES, CELLS = E.CELLS, LINES = E.LINES;
 
     // the comb: a hexagon of 61 cells; 27 straight lines, nine in each of the three directions

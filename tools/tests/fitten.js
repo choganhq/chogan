@@ -10,7 +10,7 @@ module.exports = function (T) {
     ok(fs.existsSync(file), 'the game page exists');
     const E = loadEngine('fitten', 'FitTenEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const N = E.N, SH = E.SHAPES;
     ok(N === 10, 'the board is 10 by 10');
 

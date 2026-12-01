@@ -156,7 +156,7 @@ module.exports = function (T) {
     ok(!!gm && gm.color === '#783053' && others.length > 60 && near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5 && html.indexOf("ACCENT = '" + gm.color + "'") > 0 && /accent: ACCENT/.test(html), 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + '), keeps white text at 4.5:1 and matches the page');
     const icon = fs.readFileSync(path.join(ROOT, 'www/games/claw/icon.svg'), 'utf8');
     ok(!!gm && new RegExp('^<svg[^>]*>\\s*<rect width="96" height="96" rx="22" fill="' + gm.soft + '"/>').test(icon.trim()), 'the icon starts on the soft tint of games.json');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const ids = ['cw-win', 'cw-three', 'cw-daily', 'cw-star'];
     ok(ids.every((id) => core.split("id: '" + id + "'").length === 2 && html.indexOf("unlock('" + id + "')") > 0), 'the four awards are in the core once each and unlocked by the game');
     ok(/cw: 'claw'/.test(core), 'the award prefix cw belongs to Grabber');

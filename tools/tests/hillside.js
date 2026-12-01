@@ -10,7 +10,7 @@ module.exports = function (T) {
     const file = path.join(ROOT, 'www/games/hillside/index.html');
     const E = loadEngine('hillside', 'HillsideEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const { CHIEF: C1, CLIMBER: CL, RUNNER: RU, JUMPER: JU, N, NN } = E;
     const at = (r, c) => r * N + c;
     const set = (list) => list.slice().sort((a, b) => a - b).join();

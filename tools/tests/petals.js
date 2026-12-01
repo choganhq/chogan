@@ -10,7 +10,7 @@ module.exports = function (T) {
     ok(fs.existsSync(file), 'the Word Petals page exists');
     const E = loadEngine('petals', 'PetalsEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     ok(E.PER === 5 && E.NEED === 3 && JSON.stringify(E.PETALS) === '{"easy":9,"medium":7,"hard":5}' && E.CATS.length === 4, 'five words a game, three to win, 9/7/5 petals by level, four kinds of word');
 
     // every app language has its own alphabet; an unknown one falls back to English letters

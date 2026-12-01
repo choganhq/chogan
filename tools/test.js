@@ -17,6 +17,19 @@ const ROOT = path.join(__dirname, '..');
 if (isMainThread && require.main === module) require('./one-run.js')();
 // زبان‌های اپ، به همان ترتیب جدول LOCALES در هسته
 const LOCALE_CODES = ['fa', 'en', 'zh', 'de', 'es', 'pl', 'fr', 'ar', 'hi', 'ru', 'pt'];
+// The core with each award written out on one line, id, icon and texts, as it was before
+// the texts moved to lib/awards.js (#1393). The per-game checks read award lines from it
+// unchanged; tools/tests/award-texts.js checks that both files hold the same awards.
+let awardCoreCache = null;
+function awardCore() {
+  if (awardCoreCache) return awardCoreCache;
+  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const texts = {};
+  for (const m of fs.readFileSync(path.join(ROOT, 'www/lib/awards.js'), 'utf8').matchAll(/^  \{ id: '([a-z0-9-]+)', (.*) \},?$/gm)) texts[m[1]] = m[2];
+  awardCoreCache = core.replace(/^(    \{ id: '([a-z0-9-]+)', icon: '[a-z0-9-]+')( \},?)$/gm,
+    (all, row, id, end) => (id in texts ? row + ', ' + texts[id] + end : all));
+  return awardCoreCache;
+}
 let failures = 0;
 let checks = 0;
 // A floor for the whole run: if a group lost most of its checks, the total would still
@@ -2071,7 +2084,7 @@ function testBattleship() {
     'صفحه ناوگان و شلیک‌های روزانه را از تاریخ می‌گیرد');
   ok(!/icon: 'undo'/.test(page) && !/takeBack/.test(page), 'نبرد دریایی دکمه‌ی برگرداندن ندارد');
   ok(/ctx\.autosave\(/.test(page), 'صفحه ذخیره‌ی خودکار دارد');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   const used = (page.match(/unlock\('([a-z-]+)'\)/g) || []).map((m) => m.split("'")[1]);
   ok(used.length === 3, 'صفحه سه دستاورد باز می‌کند');
   for (const id of used) {
@@ -3458,7 +3471,7 @@ function testDevScript() {
 // باید انگلیسی باشد نه فارسی، وگرنه زبان سوم وسط متنش فارسی راست‌به‌چپ می‌گیرد.
 function testLocales() {
   head('زبان‌ها');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   const table = (core.match(/var LOCALES = \[([\s\S]*?)\];/) || [])[1] || '';
   ok(table.length > 0, 'جدول LOCALES در هسته هست');
   const codes = (table.match(/code:\s*'([a-z-]+)'/g) || []).map((m) => m.split("'")[1]);
@@ -3861,7 +3874,7 @@ function testBlockDrop() {
   ok(/\.ch-gamemain \{ touch-action: none/.test(page), 'dragging on the board is not taken as a scroll');
   ok((page.match(/class: 'bd-btn'/g) || []).length === 1 && /\['hold', C\.t\('holdKey'\)\], \['left'/.test(page), 'the touch pad has hold, left, rotate, right, soft drop and drop');
   ok(/'bd-sprint'/.test(page) && /'bd-tetris'/.test(page) && /'bd-marathon'/.test(page), 'the page unlocks its three achievements');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['bd-sprint', 'bd-tetris', 'bd-marathon'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '").test(core) && new RegExp("\\{ id: '" + id + "',[^\\n]*des: '").test(core)), 'the achievements are defined in the core in every language');
   ok(!/Tetris/i.test(page.replace(/tetrises|'bd-tetris'|e\.cleared === 4/g, '')), 'the trademark name is not used in the game');
   // A round could only be restarted by switching mode and back (#327)
@@ -4118,7 +4131,7 @@ function testWayOut() {
   ok(/C\.t\('keepGoing'\)/.test(page) && /C\.t\('tryAgain'\), kind: 'primary', onClick: restartLevel/.test(page) && !/coins\.spend/.test(page),
     'out of hearts offers a free start again and one free heart, nothing to pay');
   ok(/'wo-win'/.test(page) && /'wo-deep'/.test(page) && /'wo-clean'/.test(page), 'the page unlocks its three achievements');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['wo-win', 'wo-deep', 'wo-clean'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '").test(core) && new RegExp("\\{ id: '" + id + "',[^\\n]*des: '").test(core)), 'the achievements are defined in the core in every language');
 }
 
@@ -4536,7 +4549,7 @@ function testGridlock() {
     'touching a locked car buzzes, nudges the hinted car and says why');
   ok(!/coins\.spend/.test(page) && /E\.useHint\(S, prog\)/.test(page), 'hints cost hints from the stock, never coins');
   ok(/'gl-win'/.test(page) && /'gl-deep'/.test(page) && /'gl-clean'/.test(page), 'the page unlocks its three achievements');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['gl-win', 'gl-deep', 'gl-clean'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '").test(core)), 'the achievements are defined in the core in all four languages');
   ok(/C\.ui\.reduceMotion\(\)/.test(page) && /\.gl-frame \{ direction: ltr;/.test(page), 'motion asks for reduced motion and the lot is not mirrored');
   const engineSrc = (page.match(/\/\* ==== ENGINE START ==== \*\/([\s\S]*?)\/\* ==== ENGINE END ==== \*\//) || [])[1] || '';
@@ -6642,7 +6655,7 @@ function testSliding() {
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
   const nearest = games.filter((x) => x.id !== 'sliding').map((x) => [x.id, dE(x.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
   ok(nearest[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + nearest[0] + ', ' + nearest[1].toFixed(1) + ') and keeps white text at 4.5:1');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['sp-win', 'sp-five', 'sp-tidy'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Sliding Puzzle awards exist in every language and are unlocked');
   ok(/C\.daily\('sliding', daily\)\.rng/.test(html) && /newGame\(E\.DAILY_SIZE, dailyDate\)/.test(html) && /C\.stats\.daily\('sliding', S\.daily/.test(html), 'the daily tray comes from the day\'s seed and its moves are recorded');
   ok(/C\.stats\.best\('sliding', 'moves' \+ n, S\.moves, true\)/.test(html), 'the best is the fewest moves, kept per size');
@@ -7042,7 +7055,7 @@ function testJigsaw() {
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
   const nearest = games.filter((x) => x.id !== 'jigsaw').map((x) => [x.id, dE(x.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
   ok(nearest[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + nearest[0] + ', ' + nearest[1].toFixed(1) + ') and keeps white text at 4.5:1');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['jg-win', 'jg-48', 'jg-clean'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Jigsaw awards exist in every language and are unlocked');
   ok(/C\.daily\('jigsaw', daily\)/.test(html) && /newGame\(E\.DAILY_COUNT, dailyDate\)/.test(html) && /C\.stats\.daily\('jigsaw', S\.daily/.test(html), 'the daily picture and cut come from the day\'s seed and the time is recorded');
   ok(/\.jg-frame \{\s*direction: ltr;/.test(html) && /\.jg-tray \{\s*direction: ltr;/.test(html) && /touch-action: pan-x;/.test(html), 'the picture is not mirrored in Persian, and the row scrolls sideways while an upward drag lifts a piece');
@@ -8217,7 +8230,7 @@ function testMenu() {
   ok(!/C\.t\('(wins|solved|cleared)'\) \+ ' ' \+ C\.num/.test(menu), 'no label is glued to a number in front of it any more');
   ok(bestLine({ id: 'never-played' }) === null, 'بازی بازی‌نشده خطی ندارد');
 
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   const sampler = (core.match(/\{ id: 'sampler'[^\n]*\}/) || [''])[0];
   ok(sampler.length > 0, 'دستاورد sampler در جدول هست');
   ok(!/هر چهار|all four|四个游戏都/.test(sampler), 'متن sampler دیگر «هر چهار بازی» نمی‌گوید');
@@ -9445,7 +9458,7 @@ function testKlondike() {
   const lum = (x) => rgb(x).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
   const near = games.filter((g) => g.id !== 'klondike').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
   ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['kl-win', 'kl-three', 'kl-fast'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Klondike awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 15000, 'the Klondike tests finish in under 15 s (' + (Date.now() - t0) + ' ms)');
 }
@@ -9550,7 +9563,7 @@ function testCrazyEights() {
   const near = (f) => games.filter((g) => g.id !== 'crazyeights' && f(g)).map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
   const nc = near((g) => g.cat === gm.cat), na = near(() => true);
   ok(nc[1] >= 15 && na[1] >= 8 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs by ΔE ≥ 15 in its category (nearest ' + nc[0] + ', ' + nc[1].toFixed(1) + '), ≥ 8 overall (nearest ' + na[0] + ', ' + na[1].toFixed(1) + ') and keeps white text at 4.5:1');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['ce-win', 'ce-hard', 'ce-eight'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Crazy Eights awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 10000, 'the Crazy Eights tests finish in under 10 s (' + (Date.now() - t0) + ' ms)');
 }
@@ -9735,7 +9748,7 @@ function testGinRummy() {
   const lum = (x) => rgb(x).map((v) => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
   const near = games.filter((g) => g.id !== 'ginrummy').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
   ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['gr-win', 'gr-gin', 'gr-under'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Gin Rummy awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 12000, 'the Gin Rummy tests finish in under 12 s (' + (Date.now() - t0) + ' ms)');
 }
@@ -10243,7 +10256,7 @@ function testSpider() {
   const lum = (x) => rgb(x).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
   const near = games.filter((g) => g.id !== 'spider').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
   ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['spi-win', 'spi-two', 'spi-four'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Spider awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 15000, 'the Spider tests finish in under 15 s (' + (Date.now() - t0) + ' ms)');
 }
@@ -10356,7 +10369,7 @@ function testPairs() {
   const face = lum('#EFE6D6');
   const weak = cols.filter((c) => (face + 0.05) / (lum(c) + 0.05) < 3);
   ok(!weak.length, 'every picture keeps 3:1 against the card face in both themes' + (weak.length ? ' (weak: ' + weak.join(', ') + ')' : ''));
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['pr-win', 'pr-big', 'pr-sharp'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Pairs awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 10000, 'the Pairs tests finish in under 10 s (' + (Date.now() - t0) + ' ms)');
 }
@@ -10589,7 +10602,7 @@ function testGorillas() {
   const lum = (h) => rgb(h).map(lin).reduce((acc, c, i) => acc + c * [0.2126, 0.7152, 0.0722][i], 0);
   const near = games.filter((g) => g.id !== 'gorillas').map((g) => [g.id, dE(g.color, gm.color)]).sort((p, q) => p[1] - q[1])[0];
   ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['gor-win', 'gor-hard', 'gor-sharp'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Gorillas awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 15000, 'the Gorillas tests finish in under 15 s (' + (Date.now() - t0) + ' ms)');
 }
@@ -10700,7 +10713,7 @@ function testHop() {
   const lum = (h) => rgb(h).map(lin).reduce((acc, c, i) => acc + c * [0.2126, 0.7152, 0.0722][i], 0);
   const near = games.filter((g) => g.id !== 'hop').map((g) => [g.id, dE(g.color, gm.color)]).sort((p, q) => p[1] - q[1])[0];
   ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['hop-500', 'hop-2k', 'hop-summit'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Hop awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 10000, 'the Hop tests finish in under 10 s (' + (Date.now() - t0) + ' ms)');
 }
@@ -11443,7 +11456,7 @@ function testFootball() {
   const near = others.map(([id, c]) => [id, dE(c, gm.color)]).sort((x, y) => x[1] - y[1])[0];
   ok(others.length > 40 && near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
   ok(/C\.daily\('football', G\.daily \+ '\|t' \+ G\.M\.turns\)\.rng/.test(html) && /level: daily \? 'medium' : o\.level/.test(html) && /winTo: daily \? 3 : o\.winTo/.test(html), 'the daily match is against the medium bot, to three goals, its dice seeded by the day and the turn');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   const ids = ['fb-win', 'fb-hard', 'fb-shut'];
   ok(ids.every((id) => (core.match(new RegExp("\\{ id: '" + id + "'[^\\n]*", 'g')) || []).length === 1 && /dfr: '[^']+', ar: '[^']+', dar: '[^']+', hi: '[^']+', dhi: '[^']+', ru: '[^']+', dru: '[^']+', pt: '[^']+', dpt: '[^']+' \}/.test(core.match(new RegExp("\\{ id: '" + id + "'[^\\n]*"))[0]) && html.indexOf("unlock('" + id + "')") > 0), 'the three Button Football awards exist once, in every language, and are unlocked');
   ok(/<script src="\.\.\/\.\.\/lib\/cue\.js"><\/script>/.test(html) && !/function tick\(|rollA \* |\(1 \+ T\.ball\)/.test(m[1]), 'the page loads lib/cue.js and keeps no copy of its physics');
@@ -11600,7 +11613,7 @@ function testWrigglers() {
   ok(/C\.stats\.best\('wrigglers', lv, n\)/.test(html) && /C\.stats\.getBest\('wrigglers', S\.level\)/.test(html), 'the best length is kept for each level');
   ok(/ctx\.autosave\(function \(\) \{\n    if \(!S \|\| S\.over \|\| ended/.test(html) && /window\.addEventListener\('pageshow', function \(e\) \{ if \(e\.persisted\)/.test(html) && /document\.querySelector\('\.ch-scrim'\)/.test(html), 'a run pauses when the app is hidden, a dialog is open or the page comes back from the cache');
   ok(/if \(cv\.width !== W \|\| cv\.height !== H\)/.test(html) && /document\.fonts\.ready\.then/.test(html) && !/shadowBlur/.test(html), 'the canvas checks both sides, redraws when the font arrives, and draws without blur');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['wg-200', 'wg-five', 'wg-daily'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '[^\\n]*dpl: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Wrigglers awards exist in every language and are unlocked');
   ok(!/slither/i.test(html) && !/slither/i.test(JSON.stringify(gm)), 'the game is never called Slither');
   ok(Date.now() - t0 < 12000, 'the Wrigglers tests finish in under 12 s (' + (Date.now() - t0) + ' ms)');
@@ -12298,7 +12311,7 @@ function testTanks() {
   const lum = (x) => rgb(x).map(lin).reduce((acc, c, i) => acc + c * [0.2126, 0.7152, 0.0722][i], 0);
   const nearest = games.filter((g) => g.id !== 'tanks').map((g) => [g.id, dE(g.color, gm.color)]).sort((p, q) => p[1] - q[1])[0];
   ok(nearest[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + nearest[0] + ', ' + nearest[1].toFixed(1) + ') and keeps white text at 4.5:1');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['tnk-win', 'tnk-hard', 'tnk-big'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Tanks awards exist in every language and are unlocked');
   // #510: the field is drawn left to right in every language, so the step buttons must not follow RTL
   ok(/el\('span', \{ class: 'tk-steps', dir: 'ltr' \}, \[stepBtn\(-1, 'moveL', '◀'\), stepBtn\(1, 'moveR', '▶'\)\]\)/.test(html), 'the step buttons sit in a left-to-right group, ◀ (left) first, in every language');
@@ -12477,7 +12490,7 @@ function testXiangqi() {
   ok(/kb\('U \/ Ctrl\+Z'/.test(html) && /if \(C\.undoKey\(e\)\) \{ undo\(\);/.test(html), 'the undo key is labelled and handled');
   ok(/E\.validState\(saved\.s\)/.test(html) && /ctx\.autosave\(function/.test(html), 'the game saves and restores a checked state');
   ok(/class: 'xq-board'/.test(html) && /xq-dot--cap/.test(html) && /xq-piece--sel/.test(html), 'the board is tappable and shows selection, target and capture marks');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['xq-win', 'xq-fast', 'xq-clean'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Chinese chess awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 15000, 'the Chinese chess tests finish in under 15 s (' + (Date.now() - t0) + ' ms)');
 }
@@ -12584,7 +12597,7 @@ function testShelem() {
   const lum = (x) => rgb(x).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
   const near = games.filter((g) => g.id !== 'shelem').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
   ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   ok(['sh-win', 'sh-hard', 'sh-shelem'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Shelem awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 12000, 'the Shelem tests finish in under 12 s (' + (Date.now() - t0) + ' ms)');
 }
@@ -12903,7 +12916,7 @@ const GROUPS = [...fs.readFileSync(__filename, 'utf8').matchAll(/^(?:async )?fun
 // group is a failure, not a silent skip.
 const SPLIT_DIR = path.join(__dirname, 'tests');
 const SPLIT_FILES = fs.existsSync(SPLIT_DIR) ? fs.readdirSync(SPLIT_DIR).filter((f) => f.endsWith('.js')).sort() : [];
-const SPLIT_T = { ok, head, loadEngine, rng, fs, path, vm, os, spawnSync, ROOT, LOCALE_CODES, games: () => games };
+const SPLIT_T = { ok, head, loadEngine, rng, fs, path, vm, os, spawnSync, ROOT, LOCALE_CODES, awardCore, games: () => games };
 const SPLIT_EMPTY = [];
 const SPLIT = [];
 for (const f of SPLIT_FILES) {

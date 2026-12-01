@@ -11,7 +11,7 @@ module.exports = function (T) {
     if (!fs.existsSync(file)) return;
     const E = loadEngine('senet', 'SenetEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     // squares are 0-based in the engine: square 15 is index 14, square 26 is 25, and so on
     const sq = (n) => n - 1;
     // a position with the given squares (1-based) for each side; the rest are borne off

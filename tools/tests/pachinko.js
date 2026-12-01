@@ -212,7 +212,7 @@ module.exports = function (T) {
     ok(knobs.length === 2 && knobs.every((m) => cr(m[1], m[2]) >= 4.5) && /fillStyle = P\.knobText/.test(html), 'the power number on the knob reads at 4.5:1 or more in both themes (' + knobs.map((m) => cr(m[1], m[2]).toFixed(1)).join(', ') + ')');
     const icon = fs.readFileSync(path.join(ROOT, 'www/games/pachinko/icon.svg'), 'utf8');
     ok(!!gm && new RegExp('^<svg[^>]*>\\s*<rect width="96" height="96" rx="22" fill="' + gm.soft + '"/>').test(icon.trim()), 'the icon starts on the soft tint of games.json');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const ids = ['pc-win', 'pc-three', 'pc-tulip', 'pc-daily'];
     ok(ids.every((id) => core.split("id: '" + id + "'").length === 2 && html.indexOf("unlock('" + id + "')") > 0), 'the four awards are in the core once each and unlocked by the game');
     // award titles must not repeat another game's (Pegfall's pf-win is «باران توپ», close to this game's name)

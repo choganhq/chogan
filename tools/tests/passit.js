@@ -8,7 +8,7 @@ module.exports = function (T) {
     // a missing folder throws here, which stops the whole run instead of skipping the group
     const E = loadEngine('passit', 'PassItEngineFactory');
     const html = fs.readFileSync(path.join(T.ROOT, 'www/games/passit/index.html'), 'utf8');
-    const core = fs.readFileSync(path.join(T.ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
 
     // the deck: 3-35, nine set aside unseen, fixed by the seed
     const all = E.deal(1300).concat(E.setAside(1300)).sort((a, b) => a - b);

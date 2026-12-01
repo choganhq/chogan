@@ -27,7 +27,7 @@ module.exports = function (T) {
 
   function testArabic() {
     head('Arabic, the eighth language (#855)');
-    const core = read('www/lib/chogan.js');
+    const core = T.awardCore();
 
     // listed, right to left, with Western digits
     const loc = (core.match(/\{ code: 'ar',[^}]*\}/) || [''])[0];
