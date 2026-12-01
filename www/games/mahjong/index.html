@@ -420,7 +420,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MahjongEng
   // Optional timed mode (#227), off by default: finishing inside the time adds a speed
   // bonus; running out only loses the bonus, the game goes on. The daily has no clock.
   var TIME_LIMIT = { small: 5 * 60000, medium: 9 * 60000, turtle: 15 * 60000 };
-  var clockTimer = null, timeUpShown = false, pausedAt = 0;
+  var clockTimer = null, timeUpShown = false;
 
   var S = null, sel = -1, hint = null, cur = -1, nodes = [], tw = 44, th = 58, depth = 4;
 
@@ -619,7 +619,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MahjongEng
     Z = { z: 1, x: 0, y: 0 };
     S.daily = daily || null;
     S.timed = !daily && !!prefs.timed;
-    S.startedAt = Date.now();
+    S.startedAt = C.now();
     sel = -1; hint = null; cur = -1;
     timeUpShown = false;
     build();
@@ -627,14 +627,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MahjongEng
     save();
   }
 
-  function timeLeft() { return S.timed ? TIME_LIMIT[S.layout] - (Date.now() - S.startedAt) : null; }
+  function timeLeft() { return S.timed ? TIME_LIMIT[S.layout] - (C.now() - S.startedAt) : null; }
   function tickClock() {
     var badge = top.querySelector('.mj-clock');
     if (!S || !S.timed || !badge) return;
     var left = S.done ? Math.max(0, TIME_LIMIT[S.layout] - (S.endedAt - S.startedAt)) : Math.max(0, timeLeft());
     badge.textContent = C.time(left);
     badge.classList.toggle('mj-clock--out', left <= 0);
-    if (left <= 0 && !S.done && !timeUpShown) {
+    // not over the rules or in the background, where it would be missed and never shown again (#1382)
+    if (left <= 0 && !S.done && !timeUpShown && !C.reading() && !document.hidden) {
       timeUpShown = true;
       C.ui.toast({ icon: 'bolt', title: C.t('timeUp'), sub: C.t('timeUpSub') });
     }
@@ -989,8 +990,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MahjongEng
   }
 
   function finish() {
-    var elapsed = Date.now() - S.startedAt;
-    S.endedAt = Date.now();
+    var elapsed = C.now() - S.startedAt;
+    S.endedAt = C.now();
     clearInterval(clockTimer);
     tickClock();
     var base = { small: 8, medium: 14, turtle: 22 }[S.layout] || 10;
@@ -1028,7 +1029,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MahjongEng
   ctx.autosave(function () {
     if (!S || S.done || !S.history.length) return { inProgress: false };
     var copy = JSON.parse(JSON.stringify(S));
-    copy.elapsed = Date.now() - S.startedAt;
+    copy.elapsed = C.now() - S.startedAt;
     return { s: copy, prefs: prefs };
   });
   function save() { ctx.save(); }
@@ -1116,19 +1117,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MahjongEng
     resizeT = setTimeout(function () { if (S) { build(); paint(); } }, 120);
   });
 
-  // time in the background is not time spent on the board, so the clock stops too
-  C.onPause(function () { if (!pausedAt) pausedAt = Date.now(); });
-  C.onResume(function () {
-    if (pausedAt && S && !S.done) S.startedAt += Date.now() - pausedAt;
-    pausedAt = 0;
-    tickClock();
-  });
+  // Play time is measured with C.now(), which stands still while the rules are open or the app is
+  // in the background: shifting the start in our own hooks left the countdown ticking (#1382).
+  C.onResume(tickClock);
 
   /* ---------------------------------------------------------- شروع */
 
   function restore(v) {
     S = v;
-    S.startedAt = Date.now() - (v.elapsed || 0);
+    S.startedAt = C.now() - (v.elapsed || 0);
     sel = -1; hint = null; cur = -1;
     timeUpShown = S.timed && timeLeft() <= 0;
     build();
