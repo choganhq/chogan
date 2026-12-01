@@ -207,6 +207,81 @@ module.exports = function (T) {
     const near = list.filter((g) => g.id !== 'pyramid').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
     ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5 && html.indexOf("ACCENT = '" + gm.color + "'") > 0,
       'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + '), keeps white text at 4.5:1 and matches the page');
+    // Found by the independent check of PR #1391. The dark theme drew the pick, the keyboard
+    // focus and the tutorial's marks in the deep accent, about 1.2:1 on a dark card.
+    const selRule = (/\.py-card--sel > \.ch-pcard \{[^}]*\}/.exec(html) || [''])[0];
+    const focusRule = (/\.py-focus \{[^}]*\}/.exec(html) || [''])[0];
+    const tutArt = (/\n  function svgCard\([^]*?\n  \];\n/.exec(html) || [''])[0];
+    ok(/var\(--py-ring\)/.test(selRule) && /var\(--py-ring\)/.test(focusRule) && !/var\(--game\)/.test(selRule + focusRule) &&
+      /var\(--py-ring\)/.test(tutArt) && !/var\(--game\)/.test(tutArt) &&
+      /prefers-color-scheme: dark\) \{ :root:not\(\[data-theme="light"\]\) \{ --py-ring: var\(--game-text-dark/.test(html) &&
+      /:root\[data-theme="dark"\] \{ --py-ring: var\(--game-text-dark/.test(html),
+      'in the dark theme the pick, the focus ring and the tutorial marks use the lightened accent');
+    // a page function runs alone in a sandbox, with spies for what it calls
+    const pageFn = (re) => (re.exec(html) || [''])[0];
+    const spies = () => { const sb = { E, calls: [], timers: 0 }; sb.setTimeout = () => { sb.timers++; }; return sb; };
+    const wonState = () => { const X = E.deal(rng(9), 3); X.gone = X.gone.map(() => 1); X.hist = [{ t: 'king', a: 0 }]; return X; };
+    // a reload during the win's sparks: the save keeps the cleared board and reopening it counts the win
+    let r5;
+    try {
+      const sb = spies();
+      sb.C = { now: () => 5000, ui: { reduceMotion: () => true, burst() {} }, cards: { pace: (n) => n } };
+      sb.hint = { style: {} };
+      vm.createContext(sb);
+      vm.runInContext('var S, sel, warnedAt, ctx = { autosave: function (f) { saver = f; } }, saver;' +
+        'function build() {} function render() {} function checkEnd() { calls.push("checkEnd"); } function finish(w) { calls.push("finish:" + w); S.winning = false; }' +
+        pageFn(/\n  function resume\(v\) \{[^]*?\n  \}\n/) + pageFn(/\n  function win\(\) \{[^]*?\n  \}\n/) +
+        pageFn(/\n  ctx\.autosave\(function \(\) \{[^]*?\n  \}\);\n/), sb);
+      sb.S = wonState(); sb.S.startedAt = 0;
+      vm.runInContext('win()', sb);
+      const kept = vm.runInContext('saver()', sb);
+      sb.calls.length = 0;
+      vm.runInContext('resume(' + JSON.stringify(Object.assign(wonState(), { elapsed: 1200 })) + ')', sb);
+      r5 = [!!(kept && kept.s && kept.s.gone.every((g) => g === 1)), sb.calls.join()];
+    } catch (e) { r5 = String(e); }
+    ok(Array.isArray(r5) && r5[0] === true && r5[1] === 'finish:true',
+      'a reload during the win animation keeps the cleared board and reopens straight into the win (' + r5 + ')');
+    // a reload of a lost position asks again, and the empty stock stays as a way to end the deal
+    let r3;
+    try {
+      const sb = spies();
+      sb.C = { now: () => 0 };
+      vm.createContext(sb);
+      vm.runInContext('var S, sel, warnedAt; function build() {} function render() {} function checkEnd() { calls.push("checkEnd"); } function finish(w) { calls.push("finish:" + w); }' +
+        pageFn(/\n  function resume\(v\) \{[^]*?\n  \}\n/), sb);
+      const X = E.deal(rng(9), 3); X.hist = [{ t: 'draw' }]; X.stock.pop(); X.waste.push(X.py[0]);
+      vm.runInContext('resume(' + JSON.stringify(X) + ')', sb);
+      r3 = sb.calls.join();
+    } catch (e) { r3 = String(e); }
+    ok(r3 === 'checkEnd', 'reopening a saved deal checks at once whether it can still be finished (' + r3 + ')');
+    let rAsk;
+    try {
+      const sb = spies();
+      sb.E = { hopeless: () => true };
+      sb.document = { querySelector: () => null };
+      sb.C = { cards: { pace: (n) => n } };
+      vm.createContext(sb);
+      vm.runInContext('var S = { done: false, hist: [1, 2] }, warnedAt = 2;' + pageFn(/\n  \/\/ again:[^\n]*\n  function checkEnd\([^]*?\n  \}\n/), sb);
+      vm.runInContext('checkEnd()', sb); const a = sb.timers;
+      vm.runInContext('checkEnd(true)', sb);
+      rAsk = [a, sb.timers];
+    } catch (e) { rAsk = String(e); }
+    ok(Array.isArray(rAsk) && rAsk[0] === 0 && rAsk[1] === 1 && /if \(!m\) \{ C\.feedback\('bad'\); checkEnd\(true\); return; \}/.test(html),
+      'a tap on the spent stock asks "No pairs left" again after it was closed (' + rAsk + ')');
+    let rFlag;
+    try {
+      const run = (lost) => {
+        const slot = { style: {}, kids: null, label: null, classList: { toggle() {} }, replaceChildren(k) { this.kids = k; }, setAttribute(n, v) { this.label = v; } };
+        // the stock spent and no pass left; `lost` says whether a pair can still come
+        const sb = { E: { canRecycle: () => false, hopeless: () => lost }, stockSlot: slot, S: { stock: [], done: false }, C: { icon: (n) => n, t: (k) => k } };
+        vm.createContext(sb);
+        vm.runInContext(pageFn(/\n    var endFlag[^]*?\n    \}\n/), sb);
+        return [slot.style.visibility, slot.kids, slot.label].join('/');
+      };
+      rFlag = [run(true), run(false)];
+    } catch (e) { rFlag = String(e); }
+    ok(Array.isArray(rFlag) && rFlag[0] === '/flag/giveUp' && rFlag[1].indexOf('hidden') === 0,
+      'a spent stock on a deal that can no longer be finished shows a flag that ends it (' + rFlag + ')');
     ok(Date.now() - t0 < 3000, 'the Pyramid tests finish in under 3 s (' + (Date.now() - t0) + ' ms)');
   }
   return { testPyramid };
