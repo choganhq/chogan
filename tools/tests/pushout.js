@@ -11,7 +11,7 @@ module.exports = function (T) {
     if (!fs.existsSync(file)) return;
     const E = loadEngine('pushout', 'PushOutEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const at = E.at;
 
     // the board and the start

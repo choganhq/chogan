@@ -44,7 +44,7 @@ module.exports = function (T) {
   function testRussian() {
     head('Russian (#1065)');
     ok(LOCALE_CODES.indexOf('ru') >= 0, 'ru is one of the test languages');
-    const core = read('www/lib/chogan.js');
+    const core = T.awardCore();
     const table = (core.match(/var LOCALES = \[([\s\S]*?)\];/) || [])[1] || '';
     ok(/\{ code: 'ru', label: 'Русский',\s+dir: 'ltr', tag: 'ru',\s+date: 'ru-RU' \}/.test(table), 'LOCALES lists Russian, left to right, dates with Western digits');
     const fn = (core.match(/function deviceLang\(\)[\s\S]*?\n  \}/) || [])[0];

@@ -11,7 +11,7 @@ module.exports = function (T) {
     const t0 = Date.now();
     const E = loadEngine('sudoku', 'SudokuEngineFactory');
     const page = fs.readFileSync(path.join(ROOT, 'www/games/sudoku/index.html'), 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const has = typeof E.makeKiller === 'function' && typeof E.killerCount === 'function' && typeof E.killerConflicts === 'function';
     ok(has, 'the Sudoku engine has a Killer generator, a cage-aware solver and cage conflicts');
     // without the engine only its checks are skipped; the page, save and award checks still run

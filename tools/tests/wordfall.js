@@ -10,7 +10,7 @@ module.exports = function (T) {
     ok(fs.existsSync(file), 'the Word Shower page exists');
     const E = loadEngine('wordfall', 'WordfallEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     ok(E.WAVES === 8 && E.LIVES === 5 && JSON.stringify(E.LEVELS) === '["easy","medium","hard"]', 'eight waves, five flowers, three speeds');
 
     // keyboards and word lists: every word typable on its own keyboard, 3 to 9 letters

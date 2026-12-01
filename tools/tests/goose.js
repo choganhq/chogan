@@ -11,7 +11,7 @@ module.exports = function (T) {
     if (!fs.existsSync(file)) throw new Error('www/games/goose/index.html does not exist');
     const E = loadEngine('goose', 'GooseEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
 
     // the board: 64 cells (start plus 1..63) on an 8×8 spiral that winds inwards
     const cells = [];

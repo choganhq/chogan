@@ -24,6 +24,7 @@ const SHELL = [
   './lib/chogan.css',
   './lib/early.js',
   './lib/chogan.js',
+  './lib/awards.js',
   './lib/cue.js',
   './fonts/vazirmatn-variable.woff2',
   './fonts/nunito-latin.woff2',
