@@ -67,10 +67,10 @@ module.exports = function (T) {
       [[2028, 9, 30], null], [[2028, 10, 1], 'midautumn'], [[2028, 10, 5], 'midautumn'], [[2028, 10, 6], null],
       // Halloween: 25-31 Oct; 2028's Diwali (17 Oct) is over by then
       [[2028, 10, 24], null], [[2028, 10, 25], 'halloween'], [[2028, 10, 31], 'halloween'], [[2028, 11, 1], null],
-      // shared days: Easter 2027 (28 Mar) inside Nowruz; Diwali 2027 (29 Oct) inside Halloween week
-      [[2027, 3, 25], 'nowruz'], [[2027, 3, 26], 'nowruz,easter'], [[2027, 3, 29], 'nowruz,easter'], [[2027, 3, 30], 'nowruz'],
+      // Easter takes Nowruz's place on its days (owner, 2026-12-01); shared days: only Diwali 2027 (29 Oct) inside Halloween week
+      [[2027, 3, 25], 'nowruz'], [[2027, 3, 26], 'easter'], [[2027, 3, 29], 'easter'], [[2027, 3, 30], 'nowruz'],
       // Easter 2029 (1 Apr): Nowruz ends on 1 Apr that year (13 Farvardin 1408)
-      [[2029, 3, 30], 'nowruz,easter'], [[2029, 4, 1], 'nowruz,easter'], [[2029, 4, 2], 'easter'], [[2029, 4, 3], null],
+      [[2029, 3, 30], 'easter'], [[2029, 4, 1], 'easter'], [[2029, 4, 2], 'easter'], [[2029, 4, 3], null],
       [[2027, 10, 26], 'halloween'], [[2027, 10, 27], 'diwali,halloween'], [[2027, 10, 31], 'diwali,halloween'],
       [[2030, 10, 24], 'diwali'], [[2030, 10, 25], 'diwali,halloween'], [[2030, 10, 28], 'diwali,halloween'], [[2030, 10, 29], 'halloween'],
       [[2032, 10, 30], 'halloween'], [[2032, 10, 31], 'diwali,halloween'], [[2032, 11, 1], 'diwali']
@@ -86,8 +86,8 @@ module.exports = function (T) {
       if (l.length && S.at(t) !== l.join(',')) pairs.mismatch = 1;
     }
     const keys = Object.keys(pairs).sort();
-    ok(days === 3653 && keys.join(' ') === 'diwali,halloween nowruz,easter', 'from 2027 to 2036 only Diwali with Halloween and Nowruz with Easter share days (' + days + ' days: ' + JSON.stringify(pairs) + ')');
-    ok(pairs['nowruz,easter'] === 15 && pairs['diwali,halloween'] === 14, 'the shared days are counted exactly (15 and 14)');
+    ok(days === 3653 && keys.join(' ') === 'diwali,halloween', 'from 2027 to 2036 only Diwali with Halloween share days, Nowruz never shows beside Easter (' + days + ' days: ' + JSON.stringify(pairs) + ')');
+    ok(pairs['diwali,halloween'] === 14, 'the shared days are counted exactly (14)');
     // the Mid-Autumn table: 7 Sep to 8 Oct, every year, and it does not run out
     const my = Object.keys(S.MIDAUTUMN).map(Number).sort((a, b) => a - b);
     ok(my.length >= 8 && my.every((y, i) => !i || y === my[i - 1] + 1), 'the Mid-Autumn table covers at least eight years without a gap (' + my.length + ')');
