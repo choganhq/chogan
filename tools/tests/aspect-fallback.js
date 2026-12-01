@@ -147,7 +147,8 @@ module.exports = function (T) {
     ok(card.style.height === '65.8px' && icon.style.height === '113px' && board.style.height === '366px',
       'the fallback gives the card, the menu icon and the Lights Off board their height (' + [card, icon, board].map((e) => e.style.height).join(', ') + ')');
     ok(own.style.height === '30px' && own.style.width === '', 'a size the game set inline is left alone');
-    ok(wrap.style['--cw'] === 'clamp(44px, min(56px, (800px - 330px) / 2.6), 104px)', 'the card width is set in pixels of the game area (' + wrap.style['--cw'] + ')');
+    // this engine knows no clamp() either, so the whole width is worked out (#1360)
+    ok(wrap.style['--cw'] === '56px', 'the card width is set in pixels of the game area (' + wrap.style['--cw'] + ')');
     const was = card.style.height;
     u2.aspectFallback();
     ok(card.style.height === was, 'starting it twice does nothing twice');

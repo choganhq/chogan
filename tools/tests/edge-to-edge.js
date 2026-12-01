@@ -84,7 +84,15 @@ module.exports = function (T) {
     // every other use of env(safe-area-inset-*) would miss the app's insets
     const envUses = (css.match(/[^\n]*env\(safe-area-inset-[^\n]*/g) || []);
     // (the desktop window-controls-overlay rule, var(--tb-h), never meets the Android app)
-    const stray = envUses.filter((l) => !/var\(--ch-inset-[trbl], 0px\)/.test(l) && !/var\(--tb-h\)/.test(l));
+    // Engines below Chrome 79 have no max(), so their @supports twin (#1358)
+    // takes the app's inset first and the browser's env() only as its fallback.
+    const twin = (k) => '--safe-' + k + ': var(--ch-inset-' + k + ', env(safe-area-inset-' + sides[k] + ', 0px));';
+    const sup = css.indexOf('@supports not (width: max(1px, 2px))');
+    const supEnd = sup < 0 ? -1 : css.indexOf('\n}', sup);
+    ok(sup > 0 && Object.keys(sides).every((k) => { const i = css.indexOf(twin(k)); return i > sup && i < supEnd; }),
+      'below WebView 79 each --safe-* has a max()-free twin inside @supports not (width: max(...)) that prefers the app\'s inset');
+    const stray = envUses.filter((l) => !/var\(--ch-inset-[trbl], 0px\)/.test(l) && !/var\(--tb-h\)/.test(l)
+      && !Object.keys(sides).some((k) => l.trim() === twin(k)));
     ok(envUses.length >= 4 && !stray.length, 'chogan.css reads env(safe-area-inset-*) only beside the app\'s inset (' + envUses.length + ' uses' + (stray.length ? '; stray: ' + stray.join(' | ') : '') + ')');
     let pages = [];
     const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).forEach((e) => {
