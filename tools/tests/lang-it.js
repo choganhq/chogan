@@ -109,6 +109,20 @@ module.exports = function (T) {
     }
     ok(seen === 12, 'the twelve Italian lines that may name the player were read (' + seen + ')');
 
+    // Whose turn it is and who won can name the player too («Vince Tu», «Tocca a Tu»), in any game
+    let turns = 0;
+    for (const g of games) {
+      const src = read('www/games/' + g.id + '/index.html');
+      const from = src.search(/\n\s*it: \{/);
+      const it = src.slice(from);
+      for (const m of it.matchAll(/\b(turnOf|playerTurn|playerWon|cmWon|fbWon|cmTurnName|fbTurnName|swTurn): (?:'((?:[^'\\]|\\.)*)'|"([^"]*)")/g)) {
+        const v = m[2] !== undefined ? m[2] : m[3];
+        turns++;
+        if (/(Vince|Tocca a|Muove|Turno di) +\{(n|name)\}/.test(v)) ok(false, g.id + '.' + m[1] + ': neutral before the name (' + v + ')');
+      }
+    }
+    ok(turns > 50, 'Italian turn and winner lines read (' + turns + ')');
+
     // Store listing, Play's locale it-IT
     const dir = 'fastlane/metadata/android/it-IT/';
     const have = ['title.txt', 'short_description.txt', 'full_description.txt'].every((f) => fs.existsSync(path.join(ROOT, dir + f)));
