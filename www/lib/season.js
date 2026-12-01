@@ -287,9 +287,9 @@
     },
     tirgan: function (W, dk) {
       // a cord twisted from the coloured threads of Tirgan's wristband, with water drops hung on it
-      var sw = swags(W, 110, 6, 3), out = '<path d="' + sw.d + '" fill="none" stroke="' + (dk ? '#ECE6DA' : '#6A5D50') + '" stroke-width="4.4" stroke-linecap="round"/>';
+      var sw = swags(W, 110, 6, 3), out = '<path d="' + sw.d + '" fill="none" stroke="' + (dk ? '#ECE6DA' : '#6A5D50') + '" stroke-width="2.4" stroke-linecap="round"/>';
       THREADS.forEach(function (c, k) {
-        out += '<path d="' + sw.d + '" fill="none" stroke="' + c + '" stroke-width="3" stroke-dasharray="3.2 19.2" stroke-dashoffset="' + r(-3.2 * k) + '"/>';
+        out += '<path d="' + sw.d + '" fill="none" stroke="' + c + '" stroke-width="1.6" stroke-dasharray="3.2 19.2" stroke-dashoffset="' + r(-3.2 * k) + '"/>';
       });
       evenly(W, 40).forEach(function (x, i) {
         var top = sw.y(x) + 2, len = 3 + (i % 3) * 3, y = top + len + 6;
