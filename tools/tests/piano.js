@@ -88,7 +88,7 @@ module.exports = function (T) {
     ok(E.expected(P) === -1 && E.press(P, 64) === 'hold' && P.i === 0 && E.press(null, 60) === 'free' && E.practice('nope') === null, 'after the end the next key starts the tune again; free play has no tune');
 
     // the sound: the core's piano voice, run against a fake AudioContext
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const a = core.indexOf('/* ==== PIANO VOICE START ==== */'), b = core.indexOf('/* ==== PIANO VOICE END ==== */');
     ok(a > 0 && b > a, 'the core has the piano voice');
     const log = [];

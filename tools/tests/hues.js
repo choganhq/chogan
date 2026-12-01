@@ -11,7 +11,7 @@ module.exports = function (T) {
     if (!fs.existsSync(file)) return;
     const E = loadEngine('hues', 'HuesEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     // a card of colour k: the n-th of its 25 (0 is the zero, 1..18 the numbers, 19..24 the actions)
     const num = (k, v, second) => k * 25 + (v === 0 ? 0 : (v - 1) * 2 + 1 + (second ? 1 : 0));
     const skip = (k) => k * 25 + 19, rev = (k) => k * 25 + 21, two = (k) => k * 25 + 23;

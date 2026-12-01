@@ -9,7 +9,7 @@ module.exports = function (T) {
     const t0 = Date.now();
     const E = loadEngine('starraid', 'StarRaidEngineFactory');
     const html = fs.readFileSync(path.join(ROOT, 'www/games/starraid/index.html'), 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const games = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games;
     const icon = fs.readFileSync(path.join(ROOT, 'www/games/starraid/icon.svg'), 'utf8');
     const gm = games.find((g) => g.id === 'starraid');

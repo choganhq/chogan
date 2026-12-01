@@ -10,7 +10,7 @@ module.exports = function (T) {
     ok(fs.existsSync(file), 'the Maze page exists');
     const E = loadEngine('maze', 'MazeEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const { N, E: Ea, S, W, DIRS } = E;
     ok(JSON.stringify(E.SIZES) === '[8,12,16]' && E.DAILY_N === 12, 'three sizes, 8, 12 and 16, and a 12×12 daily maze');
     ok(E.nb(8, 0, N) === -1 && E.nb(8, 0, W) === -1 && E.nb(8, 7, Ea) === -1 && E.nb(8, 63, S) === -1 && E.nb(8, 9, N) === 1 && E.nb(8, 9, S) === 17, 'no wrap-around at the edges');

@@ -11,7 +11,7 @@ module.exports = function (T) {
     ok(fs.existsSync(file), 'the game page exists');
     const E = loadEngine('speed', 'SpeedEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     // card = rank * 4 + suit; ranks A..K = 0..12
     const card = (r, s) => r * 4 + (s || 0);
     const flat = (R) => [].concat(R.hands[0], R.hands[1], R.piles[0], R.piles[1], R.side[0], R.side[1], R.centre[0], R.centre[1]);

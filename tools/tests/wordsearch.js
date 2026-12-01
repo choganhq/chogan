@@ -8,7 +8,7 @@ module.exports = function (T) {
     // a missing folder throws here, which stops the whole run instead of skipping the group
     const E = loadEngine('wordsearch', 'WordSearchEngineFactory');
     const html = fs.readFileSync(path.join(T.ROOT, 'www/games/wordsearch/index.html'), 'utf8');
-    const core = fs.readFileSync(path.join(T.ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
 
     // the lists: every app language, every category, enough words that fit the smallest grid
     ok(LOCALE_CODES.length >= 11 && LOCALE_CODES.every((l) => E.LANGS.indexOf(l) >= 0) && E.LANGS.length === LOCALE_CODES.length,

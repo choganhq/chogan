@@ -12,7 +12,7 @@ module.exports = function (T) {
     if (!fs.existsSync(file)) return;
     const E = loadEngine('corners', 'CornersEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const N = E.N, at = (r, c) => r * N + c;
     ok(N === 14 && E.CELLS === 196, 'the board is 14 by 14');
 

@@ -8,7 +8,7 @@ module.exports = function (T) {
     // a missing folder throws here, which stops the whole run instead of skipping the group
     const E = loadEngine('pyramid', 'PyramidEngineFactory');
     const html = fs.readFileSync(path.join(T.ROOT, 'www/games/pyramid/index.html'), 'utf8');
-    const core = fs.readFileSync(path.join(T.ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const rng = T.rng;
     // a card is rank * 4 + suit, rank 0 the ace
     const card = (rank, suit) => (rank - 1) * 4 + (suit || 0);

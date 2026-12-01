@@ -44,7 +44,7 @@ module.exports = function (T) {
   function testHindi() {
     head('Hindi (#856)');
     ok(LOCALE_CODES.indexOf('hi') >= 0, 'hi is one of the test languages');
-    const core = read('www/lib/chogan.js');
+    const core = T.awardCore();
     const table = (core.match(/var LOCALES = \[([\s\S]*?)\];/) || [])[1] || '';
     ok(/\{ code: 'hi', label: 'हिन्दी',\s+dir: 'ltr', tag: 'hi',\s+date: 'hi-IN-u-nu-latn' \}/.test(table), 'LOCALES lists Hindi, left to right, dates with Western digits');
     const fn = (core.match(/function deviceLang\(\)[\s\S]*?\n  \}/) || [])[0];

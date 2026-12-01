@@ -11,7 +11,7 @@ module.exports = function (T) {
     ok(fs.existsSync(file), 'the game page exists');
     const E = loadEngine('koikoi', 'KoiKoiEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const sorted = (a) => a.slice().sort((x, y) => x - y).join();
     // A table set up by hand: both hands, the table, and the deck's next cards in the order they
     // are turned. Every other card goes into the deck below them, so the 48 stay whole.

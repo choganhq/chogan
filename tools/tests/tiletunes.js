@@ -10,7 +10,7 @@ module.exports = function (T) {
     ok(fs.existsSync(file), 'the Tile Tunes page exists');
     const E = loadEngine('tiletunes', 'TileTunesEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     ok(E.LANES === 4 && E.LIVES === 3 && JSON.stringify(E.SPEED_IDS) === '["slow","normal","fast","insane"]' && E.SPEEDS.slow < 1 && E.SPEEDS.normal === 1 && E.SPEEDS.fast > 1 && E.SPEEDS.insane > E.SPEEDS.fast, 'four lanes, three slips, four speeds, one above fast (#1272)');
 
     // the notes

@@ -10,7 +10,7 @@ module.exports = function (T) {
     const file = path.join(ROOT, 'www/games/apiary/index.html');
     const E = loadEngine('apiary', 'ApiaryEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const { QUEEN: Q, BEETLE: B, HOPPER: G, SPIDER: S, ANT: A } = E;
     const k = (q, r) => E.key(q, r);
     const W = (y) => y, K = (y) => 8 + y;

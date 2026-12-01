@@ -11,7 +11,7 @@ module.exports = function (T) {
     if (!fs.existsSync(file)) { ok(false, 'the Shogi page is missing, so nothing else can be checked'); return; }
     const E = loadEngine('shogi', 'ShogiEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const sq = (file9, rank) => (rank - 1) * 9 + (9 - file9); // shogi notation: file 9..1 left to right, rank 1 at the top
     // drops come from f -1
     const has = (ms, m) => ms.some((x) => x.f === m.f && x.t === m.t && (x.d || 0) === (m.d || 0) && (x.pr ? 1 : 0) === (m.pr ? 1 : 0));

@@ -8,7 +8,7 @@ module.exports = function (T) {
     const t0 = Date.now();
     const E = loadEngine('numberdrop', 'NumberDropEngineFactory');
     const html = fs.readFileSync(path.join(ROOT, 'www/games/numberdrop/index.html'), 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const C5 = E.COLS, N = E.COLS * E.ROWS;
     ok(C5 === 5 && E.ROWS === 7 && E.GOAL === 2048, 'the board is 5 columns by 7 rows and the goal is 2048');
     // a board from rows written bottom first: rows[0] is the bottom row

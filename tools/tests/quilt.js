@@ -10,7 +10,7 @@ module.exports = function (T) {
     ok(fs.existsSync(file), 'the Quilt page exists');
     const E = loadEngine('quilt', 'QuiltEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     ok(JSON.stringify(E.SIZES) === '[5,6]' && E.DAILY_N === 6 && E.TRAY === 3 && E.K === 3 && E.SWAPS === 3, 'two sizes, 5 and 6, a 6×6 daily quilt, three tiles in the tray, three colours and three swaps');
 
     // The rules written again here, apart from the engine: a tile [N, E, S, W] fits at i when

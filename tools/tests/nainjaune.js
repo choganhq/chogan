@@ -11,7 +11,7 @@ module.exports = function (T) {
     if (!fs.existsSync(file)) return;
     const E = loadEngine('nainjaune', 'NainJauneEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     // card = rank * 4 + suit; ranks A..K = 0..12; suits 0 clubs, 1 diamonds, 2 hearts, 3 spades
     const card = (r, s) => r * 4 + s;
     const C_ = (r) => card(r, 0), D_ = (r) => card(r, 1), H_ = (r) => card(r, 2), S_ = (r) => card(r, 3);

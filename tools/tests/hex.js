@@ -11,7 +11,7 @@ module.exports = function (T) {
     if (!fs.existsSync(file)) return;
     const E = loadEngine('hex', 'HexEngineFactory');
     const html = fs.readFileSync(file, 'utf8');
-    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
     const N = E.N, at = (r, c) => r * N + c;
     ok(N === 11 && E.CELLS === 121, 'the board is 11 by 11');
     ok(E.NB[at(0, 0)].length === 2 && E.NB[at(0, 10)].length === 3 && E.NB[at(10, 0)].length === 3 && E.NB[at(5, 5)].length === 6 &&
