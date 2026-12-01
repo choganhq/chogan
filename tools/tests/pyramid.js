@@ -1,7 +1,7 @@
 'use strict';
 // #1365: Pyramid solitaire, pairs of free cards that add up to 13
 module.exports = function (T) {
-  const { ok, head, loadEngine, fs, path, LOCALE_CODES } = T;
+  const { ok, head, loadEngine, fs, path, vm, LOCALE_CODES } = T;
   function testPyramid() {
     head('Pyramid (#1365)');
     const t0 = Date.now();
@@ -156,6 +156,27 @@ module.exports = function (T) {
       'options behind a gear with the card speed, a first-visit tutorial, and motion honouring reduced motion');
     ok(!/localStorage|history\.(push|replace)State|https?:\/\/(?!www\.w3\.org)/.test(html), 'no direct storage, no history entries and no outside resources');
     ok(/C\.keyIs\(e, 'n'\)/.test(html) && /C\.undoKey\(/.test(html), 'N and the undo keys work on every keyboard layout');
+    // The first draft timed play with Date.now() and its own pause hook, so the time spent kept
+    // running under help and the tutorial (the core pauses those since #1366). The page's own clock
+    // lines run here on the core's paused clock: time spent must stand still across a pause.
+    const clockSrc = (/\n  var pausedSince = 0[^]*?\n  function clockGo\(\) [^\n]*\n/.exec(core) || [''])[0];
+    const startLine = (/\n\s*(S\.startedAt = C\.now\(\);)/.exec(html) || [])[1];
+    const spentExpr = (/elapsed: (C\.now\(\) - S\.startedAt)/.exec(html) || [])[1];
+    ok(!/Date\.now\(\)/.test(html) && !/C\.onPause\(/.test(html) && !!startLine && !!spentExpr && /var ms = C\.now\(\) - S\.startedAt/.test(html),
+      'the page times play only with the core\'s paused clock');
+    let clockT = 1000;
+    const csb = { Chogan: {}, Date: { now: () => clockT }, S: {} };
+    vm.createContext(csb);
+    let spent = null;
+    try {
+      vm.runInContext(clockSrc + '\nvar C = Chogan; this.stop = clockStop; this.go = clockGo; this.start = function () { ' + startLine +
+        ' }; this.spent = function () { return ' + spentExpr + '; };', csb);
+      csb.start(); clockT += 4000; csb.stop(); const a = csb.spent();
+      clockT += 60000; const b = csb.spent(); csb.go(); clockT += 1000; const c = csb.spent();
+      spent = [a, b, c];
+    } catch (e) { spent = String(e); }
+    ok(Array.isArray(spent) && spent[0] === 4000 && spent[1] === 4000 && spent[2] === 5000,
+      'time spent stands still while help or the background pauses the game, then counts on (' + spent + ')');
     const ids = ['py-win', 'py-clean', 'py-one', 'py-daily'];
     ok(ids.every((id) => html.indexOf("unlock('" + id + "')") > 0 && core.split("id: '" + id + "'").length === 2) && /py: 'pyramid'/.test(core), 'the four awards exist once each and are unlocked');
     const titleOf = (id) => { const m = core.match(new RegExp("id: '" + id + "'[^\\n]*?en: '([^']+)'")); return m && m[1]; };
