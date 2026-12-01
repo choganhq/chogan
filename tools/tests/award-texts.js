@@ -9,23 +9,6 @@ module.exports = function (T) {
   const CORE = path.join(ROOT, 'www/lib/chogan.js');
   const AWARDS = path.join(ROOT, 'www/lib/awards.js');
 
-  // Awards from before Polish (#542) and French were added never got those two languages;
-  // they fall back to English. This list may only shrink: a new award needs every language,
-  // and an award translated later must leave the list (the check below says which).
-  const NO_PL_FR = ('first-play play-10 play-50 play-200 sampler coins-100 coins-1000 daily-1 daily-25 streak-3 streak-7 ' +
-    'streak-30 tier-silver tier-gold tier-diamond tier-legend night-owl td-win td-perfect td-stars td-endless sd-win ' +
-    'sd-expert sd-clean sd-fast ms-win ms-large ms-fast dt-win dt-hard dt-chain dt-shutout ng-win ng-large ng-fast mc-win ' +
-    'mc-hard mc-capture fc-win fc-clean fc-fast pg-win pg-centre pg-clean rv-win rv-hard rv-corners gk-win gk-hard cr-win ' +
-    'cr-hard cr-chain lu-win lu-hard lu-hunter sl-win sl-ladder sl-snake dr-win dr-hard dt-180 bw-win bw-hard bw-turkey ' +
-    'sp-win sp-five sp-tidy jg-win jg-48 jg-clean ck-win ck-hard ck-clean kl-win kl-three kl-fast ce-win ce-hard ce-eight ' +
-    'gr-win gr-gin gr-under sh-win sh-hard sh-shelem spi-win spi-two spi-four pr-win pr-big pr-sharp gor-win gor-hard ' +
-    'gor-sharp hop-500 hop-2k hop-summit tnk-win tnk-hard tnk-big pp-win pp-hard pp-rally air-win air-hard air-shut smn-10 ' +
-    'smn-20 smn-daily lit-perfect lit-big lit-daily cor-win cor-hard cor-flag go-win go-hard bj-win bj-21 eb-win eb-hard ' +
-    'eb-run sn-win sn-hard sn-break gl-win gl-deep gl-clean bg-win bg-hard bg-gammon mr-win mr-hard mr-clean bs-win bs-hard ' +
-    'bs-intact br-win br-large br-clean cb-win cb-hard cb-quick bo-first bo-flawless bo-all ps-win ps-hard ps-surs hk-win ' +
-    'hk-hard hk-kot bd-sprint bd-tetris bd-marathon mj-win mj-turtle mj-clean wo-win wo-deep wo-clean cs-mate cs-bot xq-win ' +
-    'xq-fast xq-clean').split(' ');
-
   function coreAwards(core) {
     const a = core.indexOf('  var ACH = [\n'), b = core.indexOf('\n  ];\n', a);
     if (a < 0 || b < 0) return null;
@@ -71,7 +54,6 @@ module.exports = function (T) {
     const gaps = [];
     for (const r of rows) {
       for (const l of LOCALE_CODES) {
-        if (NO_PL_FR.indexOf(r.id) >= 0 && (l === 'pl' || l === 'fr')) continue;
         for (const k of [l, 'd' + l]) if (typeof r[k] !== 'string' || !r[k].trim()) gaps.push(r.id + '.' + k);
       }
       // a title is keyed by the language ('de'), its description by 'd' + language ('dde')
@@ -79,8 +61,19 @@ module.exports = function (T) {
       if (extra.length) gaps.push(r.id + ' has ' + extra.join(','));
     }
     ok(!gaps.length, 'every award has a title and a description in every language' + (gaps.length ? ': ' + gaps.slice(0, 8).join(' ') + (gaps.length > 8 ? ' …' : '') : ''));
-    const translated = NO_PL_FR.filter((id) => { const r = rows.find((x) => x.id === id); return !r || r.pl || r.fr; });
-    ok(!translated.length, 'the list of awards without Polish and French only holds awards still without them' + (translated.length ? ' (remove: ' + translated.join(', ') + ')' : ''));
+    // two awards with one title read as the same award on the Awards screen and in its notice;
+    // games drafted apart reused names such as "Clean sheet" in nine languages (#1399)
+    const twins = [];
+    for (const l of LOCALE_CODES) {
+      const seen = {};
+      for (const r of rows) {
+        if (typeof r[l] !== 'string') continue;
+        // spacing, the Persian half-space and punctuation do not make a title look different
+        const title = r[l].toLowerCase().replace(/[\s\u200c\p{P}]+/gu, '');
+        if (seen[title]) twins.push(l + ': ' + seen[title] + '/' + r.id); else seen[title] = r.id;
+      }
+    }
+    ok(!twins.length, 'no two awards share a title in one language' + (twins.length ? ': ' + twins.slice(0, 8).join(' ') : ''));
   }
 
   // The core in a context whose document records the script it adds
