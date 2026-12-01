@@ -9,7 +9,9 @@ module.exports = function (T) {
     const html = fs.readFileSync(path.join(ROOT, 'www/games/pairs/index.html'), 'utf8');
     const L = E.LEVELS || [];
     ok(L.length >= 8 && L.length <= 20, 'the ladder is bounded, so the mode can be finished (' + L.length + ' levels)');
-    ok(L.length > 0 && L.every((lv) => E.SIZES && E.SIZES[lv.n] && lv.miss >= 300 && lv.miss <= 900), 'every level deals a known table size and turns a miss back within 0.3–0.9 s');
+    // the time includes the card's 320 ms turn: at 400 ms the second card was fully visible
+    // for about 70 ms, too short to see it (#1364 review)
+    ok(L.length > 0 && L.every((lv) => E.SIZES && E.SIZES[lv.n] && lv.miss >= 600 && lv.miss <= 900), 'every level deals a known table size and turns a miss back within 0.6–0.9 s (' + L.map((lv) => lv.miss).join(' ') + ')');
     ok(L.length > 0 && L[0].n === 16 && L[0].miss === 900, 'level 1 plays like free play on 4×4 (900 ms)');
     let rising = L.length > 0;
     for (let i = 1; i < L.length; i++) if (L[i].n < L[i - 1].n || L[i].miss > L[i - 1].miss) rising = false;
@@ -108,5 +110,111 @@ module.exports = function (T) {
     });
     ok(!holes.length, 'every translation keeps its {n}, {s} and {m} slots' + (holes.length ? ' (' + holes.join(', ') + ')' : ''));
   }
-  return { testPairsLevels };
+
+  // #1364 review: after a level's result was closed (Escape, close, See the board) the badge
+  // and L did nothing, because the page stayed busy, and the badge kept the old stars until
+  // the next deal. The page runs here on a small fake DOM so a whole level can be played.
+  function testPairsLevelsAfterResult() {
+    head('Pairs: the level list after a result (#1364)');
+    const html = fs.readFileSync(path.join(ROOT, 'www/games/pairs/index.html'), 'utf8');
+    const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map((m) => m[1]);
+    ok(scripts.length === 2, 'the page has its engine and its page script (' + scripts.length + ')');
+    if (scripts.length !== 2) return;
+
+    class Node {
+      constructor(tag) { this.tag = tag; this.kids = []; this.attrs = {}; this.cls = new Set(); this.on = {}; this.parent = null; this.textContent = ''; this.disabled = false;
+        const self = this;
+        this.style = { setProperty() {} };
+        this.classList = { add: (...c) => c.forEach((x) => self.cls.add(x)), remove: (...c) => c.forEach((x) => self.cls.delete(x)),
+          toggle: (c, v) => { if (v === undefined ? !self.cls.has(c) : v) self.cls.add(c); else self.cls.delete(c); }, contains: (c) => self.cls.has(c) };
+      }
+      set className(v) { this.cls = new Set(String(v).split(/\s+/).filter(Boolean)); }
+      get className() { return [...this.cls].join(' '); }
+      set innerHTML(v) { this.kids = []; }
+      appendChild(c) { c.parent = this; this.kids.push(c); return c; }
+      setAttribute(k, v) { this.attrs[k] = String(v); }
+      getAttribute(k) { return this.attrs[k]; }
+      addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
+      click() { (this.on.click || []).forEach((f) => f({ target: this, preventDefault() {} })); }
+      closest(sel) { for (let n = this; n; n = n.parent) if (n.cls.has(sel.slice(1))) return n; return null; }
+      all(cls) { const out = []; const walk = (n) => { if (n.cls && n.cls.has(cls)) out.push(n); (n.kids || []).forEach(walk); }; walk(this); return out; }
+      get offsetWidth() { return 0; }
+      get clientWidth() { return 400; }
+    }
+    const el = (tag, props, kids) => {
+      const n = new Node(tag);
+      for (const k in props || {}) {
+        const v = props[k];
+        if (v === null || v === undefined || v === false) continue;
+        if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v; else if (k === 'html') {}
+        else if (k === 'style') {} else n.setAttribute(k, v);
+      }
+      [].concat(kids === undefined || kids === null ? [] : kids).forEach((c) => { if (c) n.appendChild(typeof c === 'string' ? new Node('#text') : c); });
+      return n;
+    };
+
+    // a fixed shuffle, so the test knows where every pair lies
+    const lcg = (seed) => { let x = seed >>> 0; return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; }; };
+    const store = { prefs: { size: 16, mode: 'lv', level: 1 } };
+    const timers = [], modals = [], results = [], keys = [];
+    let main = null;
+    const C = {
+      el, t: (k, p) => k + (p ? JSON.stringify(p) : ''), num: String, time: String,
+      icon: () => el('svg'), boot() {}, keyIs: (e, k) => (e.key || '').toLowerCase() === k,
+      onPause() {}, onResume() {}, feedback() {}, haptic() {}, audio: { sfx() {} }, rrect() {},
+      achievements: { unlock() {} }, daily: () => ({ rng: lcg(1) }),
+      stats: { best: () => false, getBest: () => 0, daily: () => true, dailyDone: () => false, dailyOf: () => ({}) },
+      ui: { reduceMotion: () => true, burst() {}, toast() {}, confirm(o) { modals.push({ title: o.title }); },
+        modal(o) { const m = { title: o.title, close() {} }; modals.push(m); return m; }, segmented: () => el('div') },
+      game() {
+        main = el('main');
+        return { store: { get: (k, d) => (store[k] === undefined ? d : JSON.parse(JSON.stringify(store[k]))), set: (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); } },
+          stat() {}, setStat() {}, button: () => el('button'), main, mount() {}, autosave() {}, save() {}, clearSave() {},
+          loadSave: () => null, tutorialIfNew() {}, showTutorial() {}, finish(o) { results.push(o); } };
+      }
+    };
+    const sandbox = {
+      Chogan: C, console, Image: function () {}, URLSearchParams,
+      setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {},
+      requestAnimationFrame() {}, getComputedStyle: () => ({ getPropertyValue: () => '' }), location: { search: '' },
+      document: { querySelector: () => null, documentElement: el('html') },
+      addEventListener: (t, f) => { if (t === 'keydown') keys.push(f); }
+    };
+    sandbox.window = sandbox;
+    const vmc = T.vm.createContext(sandbox);
+    T.vm.runInContext(scripts[0], vmc);
+    T.vm.runInContext('Math.random = (' + lcg.toString() + ')(11);', vmc);
+    T.vm.runInContext(scripts[1], vmc);
+    const deal = T.vm.runInContext('PairsEngineFactory()', vmc).make(16, lcg(11));
+    const flush = () => { let g = 0; while (timers.length && g++ < 100) timers.shift()(); };
+    const cards = main.all('pr-card');
+    ok(cards.length === 16 && deal.cards.length === 16, 'level 1 deals a 4×4 table (' + cards.length + ' cards)');
+    if (cards.length !== 16) return;
+    const board = main.all('pr-board')[0];
+    const tapCard = (i) => (board.on.click || []).forEach((f) => f({ target: cards[i], preventDefault() {} }));
+    const done = new Set();
+    for (let a = 0; a < 16; a++) {
+      if (done.has(a)) continue;
+      const b = deal.cards.findIndex((c, k) => k !== a && c === deal.cards[a]);
+      tapCard(a); tapCard(b); done.add(a); done.add(b);
+    }
+    flush();
+    ok(results.length === 1 && results[0].stars === 3, 'a perfect level 1 shows its result with three stars (' + (results[0] && results[0].stars) + ')');
+    ok(store.levels && store.levels.stars && store.levels.stars['1'] === 3, 'the ladder saves three stars for level 1');
+
+    // the result is closed without "Next level": the finished table is on screen
+    const badge = main.all('pr-lvbtn')[0];
+    const lit = badge ? badge.all('pr-lvstars')[0].kids.filter((k) => k.getAttribute('fill') === 'currentColor').length : -1;
+    ok(lit === 3, 'the level badge shows the three stars just earned without a new deal (' + lit + ' lit)');
+    const before = modals.length;
+    keys.forEach((f) => f({ key: 'l', target: el('body'), preventDefault() {} }));
+    ok(modals.length === before + 1 && modals[modals.length - 1].title === 'lvChoose', 'L opens the level list after the result is closed');
+    if (badge) badge.click();
+    ok(modals.length === before + 2 && modals[modals.length - 1].title === 'lvChoose', 'the level badge opens the level list after the result is closed');
+    const m0 = modals.length, t0 = timers.length;
+    keys.forEach((f) => f({ key: 'Enter', target: el('body'), preventDefault() {} }));
+    tapCard(0); flush();
+    ok(results.length === 1 && modals.length === m0 && t0 === 0, 'the finished table takes no more card taps');
+  }
+  return { testPairsLevels, testPairsLevelsAfterResult };
 };
