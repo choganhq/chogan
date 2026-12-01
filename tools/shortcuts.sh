@@ -46,7 +46,7 @@ path = 'www/manifest.webmanifest'
 # (games.json code, manifest language tag, direction); English is the plain `name`
 LANGS = [('fa', 'fa', 'rtl'), ('zh', 'zh-Hans', 'ltr'), ('de', 'de', 'ltr'), ('es', 'es', 'ltr'),
          ('pl', 'pl', 'ltr'), ('fr', 'fr', 'ltr'), ('ar', 'ar', 'rtl'), ('hi', 'hi', 'ltr'),
-         ('ru', 'ru', 'ltr'), ('pt', 'pt-BR', 'ltr')]
+         ('ru', 'ru', 'ltr'), ('pt', 'pt-BR', 'ltr'), ('it', 'it', 'ltr')]
 shortcuts = [{
     'name': g['name']['en'],
     'name_localized': {tag: {'value': g['name'][code], 'lang': tag, 'dir': d} for code, tag, d in LANGS},
