@@ -12,7 +12,7 @@ module.exports = function (T) {
       'the software canvas is used only when the flicker fix is on');
     ok(/prefs\.noFlash = prefs\.noFlash === true;/.test(html), 'the fix is off for new and older saves');
     ok(/C\.ui\.switch\(prefs\.noFlash,[\s\S]{0,300}box\.replaceChild\(next, cv\)/.test(html), 'switching it swaps in a new canvas, so it takes effect at once');
-    ok((html.match(/flashL: '/g) || []).length === 11 && (html.match(/flashNote: '/g) || []).length === 11, 'the switch is named and explained in all 11 languages');
+    ok((html.match(/flashL: '/g) || []).length === 12 && (html.match(/flashNote: '/g) || []).length === 12, 'the switch is named and explained in all 12 languages');
   }
   return { testTowerUpCanvas };
 };
