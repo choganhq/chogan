@@ -7,7 +7,7 @@ module.exports = function (T) {
     const t0 = Date.now();
     const E = loadEngine('hamlet', 'HamletEngineFactory');
     const html = fs.readFileSync(path.join(T.ROOT, 'www/games/hamlet/index.html'), 'utf8');
-    const core = fs.readFileSync(path.join(T.ROOT, 'www/lib/chogan.js'), 'utf8');
+    const core = T.awardCore();
 
     // a table set up by hand: dice, and how much is already built
     const table = (dice, built) => {

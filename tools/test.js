@@ -8230,7 +8230,7 @@ function testMenu() {
   ok(!/C\.t\('(wins|solved|cleared)'\) \+ ' ' \+ C\.num/.test(menu), 'no label is glued to a number in front of it any more');
   ok(bestLine({ id: 'never-played' }) === null, 'بازی بازی‌نشده خطی ندارد');
 
-  const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+  const core = awardCore();
   const sampler = (core.match(/\{ id: 'sampler'[^\n]*\}/) || [''])[0];
   ok(sampler.length > 0, 'دستاورد sampler در جدول هست');
   ok(!/هر چهار|all four|四个游戏都/.test(sampler), 'متن sampler دیگر «هر چهار بازی» نمی‌گوید');
