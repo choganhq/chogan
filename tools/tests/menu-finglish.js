@@ -40,7 +40,7 @@ module.exports = function (T) {
     const block = (/^  function fold\(s\) \{[\s\S]*?^  function gameMatches\(g, q\) \{[\s\S]*?^  \}$/m.exec(html) || [''])[0];
     ok(block.length > 0, 'the menu matcher is found');
     const sb = {};
-    try { vm.runInNewContext(block + ';this.m = gameMatches;', sb); } catch (e) { ok(false, 'the matcher runs: ' + e.message); return; }
+    try { vm.runInNewContext(block + ';this.m = gameMatches; this.f = fold;', sb); } catch (e) { ok(false, 'the matcher runs: ' + e.message); return; }
     const games = T.games();
     ok(games.length > 0, 'games listed (' + games.length + ')');
     const steps = ['s', 'sh', 'sha', 'shat', 'shatr', 'shatra', 'shatran', 'shatranj'];
@@ -54,7 +54,11 @@ module.exports = function (T) {
     ok(!gone.length, 'a name typed up to the first letter of sh, ch or kh is still found' + (gone.length ? ' (lost: ' + gone.join(', ') + ')' : ''));
     // a one-letter start must be typed as a sound (sh, ch, kh); doubles and vowel+consonant
     // brought a dozen unrelated games on the first draft of this change
-    const noisy = ['gg', 'pp', 'dh', 'qq', 'ag', 'ug'].map((q) => [q, games.filter((g) => sb.m(g, q)).length]).filter(([, n]) => n > 7);
+    // a name that holds the letters as written (Italian «Battaglia», «Allunaggio») is a real hit,
+    // not Finglish noise; twelve languages made «ag» a plain substring of nine names (#1406).
+    // Only the transliterated hits are counted, so their ceiling is what they really are: one.
+    const plain = (g, q) => [g.id].concat(Object.values(g.name), ...Object.values(g.tags || {})).some((n) => sb.f(n).indexOf(sb.f(q)) >= 0);
+    const noisy = ['gg', 'pp', 'dh', 'qq', 'ag', 'ug'].map((q) => [q, games.filter((g) => sb.m(g, q) && !plain(g, q)).length]).filter(([, n]) => n > 1);
     ok(!noisy.length, 'two letters that make one consonant do not pull in every name starting with it' + (noisy.length ? ' (' + noisy.map((x) => x.join(': ')).join(', ') + ')' : ''));
   }
   return { testMenuFinglish, testMenuFinglishPrefix };

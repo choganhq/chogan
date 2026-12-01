@@ -1,7 +1,7 @@
 'use strict';
 module.exports = function (T) {
   const { ok, head, fs, path, ROOT } = T;
-  const CODES = ['fa', 'en', 'zh', 'de', 'es', 'pl', 'fr', 'ar', 'hi', 'ru', 'pt'];
+  const CODES = ['fa', 'en', 'zh', 'de', 'es', 'pl', 'fr', 'ar', 'hi', 'ru', 'pt', 'it'];
 
   // #1060: Go's tutorial began with liberties and captures and never said how a stone is
   // placed, which is what a first-time player was stuck on. It now opens with that step.
@@ -126,5 +126,14 @@ module.exports = function (T) {
       ok(/(?:var TUT =|return) \[\s*\{ title: C\.t\('tutTitle0'\), text: C\.t\('tutText0'\)/.test(html), g + ': it is the first card shown');
     }
   }
-  return { testFirstMoveTutorialsRound12, testFirstMoveTutorialsRound11, testFirstMoveTutorialsRound10, testFirstMoveTutorialsRound9, testFirstMoveTutorialsRound8, testFirstMoveTutorialsRound7, testFirstMoveTutorialsRound6, testFirstMoveTutorialsRound5, testGoTutorialStart, testFirstMoveTutorials, testFirstMoveTutorialsRound3, testFirstMoveTutorialsRound4 };
+  // #1060 round 13: Hues, Battleship and Storekeeper left the first tap vague or for a later card
+  function testFirstMoveTutorialsRound13() {
+    head('Hues, Battleship, Storekeeper tutorials start with the first move (#1060)');
+    for (const g of ['hues', 'battleship', 'storekeeper']) {
+      const html = fs.readFileSync(path.join(ROOT, 'www/games', g, 'index.html'), 'utf8');
+      ok((html.match(/tutTitle0: '(?:[^'\\]|\\.)+', tutText0: '(?:[^'\\]|\\.)+'/g) || []).length === CODES.length, g + ': the first card exists in every language');
+      ok(/(?:var TUT =|return) \[\s*\{ title: C\.t\('tutTitle0'\), text: C\.t\('tutText0'\)/.test(html), g + ': it is the first card shown');
+    }
+  }
+  return { testFirstMoveTutorialsRound13, testFirstMoveTutorialsRound12, testFirstMoveTutorialsRound11, testFirstMoveTutorialsRound10, testFirstMoveTutorialsRound9, testFirstMoveTutorialsRound8, testFirstMoveTutorialsRound7, testFirstMoveTutorialsRound6, testFirstMoveTutorialsRound5, testGoTutorialStart, testFirstMoveTutorials, testFirstMoveTutorialsRound3, testFirstMoveTutorialsRound4 };
 };

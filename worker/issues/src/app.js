@@ -26,7 +26,7 @@ const CACHE_HOST = 'https://issues-cache.invalid/';
 export const LANGS = [
   ['fa', 'فارسی', 'rtl', 'fa-IR'], ['en', 'English', 'ltr', 'en-GB'], ['zh', '中文', 'ltr', 'zh-Hans'],
   ['de', 'Deutsch', 'ltr', 'de-DE'], ['es', 'Español', 'ltr', 'es-ES'], ['pl', 'Polski', 'ltr', 'pl-PL'],
-  ['fr', 'Français', 'ltr', 'fr-FR'], ['ar', 'العربية', 'rtl', 'ar-u-nu-latn'], ['hi', 'हिन्दी', 'ltr', 'hi-IN'], ['ru', 'Русский', 'ltr', 'ru-RU'], ['pt', 'Português', 'ltr', 'pt-BR'],
+  ['fr', 'Français', 'ltr', 'fr-FR'], ['ar', 'العربية', 'rtl', 'ar-u-nu-latn'], ['hi', 'हिन्दी', 'ltr', 'hi-IN'], ['ru', 'Русский', 'ltr', 'ru-RU'], ['pt', 'Português', 'ltr', 'pt-BR'], ['it', 'Italiano', 'ltr', 'it-IT'],
 ];
 
 export const S = {
@@ -161,6 +161,18 @@ export const S = {
     refresh: 'A lista é atualizada a cada cinco minutos. O texto dos relatos aparece como foi escrito.',
     theme: 'Tema (automático, claro, escuro)', langGo: 'Ir', back: 'Voltar ao Chogan', page: 'Página {n}',
     filter: 'Status', labels: 'Etiquetas',
+  },
+  it: {
+    title: 'Segnalazioni di Chogan', lead: 'Una copia di sola lettura delle segnalazioni e dei suggerimenti pubblici di Chogan.',
+    report: 'Segnala un problema o un’idea', all: 'Tutte', open: 'Aperte', closed: 'Chiuse',
+    stOpen: 'Aperta', stDone: 'Fatta', stNotPlanned: 'Non prevista',
+    opened: 'Aperta il {d}', closedOn: 'Chiusa il {d}', noBody: '(nessuna descrizione)',
+    allOnGithub: 'Tutte le segnalazioni su GitHub', newer: 'Più recenti', older: 'Meno recenti', empty: 'Nessuna segnalazione.',
+    error: 'Impossibile caricare l’elenco da GitHub. Riprova tra qualche minuto.',
+    stale: 'GitHub non ha risposto; questa è l’ultima copia salvata.',
+    refresh: 'L’elenco si aggiorna ogni cinque minuti. Il testo delle segnalazioni appare così come è stato scritto.',
+    theme: 'Tema (automatico, chiaro, scuro)', langGo: 'Vai', back: 'Torna a Chogan', page: 'Pagina {n}',
+    filter: 'Stato', labels: 'Etichette',
   },
 };
 
