@@ -68,7 +68,8 @@ module.exports = function (T) {
       const seen = {};
       for (const r of rows) {
         if (typeof r[l] !== 'string') continue;
-        const title = r[l].toLowerCase();
+        // spacing, the Persian half-space and punctuation do not make a title look different
+        const title = r[l].toLowerCase().replace(/[\s\u200c\p{P}]+/gu, '');
         if (seen[title]) twins.push(l + ': ' + seen[title] + '/' + r.id); else seen[title] = r.id;
       }
     }
