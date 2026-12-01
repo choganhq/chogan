@@ -95,7 +95,8 @@
     if (w && Math.abs(n - dayNum(y, w[0], w[1])) <= DIWALI_SPAN) out.push('diwali');
     // Good Friday to Easter Monday
     var e = easter(y), en = dayNum(y, e[0], e[1]);
-    if (n >= en - 2 && n <= en + 1) out.push('easter');
+    // Easter takes Nowruz's place on its days instead of joining it (owner, 2026-12-01)
+    if (n >= en - 2 && n <= en + 1) { out.push('easter'); var ni = out.indexOf('nowruz'); if (ni >= 0) out.splice(ni, 1); }
     if (j && j.m === 4 && j.d >= 11 && j.d <= 15) out.push('tirgan');
     var ma = MIDAUTUMN[y];
     if (ma && Math.abs(n - dayNum(y, ma[0], ma[1])) <= MIDAUTUMN_SPAN) out.push('midautumn');
@@ -183,13 +184,15 @@
     '@media (max-width: 339px) { .ch-head h1.ch-sz-h1 { font-size: 1.25rem; gap: 2px; } .ch-sz-icon { width: 18px; height: 18px; } .ch-sz-char { width: 24px; height: 27px; } }',
     '.ch-sz-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: chSzFlicker 1.6s ease-in-out infinite alternate; }',
     '.ch-sz-tw { animation: chSzTwinkle 2.4s ease-in-out infinite alternate; }',
+    '.ch-sz-blink { animation: chSzBlink 1.8s steps(1, end) infinite; }',
     '.ch-sz-sway { transform-box: fill-box; transform-origin: 50% 0; animation: chSzSway 4s ease-in-out infinite alternate; }',
     '@keyframes chSzFlicker { 0% { transform: scale(1, 1); } 50% { transform: scale(.92, 1.08); } 100% { transform: scale(1.04, .94); } }',
     '@keyframes chSzTwinkle { from { opacity: 1; } to { opacity: .45; } }',
+    '@keyframes chSzBlink { 0% { opacity: 1; } 50% { opacity: .12; } }',
     '@keyframes chSzSway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }',
     // the core stops every animation under reduced motion; these must not even run once
-    '@media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .ch-sz-flame, :root:not([data-motion="on"]) .ch-sz-tw, :root:not([data-motion="on"]) .ch-sz-sway { animation: none; } }',
-    ':root[data-motion="off"] .ch-sz-flame, :root[data-motion="off"] .ch-sz-tw, :root[data-motion="off"] .ch-sz-sway { animation: none; }'
+    '@media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .ch-sz-flame, :root:not([data-motion="on"]) .ch-sz-tw, :root:not([data-motion="on"]) .ch-sz-blink, :root:not([data-motion="on"]) .ch-sz-sway { animation: none; } }',
+    ':root[data-motion="off"] .ch-sz-flame, :root[data-motion="off"] .ch-sz-tw, :root[data-motion="off"] .ch-sz-blink, :root[data-motion="off"] .ch-sz-sway { animation: none; }'
   ].join('\n');
 
   var NS = 'http://www.w3.org/2000/svg';
@@ -221,8 +224,9 @@
       if (dk) out = '<defs>' + cols.map(function (c, i) { return grad('szg' + i, c); }).join('') + '</defs>' + out;
       evenly(W, 30).forEach(function (x, i) {
         var c = cols[i % 4], y = sw.y(x) + 1;
-        if (dk) out += '<circle cx="' + r(x) + '" cy="' + r(y + 7) + '" r="12" fill="url(#szg' + (i % 4) + ')"/>';
-        out += '<g' + (i % 3 === 0 ? ' class="ch-sz-tw" style="animation-delay:-' + (i * 0.7 % 2.4).toFixed(1) + 's"' : '') + '>' +
+        // every bulb goes on and off, in two alternating groups, and its glow with it (owner, 2026-12-01)
+        out += '<g class="ch-sz-blink" style="animation-delay:-' + (i % 2 ? '0.9' : '0') + 's">' +
+          (dk ? '<circle cx="' + r(x) + '" cy="' + r(y + 7) + '" r="12" fill="url(#szg' + (i % 4) + ')"/>' : '') +
           '<rect x="' + r(x - 2) + '" y="' + r(y - 1) + '" width="4" height="3.5" rx="1" fill="' + (dk ? '#A39478' : '#6E6250') + '"/>' +
           '<ellipse cx="' + r(x) + '" cy="' + r(y + 7) + '" rx="4" ry="5.8" fill="' + c + '"/>' +
           '<ellipse cx="' + r(x - 1.3) + '" cy="' + r(y + 5) + '" rx="1.1" ry="1.8" fill="#fff" opacity=".55"/></g>';
