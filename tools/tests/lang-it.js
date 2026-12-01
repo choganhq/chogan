@@ -123,6 +123,20 @@ module.exports = function (T) {
     }
     ok(turns > 50, 'Italian turn and winner lines read (' + turns + ')');
 
+    // Nor a preposition before it: a goal against the bot read «Gol di Tu!»
+    const afterWord = { airhockey: ['goalOf'], carrom: ['cmCovered'], football: ['fbGoalOf', 'fbOwnGoal'], pingpong: ['pointTo'], shelem: ['contract'], snooker: ['penaltyTo'] };
+    let read7 = 0;
+    for (const [id, keys] of Object.entries(afterWord)) {
+      const src = read('www/games/' + id + '/index.html');
+      const it = src.slice(src.search(/\n\s*it: \{/));
+      for (const k of keys) {
+        const v = (it.match(new RegExp('\\b' + k + ": (?:'((?:[^'\\\\]|\\\\.)*)'|\"([^\"]*)\")")) || []).slice(1).find((x) => x !== undefined);
+        if (v !== undefined) read7++;
+        ok(v !== undefined && !/(?<![\p{L}’])(di|a|da|per|con|su) +\{n\}/iu.test(v), id + '.' + k + ': no preposition before the player\'s name (' + v + ')');
+      }
+    }
+    ok(read7 === 7, 'the seven Italian lines with the name mid-sentence were read (' + read7 + ')');
+
     // Store listing, Play's locale it-IT
     const dir = 'fastlane/metadata/android/it-IT/';
     const have = ['title.txt', 'short_description.txt', 'full_description.txt'].every((f) => fs.existsSync(path.join(ROOT, dir + f)));
