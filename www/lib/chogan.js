@@ -4420,6 +4420,71 @@
       return (Math.round(n * base) / 100) + 'px';
     });
   };
+  // WebViews older than Chrome 79 know calc() but not clamp(), min() or max() (#1358). The
+  // card games write their card width as clamp(…, min(…cqw, …cqh), …); cqPx turned the cq
+  // parts into px, but the clamp() left in --cw made it invalid where it was used, so every
+  // card fell back to auto width there: tiny slivers or full-width cards on an Android 8
+  // phone, while FreeCell, Klondike and Spider, which set --cw in px from script, played.
+  ui.hasCssMath = function () {
+    try { return CSS.supports('width', 'min(1px, 2px)'); } catch (e) { return false; }
+  };
+  // The px value of a clamp/min/max/calc expression over px, vw, vh and plain numbers, with
+  // var(--x) read by get(name). Returns NaN for anything else (%, em, a missing var), so the
+  // caller keeps the text it had. A small parser, not eval: the text comes from the styles.
+  ui.mathPx = function (expr, get, vw, vh) {
+    var s = String(expr).replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\)[^()]*)*))?\)/g, function (_, name, fb) {
+      var v = get ? String(get(name) || '').trim() : '';
+      return '(' + (v || (fb || '').trim() || 'x') + ')';
+    });
+    var i = 0, bad = false;
+    function ws() { while (s.charAt(i) === ' ' || s.charAt(i) === '\n' || s.charAt(i) === '\t') i++; }
+    function eat(c) { ws(); if (s.charAt(i) === c) { i++; return true; } return false; }
+    function args() {
+      var out = [sum()];
+      while (eat(',')) out.push(sum());
+      if (!eat(')')) bad = true;
+      return out;
+    }
+    function atom() {
+      ws();
+      if (eat('-')) return -atom();
+      if (eat('+')) return atom();
+      if (eat('(')) { var v = sum(); if (!eat(')')) bad = true; return v; }
+      var fn = /^(calc|clamp|min|max)\(/.exec(s.slice(i));
+      if (fn) {
+        i += fn[0].length;
+        var a = args();
+        if (fn[1] === 'calc') return a.length === 1 ? a[0] : NaN;
+        if (fn[1] === 'clamp') return a.length === 3 ? Math.max(a[0], Math.min(a[1], a[2])) : NaN;
+        return Math[fn[1]].apply(Math, a);
+      }
+      var m = /^(\d+\.?\d*|\.\d+)(px|vw|vh)?/.exec(s.slice(i));
+      if (!m || /^[a-z%]/i.test(s.charAt(i + m[0].length))) { bad = true; return NaN; }
+      i += m[0].length;
+      return +m[1] * (m[2] === 'vw' ? (vw || 0) / 100 : m[2] === 'vh' ? (vh || 0) / 100 : 1);
+    }
+    function product() {
+      var v = atom();
+      for (;;) {
+        if (eat('*')) v *= atom();
+        else if (eat('/')) v /= atom();
+        else return v;
+      }
+    }
+    function sum() {
+      var v = product();
+      for (;;) {
+        ws();
+        // a sign after a space is an operator; "-4px" right after "(" or "," is a number
+        if (eat('+')) v += product();
+        else if (eat('-')) v -= product();
+        else return v;
+      }
+    }
+    var v = sum();
+    ws();
+    return bad || i !== s.length || !isFinite(v) ? NaN : v;
+  };
   // "5 / 7", "0.7", "calc(9 / 10)", with var(--x) read from the element by get(name)
   ui.aspectValue = function (v, get) {
     var s = String(v).replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^)]*))?\)/g, function (_, name, fb) {
@@ -4518,9 +4583,9 @@
       try { return document.querySelectorAll(sel); } catch (e) { return []; }   // a selector this engine cannot parse
     }
     // cq units resolve against the nearest size container: the board slot or the game area
-    var cqDone = [];
+    var cqDone = [], noMath = !ui.hasCssMath(), cqSig = '', cqMoved = false;
     function cqVars() {
-      var seen = [], stamp = {};
+      var seen = [], stamp = {}, written = {};
       cqRules.forEach(function (r) {
         if (!matches(r)) return;
         Array.prototype.forEach.call(select(r.sel), function (el) {
@@ -4536,8 +4601,16 @@
             var cur = el.style.getPropertyValue(name);
             if (cur && cur !== mine[name]) continue;        // a value the game set itself wins
             var v = ui.cqPx(r.vars[name], w, h);
+            if (noMath) {
+              // a later var such as --kw: min(var(--cw) * .62, ...) reads the --cw just written
+              var px = ui.mathPx(v, function (n) {
+                return el.style.getPropertyValue(n) || getComputedStyle(el).getPropertyValue(n);
+              }, window.innerWidth, window.innerHeight);
+              if (px === px) v = (Math.round(px * 100) / 100) + 'px';
+            }
             if (cur !== v) el.style.setProperty(name, v);
             mine[name] = v;
+            written[r.sel + ' ' + name + ' ' + v] = 1;
             (el.__chCqRun = el.__chCqRun || {})[name] = stamp;
           }
           if (seen.indexOf(el) < 0) seen.push(el);
@@ -4552,6 +4625,10 @@
         }
       });
       cqDone = seen;
+      // by rule and value, not by element: cards a game builds again must not count as new
+      var sig = Object.keys(written).sort().join(';');
+      cqMoved = sig !== cqSig;
+      cqSig = sig;
     }
     // The flex boxes with a gap: the rules found above, and the boxes a page builds with an
     // inline gap (el(…, { style: { gap: … } })). What the last pass wrote is taken back first,
@@ -4678,6 +4755,14 @@
       list.sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; });
       list.forEach(function (x) { fix(x.el, x.rule); });
       if (mo) mo.takeRecords();                          // our own writes need no second pass
+      // Card games lay their hand out from a measured card: while loading, and in their own
+      // resize handler, both before this pass. Nain Jaune's hand stayed 2px wide until
+      // something else happened to render it again (#1360), so they are told to do it now.
+      // The pass this queues finds the same values, so it sends nothing more.
+      if (cqMoved) {
+        cqMoved = false;
+        try { window.dispatchEvent(new Event('resize')); } catch (e) { /* the next real resize does it */ }
+      }
     }
     run.n = 1;
     function later() {
