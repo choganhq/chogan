@@ -60,6 +60,8 @@
      between two taps */
   .ap-status { min-height: 48px; display: flex; align-items: center; justify-content: center; gap: var(--s-2); flex-wrap: wrap;
     font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  /* #1367: the warning before a draw sits on its own line under the hint */
+  .ap-warn { flex-basis: 100%; color: var(--c-text); }
 </style>
 </head>
 <body>
@@ -85,6 +87,9 @@ function ApiaryEngineFactory() {
   // a game that goes on this many plies without a surrounded queen is drawn, so two
   // careful bots (or two careful people) cannot circle for ever
   var CAP = 240;
+  // #1367: the same position for the third time is a draw. Placing a piece can never be
+  // undone, so only the positions since the last placement can come back
+  var REPEAT = 3;
 
   function qr(k) { return [Math.floor(k / W) - OFF, k % W - OFF]; }
   function key(q, r) { return (q + OFF) * W + (r + OFF); }
@@ -93,13 +98,38 @@ function ApiaryEngineFactory() {
   function typeOf(c) { return c & 7; }
 
   function newGame() {
-    return { st: {}, hand: [START.slice(), START.slice()], turn: 0, plies: 0, winner: -1, last: null };
+    return { st: {}, hand: [START.slice(), START.slice()], turn: 0, plies: 0, winner: -1, last: null, seen: [] };
   }
-  function clone(S) {
+  // bare: the bot's look-ahead copies leave out the position history, which only the
+  // real game keeps (the root of the search reads it), so the search stays as fast as before
+  function clone(S, bare) {
     var st = {};
     for (var k in S.st) st[k] = S.st[k].slice();
-    return { st: st, hand: [S.hand[0].slice(), S.hand[1].slice()], turn: S.turn, plies: S.plies, winner: S.winner,
+    var n = { st: st, hand: [S.hand[0].slice(), S.hand[1].slice()], turn: S.turn, plies: S.plies, winner: S.winner,
       last: S.last ? { from: S.last.from, to: S.last.to } : null };
+    if (!bare && S.seen) n.seen = S.seen.slice();
+    if (S.end) n.end = S.end;
+    return n;
+  }
+  // A position as one number: the stacks on the board and whose turn it is (the hands
+  // follow from the board). Two 32-bit FNV-1a hashes of the text are packed into 53 bits,
+  // so a save keeps a short list of numbers, not the boards themselves
+  function posHash(S) {
+    var ks = Object.keys(S.st).map(Number).sort(function (a, b) { return a - b; });
+    var txt = String(S.turn);
+    for (var i = 0; i < ks.length; i++) txt += ';' + ks[i] + ':' + S.st[ks[i]].join('.');
+    var h1 = 2166136261, h2 = 2166136261 ^ 0x5bd1e995;
+    for (var j = 0; j < txt.length; j++) {
+      var c = txt.charCodeAt(j);
+      h1 = Math.imul(h1 ^ c, 16777619);
+      h2 = Math.imul(h2 ^ c, 16777619) ^ (h2 >>> 13);
+    }
+    return (h1 >>> 0) * 2097152 + ((h2 >>> 0) & 2097151);
+  }
+  function timesSeen(S, h) {
+    var n = 0, seen = S.seen || [];
+    for (var i = 0; i < seen.length; i++) if (seen[i] === h) n++;
+    return n;
   }
 
   function height(S, k) { var s = S.st[k]; return s ? s.length : 0; }
@@ -303,11 +333,19 @@ function ApiaryEngineFactory() {
     } else S.last = null;
     S.plies++;
     S.turn = 1 - t;
+    var again = 0;
+    if (S.seen) {
+      if (m[0] === 0) S.seen = [];
+      var h = posHash(S);
+      again = timesSeen(S, h) + 1;
+      S.seen.push(h);
+    }
     var dead0 = around(S, 0) === 6, dead1 = around(S, 1) === 6;
-    if (dead0 && dead1) S.winner = 2;
+    if (dead0 && dead1) { S.winner = 2; S.end = 'queens'; }
     else if (dead0) S.winner = 1;
     else if (dead1) S.winner = 0;
-    else if (S.plies >= CAP) S.winner = 2;
+    else if (again >= REPEAT) { S.winner = 2; S.end = 'repeat'; }
+    else if (S.plies >= CAP) { S.winner = 2; S.end = 'cap'; }
     return S;
   }
   function play(S, m) {
@@ -323,6 +361,9 @@ function ApiaryEngineFactory() {
   var CRAMP = [0, 2, 6, 13, 24, 42, 0];
   // what a piece that can still move is worth: an ant goes anywhere, a spider not far
   var FREE = [1, 3, 2, 1.5, 4];
+  // more than the noise the medium bot adds (3) and than one piece's freedom, so going
+  // back is chosen only when nothing else is nearly as good
+  var REP_COST = 6;
   function evaluate(S, t) {
     if (S.winner >= 0) return S.winner === 2 ? 0 : S.winner === t ? 100000 : -100000;
     var v = CRAMP[around(S, 1 - t)] - 1.15 * CRAMP[around(S, t)];
@@ -343,7 +384,11 @@ function ApiaryEngineFactory() {
     }
     return v;
   }
-  function after(S, m) { return apply(clone(S), m); }
+  function after(S, m) { return apply(clone(S, true), m); }
+  // how many times the position now on the board has come up, this time included
+  function repeats(S) { return S.seen && S.seen.length ? timesSeen(S, S.seen[S.seen.length - 1]) : 1; }
+  // what is cheap to warn about before a draw: the position seen twice, and the turns left
+  function drawWarn(S) { return { repeats: repeats(S), left: CAP - S.plies }; }
 
   // easy: the best-looking move by a wide, noisy margin, now and then any move at all;
   // medium: the best move one ply ahead, avoiding replies that win at once;
@@ -352,8 +397,17 @@ function ApiaryEngineFactory() {
     rnd = rnd || Math.random;
     var t = S.turn, ms = moves(S);
     if (ms.length === 1) return ms[0];
-    var rated = ms.map(function (m) { var n = after(S, m); return { m: m, n: n, v: evaluate(n, t) }; });
+    var rated = ms.map(function (m) { var n = after(S, m); return { m: m, n: n, v: evaluate(n, t), rep: 0 }; });
     for (var w = 0; w < rated.length; w++) if (rated[w].n.winner === t) return rated[w].m;
+    // #1367: the medium bot slid one piece back and forth while its rating of the hive
+    // stayed the same, and the game stalled. A move back into a position seen before
+    // costs it, and a move that would repeat a position a third time is the draw it is
+    if (S.seen) rated.forEach(function (x) {
+      if (x.n.winner >= 0) return;
+      var c = timesSeen(S, posHash(x.n));
+      if (c >= REPEAT - 1) { x.rep = 2; x.v = 0; }
+      else if (c) { x.rep = 1; x.v -= REP_COST; }
+    });
     if (level === 'easy') {
       if (rnd() < 0.25) return ms[Math.floor(rnd() * ms.length)];
       var be = null, bv = -Infinity;
@@ -365,7 +419,7 @@ function ApiaryEngineFactory() {
     var best = rated[0].m, bestV = -Infinity;
     for (var i = 0; i < rated.length && i < keep; i++) {
       if (i > 0 && Date.now() - t0 > budget) break;
-      var x = rated[i], replies = moves(x.n), worst = Infinity;
+      var x = rated[i], replies = x.rep === 2 ? [] : moves(x.n), worst = Infinity;
       for (var j = 0; j < replies.length; j++) {
         var r = after(x.n, replies[j]);
         var v = wide ? evaluate(r, t) : (r.winner === 1 - t ? -100000 : x.v);
@@ -373,6 +427,7 @@ function ApiaryEngineFactory() {
         if (worst <= bestV) break;
       }
       if (worst === Infinity) worst = x.v;
+      else if (wide && x.rep === 1) worst -= REP_COST;
       worst += rnd() * (wide ? 0.4 : 3);
       if (worst > bestV) { bestV = worst; best = x.m; }
     }
@@ -412,11 +467,15 @@ function ApiaryEngineFactory() {
     }
     if (S.plies < placed(S, 0) + placed(S, 1)) return false;
     if (S.last !== null && S.last !== undefined && (typeof S.last !== 'object' || !S.st[S.last.to])) return false;
+    // saves from before #1367 have no history; they start one where they stand
+    if (S.seen !== undefined && !(Array.isArray(S.seen) && S.seen.length <= CAP &&
+      S.seen.every(function (h) { return typeof h === 'number' && h >= 0 && h % 1 === 0 && h <= 9007199254740991; }))) return false;
+    if (S.seen && S.seen.length > 1 && S.seen.some(function (h) { return timesSeen(S, h) >= REPEAT; })) return false;
     return connected(S);
   }
 
   return { LEVELS: LEVELS, QUEEN: QUEEN, BEETLE: BEETLE, HOPPER: HOPPER, SPIDER: SPIDER, ANT: ANT, START: START, W: W, ORIGIN: ORIGIN,
-    D: D, DQ: DQ, CAP: CAP, qr: qr, key: key, sideOf: sideOf, typeOf: typeOf, newGame: newGame, clone: clone, height: height, top: top,
+    D: D, DQ: DQ, CAP: CAP, REPEAT: REPEAT, posHash: posHash, repeats: repeats, drawWarn: drawWarn, qr: qr, key: key, sideOf: sideOf, typeOf: typeOf, newGame: newGame, clone: clone, height: height, top: top,
     cells: cells, placed: placed, mustQueen: mustQueen, queenAt: queenAt, around: around, pinnedSet: pinnedSet, connected: connected,
     placeCells: placeCells, placements: placements, slides: slides, destsFrom: destsFrom, movements: movements, moves: moves,
     legal: legal, apply: apply, play: play, evaluate: evaluate, think: think, dailyOpening: dailyOpening, valid: valid };
@@ -442,11 +501,12 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
         newMatch: 'بازی تازه', begin: 'شروع', undoMove: 'برگرداندن حرکت', endWarn: 'بازی فعلی تمام می‌شود. ادامه؟', settingsT: 'بازی تازه',
         yourMove: 'یک مهره از سینی یا روی صفحه انتخاب کن', pickDest: 'روی یکی از خانه‌های روشن بزن', qMust: 'مهره‌ی چهارم: حالا باید ملکه را بگذاری',
         turnOf: 'نوبت {n}', thinking: 'ربات فکر می‌کند…', dailyAp: 'زنبورستان روزانه', vsMedium: 'مقابل ربات متوسط', playerWon: '{n} برد', drawT: 'مساوی',
+        drawRep: 'یک چیدمان برای بار سوم تکرار شد', drawCap: 'بازی به {n} نوبت رسید و کسی نبرد', drawQueens: 'هر دو ملکه با هم محاصره شدند', repWarn: 'این چیدمان دو بار آمده؛ بار سوم مساوی است', capWarn: '{n} نوبت تا مساوی',
         qHand: 'ملکه هنوز در سینی', passed: '{n}: حرکتی نیست، نوبت رد شد',
         pinned: 'با برداشتن این مهره کندو دو تکه می‌شود', noQueen: 'اول ملکه را بگذار، بعد حرکت کن', stuck: 'این مهره جایی برای رفتن ندارد', covered: 'یک سوسک روی این مهره نشسته',
         pQ: 'ملکه', pB: 'سوسک', pG: 'ملخ', pS: 'عنکبوت', pA: 'مورچه',
         zoomIn: 'بزرگ‌نمایی', zoomOut: 'کوچک‌نمایی', fitBoard: 'دیدن همه‌ی کندو', turnsL: 'نوبت‌ها',
-        rules: 'هر بازیکن یازده مهره دارد: یک ملکه، دو سوسک، سه ملخ، دو عنکبوت و سه مورچه. در هر نوبت یا مهره‌ای از سینی‌ات می‌گذاری یا یکی از مهره‌هایت را جابه‌جا می‌کنی. صفحه‌ای در کار نیست: خود مهره‌ها کندو را می‌سازند و کندو هیچ‌وقت نباید دو تکه شود. مهره‌ی تازه باید به مهره‌های خودت بچسبد و به هیچ مهره‌ی حریف نه (دو مهره‌ی اول بازی فقط به هم می‌چسبند). ملکه باید تا مهره‌ی چهارمت گذاشته شود و تا او نیامده هیچ مهره‌ای حرکت نمی‌کند. ملکه یک خانه می‌رود. سوسک یک خانه می‌رود و می‌تواند روی کندو بالا برود؛ مهره‌ی زیر او تکان نمی‌خورد. ملخ در خط راست از روی یک یا چند مهره تا اولین خانه‌ی خالی می‌پرد. عنکبوت درست سه خانه می‌لغزد و مورچه هر چقدر بخواهد. مهره‌ای که می‌لغزد از تنگه‌ای که دو طرفش پر است رد نمی‌شود. ملکه‌ی حریف را از هر شش طرف محاصره کن تا ببری؛ اگر هر دو ملکه با هم محاصره شوند، بازی مساوی است. کسی که حرکت مجاز ندارد، نوبتش رد می‌شود.',
+        rules: 'هر بازیکن یازده مهره دارد: یک ملکه، دو سوسک، سه ملخ، دو عنکبوت و سه مورچه. در هر نوبت یا مهره‌ای از سینی‌ات می‌گذاری یا یکی از مهره‌هایت را جابه‌جا می‌کنی. صفحه‌ای در کار نیست: خود مهره‌ها کندو را می‌سازند و کندو هیچ‌وقت نباید دو تکه شود. مهره‌ی تازه باید به مهره‌های خودت بچسبد و به هیچ مهره‌ی حریف نه (دو مهره‌ی اول بازی فقط به هم می‌چسبند). ملکه باید تا مهره‌ی چهارمت گذاشته شود و تا او نیامده هیچ مهره‌ای حرکت نمی‌کند. ملکه یک خانه می‌رود. سوسک یک خانه می‌رود و می‌تواند روی کندو بالا برود؛ مهره‌ی زیر او تکان نمی‌خورد. ملخ در خط راست از روی یک یا چند مهره تا اولین خانه‌ی خالی می‌پرد. عنکبوت درست سه خانه می‌لغزد و مورچه هر چقدر بخواهد. مهره‌ای که می‌لغزد از تنگه‌ای که دو طرفش پر است رد نمی‌شود. ملکه‌ی حریف را از هر شش طرف محاصره کن تا ببری؛ اگر هر دو ملکه با هم محاصره شوند، بازی مساوی است. کسی که حرکت مجاز ندارد، نوبتش رد می‌شود. اگر یک چیدمان برای بار سوم تکرار شود یا بازی به ۱۲۰ نوبت برسد، مساوی است.',
         kCursor: 'جابه‌جایی بین خانه‌ها', kGo: 'انتخاب یا بازی روی خانه', kPick: 'انتخاب مهره از سینی', kEsc: 'لغو انتخاب', kZoom: 'بزرگ‌نمایی و کوچک‌نمایی',
         tutTitle0: 'اولین حرکت', tutText0: 'در نوبتت یک مهره از سینی‌ات را لمس کن، بعد یکی از خانه‌های روشن را تا آنجا بنشیند. بعدها می‌توانی مهره‌ای را هم که روی صفحه است لمس کنی و جابه‌جا کنی.',
         tutTitle1: 'ملکه را محاصره کن', tutText1: 'ملکه‌ی حریف را از هر شش طرف محاصره کن. مهره‌های هر دو طرف حساب می‌شوند.',
@@ -458,11 +518,12 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
         newMatch: 'New game', begin: 'Start', undoMove: 'Undo move', endWarn: 'This ends the current game. Continue?', settingsT: 'New game',
         yourMove: 'Pick a piece in your tray or on the board', pickDest: 'Tap a highlighted cell', qMust: 'Fourth piece: your queen must go in now',
         turnOf: '{n}’s turn', thinking: 'The bot is thinking…', dailyAp: 'Daily Apiary', vsMedium: 'against the medium bot', playerWon: '{n} wins', drawT: 'Draw',
+        drawRep: 'The same position came up a third time', drawCap: 'The game reached {n} turns without a winner', drawQueens: 'Both queens were surrounded at once', repWarn: 'This position has come up twice; a third time is a draw', capWarn: 'Draw in {n} turns',
         qHand: 'Queen still in hand', passed: '{n}: no move, turn passed',
         pinned: 'Lifting this piece would split the hive', noQueen: 'Place your queen before you move', stuck: 'This piece has nowhere to go', covered: 'A beetle is sitting on this piece',
         pQ: 'Queen', pB: 'Beetle', pG: 'Grasshopper', pS: 'Spider', pA: 'Ant',
         zoomIn: 'Zoom in', zoomOut: 'Zoom out', fitBoard: 'Show the whole hive', turnsL: 'Turns',
-        rules: 'Each player has eleven pieces: a queen, two beetles, three grasshoppers, two spiders and three ants. On your turn you either place a piece from your tray or move one of yours. There is no board: the pieces themselves form the hive, and it must never split in two. A new piece must touch your own pieces and none of your opponent’s (the first two pieces of the game just touch each other). Your queen must be in by your fourth piece, and nothing moves before she is. The queen steps one cell. The beetle steps one cell and may climb onto the hive; a piece under it cannot move. The grasshopper jumps in a straight line over one or more pieces to the first empty cell. The spider slides exactly three cells, the ant as far as it likes. A sliding piece cannot squeeze through a gap with pieces on both sides. Surround the other queen on all six sides to win; if both queens are surrounded at once, it is a draw. A player with no legal move passes.',
+        rules: 'Each player has eleven pieces: a queen, two beetles, three grasshoppers, two spiders and three ants. On your turn you either place a piece from your tray or move one of yours. There is no board: the pieces themselves form the hive, and it must never split in two. A new piece must touch your own pieces and none of your opponent’s (the first two pieces of the game just touch each other). Your queen must be in by your fourth piece, and nothing moves before she is. The queen steps one cell. The beetle steps one cell and may climb onto the hive; a piece under it cannot move. The grasshopper jumps in a straight line over one or more pieces to the first empty cell. The spider slides exactly three cells, the ant as far as it likes. A sliding piece cannot squeeze through a gap with pieces on both sides. Surround the other queen on all six sides to win; if both queens are surrounded at once, it is a draw. A player with no legal move passes. The same position for the third time, or a game that reaches 120 turns, is a draw.',
         kCursor: 'Move between cells', kGo: 'Pick or play on the cell', kPick: 'Pick a piece from your tray', kEsc: 'Cancel the selection', kZoom: 'Zoom in and out',
         tutTitle0: 'Your first move', tutText0: 'On your turn, tap a piece in your tray, then a highlighted cell to put it there. Later you can also tap one of your pieces on the board to move it.',
         tutTitle1: 'Surround the queen', tutText1: 'Surround the other queen on all six sides. Pieces of both colours count.',
@@ -474,11 +535,12 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
         newMatch: 'Nowa gra', begin: 'Start', undoMove: 'Cofnij ruch', endWarn: 'To zakończy bieżącą grę. Kontynuować?', settingsT: 'Nowa gra',
         yourMove: 'Wybierz element z tacki lub z planszy', pickDest: 'Dotknij podświetlonego pola', qMust: 'Czwarty element: teraz musi wejść królowa',
         turnOf: 'Ruch: {n}', thinking: 'Bot myśli…', dailyAp: 'Codzienna Pasieka', vsMedium: 'przeciwko botowi na średnim poziomie', playerWon: '{n} wygrywa', drawT: 'Remis',
+        drawRep: 'Ta sama pozycja pojawiła się po raz trzeci', drawCap: 'Gra doszła do limitu {n} tur bez zwycięzcy', drawQueens: 'Obie królowe otoczone naraz', repWarn: 'Ta pozycja była już dwa razy; za trzecim razem jest remis', capWarn: 'Tury do remisu: {n}',
         qHand: 'Królowa jeszcze na tacce', passed: '{n}: brak ruchu, kolejka przechodzi',
         pinned: 'Zdjęcie tego elementu rozdzieliłoby ul', noQueen: 'Najpierw wystaw królową, potem się ruszaj', stuck: 'Ten element nie ma dokąd pójść', covered: 'Na tym elemencie siedzi żuk',
         pQ: 'Królowa', pB: 'Żuk', pG: 'Konik polny', pS: 'Pająk', pA: 'Mrówka',
         zoomIn: 'Powiększ', zoomOut: 'Pomniejsz', fitBoard: 'Pokaż cały ul', turnsL: 'Tury',
-        rules: 'Każdy gracz ma jedenaście elementów: królową, dwa żuki, trzy koniki polne, dwa pająki i trzy mrówki. W swojej turze wystawiasz element z tacki albo przesuwasz jeden ze swoich. Nie ma planszy: same elementy tworzą ul, który nigdy nie może się rozdzielić. Nowy element musi dotykać twoich elementów i żadnego elementu rywala (dwa pierwsze elementy gry po prostu się stykają). Królowa musi wejść najpóźniej jako twój czwarty element i nic się nie rusza, zanim wejdzie. Królowa idzie o jedno pole. Żuk idzie o jedno pole i może wejść na ul; element pod nim nie może się ruszać. Konik polny skacze w linii prostej nad jednym lub kilkoma elementami na pierwsze wolne pole. Pająk przesuwa się o dokładnie trzy pola, mrówka dowolnie daleko. Przesuwany element nie przeciśnie się przez szczelinę zajętą z obu stron. Otocz królową rywala ze wszystkich sześciu stron, aby wygrać; gdy obie królowe zostaną otoczone naraz, jest remis. Gracz bez dozwolonego ruchu pasuje.',
+        rules: 'Każdy gracz ma jedenaście elementów: królową, dwa żuki, trzy koniki polne, dwa pająki i trzy mrówki. W swojej turze wystawiasz element z tacki albo przesuwasz jeden ze swoich. Nie ma planszy: same elementy tworzą ul, który nigdy nie może się rozdzielić. Nowy element musi dotykać twoich elementów i żadnego elementu rywala (dwa pierwsze elementy gry po prostu się stykają). Królowa musi wejść najpóźniej jako twój czwarty element i nic się nie rusza, zanim wejdzie. Królowa idzie o jedno pole. Żuk idzie o jedno pole i może wejść na ul; element pod nim nie może się ruszać. Konik polny skacze w linii prostej nad jednym lub kilkoma elementami na pierwsze wolne pole. Pająk przesuwa się o dokładnie trzy pola, mrówka dowolnie daleko. Przesuwany element nie przeciśnie się przez szczelinę zajętą z obu stron. Otocz królową rywala ze wszystkich sześciu stron, aby wygrać; gdy obie królowe zostaną otoczone naraz, jest remis. Gracz bez dozwolonego ruchu pasuje. Ta sama pozycja po raz trzeci albo gra, która dojdzie do 120 tur, kończy się remisem.',
         kCursor: 'Ruch między polami', kGo: 'Wybierz lub zagraj na polu', kPick: 'Wybierz element z tacki', kEsc: 'Anuluj wybór', kZoom: 'Powiększ i pomniejsz',
         tutTitle0: 'Pierwszy ruch', tutText0: 'W swojej turze dotknij elementu na tacce, a potem podświetlonego pola, aby go tam położyć. Później możesz też dotknąć swojego elementu na planszy, aby go przesunąć.',
         tutTitle1: 'Otocz królową', tutText1: 'Otocz królową rywala ze wszystkich sześciu stron. Liczą się elementy obu kolorów.',
@@ -490,11 +552,12 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
         newMatch: 'Nouvelle partie', begin: 'Commencer', undoMove: 'Annuler le coup', endWarn: 'Cela met fin à la partie en cours. Continuer ?', settingsT: 'Nouvelle partie',
         yourMove: 'Choisis une pièce dans ta réserve ou sur le plateau', pickDest: 'Touche une case en surbrillance', qMust: 'Quatrième pièce : ta reine doit entrer maintenant',
         turnOf: 'Au tour de {n}', thinking: 'Le robot réfléchit…', dailyAp: 'Rucher du jour', vsMedium: 'contre le robot moyen', playerWon: '{n} gagne', drawT: 'Égalité',
+        drawRep: 'La même position est revenue une troisième fois', drawCap: 'La partie a atteint {n} tours sans vainqueur', drawQueens: 'Les deux reines encerclées en même temps', repWarn: 'Cette position est déjà venue deux fois ; à la troisième, c’est l’égalité', capWarn: 'Égalité dans {n} tours',
         qHand: 'Reine encore en réserve', passed: '{n} : aucun coup, le tour passe',
         pinned: 'Retirer cette pièce couperait la ruche en deux', noQueen: 'Pose ta reine avant de déplacer', stuck: 'Cette pièce ne peut aller nulle part', covered: 'Un scarabée est posé sur cette pièce',
         pQ: 'Reine', pB: 'Scarabée', pG: 'Sauterelle', pS: 'Araignée', pA: 'Fourmi',
         zoomIn: 'Zoomer', zoomOut: 'Dézoomer', fitBoard: 'Voir toute la ruche', turnsL: 'Tours',
-        rules: 'Chaque joueur a onze pièces : une reine, deux scarabées, trois sauterelles, deux araignées et trois fourmis. À ton tour, tu poses une pièce de ta réserve ou tu déplaces l’une des tiennes. Il n’y a pas de plateau : les pièces forment elles-mêmes la ruche, qui ne doit jamais se couper en deux. Une nouvelle pièce doit toucher tes pièces et aucune pièce adverse (les deux premières pièces de la partie se touchent simplement). Ta reine doit entrer au plus tard avec ta quatrième pièce, et rien ne bouge avant elle. La reine avance d’une case. Le scarabée avance d’une case et peut monter sur la ruche ; une pièce sous lui ne peut pas bouger. La sauterelle saute en ligne droite par-dessus une ou plusieurs pièces jusqu’à la première case vide. L’araignée glisse d’exactement trois cases, la fourmi aussi loin qu’elle veut. Une pièce qui glisse ne passe pas entre deux pièces qui la serrent des deux côtés. Entoure la reine adverse sur ses six côtés pour gagner ; si les deux reines sont entourées en même temps, c’est une égalité. Un joueur sans coup légal passe.',
+        rules: 'Chaque joueur a onze pièces : une reine, deux scarabées, trois sauterelles, deux araignées et trois fourmis. À ton tour, tu poses une pièce de ta réserve ou tu déplaces l’une des tiennes. Il n’y a pas de plateau : les pièces forment elles-mêmes la ruche, qui ne doit jamais se couper en deux. Une nouvelle pièce doit toucher tes pièces et aucune pièce adverse (les deux premières pièces de la partie se touchent simplement). Ta reine doit entrer au plus tard avec ta quatrième pièce, et rien ne bouge avant elle. La reine avance d’une case. Le scarabée avance d’une case et peut monter sur la ruche ; une pièce sous lui ne peut pas bouger. La sauterelle saute en ligne droite par-dessus une ou plusieurs pièces jusqu’à la première case vide. L’araignée glisse d’exactement trois cases, la fourmi aussi loin qu’elle veut. Une pièce qui glisse ne passe pas entre deux pièces qui la serrent des deux côtés. Entoure la reine adverse sur ses six côtés pour gagner ; si les deux reines sont entourées en même temps, c’est une égalité. Un joueur sans coup légal passe. La même position pour la troisième fois, ou une partie qui atteint 120 tours, donne l’égalité.',
         kCursor: 'Passer d’une case à l’autre', kGo: 'Choisir ou jouer sur la case', kPick: 'Choisir une pièce de la réserve', kEsc: 'Annuler la sélection', kZoom: 'Zoomer et dézoomer',
         tutTitle0: 'Ton premier coup', tutText0: 'À ton tour, touche une pièce de ta réserve, puis une case en surbrillance pour l’y poser. Plus tard, tu peux aussi toucher une de tes pièces sur le plateau pour la déplacer.',
         tutTitle1: 'Entoure la reine', tutText1: 'Entoure la reine adverse sur ses six côtés. Les pièces des deux couleurs comptent.',
@@ -506,11 +569,12 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
         newMatch: 'لعبة جديدة', begin: 'ابدأ', undoMove: 'تراجع', endWarn: 'سينهي هذا اللعبة الحالية. هل تتابع؟', settingsT: 'لعبة جديدة',
         yourMove: 'اختر قطعة من صينيتك أو من اللوح', pickDest: 'انقر خانة مضيئة', qMust: 'القطعة الرابعة: يجب أن تدخل الملكة الآن',
         turnOf: 'دور {n}', thinking: 'الروبوت يفكر…', dailyAp: 'المنحل اليومي', vsMedium: 'ضد الروبوت المتوسط', playerWon: 'فاز {n}', drawT: 'تعادل',
+        drawRep: 'تكرر الوضع نفسه للمرة الثالثة', drawCap: 'بلغت اللعبة {n} دورًا بلا فائز', drawQueens: 'حوصرت الملكتان معًا', repWarn: 'تكرر هذا الوضع مرتين؛ في الثالثة تعادل', capWarn: 'الأدوار الباقية حتى التعادل: {n}',
         qHand: 'الملكة ما زالت في الصينية', passed: 'لا حركة لدى {n} فيمرّر دوره',
         pinned: 'رفع هذه القطعة يقسم الخلية إلى قسمين', noQueen: 'ضع ملكتك قبل أن تحرّك', stuck: 'لا مكان تذهب إليه هذه القطعة', covered: 'خنفساء تجلس فوق هذه القطعة',
         pQ: 'الملكة', pB: 'الخنفساء', pG: 'الجندب', pS: 'العنكبوت', pA: 'النملة',
         zoomIn: 'تكبير', zoomOut: 'تصغير', fitBoard: 'إظهار الخلية كلها', turnsL: 'الأدوار',
-        rules: 'لكل لاعب إحدى عشرة قطعة: ملكة وخنفساءان وثلاثة جنادب وعنكبوتان وثلاث نملات. في دورك إما تضع قطعة من صينيتك أو تحرّك إحدى قطعك. لا لوح في هذه اللعبة: القطع نفسها تكوّن الخلية، ويجب ألا تنقسم أبدًا. القطعة الجديدة يجب أن تلمس قطعك ولا تلمس أي قطعة للخصم (أول قطعتين في اللعبة تتلامسان فقط). يجب أن تدخل ملكتك مع قطعتك الرابعة على الأكثر، ولا يتحرك شيء قبلها. الملكة تخطو خانة واحدة. الخنفساء تخطو خانة واحدة ويمكنها أن تصعد فوق الخلية؛ والقطعة التي تحتها لا تتحرك. الجندب يقفز في خط مستقيم فوق قطعة أو أكثر إلى أول خانة فارغة. العنكبوت ينزلق ثلاث خانات بالضبط، والنملة إلى أي مسافة. القطعة المنزلقة لا تمر من فجوة مسدودة من الجانبين. حاصر ملكة الخصم من جهاتها الست لتفوز؛ وإن حوصرت الملكتان معًا فهو تعادل. من لا يملك حركة مسموحة يمرّر دوره.',
+        rules: 'لكل لاعب إحدى عشرة قطعة: ملكة وخنفساءان وثلاثة جنادب وعنكبوتان وثلاث نملات. في دورك إما تضع قطعة من صينيتك أو تحرّك إحدى قطعك. لا لوح في هذه اللعبة: القطع نفسها تكوّن الخلية، ويجب ألا تنقسم أبدًا. القطعة الجديدة يجب أن تلمس قطعك ولا تلمس أي قطعة للخصم (أول قطعتين في اللعبة تتلامسان فقط). يجب أن تدخل ملكتك مع قطعتك الرابعة على الأكثر، ولا يتحرك شيء قبلها. الملكة تخطو خانة واحدة. الخنفساء تخطو خانة واحدة ويمكنها أن تصعد فوق الخلية؛ والقطعة التي تحتها لا تتحرك. الجندب يقفز في خط مستقيم فوق قطعة أو أكثر إلى أول خانة فارغة. العنكبوت ينزلق ثلاث خانات بالضبط، والنملة إلى أي مسافة. القطعة المنزلقة لا تمر من فجوة مسدودة من الجانبين. حاصر ملكة الخصم من جهاتها الست لتفوز؛ وإن حوصرت الملكتان معًا فهو تعادل. من لا يملك حركة مسموحة يمرّر دوره. إذا تكرر الوضع نفسه للمرة الثالثة أو بلغت اللعبة 120 دورًا فهي تعادل.',
         kCursor: 'تنقل بين الخانات', kGo: 'اختر أو العب على الخانة', kPick: 'اختر قطعة من الصينية', kEsc: 'إلغاء الاختيار', kZoom: 'تكبير وتصغير',
         tutTitle0: 'حركتك الأولى', tutText0: 'في دورك، المس قطعة من صينيتك، ثم خانة مضيئة لتضعها فيها. لاحقًا يمكنك أيضًا لمس إحدى قطعك على اللوح لتحريكها.',
         tutTitle1: 'حاصر الملكة', tutText1: 'حاصر ملكة الخصم من جهاتها الست. قطع اللونين كلها تُحسب.',
@@ -522,11 +586,12 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
         newMatch: 'नया खेल', begin: 'शुरू करें', undoMove: 'चाल वापस', endWarn: 'इससे मौजूदा खेल ख़त्म हो जाएगा। जारी रखें?', settingsT: 'नया खेल',
         yourMove: 'अपनी ट्रे से या बोर्ड पर कोई मोहरा चुनें', pickDest: 'किसी चमकते ख़ाने को छुएँ', qMust: 'चौथा मोहरा: अब रानी को रखना ही होगा',
         turnOf: '{n} की बारी', thinking: 'बॉट सोच रहा है…', dailyAp: 'रोज़ की मधुवाटिका', vsMedium: 'मध्यम बॉट के ख़िलाफ़', playerWon: '{n} की जीत', drawT: 'बराबरी',
+        drawRep: 'एक ही स्थिति तीसरी बार आई', drawCap: 'खेल {n} बारियों तक पहुँचा, कोई नहीं जीता', drawQueens: 'दोनों रानियाँ एक साथ घिर गईं', repWarn: 'यह स्थिति दो बार आ चुकी है; तीसरी बार बराबरी होगी', capWarn: 'बराबरी तक बारियाँ: {n}',
         qHand: 'रानी अभी ट्रे में', passed: '{n}: कोई चाल नहीं, बारी आगे गई',
         pinned: 'यह मोहरा उठाने से छत्ता दो टुकड़ों में बँट जाएगा', noQueen: 'चलने से पहले अपनी रानी रखें', stuck: 'इस मोहरे के जाने की कोई जगह नहीं', covered: 'इस मोहरे पर एक भृंग बैठा है',
         pQ: 'रानी', pB: 'भृंग', pG: 'टिड्डा', pS: 'मकड़ी', pA: 'चींटी',
         zoomIn: 'बड़ा करें', zoomOut: 'छोटा करें', fitBoard: 'पूरा छत्ता दिखाएँ', turnsL: 'बारियाँ',
-        rules: 'हर खिलाड़ी के पास ग्यारह मोहरे हैं: एक रानी, दो भृंग, तीन टिड्डे, दो मकड़ियाँ और तीन चींटियाँ। अपनी बारी में आप या तो ट्रे से एक मोहरा रखते हैं या अपना कोई मोहरा चलते हैं। कोई बोर्ड नहीं है: मोहरे ख़ुद छत्ता बनाते हैं, और छत्ता कभी दो टुकड़ों में नहीं बँटना चाहिए। नया मोहरा आपके अपने मोहरों को छूना चाहिए और विरोधी के किसी मोहरे को नहीं (खेल के पहले दो मोहरे बस एक-दूसरे को छूते हैं)। आपकी रानी चौथे मोहरे तक आ जानी चाहिए, और उसके आने से पहले कुछ नहीं चलता। रानी एक ख़ाना चलती है। भृंग एक ख़ाना चलता है और छत्ते के ऊपर चढ़ सकता है; उसके नीचे का मोहरा नहीं चल सकता। टिड्डा सीधी रेखा में एक या ज़्यादा मोहरों के ऊपर से पहले ख़ाली ख़ाने तक कूदता है। मकड़ी ठीक तीन ख़ाने सरकती है, चींटी जितनी दूर चाहे। सरकता मोहरा ऐसे दर्रे से नहीं निकल सकता जिसके दोनों ओर मोहरे हों। जीतने के लिए विरोधी की रानी को छहों ओर से घेरें; दोनों रानियाँ एक साथ घिरें तो बराबरी। जिसके पास कोई वैध चाल न हो, उसकी बारी आगे चली जाती है।',
+        rules: 'हर खिलाड़ी के पास ग्यारह मोहरे हैं: एक रानी, दो भृंग, तीन टिड्डे, दो मकड़ियाँ और तीन चींटियाँ। अपनी बारी में आप या तो ट्रे से एक मोहरा रखते हैं या अपना कोई मोहरा चलते हैं। कोई बोर्ड नहीं है: मोहरे ख़ुद छत्ता बनाते हैं, और छत्ता कभी दो टुकड़ों में नहीं बँटना चाहिए। नया मोहरा आपके अपने मोहरों को छूना चाहिए और विरोधी के किसी मोहरे को नहीं (खेल के पहले दो मोहरे बस एक-दूसरे को छूते हैं)। आपकी रानी चौथे मोहरे तक आ जानी चाहिए, और उसके आने से पहले कुछ नहीं चलता। रानी एक ख़ाना चलती है। भृंग एक ख़ाना चलता है और छत्ते के ऊपर चढ़ सकता है; उसके नीचे का मोहरा नहीं चल सकता। टिड्डा सीधी रेखा में एक या ज़्यादा मोहरों के ऊपर से पहले ख़ाली ख़ाने तक कूदता है। मकड़ी ठीक तीन ख़ाने सरकती है, चींटी जितनी दूर चाहे। सरकता मोहरा ऐसे दर्रे से नहीं निकल सकता जिसके दोनों ओर मोहरे हों। जीतने के लिए विरोधी की रानी को छहों ओर से घेरें; दोनों रानियाँ एक साथ घिरें तो बराबरी। जिसके पास कोई वैध चाल न हो, उसकी बारी आगे चली जाती है। एक ही स्थिति तीसरी बार आए या खेल 120 बारियों तक पहुँचे, तो बराबरी है।',
         kCursor: 'ख़ानों के बीच जाएँ', kGo: 'ख़ाने पर चुनें या चलें', kPick: 'ट्रे से मोहरा चुनें', kEsc: 'चुनाव रद्द करें', kZoom: 'बड़ा और छोटा करें',
         tutTitle0: 'पहली चाल', tutText0: 'अपनी बारी में अपनी ट्रे से कोई मोहरा छुएँ, फिर कोई चमकता ख़ाना, मोहरा वहाँ रख दिया जाएगा। बाद में बोर्ड पर अपना कोई मोहरा छूकर उसे चला भी सकते हैं।',
         tutTitle1: 'रानी को घेरें', tutText1: 'विरोधी की रानी को छहों ओर से घेरें। दोनों रंगों के मोहरे गिने जाते हैं।',
@@ -538,11 +603,12 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
         newMatch: 'Новая игра', begin: 'Начать', undoMove: 'Отменить ход', endWarn: 'Текущая игра закончится. Продолжить?', settingsT: 'Новая игра',
         yourMove: 'Выберите фишку в запасе или на поле', pickDest: 'Коснитесь подсвеченной клетки', qMust: 'Четвёртая фишка: пора выставить матку',
         turnOf: 'Ход: {n}', thinking: 'Бот думает…', dailyAp: 'Пасека дня', vsMedium: 'против бота среднего уровня', playerWon: 'Победа: {n}', drawT: 'Ничья',
+        drawRep: 'Та же позиция повторилась в третий раз', drawCap: 'Игра дошла до {n} ходов без победителя', drawQueens: 'Обе матки окружены одновременно', repWarn: 'Эта позиция была уже дважды; в третий раз — ничья', capWarn: 'Ходов до ничьей: {n}',
         qHand: 'Матка ещё в запасе', passed: '{n}: ходов нет, пропуск',
         pinned: 'Без этой фишки улей распадётся надвое', noQueen: 'Сначала выставьте матку, потом ходите', stuck: 'Этой фишке некуда идти', covered: 'На этой фишке сидит жук',
         pQ: 'Матка', pB: 'Жук', pG: 'Кузнечик', pS: 'Паук', pA: 'Муравей',
         zoomIn: 'Приблизить', zoomOut: 'Отдалить', fitBoard: 'Показать весь улей', turnsL: 'Ходы',
-        rules: 'У каждого игрока одиннадцать фишек: матка, два жука, три кузнечика, два паука и три муравья. В свой ход вы либо выставляете фишку из запаса, либо передвигаете одну из своих. Поля нет: сами фишки образуют улей, и он никогда не должен распадаться. Новая фишка должна касаться ваших фишек и ни одной фишки соперника (первые две фишки игры просто касаются друг друга). Матка должна выйти не позже вашей четвёртой фишки, и до неё ничего не ходит. Матка шагает на одну клетку. Жук шагает на одну клетку и может забираться на улей; фишка под ним не может ходить. Кузнечик прыгает по прямой через одну или несколько фишек на первую пустую клетку. Паук скользит ровно на три клетки, муравей — как угодно далеко. Скользящая фишка не протиснется в щель, занятую с обеих сторон. Окружите матку соперника со всех шести сторон, чтобы победить; если обе матки окружены одновременно — ничья. Игрок без допустимого хода пропускает его.',
+        rules: 'У каждого игрока одиннадцать фишек: матка, два жука, три кузнечика, два паука и три муравья. В свой ход вы либо выставляете фишку из запаса, либо передвигаете одну из своих. Поля нет: сами фишки образуют улей, и он никогда не должен распадаться. Новая фишка должна касаться ваших фишек и ни одной фишки соперника (первые две фишки игры просто касаются друг друга). Матка должна выйти не позже вашей четвёртой фишки, и до неё ничего не ходит. Матка шагает на одну клетку. Жук шагает на одну клетку и может забираться на улей; фишка под ним не может ходить. Кузнечик прыгает по прямой через одну или несколько фишек на первую пустую клетку. Паук скользит ровно на три клетки, муравей — как угодно далеко. Скользящая фишка не протиснется в щель, занятую с обеих сторон. Окружите матку соперника со всех шести сторон, чтобы победить; если обе матки окружены одновременно — ничья. Игрок без допустимого хода пропускает его. Та же позиция в третий раз или игра длиной в 120 ходов — ничья.',
         kCursor: 'Перейти между клетками', kGo: 'Выбрать или сыграть на клетку', kPick: 'Выбрать фишку из запаса', kEsc: 'Отменить выбор', kZoom: 'Приблизить и отдалить',
         tutTitle0: 'Первый ход', tutText0: 'В свой ход коснитесь фишки в запасе, а затем подсвеченной клетки, чтобы поставить её туда. Позже можно коснуться и своей фишки на поле, чтобы передвинуть её.',
         tutTitle1: 'Окружите матку', tutText1: 'Окружите матку соперника со всех шести сторон. Считаются фишки обоих цветов.',
@@ -554,11 +620,12 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
         newMatch: 'Novo jogo', begin: 'Começar', undoMove: 'Desfazer jogada', endWarn: 'Isso encerra a partida atual. Continuar?', settingsT: 'Novo jogo',
         yourMove: 'Escolha uma peça na bandeja ou no tabuleiro', pickDest: 'Toque em uma casa destacada', qMust: 'Quarta peça: sua rainha precisa entrar agora',
         turnOf: 'Vez de {n}', thinking: 'O robô está pensando…', dailyAp: 'Apiário do dia', vsMedium: 'contra o robô médio', playerWon: '{n} venceu', drawT: 'Empate',
+        drawRep: 'A mesma posição apareceu pela terceira vez', drawCap: 'A partida chegou a {n} turnos sem vencedor', drawQueens: 'As duas rainhas foram cercadas ao mesmo tempo', repWarn: 'Esta posição já apareceu duas vezes; na terceira é empate', capWarn: 'Empate em {n} turnos',
         qHand: 'Rainha na mão', passed: '{n}: sem jogada, vez passada',
         pinned: 'Levantar esta peça dividiria a colmeia', noQueen: 'Coloque sua rainha antes de mover', stuck: 'Esta peça não tem para onde ir', covered: 'Há um besouro em cima desta peça',
         pQ: 'Rainha', pB: 'Besouro', pG: 'Gafanhoto', pS: 'Aranha', pA: 'Formiga',
         zoomIn: 'Aproximar', zoomOut: 'Afastar', fitBoard: 'Ver a colmeia inteira', turnsL: 'Turnos',
-        rules: 'Cada jogador tem onze peças: uma rainha, dois besouros, três gafanhotos, duas aranhas e três formigas. Na sua vez, você coloca uma peça da bandeja ou move uma das suas. Não há tabuleiro: as próprias peças formam a colmeia, e ela nunca pode se dividir em duas. Uma peça nova precisa encostar nas suas peças e em nenhuma do adversário (as duas primeiras peças da partida apenas se encostam). Sua rainha precisa entrar até a quarta peça, e nada se move antes disso. A rainha anda uma casa. O besouro anda uma casa e pode subir na colmeia; a peça debaixo dele não pode se mover. O gafanhoto salta em linha reta sobre uma ou mais peças até a primeira casa vazia. A aranha desliza exatamente três casas; a formiga, quanto quiser. Uma peça que desliza não consegue se espremer por uma abertura com peças dos dois lados. Cerque a rainha adversária pelos seis lados para vencer; se as duas rainhas forem cercadas ao mesmo tempo, dá empate. Quem não tem jogada válida passa a vez.',
+        rules: 'Cada jogador tem onze peças: uma rainha, dois besouros, três gafanhotos, duas aranhas e três formigas. Na sua vez, você coloca uma peça da bandeja ou move uma das suas. Não há tabuleiro: as próprias peças formam a colmeia, e ela nunca pode se dividir em duas. Uma peça nova precisa encostar nas suas peças e em nenhuma do adversário (as duas primeiras peças da partida apenas se encostam). Sua rainha precisa entrar até a quarta peça, e nada se move antes disso. A rainha anda uma casa. O besouro anda uma casa e pode subir na colmeia; a peça debaixo dele não pode se mover. O gafanhoto salta em linha reta sobre uma ou mais peças até a primeira casa vazia. A aranha desliza exatamente três casas; a formiga, quanto quiser. Uma peça que desliza não consegue se espremer por uma abertura com peças dos dois lados. Cerque a rainha adversária pelos seis lados para vencer; se as duas rainhas forem cercadas ao mesmo tempo, dá empate. Quem não tem jogada válida passa a vez. A mesma posição pela terceira vez, ou uma partida que chega a 120 turnos, é empate.',
         kCursor: 'Mover entre casas', kGo: 'Escolher ou jogar na casa', kPick: 'Escolher uma peça da bandeja', kEsc: 'Cancelar a seleção', kZoom: 'Aproximar e afastar',
         tutTitle0: 'Sua primeira jogada', tutText0: 'Na sua vez, toque em uma peça da bandeja e depois em uma casa destacada para colocá-la ali. Mais tarde, você também pode tocar em uma peça sua no tabuleiro para movê-la.',
         tutTitle1: 'Cerque a rainha', tutText1: 'Cerque a rainha adversária pelos seis lados. Peças das duas cores contam.',
@@ -570,11 +637,12 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
         newMatch: '新一局', begin: '开始', undoMove: '悔棋', endWarn: '将结束当前对局，是否继续？', settingsT: '新一局',
         yourMove: '从托盘或棋盘上选一枚棋子', pickDest: '点一个高亮的格子', qMust: '第四枚棋子：现在必须放下蜂后',
         turnOf: '轮到{n}', thinking: '电脑思考中……', dailyAp: '每日蜂场', vsMedium: '对战中等电脑', playerWon: '{n}获胜', drawT: '平局',
+        drawRep: '同一局面第三次出现', drawCap: '对局已达{n}回合，无人获胜', drawQueens: '双方蜂后同时被围', repWarn: '此局面已出现两次，第三次即为平局', capWarn: '距平局还剩{n}回合',
         qHand: '蜂后还在托盘里', passed: '{n}无棋可走，跳过一回合',
         pinned: '拿走这枚棋子会把蜂巢分成两半', noQueen: '先放下蜂后才能移动', stuck: '这枚棋子无处可去', covered: '有一只甲虫压在这枚棋子上',
         pQ: '蜂后', pB: '甲虫', pG: '蚱蜢', pS: '蜘蛛', pA: '蚂蚁',
         zoomIn: '放大', zoomOut: '缩小', fitBoard: '显示整个蜂巢', turnsL: '回合',
-        rules: '每位玩家有十一枚棋子：一只蜂后、两只甲虫、三只蚱蜢、两只蜘蛛和三只蚂蚁。轮到你时，要么从托盘放下一枚棋子，要么移动一枚自己的棋子。没有棋盘：棋子本身组成蜂巢，而且蜂巢永远不能断成两块。新棋子必须挨着自己的棋子，并且不能挨着对方的任何棋子（每局的头两枚棋子只需彼此相邻）。蜂后最迟要作为你的第四枚棋子放下，在她上场之前任何棋子都不能移动。蜂后走一格。甲虫走一格，还可以爬到蜂巢上面；压在它下面的棋子不能动。蚱蜢沿直线跳过一枚或多枚棋子，落在第一个空格。蜘蛛恰好滑动三格，蚂蚁想滑多远都行。滑动的棋子不能挤过两侧都被占住的缝隙。把对方的蜂后六面围住就获胜；如果两只蜂后同时被围住，则为平局。没有合法走法的玩家跳过这一回合。',
+        rules: '每位玩家有十一枚棋子：一只蜂后、两只甲虫、三只蚱蜢、两只蜘蛛和三只蚂蚁。轮到你时，要么从托盘放下一枚棋子，要么移动一枚自己的棋子。没有棋盘：棋子本身组成蜂巢，而且蜂巢永远不能断成两块。新棋子必须挨着自己的棋子，并且不能挨着对方的任何棋子（每局的头两枚棋子只需彼此相邻）。蜂后最迟要作为你的第四枚棋子放下，在她上场之前任何棋子都不能移动。蜂后走一格。甲虫走一格，还可以爬到蜂巢上面；压在它下面的棋子不能动。蚱蜢沿直线跳过一枚或多枚棋子，落在第一个空格。蜘蛛恰好滑动三格，蚂蚁想滑多远都行。滑动的棋子不能挤过两侧都被占住的缝隙。把对方的蜂后六面围住就获胜；如果两只蜂后同时被围住，则为平局。没有合法走法的玩家跳过这一回合。同一局面第三次出现，或对局达到120回合，即为平局。',
         kCursor: '在格子之间移动', kGo: '在该格选择或走棋', kPick: '从托盘选棋子', kEsc: '取消选择', kZoom: '放大和缩小',
         tutTitle0: '第一步', tutText0: '轮到你时，先点托盘里的一枚棋子，再点一个高亮的格子把它放进去。之后也可以点棋盘上你自己的棋子来移动它。',
         tutTitle1: '围住蜂后', tutText1: '把对方的蜂后六面都围住。双方的棋子都算数。',
@@ -586,11 +654,12 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
         newMatch: 'Neue Partie', begin: 'Start', undoMove: 'Zug zurück', endWarn: 'Die aktuelle Partie endet. Weiter?', settingsT: 'Neue Partie',
         yourMove: 'Wähle einen Stein aus deinem Vorrat oder auf dem Brett', pickDest: 'Tippe ein markiertes Feld', qMust: 'Vierter Stein: Jetzt muss die Königin rein',
         turnOf: 'Am Zug: {n}', thinking: 'Der Bot überlegt …', dailyAp: 'Bienenstand des Tages', vsMedium: 'gegen den mittleren Bot', playerWon: 'Sieg: {n}', drawT: 'Unentschieden',
+        drawRep: 'Dieselbe Stellung kam zum dritten Mal', drawCap: 'Die Partie erreichte {n} Züge ohne Sieger', drawQueens: 'Beide Königinnen zugleich umzingelt', repWarn: 'Diese Stellung gab es schon zweimal; beim dritten Mal ist es unentschieden', capWarn: 'Unentschieden in {n} Zügen',
         qHand: 'Königin noch im Vorrat', passed: '{n}: kein Zug möglich, Runde ausgesetzt',
         pinned: 'Ohne diesen Stein zerfiele der Stock in zwei Teile', noQueen: 'Setze erst deine Königin, dann darfst du ziehen', stuck: 'Dieser Stein kann nirgendwohin', covered: 'Auf diesem Stein sitzt ein Käfer',
         pQ: 'Königin', pB: 'Käfer', pG: 'Grashüpfer', pS: 'Spinne', pA: 'Ameise',
         zoomIn: 'Vergrößern', zoomOut: 'Verkleinern', fitBoard: 'Ganzen Stock zeigen', turnsL: 'Züge',
-        rules: 'Jeder hat elf Steine: eine Königin, zwei Käfer, drei Grashüpfer, zwei Spinnen und drei Ameisen. In deinem Zug setzt du einen Stein aus deinem Vorrat ein oder bewegst einen deiner Steine. Es gibt kein Brett: Die Steine bilden selbst den Stock, und er darf nie in zwei Teile zerfallen. Ein neuer Stein muss deine eigenen Steine berühren und keinen gegnerischen (die ersten beiden Steine der Partie berühren sich einfach). Deine Königin muss spätestens als vierter Stein kommen, und vorher bewegt sich nichts. Die Königin geht ein Feld. Der Käfer geht ein Feld und darf auf den Stock klettern; ein Stein unter ihm kann nicht ziehen. Der Grashüpfer springt in gerader Linie über einen oder mehrere Steine auf das erste freie Feld. Die Spinne gleitet genau drei Felder, die Ameise beliebig weit. Ein gleitender Stein zwängt sich nicht durch eine Lücke, die auf beiden Seiten besetzt ist. Umzingle die gegnerische Königin auf allen sechs Seiten, um zu gewinnen; sind beide Königinnen zugleich umzingelt, ist es unentschieden. Wer keinen erlaubten Zug hat, setzt aus.',
+        rules: 'Jeder hat elf Steine: eine Königin, zwei Käfer, drei Grashüpfer, zwei Spinnen und drei Ameisen. In deinem Zug setzt du einen Stein aus deinem Vorrat ein oder bewegst einen deiner Steine. Es gibt kein Brett: Die Steine bilden selbst den Stock, und er darf nie in zwei Teile zerfallen. Ein neuer Stein muss deine eigenen Steine berühren und keinen gegnerischen (die ersten beiden Steine der Partie berühren sich einfach). Deine Königin muss spätestens als vierter Stein kommen, und vorher bewegt sich nichts. Die Königin geht ein Feld. Der Käfer geht ein Feld und darf auf den Stock klettern; ein Stein unter ihm kann nicht ziehen. Der Grashüpfer springt in gerader Linie über einen oder mehrere Steine auf das erste freie Feld. Die Spinne gleitet genau drei Felder, die Ameise beliebig weit. Ein gleitender Stein zwängt sich nicht durch eine Lücke, die auf beiden Seiten besetzt ist. Umzingle die gegnerische Königin auf allen sechs Seiten, um zu gewinnen; sind beide Königinnen zugleich umzingelt, ist es unentschieden. Wer keinen erlaubten Zug hat, setzt aus. Dieselbe Stellung zum dritten Mal oder eine Partie, die 120 Züge erreicht, ist unentschieden.',
         kCursor: 'Zwischen Feldern wechseln', kGo: 'Auf dem Feld wählen oder ziehen', kPick: 'Stein aus dem Vorrat wählen', kEsc: 'Auswahl aufheben', kZoom: 'Vergrößern und verkleinern',
         tutTitle0: 'Dein erster Zug', tutText0: 'Wenn du dran bist, tippe einen Stein in deinem Vorrat an und dann ein markiertes Feld, um ihn dort einzusetzen. Später kannst du auch einen deiner Steine auf dem Brett antippen, um ihn zu ziehen.',
         tutTitle1: 'Umzingle die Königin', tutText1: 'Umzingle die gegnerische Königin auf allen sechs Seiten. Steine beider Farben zählen.',
@@ -602,11 +671,12 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
         newMatch: 'Nueva partida', begin: 'Empezar', undoMove: 'Deshacer jugada', endWarn: 'Esto termina la partida actual. ¿Seguir?', settingsT: 'Nueva partida',
         yourMove: 'Elige una pieza de tu bandeja o del tablero', pickDest: 'Toca una casilla iluminada', qMust: 'Cuarta pieza: ahora tiene que entrar tu reina',
         turnOf: 'Turno de {n}', thinking: 'El bot está pensando…', dailyAp: 'Colmenar diario', vsMedium: 'contra el bot medio', playerWon: 'Gana: {n}', drawT: 'Empate',
+        drawRep: 'La misma posición apareció por tercera vez', drawCap: 'La partida llegó a {n} turnos sin ganador', drawQueens: 'Las dos reinas rodeadas a la vez', repWarn: 'Esta posición ya salió dos veces; a la tercera es empate', capWarn: 'Empate en {n} turnos',
         qHand: 'Reina aún en la bandeja', passed: '{n}: sin jugada, pasa el turno',
         pinned: 'Quitar esta pieza partiría la colmena en dos', noQueen: 'Pon tu reina antes de mover', stuck: 'Esta pieza no tiene adónde ir', covered: 'Un escarabajo está encima de esta pieza',
         pQ: 'Reina', pB: 'Escarabajo', pG: 'Saltamontes', pS: 'Araña', pA: 'Hormiga',
         zoomIn: 'Acercar', zoomOut: 'Alejar', fitBoard: 'Ver toda la colmena', turnsL: 'Turnos',
-        rules: 'Cada jugador tiene once piezas: una reina, dos escarabajos, tres saltamontes, dos arañas y tres hormigas. En tu turno pones una pieza de tu bandeja o mueves una de las tuyas. No hay tablero: las propias piezas forman la colmena, y nunca debe partirse en dos. Una pieza nueva debe tocar tus piezas y ninguna del rival (las dos primeras piezas de la partida solo se tocan entre sí). Tu reina debe entrar como muy tarde con tu cuarta pieza, y nada se mueve antes. La reina avanza una casilla. El escarabajo avanza una casilla y puede subirse a la colmena; la pieza que queda debajo no puede moverse. El saltamontes salta en línea recta sobre una o más piezas hasta la primera casilla vacía. La araña se desliza exactamente tres casillas, la hormiga todo lo que quiera. Una pieza que se desliza no cabe por un hueco con piezas a ambos lados. Rodea la reina rival por sus seis lados para ganar; si las dos reinas quedan rodeadas a la vez, es empate. Quien no tiene jugada legal pasa.',
+        rules: 'Cada jugador tiene once piezas: una reina, dos escarabajos, tres saltamontes, dos arañas y tres hormigas. En tu turno pones una pieza de tu bandeja o mueves una de las tuyas. No hay tablero: las propias piezas forman la colmena, y nunca debe partirse en dos. Una pieza nueva debe tocar tus piezas y ninguna del rival (las dos primeras piezas de la partida solo se tocan entre sí). Tu reina debe entrar como muy tarde con tu cuarta pieza, y nada se mueve antes. La reina avanza una casilla. El escarabajo avanza una casilla y puede subirse a la colmena; la pieza que queda debajo no puede moverse. El saltamontes salta en línea recta sobre una o más piezas hasta la primera casilla vacía. La araña se desliza exactamente tres casillas, la hormiga todo lo que quiera. Una pieza que se desliza no cabe por un hueco con piezas a ambos lados. Rodea la reina rival por sus seis lados para ganar; si las dos reinas quedan rodeadas a la vez, es empate. Quien no tiene jugada legal pasa. La misma posición por tercera vez, o una partida que llega a 120 turnos, es empate.',
         kCursor: 'Moverse entre casillas', kGo: 'Elegir o jugar en la casilla', kPick: 'Elegir una pieza de la bandeja', kEsc: 'Cancelar la selección', kZoom: 'Acercar y alejar',
         tutTitle0: 'Tu primera jugada', tutText0: 'En tu turno, toca una pieza de tu bandeja y luego una casilla iluminada para ponerla allí. Más adelante también puedes tocar una de tus piezas del tablero para moverla.',
         tutTitle1: 'Rodea a la reina', tutText1: 'Rodea a la reina rival por sus seis lados. Cuentan las piezas de los dos colores.',
@@ -656,7 +726,7 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
   function newGame(o) {
     stop();
     var daily = o.daily || null;
-    G = { mode: daily ? 'bot' : o.mode, level: daily ? 'medium' : o.level, daily: daily, S: E.newGame(), hist: [], startedAt: Date.now(), done: false };
+    G = { mode: daily ? 'bot' : o.mode, level: daily ? 'medium' : o.level, daily: daily, S: E.newGame(), hist: [], startedAt: C.now(), done: false };
     // the day's game opens with the same two pieces for everyone, then it is your move
     if (daily) E.dailyOpening(C.daily('apiary', daily).rng).forEach(function (m) { E.apply(G.S, m); });
     else { prefs.mode = o.mode; prefs.level = o.level; ctx.store.set('prefs', prefs); }
@@ -758,6 +828,8 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
       if (G.level === 'hard') C.achievements.unlock('ap-hard');
       if (beetleOnQueen(S)) C.achievements.unlock('ap-beetle');
     }
+    // #1367: a draw says why, so a long game that just stops is not a mystery
+    var why = !draw ? null : S.end === 'repeat' ? C.t('drawRep') : S.end === 'cap' ? C.t('drawCap', { n: C.num(E.CAP / 2) }) : C.t('drawQueens');
     var title = draw ? C.t('drawT') : vsBot ? (won ? C.t('won') : C.t('lost')) : C.t('playerWon', { n: pname(S.winner) });
     if (G.daily) {
       var first = C.stats.daily('apiary', G.daily, { label: title, win: won });
@@ -767,10 +839,10 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
     setTimeout(function () {
       ctx.finish({
         won: vsBot ? won : null,
-        title: title,
-        timeMs: Date.now() - G.startedAt, coins: coins, points: points,
+        title: title, note: why,
+        timeMs: C.now() - G.startedAt, coins: coins, points: points,
         lines: [{ label: C.t('turnsL'), value: C.num(Math.ceil(S.plies / 2)) }],
-        shareText: 'چوگان · زنبورستان' + (G.daily ? ('\nروزانه ' + G.daily) : '') + '\n' + title,
+        shareText: 'چوگان · زنبورستان' + (G.daily ? ('\nروزانه ' + G.daily) : '') + '\n' + title + (why ? '\n' + why : ''),
         paint: cardPaint(),
         onAgain: G.daily ? null : function () { newGame(current()); }
       });
@@ -781,7 +853,7 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
 
   ctx.autosave(function () {
     if (!G || G.done || !G.hist.length) return { inProgress: false };
-    return { g: { mode: G.mode, level: G.level, daily: G.daily, S: G.S, elapsed: Date.now() - G.startedAt } };
+    return { g: { mode: G.mode, level: G.level, daily: G.daily, S: G.S, elapsed: C.now() - G.startedAt } };
   });
   function save() { ctx.save(); }
   function validSave(sv) {
@@ -789,7 +861,9 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
     return !!(g && MODES.indexOf(g.mode) >= 0 && E.LEVELS.indexOf(g.level) >= 0 && E.valid(g.S) && g.S.winner < 0);
   }
   function restore(g) {
-    G = { mode: g.mode, level: g.level, daily: g.daily || null, S: g.S, hist: [], startedAt: Date.now() - (g.elapsed || 0), done: false };
+    // a save from before #1367 has no position history: it starts from the position saved
+    if (!g.S.seen) g.S.seen = [E.posHash(g.S)];
+    G = { mode: g.mode, level: g.level, daily: g.daily || null, S: g.S, hist: [], startedAt: C.now() - (g.elapsed || 0), done: false };
     turnStart();
     render();
     maybeBot();
@@ -1107,8 +1181,19 @@ if (typeof module !== 'undefined') module.exports = ApiaryEngineFactory;
     var line = isBot(t) ? C.t('thinking') : hint || (sel ? (E.mustQueen(S, t) ? C.t('qMust') : C.t('pickDest')) : C.t('yourMove'));
     if (G.mode === 'two') line = C.t('turnOf', { n: pname(t) }) + ' · ' + line;
     status.appendChild(el('span', { text: line }));
+    // #1367: a draw by repetition or by length is announced a little before it comes
+    var warn = drawWarnText(S);
+    if (warn) status.appendChild(el('span', { class: 'ap-warn', text: warn }));
   }
   function render() { renderTop(); renderSide(); draw(); }
+  // the last WARN_TURNS turns before the length cap count down
+  var WARN_TURNS = 10;
+  function drawWarnText(S) {
+    var w = E.drawWarn(S);
+    if (w.repeats >= E.REPEAT - 1) return C.t('repWarn');
+    if (w.left <= WARN_TURNS * 2) return C.t('capWarn', { n: C.num(Math.ceil(w.left / 2)) });
+    return '';
+  }
 
   function say(key) {
     hint = C.t(key);

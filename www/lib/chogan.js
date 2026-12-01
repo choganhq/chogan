@@ -2127,6 +2127,10 @@
     { id: 'pi-hard',     icon: 'crown',    fa: 'خونسرد',              en: 'Cool head',         dfa: 'در پاس دست‌کم سه ربات سخت را بردی', den: 'Beat three or more hard bots at Pass It', zh: '冷静头脑', dzh: '在传下去中战胜至少三个困难机器人', de: 'Kühler Kopf', dde: 'Besiege bei Gib weiter drei oder mehr schwere Bots', es: 'Cabeza fría', des: 'Vence a tres o más bots difíciles en Pásala', pl: 'Zimna krew', dpl: 'Pokonaj co najmniej trzy trudne boty w Podaj dalej', fr: 'Sang-froid', dfr: 'Bats au moins trois bots difficiles à Fais passer', ar: 'أعصاب باردة', dar: 'اهزم ثلاثة روبوتات صعبة أو أكثر في مرّرها', hi: 'ठंडा दिमाग़', dhi: 'आगे बढ़ाओ में तीन या ज़्यादा कठिन बॉट को हराएँ', ru: 'Холодная голова', dru: 'Обыграйте трёх или больше сложных ботов в «Передай»', pt: 'Cabeça fria', dpt: 'Vença três ou mais robôs difíceis no Passa Adiante' },
     { id: 'pi-run',      icon: 'star',     fa: 'نردبان بلند',         en: 'Long ladder',       dfa: 'در پاس چهار کارت پشت سر هم جمع کردی', den: 'End a game of Pass It with a run of four cards or more', zh: '长梯子', dzh: '在传下去中以四张或更多连号结束一局', de: 'Lange Leiter', dde: 'Beende Gib weiter mit einer Reihe von vier oder mehr Karten', es: 'Escalera larga', des: 'Termina Pásala con una escalera de cuatro cartas o más', pl: 'Długa drabina', dpl: 'Zakończ Podaj dalej z ciągiem co najmniej czterech kart', fr: 'Longue échelle', dfr: 'Finis Fais passer avec une suite de quatre cartes ou plus', ar: 'سلّم طويل', dar: 'أنهِ مرّرها بسلسلة من أربع أوراق أو أكثر', hi: 'लंबी सीढ़ी', dhi: 'आगे बढ़ाओ को चार या ज़्यादा लगातार पत्तों के साथ ख़त्म करें', ru: 'Длинная лестница', dru: 'Закончите «Передай» с рядом из четырёх или больше карт', pt: 'Escada longa', dpt: 'Termine o Passa Adiante com uma sequência de quatro cartas ou mais' },
     { id: 'pi-daily',    icon: 'calendar', fa: 'هر روز یک پاس',       en: 'A pass a day',      dfa: 'پاس روزانه را تا آخر بازی کردی', den: 'Finish the daily Pass It', zh: '每日一传', dzh: '完成每日传下去', de: 'Täglich weiter', dde: 'Spiel Gib weiter des Tages zu Ende', es: 'Un pase al día', des: 'Termina la Pásala del día', pl: 'Podanie dnia', dpl: 'Dokończ codzienne Podaj dalej', fr: 'Une passe par jour', dfr: 'Termine le Fais passer du jour', ar: 'تمريرة كل يوم', dar: 'أكمل مرّرها اليومية', hi: 'रोज़ एक पास', dhi: 'रोज़ाना आगे बढ़ाओ पूरा करें', ru: 'Пас дня', dru: 'Доиграйте задание дня «Передай»', pt: 'Um passe por dia', dpt: 'Termine o Passa Adiante diário' },
+    { id: 'py-win',      icon: 'medal',    fa: 'تا ریگ بیابان',       en: 'Down to the Sand',  dfa: 'یک هرم را تا کارت آخر پاک کردی', den: 'Clear a whole Pyramid', zh: '直到黄沙', dzh: '清空一整座金字塔', de: 'Bis auf den Sand', dde: 'Räume eine ganze Pyramide ab', es: 'Hasta la arena', des: 'Despeja una Pirámide entera', pl: 'Aż do piasku', dpl: 'Oczyść całą Piramidę', fr: 'Jusqu’au sable', dfr: 'Vide une Pyramide entière', ar: 'حتى الرمال', dar: 'أفرغ هرمًا كاملًا', hi: 'रेत तक', dhi: 'पूरा पिरामिड साफ़ करें', ru: 'До самого песка', dru: 'Разберите всю Пирамиду', pt: 'Até a areia', dpt: 'Limpe uma Pirâmide inteira' },
+    { id: 'py-clean',    icon: 'star',     fa: 'آسمان صاف',           en: 'Clear Sky',         dfa: 'هرم را بی برگرداندن هیچ حرکتی پاک کردی', den: 'Clear a Pyramid without undoing a move', zh: '晴空', dzh: '不撤销任何一步清空金字塔', de: 'Klarer Himmel', dde: 'Räume eine Pyramide ab, ohne einen Zug zurückzunehmen', es: 'Cielo despejado', des: 'Despeja una Pirámide sin deshacer ningún movimiento', pl: 'Czyste niebo', dpl: 'Oczyść Piramidę bez cofania ruchów', fr: 'Ciel dégagé', dfr: 'Vide une Pyramide sans annuler un seul coup', ar: 'سماء صافية', dar: 'أفرغ الهرم دون التراجع عن أي نقلة', hi: 'साफ़ आसमान', dhi: 'एक भी चाल वापस लिए बिना पिरामिड साफ़ करें', ru: 'Чистое небо', dru: 'Разберите Пирамиду, не отменив ни одного хода', pt: 'Céu limpo', dpt: 'Limpe uma Pirâmide sem desfazer nenhuma jogada' },
+    { id: 'py-one',      icon: 'crown',    fa: 'یک‌نفس',              en: 'One Pass',          dfa: 'هرم را بی برگرداندن دسته پاک کردی', den: 'Clear a Pyramid without turning the stock over', zh: '一轮通关', dzh: '不重新翻牌堆就清空金字塔', de: 'Ein Durchgang', dde: 'Räume eine Pyramide ab, ohne den Stapel umzudrehen', es: 'Una vuelta', des: 'Despeja una Pirámide sin dar la vuelta al mazo', pl: 'Jedno przejście', dpl: 'Oczyść Piramidę bez odwracania stosu', fr: 'Un seul passage', dfr: 'Vide une Pyramide sans retourner le talon', ar: 'دورة واحدة', dar: 'أفرغ الهرم دون قلب المخزون', hi: 'एक ही चक्कर', dhi: 'गड्डी पलटे बिना पिरामिड साफ़ करें', ru: 'За один проход', dru: 'Разберите Пирамиду, не переворачивая колоду', pt: 'Uma só volta', dpt: 'Limpe uma Pirâmide sem virar o monte' },
+    { id: 'py-daily',    icon: 'calendar', fa: 'هرم هر روز',          en: 'Daily Pyramid',     dfa: 'هرم روزانه را پاک کردی', den: 'Clear the daily Pyramid', zh: '每日金字塔', dzh: '清空每日金字塔', de: 'Pyramide des Tages', dde: 'Räume die Tagespyramide ab', es: 'Pirámide del día', des: 'Despeja la Pirámide del día', pl: 'Piramida dnia', dpl: 'Oczyść codzienną Piramidę', fr: 'Pyramide quotidienne', dfr: 'Vide la Pyramide du jour', ar: 'هرم كل يوم', dar: 'أفرغ الهرم اليومي', hi: 'रोज़ का पिरामिड', dhi: 'रोज़ का पिरामिड साफ़ करें', ru: 'Пирамида дня', dru: 'Разберите Пирамиду дня', pt: 'Pirâmide do dia', dpt: 'Limpe a Pirâmide do dia' },
     { id: 'ap-win',      icon: 'trophy',   fa: 'زنبوردار', en: 'Beekeeper', dfa: 'در زنبورستان ملکه‌ی ربات را محاصره کردی', den: 'Surround the bot’s queen in Apiary', zh: '养蜂人', dzh: '在蜂场中围住电脑的蜂后', de: 'Imker', dde: 'Umzingle in Bienenstand die Königin des Bots', es: 'Apicultor', des: 'Rodea a la reina del bot en Colmenar', pl: 'Pszczelarz', dpl: 'Otocz królową bota w Pasiece', fr: 'Apiculteur', dfr: 'Entoure la reine du robot au Rucher', ar: 'النحّال', dar: 'حاصر ملكة الروبوت في المنحل', hi: 'मधुमक्खी पालक', dhi: 'मधुवाटिका में बॉट की रानी को घेरें', ru: 'Пчеловод', dru: 'Окружите матку бота в «Пасеке»', pt: 'Apicultor', dpt: 'Cerque a rainha do robô no Apiário' },
     { id: 'ap-hard',     icon: 'crown',    fa: 'ژله‌ی شاهی', en: 'Royal jelly', dfa: 'در زنبورستان ربات سخت را بردی', den: 'Beat the hard bot in Apiary', zh: '蜂王浆', dzh: '在蜂场中战胜困难电脑', de: 'Gelée royale', dde: 'Besiege in Bienenstand den schweren Bot', es: 'Jalea real', des: 'Gana al bot difícil en Colmenar', pl: 'Mleczko pszczele', dpl: 'Pokonaj trudnego bota w Pasiece', fr: 'Gelée royale', dfr: 'Bats le robot difficile au Rucher', ar: 'غذاء الملكات', dar: 'اهزم الروبوت الصعب في المنحل', hi: 'रॉयल जेली', dhi: 'मधुवाटिका में कठिन बॉट को हराएँ', ru: 'Маточное молочко', dru: 'Победите сложного бота в «Пасеке»', pt: 'Geleia real', dpt: 'Vença o robô difícil no Apiário' },
     { id: 'ap-beetle',   icon: 'shield',   fa: 'تاج سوسک', en: 'Beetle crown', dfa: 'در زنبورستان با سوسکی روی ملکه‌ی ربات ببر', den: 'Win in Apiary with your beetle on top of the bot’s queen', zh: '甲虫王冠', dzh: '在蜂场中让你的甲虫压在电脑蜂后上时获胜', de: 'Käferkrone', dde: 'Gewinne in Bienenstand mit deinem Käfer auf der Königin des Bots', es: 'Corona de escarabajo', des: 'Gana en Colmenar con tu escarabajo sobre la reina del bot', pl: 'Korona żuka', dpl: 'Wygraj w Pasiece z żukiem na królowej bota', fr: 'Couronne du scarabée', dfr: 'Gagne au Rucher avec ton scarabée sur la reine du robot', ar: 'تاج الخنفساء', dar: 'افز في المنحل وخنفساؤك فوق ملكة الروبوت', hi: 'भृंग का ताज', dhi: 'मधुवाटिका में अपना भृंग बॉट की रानी पर रखकर जीतें', ru: 'Жучья корона', dru: 'Победите в «Пасеке», когда ваш жук сидит на матке бота', pt: 'Coroa de besouro', dpt: 'Vença no Apiário com seu besouro em cima da rainha do robô' },
@@ -2210,7 +2214,7 @@
     tw: 'towerup', dom: 'dominoes', ws: 'watersort', fb: 'football', wg: 'wrigglers', tri: 'trio',
     fr: 'fourrow', pk: 'peak', tr: 'territories', pw: 'pipes', db: 'doubles', sk: 'storekeeper',
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
-    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit',
+    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };
@@ -3692,6 +3696,9 @@
   };
 
   ui.modal = function (o) {
+    var reads = readingNext;
+    readingNext = false;
+    if (reads) readingOpen();
     var scrim = el('div', { class: 'ch-scrim', role: 'dialog', 'aria-modal': 'true' });
     var box = el('div', { class: 'ch-modal' });
     if (o.title || o.closeButton) {
@@ -3724,7 +3731,8 @@
       setTimeout(function () { if (scrim.parentNode) scrim.parentNode.removeChild(scrim); }, 110);
       document.removeEventListener('keydown', onKey);
       // از هر مسیری که بسته شد — دکمه، ضربدر، Escape یا کلیک بیرون — یک بار صدا می‌خورد
-      if (o.onClose) o.onClose(via || 'action');
+      // a throwing onClose must not leave the game paused for good (#1366)
+      try { if (o.onClose) o.onClose(via || 'action'); } finally { if (reads) readingClosed(); }
     };
     if (o.actions && o.actions.length) {
       var row = el('div', { class: 'ch-modal__actions' });
@@ -4114,7 +4122,7 @@
     return pad;
   };
 
-  ui.help = function (title, rows) {
+  ui.help = function (title, rows, onClose) {
     var list = el('div', { class: 'ch-list' });
     rows.forEach(function (r) {
       list.appendChild(el('div', { class: 'ch-item' }, [
@@ -4125,12 +4133,13 @@
     return ui.modal({
       title: title,
       body: [list],
-      actions: [{ label: Chogan.t('done'), kind: 'primary' }]
+      actions: [{ label: Chogan.t('done'), kind: 'primary' }],
+      onClose: onClose
     });
   };
 
   // آموزش دو سه صفحه‌ای بار اول. بعداً از دکمه‌ی راهنما در دسترس است.
-  ui.tutorial = function (pages, onDone) {
+  ui.tutorial = function (pages, onDone, onClose) {
     var i = 0;
     var art = el('div', { class: 'ch-tut__art' });
     var h = el('h2', { class: 'ch-center' });
@@ -4181,7 +4190,8 @@
       ],
       dismissable: false,
       // back skips the tips, as the Skip button on the first card does
-      onBack: done
+      onBack: done,
+      onClose: onClose
     });
     var btns = m.box.querySelectorAll('.ch-modal__actions .ch-btn');
     leftBtn = btns[0]; nextBtn = btns[1];
@@ -4732,20 +4742,45 @@
   Chogan.onPause = function (fn) { pauseHooks.push(fn); };
   Chogan.onResume = function (fn) { resumeHooks.push(fn); };
 
+  // #1378: 37 games timed a game with Date.now() and had no pause hook, so their clock ran on
+  // while the rules were open or the app was in the background. Chogan.now() stands still
+  // between a pause and its resume; a game measures play time with it instead.
+  var pausedSince = 0, pausedTotal = 0;
+  Chogan.now = function () { return (pausedSince || Date.now()) - pausedTotal; };
+  function clockStop() { if (!pausedSince) pausedSince = Date.now(); }
+  function clockGo() { if (pausedSince) { pausedTotal += Date.now() - pausedSince; pausedSince = 0; } }
+
   // a page whose data was replaced by an import must not autosave its old game over it
-  function firePause() { if (restoredElsewhere()) return; for (var i = 0; i < pauseHooks.length; i++) { try { pauseHooks[i](); } catch (e) { /* یکی خراب بود بقیه بمانند */ } } }
-  function fireResume() { for (var i = 0; i < resumeHooks.length; i++) { try { resumeHooks[i](); } catch (e) { /* همان */ } } }
+  function firePause() { clockStop(); if (restoredElsewhere()) return; for (var i = 0; i < pauseHooks.length; i++) { try { pauseHooks[i](); } catch (e) { /* یکی خراب بود بقیه بمانند */ } } }
+  function fireResume() { clockGo(); for (var i = 0; i < resumeHooks.length; i++) { try { resumeHooks[i](); } catch (e) { /* همان */ } } }
+
+  // The game clock kept running while the player read the rules (#1366). Help and tips now stop
+  // the game the way the background does; coming back from the background with them still open
+  // does not start it again.
+  var reading = 0;
+  function readingOpen() { reading++; if (reading === 1) firePause(); }
+  function readingClosed() { if (reading > 0 && --reading === 0 && !document.hidden) fireResume(); }
+  // #1366: every game opens its own help with ui.modal from the «?» button, not through
+  // ctx.showHelp, so the window that button opens is marked here and ui.modal counts it.
+  var readingNext = false;
+  function asReading(fn) {
+    return function () { readingNext = true; try { return fn.apply(this, arguments); } finally { readingNext = false; } };
+  }
+  Chogan.reading = function () { return reading > 0; };
 
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { firePause(); audioApi.stopMusic(0.25); }
     else if (restoredElsewhere()) global.location.reload();
-    else { fireResume(); if (state.settings.music && audioReady && music.moodName) audioApi.music(music.moodName); }
+    else { if (!reading) fireResume(); if (state.settings.music && audioReady && music.moodName) audioApi.music(music.moodName); }
   });
   global.addEventListener('pagehide', firePause);
   global.addEventListener('pageshow', function (e) {
     if (!e.persisted) return;
     // back from the cache after an import elsewhere: its scripts hold the old profile
     if (restoredElsewhere()) { global.location.reload(); return; }
+    // pagehide stopped the play clock; not every browser sends a visible visibilitychange after a
+    // restore from the cache, so start it here, or the timer would stand still for good (#1378).
+    if (!document.hidden && !reading) clockGo();
     Chogan.reloadState();
     Chogan.keepAwake.refresh();
     if (Chogan.onRestore) Chogan.onRestore();
@@ -4872,7 +4907,8 @@
           type: 'button',
           'aria-label': o.label
         }, [Chogan.icon(o.icon, 22)]);
-        b.addEventListener('click', function () { Chogan.feedback('tap'); o.onClick(b); });
+        var onClick = o.icon === 'help' ? asReading(o.onClick) : o.onClick;
+        b.addEventListener('click', function () { Chogan.feedback('tap'); onClick(b); });
         bar.appendChild(b);
         return b;
       },
@@ -4894,11 +4930,12 @@
       /* ---- آموزش و راهنما ---- */
       tutorialIfNew: function (pages) {
         if (store.get('tutSeen', false)) return false;
-        ui.tutorial(pages, function () { store.set('tutSeen', true); });
+        readingOpen();
+        ui.tutorial(pages, function () { store.set('tutSeen', true); }, readingClosed);
         return true;
       },
-      showTutorial: function (pages) { ui.tutorial(pages, function () { store.set('tutSeen', true); }); },
-      showHelp: function (rows) { ui.help(Chogan.t('help'), rows); },
+      showTutorial: function (pages) { readingOpen(); ui.tutorial(pages, function () { store.set('tutSeen', true); }, readingClosed); },
+      showHelp: function (rows) { readingOpen(); ui.help(Chogan.t('help'), rows, readingClosed); },
 
       /* ---- پایان یک دور ---- */
       finish: function (o) {

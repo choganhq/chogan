@@ -13,6 +13,8 @@ const { spawnSync, spawn } = require('child_process');
 const { Worker, isMainThread, workerData } = require('worker_threads');
 
 const ROOT = path.join(__dirname, '..');
+// One test run at a time on a machine (#1375)
+if (isMainThread && require.main === module) require('./one-run.js')();
 // زبان‌های اپ، به همان ترتیب جدول LOCALES در هسته
 const LOCALE_CODES = ['fa', 'en', 'zh', 'de', 'es', 'pl', 'fr', 'ar', 'hi', 'ru', 'pt'];
 let failures = 0;
@@ -3519,7 +3521,7 @@ function testLocales() {
       if (c === 'en') continue;
       const d = dict(c);
       if (!d) { ok(c !== 'fa', f + ': دیکشنری ' + c + ' اختیاری است'); continue; }
-      const stray = [...d].filter((k) => !en.has(k));
+      const stray = [...d].filter((k) => !en.has(k) && !(/_(zero|two|few|many)$/.test(k) && en.has(k.replace(/_[a-z]+$/, ''))));
       ok(stray.length === 0, f + ' · ' + c + ': کلید بی‌جفت ندارد' + (stray.length ? ' (' + stray.join(',') + ')' : ''));
     }
   }
@@ -7128,7 +7130,7 @@ function testFitScreen() {
 function testTutorialBack() {
   head('Core: the how-to-play cards go back as well as forward (#598)');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
-  const a = core.indexOf('  ui.tutorial = function (pages, onDone) {'), b = core.indexOf('\n  };\n', a);
+  const a = core.indexOf('  ui.tutorial = function (pages, onDone, onClose) {'), b = core.indexOf('\n  };\n', a);
   ok(a > 0 && b > a, 'ui.tutorial found in the core');
   if (!(a > 0 && b > a)) return;
   const make = () => { const n = { textContent: '', innerHTML: '', kids: [], on: {}, appendChild(k) { n.kids.push(k); }, addEventListener(t, f) { n.on[t] = f; } }; return n; };
@@ -8197,10 +8199,14 @@ function testMenu() {
   const fakeC = {
     stats: { get: () => ({ byGame }) },
     // the label's parameters show too, so a count passed into a template is checked as well (#352)
-    t: (k, p) => '<' + k + '>' + (p && p.n !== undefined ? '(' + p.n + ')' : ''), num: (n) => String(n), time: (n) => 't' + n
+    state: { settings: { lang: 'en' } },
+    t: (k, p) => /_(zero|one|two|few|many|other)$/.test(k) ? k : '<' + k + '>' + (p && p.n !== undefined ? '(' + p.n + ')' : ''), num: (n) => String(n), time: (n) => 't' + n
   };
   let bestLine = () => undefined;
-  try { bestLine = vm.runInNewContext('(function (C) { ' + menu.slice(at, end) + ' return bestLine; })', {})(fakeC); }
+  // plural helper; like C.t, a missing form gives its key (#1371)
+  const countT = (/^  var plural = null[\s\S]*?^  function countT\(many, one, n\) \{.*\}$/m.exec(menu) || [''])[0];
+  ok(countT.length > 0, 'the count helper is found');
+  try { bestLine = vm.runInNewContext('(function (C) { ' + countT + menu.slice(at, end) + ' return bestLine; })', {})(fakeC); }
   catch (e) { ok(false, 'bestLine اجرا نشد: ' + e.message); }
   ok(bestLine({ id: 'new-game' }) === '<winsN>(2)', 'بازی بدون خط مخصوص شمار بردهایش را نشان می‌دهد');
   ok(bestLine({ id: 'no-wins' }) === '<winsN>(0)', 'بازی بی‌برد هم مثل قبلِ نقطه‌بازی «۰ برد» نشان می‌دهد');
