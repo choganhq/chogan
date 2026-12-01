@@ -334,6 +334,7 @@
       if (/^ru\b|^ru-/.test(l)) return 'ru';
       // Brazilian Portuguese; Portugal's pt-PT reads it far more easily than English
       if (/^pt\b|^pt-/.test(l)) return 'pt';
+      if (/^it\b|^it-/.test(l)) return 'it';
       return 'en';
     } catch (e) { return 'fa'; }
   }
@@ -346,7 +347,7 @@
     music: true,
     haptics: true,
     keepAwake: true,     // keep the screen on while a game is open (#1137)
-    seasonal: true,      // menu decorations for Christmas, Yalda, Nowruz, Chinese New Year and Diwali (#1407)
+    seasonal: true,      // menu decorations for Christmas, Yalda, Nowruz, Chinese New Year and Diwali (#1407), Easter, Tirgan, Mid-Autumn and Halloween (#1416)
     cardBack: 'carpet',  // carpet | termeh, shared by every card game (#181)
     cardSpeed: 'normal', // slow | normal | fast: the pace of every card game (#425)
     pinned: [],          // game ids pinned to the top of the menu, in pin order (#193)
@@ -486,7 +487,9 @@
     // Cyrillic, drawn from the bundled Nunito Cyrillic face (#1065); Western digits
     { code: 'ru', label: 'Русский',   dir: 'ltr', tag: 'ru',      date: 'ru-RU' },
     // Brazilian Portuguese (#1091), Latin script, Nunito's Latin face covers its accents
-    { code: 'pt', label: 'Português', dir: 'ltr', tag: 'pt-BR',   date: 'pt-BR' }
+    { code: 'pt', label: 'Português', dir: 'ltr', tag: 'pt-BR',   date: 'pt-BR' },
+    // Italian (#1406), Latin script like Portuguese
+    { code: 'it', label: 'Italiano',  dir: 'ltr', tag: 'it',      date: 'it-IT' }
   ];
   function localeOf(code) {
     for (var i = 0; i < LOCALES.length; i++) if (LOCALES[i].code === code) return LOCALES[i];
@@ -912,6 +915,58 @@
       sun: 'D', mon: 'S', tue: 'T', wed: 'Q', thu: 'Q', fri: 'S', sat: 'S',
       unlocks: 'Temas e personagens', unlockCost: 'Desbloquear', owned: 'Desbloqueado', apply: 'Escolher',
       tutorial: 'Como jogar', gotIt: 'Entendi', stars: 'estrelas'
+    },
+    it: {
+      pnSeat: 'Giocatore {n}', pnRename: 'Nome del giocatore {n}', pnShared: 'Questo nome resta a questo posto in tutti i giochi.',
+      appName: 'Chogan', home: 'Home', daily: 'Del giorno', league: 'Lega',
+      achievements: 'Traguardi', profile: 'Profilo', settings: 'Impostazioni',
+      play: 'Gioca', resume: 'Riprendi', newGame: 'Nuova partita', again: 'Ancora',
+      cardBack: 'Dorso delle carte', backCarpet: 'Tappeto', backTermeh: 'Termeh', cardSpeed: 'Velocità', speedSlow: 'Lenta', speedNormal: 'Normale', speedFast: 'Veloce',
+      seatOne: 'Giocatore 1',
+      menu: 'Menu', back: 'Indietro', undo: 'Annulla', close: 'Chiudi', cancel: 'Annulla', result: 'Risultato', seeBoard: 'Guarda il tavolo',
+      saveImage: 'Salva immagine', copyText: 'Copia testo',
+      updateReady: 'È pronta una nuova versione', updateNow: 'Aggiorna',
+      updRow: 'Aggiornamenti', updCheck: 'Cerca aggiornamenti', updChecking: 'Controllo…', updLatest: 'Hai la versione più recente.', updNew: 'È disponibile una nuova versione.', updFailed: 'Impossibile cercare aggiornamenti. Riprova.', updDownloading: 'La nuova versione si sta ancora scaricando. Riprova tra un minuto.',
+      updStore: 'Apri la pagina dello store', updStoreNote: 'Questa è la versione installata. Apri la pagina dell’app per vedere se ce n’è una più recente.',
+      installReady: 'Installa Chogan come app', installNow: 'Installa',
+      confirm: 'Conferma', done: 'OK', next: 'Avanti', skip: 'Salta',
+      start: 'Inizia', pause: 'Pausa', resumeGame: 'Riprendi', restart: 'Ricomincia',
+      quit: 'Torna al menu', help: 'Aiuto', share: 'Condividi', copied: 'Copiato negli appunti', imageSaved: 'Salvata nella galleria',
+      best: 'Record', score: 'Punti', time: 'Tempo', coins: 'Monete',
+      newBadge: 'Nuovo', continueBadge: 'Riprendi', todayChallenge: 'Sfida del giorno',
+      todayChallengeSub: 'Un puzzle nuovo ogni giorno, uguale per tutti',
+      won: 'Hai vinto', lost: 'Hai perso', finished: 'Finito',
+      earned: 'Hai guadagnato', weeklyPoints: 'Punti settimanali', tier: 'Divisione',
+      promoted: 'Promosso', demoted: 'Retrocesso', stayed: 'Divisione mantenuta',
+      bronze: 'Bronzo', silver: 'Argento', gold: 'Oro', diamond: 'Diamante', legend: 'Leggenda',
+      seasonEnds: 'La stagione finisce tra', days: 'g', hours: 'h', minutes: 'min',
+      rank: 'Posizione', points: 'Punti', you: 'Tu',
+      playIn: 'Play Games: {name}', playOut: 'Play Games: accesso non effettuato', playSignIn: 'Accedi',
+      offlineRivals: 'Rivali offline, generati su questo dispositivo',
+      playBoard: 'Classifica settimanale', playBoardIn: 'Giocatori reali su Google Play Games. I tuoi punti della settimana vengono inviati lì.', playBoardOut: 'Accedi a Play Games per vedere i giocatori reali.', playSeeAll: 'Vedi tutto in Play Games', playBoardEmpty: 'Ancora nessun punteggio questa settimana.',
+      streak: 'Serie', dayStreak: 'giorni di fila', locked: 'Bloccato',
+      unlockedAt: 'Sbloccato', totalPlays: 'Partite', playTime: 'Tempo di gioco', thisWeek: 'Questa sett.', lastWeek: 'Sett. scorsa', weekMinutes: 'Tempo di gioco (min)', weekWins: 'Vittorie', weekDays: 'Giorni di gioco', weekGames: 'Giochi diversi',
+      language: 'Lingua', theme: 'Tema', themeAuto: 'Automatico', themeLight: 'Chiaro', themeDark: 'Scuro', motion: 'Animazioni', motionAuto: 'Automatiche', motionOn: 'Attive', motionOff: 'Disattivate',
+      colors: 'Colori', colorsDefault: 'Predefiniti', colorsPaper: 'Carta calda', colorsSlate: 'Ardesia fredda', colorsForest: 'Foresta', colorsRose: 'Rosa', colorsContrast: 'Alto contrasto',
+      pattern: 'Sfondo del menu', patternNone: 'Tinta unita', patternDots: 'Pois', patternStripes: 'Righe', patternLattice: 'Graticcio', patternGrid: 'Griglia', patternWaves: 'Onde', patternRings: 'Anelli',
+      sfx: 'Effetti sonori', music: 'Musica', haptics: 'Vibrazione', keepAwake: 'Schermo sempre acceso',
+      resetGame: 'Cancella i dati del gioco', resetAsk: 'Cancellare tutti i dati di questo gioco?',
+      resetWarn: 'L’operazione non si può annullare.', resetDone: 'Cancellato',
+      about: 'Informazioni', version: 'Versione', source: 'Codice sorgente', commitHash: 'commit', license: 'Licenza',
+      issuesList: 'Segnalazioni e proposte', reportForm: 'Segnala un problema o un’idea', reportNote: 'Il nostro modulo si apre nel browser e ci invia la tua segnalazione o idea.',
+      aboutText: 'Gratis, open source, senza pubblicità né tracciamento, completamente offline.',
+      appNamePlus: 'Chogan Plus', aboutTextPlus: 'Gratis, senza pubblicità né acquisti in-app. Tutti i giochi funzionano anche offline.',
+      name: 'Nome', country: 'Paese', optional: 'facoltativo',
+      hint: 'Suggerimento', hints: 'Suggerimenti', notEnoughCoins: 'Monete insufficienti', hintUsed: 'Suggerimento usato',
+      coinsEarned: 'monete guadagnate', playToEarn: 'Gioca una partita per guadagnare monete',
+      keyboard: 'Tastiera', difficulty: 'Difficoltà',
+      fullscreen: 'Schermo intero', exitFullscreen: 'Esci da schermo intero',
+      easy: 'Facile', medium: 'Medio', hard: 'Difficile', expert: 'Esperto',
+      today: 'Oggi', dailyDone: 'Fatta oggi', dailyOpen: 'Non ancora giocata',
+      emptyDaily: 'Niente registrato in questo giorno', noAchievements: 'Ancora nessun traguardo',
+      sun: 'D', mon: 'L', tue: 'M', wed: 'M', thu: 'G', fri: 'V', sat: 'S',
+      unlocks: 'Temi e personaggi', unlockCost: 'Sblocca', owned: 'Sbloccato', apply: 'Scegli',
+      tutorial: 'Come si gioca', gotIt: 'Ho capito', stars: 'stelle'
     },
     zh: {
       pnSeat: '玩家{n}', pnRename: '玩家{n}的名字', pnShared: '这个名字会在所有游戏中用于这个座位。',
