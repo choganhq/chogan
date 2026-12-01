@@ -49,10 +49,10 @@ module.exports = function (T) {
 
   function testItalian() {
     head('Italian (#1406)');
-    ok(LOCALE_CODES[LOCALE_CODES.length - 1] === 'it', 'it is the last of the test languages');
+    ok(LOCALE_CODES.includes('it'), 'it is one of the test languages');
     const core = T.awardCore();
     const table = (core.match(/var LOCALES = \[([\s\S]*?)\];/) || [])[1] || '';
-    ok(/\{ code: 'it', label: 'Italiano',\s+dir: 'ltr', tag: 'it',\s+date: 'it-IT' \}\s*$/.test(table), 'LOCALES lists Italian last, left to right, it-IT dates');
+    ok(/\{ code: 'it', label: 'Italiano',\s+dir: 'ltr', tag: 'it',\s+date: 'it-IT' \}/.test(table), 'LOCALES lists Italian, left to right, it-IT dates');
     const fn = (core.match(/function deviceLang\(\)[\s\S]*?\n  \}/) || [])[0];
     ok(!!fn, 'deviceLang found');
     if (fn) {
@@ -89,7 +89,7 @@ module.exports = function (T) {
 
     const ach = core.split('\n').filter((l) => /^\s*\{ id: '[^']+',.*den: '/.test(l));
     ok(ach.length > 200, 'awards read (' + ach.length + ')');
-    const noIt = ach.filter((l) => !/ dpt: '[^']+', it: '[^']+', dit: '[^']+' \},?$/.test(l)).map((l) => l.match(/id: '([^']+)'/)[1]);
+    const noIt = ach.filter((l) => !/ dpt: '[^']+', it: '[^']+', dit: '[^']+'(, el: '[^']+', del: '[^']+')? \},?$/.test(l)).map((l) => l.match(/id: '([^']+)'/)[1]);
     ok(!noIt.length, 'every award has an Italian title and description' + (noIt.length ? ' (' + noIt.slice(0, 8).join(',') + ')' : ''));
     const itTitles = ach.map((l) => (l.match(/ it: '([^']+)'/) || [])[1]).filter(Boolean);
     ok(new Set(itTitles).size === itTitles.length, 'no two awards share an Italian title');

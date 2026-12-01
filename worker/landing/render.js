@@ -7,7 +7,7 @@ import SHOTS from './shots-data.js';
 
 export const ORIGIN = 'https://playchogan.com';
 export const APP = 'https://choganhq.github.io/chogan';
-export const CODES = ['fa', 'en', 'zh', 'de', 'es', 'pl', 'fr', 'ar', 'hi', 'ru', 'pt', 'it'];
+export const CODES = ['fa', 'en', 'zh', 'de', 'es', 'pl', 'fr', 'ar', 'hi', 'ru', 'pt', 'it', 'el'];
 
 // locale, direction, title (with the keywords people search for), description (about 150 characters)
 // and the alt text of the social card, per language. Persian and English live in the HTML itself.
@@ -48,6 +48,9 @@ export const LANGS = {
   it: ['it_IT', 'ltr', 'Chogan — minigiochi gratis e offline: sudoku, scacchi, Hokm',
     'Chogan è un’app gratuita e open source con giochi brevi e offline: sudoku, scacchi, backgammon, Hokm e decine di altri. Senza pubblicità né acquisti.',
     'Chogan, piccoli giochi che si possono finire'],
+  el: ['el_GR', 'ltr', 'Chogan — δωρεάν παιχνίδια offline: sudoku, σκάκι, Hokm',
+    'Το Chogan είναι δωρεάν εφαρμογή ανοιχτού κώδικα με σύντομα παιχνίδια offline: sudoku, σκάκι, τάβλι, Hokm και δεκάδες ακόμα. Χωρίς διαφημίσεις ή αγορές.',
+    'Chogan, μικρά παιχνίδια που τελειώνουν'],
 };
 
 export const pageUrl = (l) => ORIGIN + '/' + l + '/';
