@@ -135,5 +135,14 @@ module.exports = function (T) {
       ok(/(?:var TUT =|return) \[\s*\{ title: C\.t\('tutTitle0'\), text: C\.t\('tutText0'\)/.test(html), g + ': it is the first card shown');
     }
   }
-  return { testFirstMoveTutorialsRound13, testFirstMoveTutorialsRound12, testFirstMoveTutorialsRound11, testFirstMoveTutorialsRound10, testFirstMoveTutorialsRound9, testFirstMoveTutorialsRound8, testFirstMoveTutorialsRound7, testFirstMoveTutorialsRound6, testFirstMoveTutorialsRound5, testGoTutorialStart, testFirstMoveTutorials, testFirstMoveTutorialsRound3, testFirstMoveTutorialsRound4 };
+  // #1060 round 14: Peg Solitaire, Dots and Boxes and Echo named no first tap
+  function testFirstMoveTutorialsRound14() {
+    head('Peg Solitaire, Dots and Boxes, Echo tutorials start with the first move (#1060)');
+    for (const g of ['peg', 'dots', 'simon']) {
+      const html = fs.readFileSync(path.join(ROOT, 'www/games', g, 'index.html'), 'utf8');
+      ok((html.match(/tutTitle0: '(?:[^'\\]|\\.)+', tutText0: '(?:[^'\\]|\\.)+'/g) || []).length === CODES.length, g + ': the first card exists in every language');
+      ok(/(?:var TUT =|return) \[\s*\{ title: C\.t\('tutTitle0'\), text: C\.t\('tutText0'\)/.test(html), g + ': it is the first card shown');
+    }
+  }
+  return { testFirstMoveTutorialsRound14, testFirstMoveTutorialsRound13,testFirstMoveTutorialsRound12, testFirstMoveTutorialsRound11, testFirstMoveTutorialsRound10, testFirstMoveTutorialsRound9, testFirstMoveTutorialsRound8, testFirstMoveTutorialsRound7, testFirstMoveTutorialsRound6, testFirstMoveTutorialsRound5, testGoTutorialStart, testFirstMoveTutorials, testFirstMoveTutorialsRound3, testFirstMoveTutorialsRound4 };
 };
