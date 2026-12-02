@@ -3697,6 +3697,9 @@
 
   var ui = {};
 
+  // a game's own button whose window should pause the game (Star Raid's stage picker, #1446)
+  ui.asReading = function (fn) { return asReading(fn); };
+
   ui.toastHost = function () {
     var h = $('.ch-toasts');
     if (!h) { h = el('div', { class: 'ch-toasts', role: 'status', 'aria-live': 'polite' }); document.body.appendChild(h); }
@@ -3891,9 +3894,10 @@
   };
 
   ui.modal = function (o) {
-    // #1446: Tile Tunes' tiles kept falling behind its settings window; every game titles that
-    // window with the core's «settings» string, so it pauses the game like help does
-    var reads = readingNext || o.title === Chogan.t('settings');
+    // #1446: Tile Tunes' tiles kept falling behind its settings window. A gear window pauses the
+    // game like help does: most games title it with the core's «settings», a few with their own
+    // «settingsT» (Shogi's bot kept thinking behind it); others open theirs through ui.asReading
+    var reads = readingNext || o.title === Chogan.t('settings') || o.title === Chogan.t('settingsT');
     readingNext = false;
     if (reads) readingOpen();
     var scrim = el('div', { class: 'ch-scrim', role: 'dialog', 'aria-modal': 'true' });

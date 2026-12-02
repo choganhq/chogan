@@ -36,13 +36,16 @@ module.exports = function (T) {
     ok(/var onClick = o\.icon === 'help' \? asReading\(o\.onClick\) : o\.onClick;/.test(src), 'the game bar\'s help button opens its window as reading');
     ok(/ui\.modal = function \(o\) \{\n(?:\s*\/\/[^\n]*\n)*\s*var reads = readingNext(?: \|\| [^;\n]*)?;\n\s*readingNext = false;\n\s*if \(reads\) readingOpen\(\);/.test(src)
       && /try \{ if \(o\.onClose\) o\.onClose\(via \|\| 'action'\); \} finally \{ if \(reads\) readingClosed\(\); \}/.test(src), 'a window opened from the help button pauses until it closes');
-    // #1446: Tile Tunes' tiles kept falling behind its settings window. A game's settings
-    // (gear) window pauses it like help does; every game titles that window with the core's
-    // «settings» string, so the core can tell it apart without a change in any game.
-    ok(/var reads = readingNext \|\| o\.title === Chogan\.t\('settings'\);/.test(src), 'a settings window pauses the game until it closes');
-    const withSettings = T.games().filter((g) => /C\.t\('settings'\)/.test(fs.readFileSync(path.join(ROOT, 'www/games', g.id, 'index.html'), 'utf8')));
-    const untitled = withSettings.filter((g) => !/title: C\.t\('settings'\)/.test(fs.readFileSync(path.join(ROOT, 'www/games', g.id, 'index.html'), 'utf8'))).map((g) => g.id);
-    ok(withSettings.length >= 40 && !untitled.length, 'every game with settings (' + withSettings.length + ') titles its window with the core string (' + untitled.join(', ') + ')');
+    // #1446: Tile Tunes' tiles kept falling behind its settings window, Shogi's bot kept
+    // thinking behind its «settingsT» window and Star Raid ran on behind its stage picker. A
+    // game's gear window pauses it like help does: the core knows the «settings» and
+    // «settingsT» titles, and any other gear window opens through ui.asReading.
+    ok(/var reads = readingNext \|\| o\.title === Chogan\.t\('settings'\) \|\| o\.title === Chogan\.t\('settingsT'\);/.test(src), 'a settings window pauses the game until it closes');
+    ok(/ui\.asReading = function \(fn\) \{ return asReading\(fn\); \};/.test(src), 'a game can open its own window as reading');
+    const geared = T.games().map((g) => [g.id, fs.readFileSync(path.join(ROOT, 'www/games', g.id, 'index.html'), 'utf8')])
+      .filter(([, h]) => /C\.icon\('gear'|icon: 'gear'/.test(h));
+    const unpaused = geared.filter(([, h]) => !(/ui\.modal\(\{\s*title: C\.t\('settingsT?'\)/.test(h) || /C\.ui\.asReading\(/.test(h))).map(([id]) => id);
+    ok(geared.length >= 50 && !unpaused.length, 'every game with a gear (' + geared.length + ') opens a window that pauses it' + (unpaused.length ? '; not ' + unpaused.join(', ') : ''));
     const fnSrc = (/\n  function asReading\(fn\) \{[^]*?\n  \}\n/.exec(src) || [''])[0];
     const sb2 = { readingNext: false };
     vm.createContext(sb2);
