@@ -42,6 +42,13 @@
   .pw-cell--bad { animation: pw-shake 300ms var(--ease); }
   .pw-cell:focus-visible { outline: 3px solid var(--game, var(--c-accent)); outline-offset: -4px; z-index: 1; }
   .pw-board--done .pw-cell { cursor: default; }
+  /* #1445: a wrapping board has no wall, so its frame is broken into water-blue dashes,
+     and the pipes that cross the edge are seen to run into it */
+  .pw-board--wrap { border-style: dashed; border-color: var(--pw-water); }
+  .pw-wrapbadge { gap: 4px; }
+  .pw-wrapmark { font-weight: 800; }
+  .pw-setrow { flex-wrap: nowrap; }
+  .pw-setrow .ch-item__label { flex: 1 1 0; min-width: 0; }
   .pw-board--done .pw-cell .w { animation: pw-wave 640ms var(--ease) both; animation-delay: var(--d, 0ms); }
   @keyframes pw-wave { 0%, 100% { filter: none; } 40% { filter: brightness(1.45); } }
   @keyframes pw-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-6%); } 75% { transform: translateX(6%); } }
@@ -74,9 +81,24 @@ function PipesEngineFactory() {
   function degree(m) { var k = 0; for (var i = 0; i < 4; i++) if (m & DIRS[i]) k++; return k; }
   // how many turns bring a tile back to itself: a straight pipe looks the same after two
   function period(m) { return rot(m, 1) === m ? 1 : rot(m, 2) === m ? 2 : 4; }
-  function nb(n, i, d) {
+  // `wrap` (#1445): the board is a torus, so a pipe leaving one edge comes in on the
+  // opposite one and there are no walls
+  function nb(n, i, d, wrap) {
     var r = Math.floor(i / n) + (d === N ? -1 : d === S ? 1 : 0), c = i % n + (d === W ? -1 : d === E ? 1 : 0);
+    if (wrap) return ((r + n) % n) * n + (c + n) % n;
     return r < 0 || c < 0 || r >= n || c >= n ? -1 : r * n + c;
+  }
+  // a join that crosses the edge of the board, from tile i on side d
+  function across(n, i, d) {
+    var r = Math.floor(i / n), c = i % n;
+    return (d === N && r === 0) || (d === S && r === n - 1) || (d === W && c === 0) || (d === E && c === n - 1);
+  }
+  // how many joins of the answer cross an edge: a wrapping board with none would be an
+  // ordinary board with no walls to lean on, so the generator wants some
+  function wraps(n, base) {
+    var k = 0;
+    for (var i = 0; i < base.length; i++) { if ((base[i] & E) && across(n, i, E)) k++; if ((base[i] & S) && across(n, i, S)) k++; }
+    return k;
   }
   function source(n) { return Math.floor(n * n / 2); }
 
@@ -84,7 +106,7 @@ function PipesEngineFactory() {
   // (long winding runs) and sometimes a random one (side branches). No cell gets four
   // openings in the first pass, since a cross turns into itself and gives nothing to
   // solve; a second pass allows one only where a cell could not be reached otherwise.
-  function tree(n, rnd) {
+  function tree(n, rnd, wrap) {
     var NN = n * n, m = new Array(NN).fill(0), inT = new Array(NN).fill(false), src = source(n), cap, active;
     inT[src] = true;
     for (var pass = 0; pass < 2; pass++) {
@@ -93,9 +115,9 @@ function PipesEngineFactory() {
       for (var i = 0; i < NN; i++) if (inT[i]) active.push(i);
       while (active.length) {
         var k = rnd() < 0.55 ? active.length - 1 : Math.floor(rnd() * active.length), c = active[k], opts = [];
-        if (degree(m[c]) < cap) for (var q = 0; q < 4; q++) { var j = nb(n, c, DIRS[q]); if (j >= 0 && !inT[j]) opts.push(DIRS[q]); }
+        if (degree(m[c]) < cap) for (var q = 0; q < 4; q++) { var j = nb(n, c, DIRS[q], wrap); if (j >= 0 && !inT[j]) opts.push(DIRS[q]); }
         if (!opts.length) { active.splice(k, 1); continue; }
-        var d = opts[Math.floor(rnd() * opts.length)], t = nb(n, c, d);
+        var d = opts[Math.floor(rnd() * opts.length)], t = nb(n, c, d, wrap);
         m[c] |= d; m[t] |= opp(d); inT[t] = true; active.push(t);
       }
     }
@@ -108,7 +130,7 @@ function PipesEngineFactory() {
   // how many reached tiles open onto a wall or a pipe that does not answer. `from` is the
   // side (an index into DIRS) the water came in by, -1 for the source and dry tiles, so
   // the page can draw the current running the way the water goes (#663).
-  function flow(n, base, r) {
+  function flow(n, base, r, wrap) {
     var NN = n * n, m = masks(base, r), wet = new Array(NN).fill(false), dist = new Array(NN).fill(-1), from = new Array(NN).fill(-1), src = source(n), q = [src], leaks = 0, count = 0;
     wet[src] = true; dist[src] = 0;
     while (q.length) {
@@ -116,7 +138,7 @@ function PipesEngineFactory() {
       for (var k = 0; k < 4; k++) {
         var d = DIRS[k];
         if (!(m[i] & d)) continue;
-        var j = nb(n, i, d);
+        var j = nb(n, i, d, wrap);
         if (j < 0 || !(m[j] & opp(d))) { leaks++; continue; }
         if (!wet[j]) { wet[j] = true; dist[j] = dist[i] + 1; from[j] = (k + 2) % 4; q.push(j); }
       }
@@ -134,19 +156,22 @@ function PipesEngineFactory() {
   }
   // the win is read from the board, never from a stored answer: every tile wet and no
   // open end anywhere
-  function won(n, base, r) { var f = flow(n, base, r); return f.count === n * n && f.leaks === 0; }
+  function won(n, base, r, wrap) { var f = flow(n, base, r, wrap); return f.count === n * n && f.leaks === 0; }
 
   // clockwise taps from turn r to a turn that looks like the answer's
   function taps(m, r) { var p = period(m); return (p - (r % p)) % p; }
   function par(base, r) { var s = 0; for (var i = 0; i < base.length; i++) s += taps(base[i], r[i]); return s; }
 
   // A puzzle: a tree as the answer, every tile then turned at random. A board that
-  // starts solved or needs fewer taps than it has rows is thrown away.
-  function generate(n, rnd) {
+  // starts solved or needs fewer taps than it has rows is thrown away. A wrapping board's
+  // tree is grown on the torus, so it is solvable by construction, and it must cross the
+  // edge at least n / 2 times or the wrap would hardly matter. Without `wrap` the random
+  // numbers are drawn exactly as before, so the daily stays the same puzzle.
+  function generate(n, rnd, wrap) {
     for (var attempt = 0; attempt < 40; attempt++) {
-      var base = tree(n, rnd), r = base.map(function () { return Math.floor(rnd() * 4); });
+      var base = tree(n, rnd, wrap), r = base.map(function () { return Math.floor(rnd() * 4); });
       var p = par(base, r);
-      if (p >= n && !won(n, base, r)) return { n: n, base: base, rot: r, par: p };
+      if (p >= n && !won(n, base, r, wrap) && (!wrap || wraps(n, base) * 2 >= n)) return { n: n, base: base, rot: r, par: p, wrap: !!wrap };
     }
     return null;
   }
@@ -156,20 +181,21 @@ function PipesEngineFactory() {
   function stars(moves, p) { return moves <= p ? 3 : moves <= p + Math.ceil(p / 2) ? 2 : 1; }
 
   function valid(o) {
-    if (!o || SIZES.indexOf(o.n) < 0 || !Array.isArray(o.base) || !Array.isArray(o.rot) || !Array.isArray(o.locked)) return false;
+    if (!o || SIZES.indexOf(o.n) < 0 || (o.wrap !== undefined && typeof o.wrap !== 'boolean') || !Array.isArray(o.base) || !Array.isArray(o.rot) || !Array.isArray(o.locked)) return false;
     var NN = o.n * o.n;
     if (o.base.length !== NN || o.rot.length !== NN || o.locked.length !== NN) return false;
     for (var i = 0; i < NN; i++) {
       if (!(o.base[i] >= 1 && o.base[i] <= 15) || [0, 1, 2, 3].indexOf(o.rot[i]) < 0 || typeof o.locked[i] !== 'boolean') return false;
     }
-    // the shapes must fit together as a tree, or the board could never be won
-    if (!won(o.n, o.base, o.base.map(function () { return 0; }))) return false;
+    // the shapes must fit together as a tree, or the board could never be won; a save from
+    // before wrapping has no `wrap` and is an ordinary board
+    if (!won(o.n, o.base, o.base.map(function () { return 0; }), !!o.wrap)) return false;
     return typeof o.moves === 'number' && o.moves >= 0 && typeof o.par === 'number' && o.par >= 0;
   }
 
   return {
     SIZES: SIZES, N: N, E: E, S: S, W: W, DIRS: DIRS,
-    opp: opp, rot: rot, degree: degree, period: period, nb: nb, source: source, tree: tree, masks: masks,
+    opp: opp, rot: rot, degree: degree, period: period, nb: nb, across: across, wraps: wraps, source: source, tree: tree, masks: masks,
     flow: flow, fillDelays: fillDelays, won: won, taps: taps, par: par, generate: generate, stars: stars, valid: valid
   };
 }
@@ -195,6 +221,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: 'آب به همه رسید!', perfect: 'بدون یک چرخش اضافه!', movesL: 'چرخش‌ها', parL: 'کمترین چرخش', pwNew: 'پازل تازه',
         fewestN: 'رکورد تازه: {n} چرخش', starsN: '{s} ستاره از ۳',
         kMove: 'جابه‌جایی بین خانه‌ها', kRotate: 'چرخاندن در جهت ساعت', kLock: 'قفل کردن یا باز کردن خانه', kNew: 'پازل تازه',
+        pwWrap: 'لبه‌های پیوسته', pwWrapNote: 'لوله‌ای که از یک لبه بیرون برود از لبه‌ی روبه‌رو برمی‌گردد و دیواری در کار نیست. چالش روزانه هیچ‌وقت این‌طور نیست.',
         rules: 'هر ضربه یک خانه را یک ربع در جهت ساعت می‌چرخاند. لوله‌ها را طوری بچرخان که همه به منبع آب وسط صفحه وصل شوند و هیچ سر لوله‌ای باز نماند، نه رو به دیوار و نه رو به خانه‌ای که جوابش را نمی‌دهد. هر خانه‌ای که آب به آن برسد آبی می‌شود. لمس طولانی (یا کلیک راست) خانه را قفل می‌کند تا اشتباهی نچرخد؛ دوباره لمس طولانی قفل را باز می‌کند. ستاره‌ها با تعداد چرخش‌ها حساب می‌شوند: تا کمترین تعداد لازم سه ستاره. هیچ‌وقت نمی‌بازی و زمانی هم در کار نیست. چالش روزانه ۷×۷ و برای همه یکی است. دکمه‌ی برگرداندن آخرین چرخش را پس می‌گیرد، ولی آن چرخش شمرده می‌ماند.',
         tutTitle1: 'بچرخان', tutText1: 'با هر ضربه خانه یک ربع در جهت ساعت می‌چرخد.',
         tutTitle2: 'آب را برسان', tutText2: 'همه‌ی لوله‌ها باید به منبع وسط وصل شوند و هیچ سری باز نماند. خانه‌ی آب‌دار آبی می‌شود.',
@@ -206,6 +233,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: 'Water everywhere!', perfect: 'Not a single wasted turn!', movesL: 'Turns', parL: 'Fewest turns', pwNew: 'New puzzle',
         fewestN: 'New best: {n} turns', starsN: '{s} of 3 stars',
         kMove: 'Move between cells', kRotate: 'Turn clockwise', kLock: 'Lock or unlock a cell', kNew: 'New puzzle',
+        pwWrap: 'Wrapping', pwWrapNote: 'A pipe leaving one edge comes back in on the opposite edge, and there are no walls. The daily challenge never wraps.',
         rules: 'Each tap turns a cell a quarter clockwise. Turn the pipes until every one is joined to the water source in the middle and no pipe end is left open, neither against the wall nor against a cell that does not answer it. Every cell the water reaches turns blue. A long press (or a right click) locks a cell so it cannot turn by mistake; another long press unlocks it. Stars count your turns: three up to the fewest needed. You never lose and there is no clock. The daily challenge is 7×7 and the same for everyone. Undo takes back your last turn, but that turn still counts.',
         tutTitle1: 'Turn', tutText1: 'Each tap turns a cell a quarter clockwise.',
         tutTitle2: 'Bring the water', tutText2: 'Every pipe must join the source in the middle with no end left open. Cells with water turn blue.',
@@ -217,6 +245,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: 'Woda dotarła wszędzie!', perfect: 'Ani jednego zbędnego obrotu!', movesL: 'Obroty', parL: 'Najmniej obrotów', pwNew: 'Nowa łamigłówka',
         fewestN: 'Nowy rekord: {n} obrotów', starsN: '{s} z 3 gwiazdek',
         kMove: 'Przemieść między polami', kRotate: 'Obróć zgodnie z zegarem', kLock: 'Zablokuj lub odblokuj pole', kNew: 'Nowa łamigłówka',
+        pwWrap: 'Zawijanie', pwWrapNote: 'Rura wychodząca za jedną krawędź wraca z przeciwnej i nie ma ścian. Codzienne wyzwanie nigdy się nie zawija.',
         rules: 'Każde dotknięcie obraca pole o ćwierć obrotu zgodnie z ruchem wskazówek zegara. Obracaj rury, aż wszystkie połączą się ze źródłem wody pośrodku i żaden koniec nie zostanie otwarty, ani w stronę ściany, ani w stronę pola, które na niego nie odpowiada. Każde pole, do którego dotrze woda, robi się niebieskie. Długie przytrzymanie (lub prawy przycisk) blokuje pole, żeby nie obróciło się przez pomyłkę; kolejne je odblokowuje. Gwiazdki liczą obroty: trzy do najmniejszej potrzebnej liczby. Nigdy nie przegrywasz i nie ma zegara. Codzienne wyzwanie ma 7×7 i jest takie samo dla wszystkich. Cofnij odwraca ostatni obrót, ale ten obrót nadal się liczy.',
         tutTitle1: 'Obracaj', tutText1: 'Każde dotknięcie obraca pole o ćwierć obrotu zgodnie z zegarem.',
         tutTitle2: 'Doprowadź wodę', tutText2: 'Każda rura musi łączyć się ze źródłem pośrodku i żaden koniec nie może zostać otwarty. Pola z wodą robią się niebieskie.',
@@ -228,6 +257,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: 'L’eau est partout !', perfect: 'Pas une seule rotation perdue !', movesL: 'Rotations', parL: 'Minimum de rotations', pwNew: 'Nouvelle grille',
         fewestN: 'Nouveau record : {n} rotations', starsN: '{s} étoiles sur 3',
         kMove: 'Aller d’une case à l’autre', kRotate: 'Tourner dans le sens horaire', kLock: 'Verrouiller ou déverrouiller une case', kNew: 'Nouvelle grille',
+        pwWrap: 'Bords reliés', pwWrapNote: 'Un tuyau qui sort par un bord revient par le bord opposé, et il n’y a pas de mur. Le défi du jour n’est jamais relié.',
         rules: 'Chaque touche fait tourner une case d’un quart de tour dans le sens horaire. Tourne les tuyaux jusqu’à ce que tous soient reliés à la source d’eau au centre et qu’aucune extrémité ne reste ouverte, ni contre le mur ni contre une case qui n’y répond pas. Chaque case que l’eau atteint devient bleue. Un appui long (ou un clic droit) verrouille une case pour qu’elle ne tourne pas par erreur ; un autre appui long la déverrouille. Les étoiles comptent tes rotations : trois jusqu’au minimum nécessaire. Tu ne perds jamais et il n’y a pas de chrono. Le défi du jour fait 7×7 et est le même pour tous. Annuler reprend votre dernière rotation, mais elle compte quand même.',
         tutTitle1: 'Tourner', tutText1: 'Chaque touche fait tourner une case d’un quart de tour dans le sens horaire.',
         tutTitle2: 'Amène l’eau', tutText2: 'Chaque tuyau doit rejoindre la source au centre sans extrémité ouverte. Les cases avec de l’eau deviennent bleues.',
@@ -239,6 +269,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: 'الماء في كل مكان!', perfect: 'ولا دورة واحدة ضائعة!', movesL: 'الدورات', parL: 'أقل دورات', pwNew: 'لغز جديد',
         fewestN: 'رقم قياسي جديد: {n} دورات', starsN: '{s} من 3 نجوم',
         kMove: 'التنقل بين الخانات', kRotate: 'تدوير مع عقارب الساعة', kLock: 'قفل خانة أو فتحها', kNew: 'لغز جديد',
+        pwWrap: 'حواف متصلة', pwWrapNote: 'الأنبوب الذي يخرج من حافة يعود من الحافة المقابلة، ولا توجد جدران. تحدي اليوم لا تتصل حوافه أبدًا.',
         rules: 'كل نقرة تدير الخانة ربع دورة مع عقارب الساعة. أدر الأنابيب حتى يتصل كل منها بمصدر الماء في الوسط ولا يبقى طرف أنبوب مفتوحًا، لا نحو الجدار ولا نحو خانة لا تقابله. كل خانة يصلها الماء تصبح زرقاء. الضغط المطوّل (أو النقر بالزر الأيمن) يقفل الخانة فلا تدور خطأً؛ وضغطة مطولة أخرى تفتحها. النجوم تحسب دوراتك: ثلاث حتى أقل عدد لازم. لا تخسر أبدًا ولا توجد ساعة. تحدي اليوم 7×7 وهو نفسه للجميع. زر التراجع يلغي آخر دورة، لكنها تبقى محسوبة.',
         tutTitle1: 'أدر', tutText1: 'كل نقرة تدير الخانة ربع دورة مع عقارب الساعة.',
         tutTitle2: 'أوصل الماء', tutText2: 'يجب أن يتصل كل أنبوب بالمصدر في الوسط دون طرف مفتوح. الخانات التي فيها ماء تصبح زرقاء.',
@@ -250,6 +281,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: 'हर जगह पानी!', perfect: 'एक भी घुमाव बेकार नहीं!', movesL: 'घुमाव', parL: 'सबसे कम घुमाव', pwNew: 'नई पहेली',
         fewestN: 'नया रिकॉर्ड: {n} घुमाव', starsN: '3 में से {s} सितारे',
         kMove: 'खानों के बीच जाएँ', kRotate: 'घड़ी की दिशा में घुमाएँ', kLock: 'खाना लॉक या अनलॉक करें', kNew: 'नई पहेली',
+        pwWrap: 'जुड़े किनारे', pwWrapNote: 'एक किनारे से निकलने वाला पाइप सामने वाले किनारे से वापस आता है, और कोई दीवार नहीं है। रोज़ की चुनौती में किनारे कभी नहीं जुड़ते।',
         rules: 'हर बार छूने पर खाना घड़ी की दिशा में चौथाई घूमता है। पाइपों को तब तक घुमाएँ जब तक हर पाइप बीच वाले पानी के स्रोत से न जुड़ जाए और कोई सिरा खुला न रहे, न दीवार की ओर और न ऐसे खाने की ओर जो उससे न जुड़ता हो। जिस खाने तक पानी पहुँचे, वह नीला हो जाता है। देर तक दबाने (या राइट क्लिक) से खाना लॉक हो जाता है ताकि ग़लती से न घूमे; फिर देर तक दबाने से अनलॉक होता है। सितारे घुमावों से गिने जाते हैं: सबसे कम ज़रूरी घुमावों तक तीन सितारे। आप कभी नहीं हारते और कोई घड़ी नहीं है। रोज़ की चुनौती 7×7 की है और सबके लिए एक जैसी है। वापस लें आपका आख़िरी घुमाव पलट देता है, पर वह घुमाव गिना जाता है।',
         tutTitle1: 'घुमाएँ', tutText1: 'हर बार छूने पर खाना घड़ी की दिशा में चौथाई घूमता है।',
         tutTitle2: 'पानी पहुँचाएँ', tutText2: 'हर पाइप बीच वाले स्रोत से जुड़ना चाहिए और कोई सिरा खुला न रहे। पानी वाले खाने नीले हो जाते हैं।',
@@ -261,6 +293,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: 'Вода повсюду!', perfect: 'Ни одного лишнего поворота!', movesL: 'Повороты', parL: 'Минимум поворотов', pwNew: 'Новая головоломка',
         fewestN: 'Новый рекорд — поворотов: {n}', starsN: 'Звёзды: {s} из 3',
         kMove: 'Переход между клетками', kRotate: 'Повернуть по часовой', kLock: 'Закрепить или открепить клетку', kNew: 'Новая головоломка',
+        pwWrap: 'Сквозные края', pwWrapNote: 'Труба, уходящая за один край, возвращается с противоположного, и стен нет. В ежедневном задании края никогда не сквозные.',
         rules: 'Каждое нажатие поворачивает клетку на четверть оборота по часовой стрелке. Поворачивай трубы, пока все они не соединятся с источником воды в центре и не останется ни одного открытого конца — ни у стены, ни напротив клетки без ответной трубы. Каждая клетка, до которой дошла вода, становится синей. Долгое нажатие (или правый клик) закрепляет клетку, чтобы она не повернулась случайно; ещё одно долгое нажатие открепляет её. Звёзды считают повороты: три — если уложишься в минимум. Проиграть нельзя, часов нет. Ежедневное задание — поле 7×7, одинаковое для всех. «Отменить» возвращает последний поворот, но он всё равно засчитывается.',
         tutTitle1: 'Поворачивай', tutText1: 'Каждое нажатие поворачивает клетку на четверть оборота по часовой стрелке.',
         tutTitle2: 'Проведи воду', tutText2: 'Каждая труба должна соединиться с источником в центре, без открытых концов. Клетки с водой становятся синими.',
@@ -272,6 +305,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: 'Água em todo lugar!', perfect: 'Nenhum giro desperdiçado!', movesL: 'Giros', parL: 'Mínimo de giros', pwNew: 'Novo desafio',
         fewestN: 'Novo recorde: {n} giros', starsN: '{s} de 3 estrelas',
         kMove: 'Mover entre as células', kRotate: 'Girar no sentido horário', kLock: 'Travar ou destravar uma célula', kNew: 'Novo desafio',
+        pwWrap: 'Bordas ligadas', pwWrapNote: 'Um cano que sai por uma borda volta pela borda oposta, e não há paredes. O desafio diário nunca tem bordas ligadas.',
         rules: 'Cada toque gira uma célula um quarto de volta no sentido horário. Gire os canos até que todos estejam ligados à fonte de água no meio e nenhuma ponta fique aberta, nem contra a parede nem contra uma célula que não se conecta. Toda célula alcançada pela água fica azul. Um toque longo (ou um clique direito) trava a célula para ela não girar sem querer; outro toque longo destrava. As estrelas contam seus giros: três se você usar no máximo o mínimo necessário. Você nunca perde e não há relógio. O desafio diário é 7×7 e igual para todos. Desfazer volta o último giro, mas esse giro continua contando.',
         tutTitle1: 'Gire', tutText1: 'Cada toque gira uma célula um quarto de volta no sentido horário.',
         tutTitle2: 'Leve a água', tutText2: 'Todo cano precisa se ligar à fonte no meio, sem pontas abertas. As células com água ficam azuis.',
@@ -283,6 +317,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: 'Acqua ovunque!', perfect: 'Nemmeno una rotazione sprecata!', movesL: 'Rotazioni', parL: 'Minimo di rotazioni', pwNew: 'Nuovo rompicapo',
         fewestN: 'Nuovo record: {n} rotazioni', starsN: '{s} stelle su 3',
         kMove: 'Spostati tra le caselle', kRotate: 'Ruota in senso orario', kLock: 'Blocca o sblocca una casella', kNew: 'Nuovo rompicapo',
+        pwWrap: 'Bordi collegati', pwWrapNote: 'Un tubo che esce da un bordo rientra dal bordo opposto, e non ci sono pareti. La sfida del giorno non ha mai i bordi collegati.',
         rules: 'Ogni tocco ruota una casella di un quarto in senso orario. Ruota i tubi finché sono tutti collegati alla sorgente d’acqua al centro e nessuna estremità resta aperta, né contro il bordo né contro una casella che non le corrisponde. Ogni casella raggiunta dall’acqua diventa blu. Una pressione lunga (o un clic destro) blocca una casella perché non ruoti per sbaglio; un’altra pressione lunga la sblocca. Le stelle contano le tue rotazioni: tre se non superi il minimo necessario. Non si perde mai e non c’è il cronometro. La sfida del giorno è 7×7 e uguale per tutti. Annulla riporta indietro l’ultima rotazione, ma quella rotazione conta comunque.',
         tutTitle1: 'Ruota', tutText1: 'Ogni tocco ruota una casella di un quarto in senso orario.',
         tutTitle2: 'Porta l’acqua', tutText2: 'Ogni tubo deve collegarsi alla sorgente al centro senza estremità aperte. Le caselle con l’acqua diventano blu.',
@@ -294,6 +329,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: 'Νερό παντού!', perfect: 'Ούτε μία χαμένη στροφή!', movesL: 'Στροφές', parL: 'Λιγότερες στροφές', pwNew: 'Νέο παζλ',
         fewestN: 'Νέο ρεκόρ: {n} στροφές', starsN: '{s} από 3 αστέρια',
         kMove: 'Μετακίνηση ανάμεσα στα κελιά', kRotate: 'Στροφή δεξιόστροφα', kLock: 'Κλείδωμα ή ξεκλείδωμα κελιού', kNew: 'Νέο παζλ',
+        pwWrap: 'Ενωμένες άκρες', pwWrapNote: 'Ένας σωλήνας που βγαίνει από μια άκρη ξαναμπαίνει από την απέναντι, και δεν υπάρχουν τοίχοι. Η ημερήσια πρόκληση δεν έχει ποτέ ενωμένες άκρες.',
         rules: 'Κάθε πάτημα γυρίζει ένα κελί ένα τέταρτο δεξιόστροφα. Γύρνα τους σωλήνες μέχρι να ενωθούν όλοι με την πηγή νερού στη μέση και να μην μείνει ανοιχτό άκρο, ούτε στον τοίχο ούτε σε κελί που δεν του ανταποκρίνεται. Κάθε κελί που φτάνει το νερό γίνεται μπλε. Το παρατεταμένο πάτημα (ή το δεξί κλικ) κλειδώνει ένα κελί ώστε να μη γυρίσει κατά λάθος· νέο παρατεταμένο πάτημα το ξεκλειδώνει. Τα αστέρια μετρούν τις στροφές σου: τρία ως τις λιγότερες που χρειάζονται. Δεν χάνεις ποτέ και δεν υπάρχει ρολόι. Η ημερήσια πρόκληση είναι 7×7 και ίδια για όλους. Η αναίρεση παίρνει πίσω την τελευταία στροφή, αλλά η στροφή μετράει κανονικά.',
         tutTitle1: 'Στρίψε', tutText1: 'Κάθε πάτημα γυρίζει ένα κελί ένα τέταρτο δεξιόστροφα.',
         tutTitle2: 'Φέρε το νερό', tutText2: 'Κάθε σωλήνας πρέπει να ενωθεί με την πηγή στη μέση, χωρίς ανοιχτό άκρο. Τα κελιά με νερό γίνονται μπλε.',
@@ -305,6 +341,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: '水流到了每一格！', perfect: '一次多余的转动都没有！', movesL: '转动次数', parL: '最少转动', pwNew: '新题',
         fewestN: '新纪录：{n} 次转动', starsN: '{s} / 3 星',
         kMove: '在格子之间移动', kRotate: '顺时针转动', kLock: '锁定或解锁格子', kNew: '新题',
+        pwWrap: '边缘相连', pwWrapNote: '从一边伸出去的水管会从对面一边接回来，没有墙。每日挑战的边缘从不相连。',
         rules: '每点一下，格子就顺时针转四分之一圈。转动水管，让每一根都连到中间的水源，并且不留任何开口，既不能对着墙，也不能对着接不上的格子。水流到的格子会变成蓝色。长按（或右键）可以锁定格子，防止误转；再长按一次解锁。星星按转动次数计算：不超过最少所需次数得三星。永远不会输，也不计时。每日挑战是 7×7，对所有人相同。撤销可以收回最后一次转动，但这次转动仍然计数。',
         tutTitle1: '转动', tutText1: '每点一下，格子顺时针转四分之一圈。',
         tutTitle2: '把水引过来', tutText2: '每根水管都要连到中间的水源，不能留开口。有水的格子会变蓝。',
@@ -316,6 +353,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: 'Überall Wasser!', perfect: 'Keine einzige Drehung zu viel!', movesL: 'Drehungen', parL: 'Wenigste Drehungen', pwNew: 'Neues Rätsel',
         fewestN: 'Neuer Bestwert: {n} Drehungen', starsN: '{s} von 3 Sternen',
         kMove: 'Zwischen Feldern wechseln', kRotate: 'Im Uhrzeigersinn drehen', kLock: 'Feld sperren oder freigeben', kNew: 'Neues Rätsel',
+        pwWrap: 'Verbundene Ränder', pwWrapNote: 'Ein Rohr, das an einem Rand hinausgeht, kommt am gegenüberliegenden wieder herein, und es gibt keine Wand. Die Tagesaufgabe hat nie verbundene Ränder.',
         rules: 'Jedes Tippen dreht ein Feld um eine Vierteldrehung im Uhrzeigersinn. Dreh die Rohre, bis alle mit der Wasserquelle in der Mitte verbunden sind und kein Rohrende offen bleibt, weder zur Wand noch zu einem Feld, das nicht anschließt. Jedes Feld, das Wasser erreicht, wird blau. Langes Drücken (oder Rechtsklick) sperrt ein Feld, damit es sich nicht aus Versehen dreht; nochmal lang drücken gibt es frei. Die Sterne zählen deine Drehungen: drei bis zur kleinsten nötigen Zahl. Du verlierst nie, und es läuft keine Uhr. Die Tagesaufgabe ist 7×7 und für alle gleich. Rückgängig nimmt die letzte Drehung zurück, sie zählt aber trotzdem.',
         tutTitle1: 'Drehen', tutText1: 'Jedes Tippen dreht ein Feld um eine Vierteldrehung im Uhrzeigersinn.',
         tutTitle2: 'Wasser hinbringen', tutText2: 'Jedes Rohr muss mit der Quelle in der Mitte verbunden sein, ohne offenes Ende. Felder mit Wasser werden blau.',
@@ -327,6 +365,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
         solvedPw: '¡Agua en todas partes!', perfect: '¡Ni un giro de más!', movesL: 'Giros', parL: 'Menos giros', pwNew: 'Puzle nuevo',
         fewestN: 'Nuevo récord: {n} giros', starsN: '{s} de 3 estrellas',
         kMove: 'Moverse entre casillas', kRotate: 'Girar en sentido horario', kLock: 'Bloquear o desbloquear una casilla', kNew: 'Puzle nuevo',
+        pwWrap: 'Bordes unidos', pwWrapNote: 'Una cañería que sale por un borde vuelve a entrar por el borde opuesto, y no hay paredes. El reto diario nunca tiene los bordes unidos.',
         rules: 'Cada toque gira una casilla un cuarto de vuelta en sentido horario. Gira las cañerías hasta que todas queden unidas a la fuente de agua del centro y ningún extremo quede abierto, ni contra la pared ni contra una casilla que no le responde. Cada casilla a la que llega el agua se vuelve azul. Una pulsación larga (o clic derecho) bloquea una casilla para que no gire por error; otra pulsación larga la desbloquea. Las estrellas cuentan tus giros: tres hasta el mínimo necesario. Nunca pierdes y no hay reloj. El reto diario es de 7×7 e igual para todos. Deshacer revierte el último giro, pero ese giro sigue contando.',
         tutTitle1: 'Gira', tutText1: 'Cada toque gira una casilla un cuarto de vuelta en sentido horario.',
         tutTitle2: 'Lleva el agua', tutText2: 'Todas las cañerías deben unirse a la fuente del centro sin extremos abiertos. Las casillas con agua se vuelven azules.',
@@ -340,6 +379,8 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
   var DAILY_N = 7, LONG_MS = 420;
   var prefs = ctx.store.get('prefs', null);
   if (!prefs || E.SIZES.indexOf(prefs.n) < 0) prefs = { n: 5 };
+  // #1445: wrapping is off until the player turns it on behind the gear
+  prefs.wrap = prefs.wrap === true;
 
   var S = null, startedAt = 0, ended = false, focusAt = 0, turns = [];
 
@@ -357,15 +398,17 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
   // tap-and-undo is no free look at where the water goes.
   var undoBtn = ctx.button({ icon: 'undo', label: C.t('undo'), onClick: undo });
   if (!dailyDate) ctx.button({ icon: 'refresh', label: C.t('pwNew'), onClick: askNew });
+  // the daily is the same ordinary board for everyone, so it has no gear
+  if (!dailyDate) ctx.button({ icon: 'gear', label: C.t('settings'), onClick: showSettings });
   ctx.main.appendChild(wrap);
   ctx.mount();
 
   /* ------------------------------------------------------------- game */
 
   function newPuzzle(n) {
-    var rnd = dailyDate ? C.daily('pipes', dailyDate).rng : Math.random;
-    var P = E.generate(n, rnd);
-    S = { n: n, base: P.base, rot: P.rot, locked: P.base.map(function () { return false; }), moves: 0, par: P.par, daily: dailyDate || null, last: -1 };
+    var rnd = dailyDate ? C.daily('pipes', dailyDate).rng : Math.random, wrap = !dailyDate && prefs.wrap;
+    var P = E.generate(n, rnd, wrap);
+    S = { n: n, base: P.base, rot: P.rot, locked: P.base.map(function () { return false; }), moves: 0, par: P.par, daily: dailyDate || null, last: -1, wrap: wrap };
     startedAt = C.now(); ended = false; focusAt = E.source(n);
     build();
     save();
@@ -373,6 +416,12 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
   function askNew() {
     if (S && S.moves > 0 && !ended) C.ui.confirm({ title: C.t('pwNew'), body: C.t('resetWarn'), onOk: function () { newPuzzle(prefs.n); } });
     else newPuzzle(prefs.n);
+  }
+  function setWrap(v) {
+    if (v === S.wrap) { prefs.wrap = v; ctx.store.set('prefs', prefs); return; }
+    var go = function () { prefs.wrap = v; ctx.store.set('prefs', prefs); newPuzzle(prefs.n); };
+    if (S.moves > 0 && !ended) C.ui.confirm({ title: C.t('pwNew'), body: C.t('resetWarn'), onOk: go, onCancel: render });
+    else go();
   }
   function setSize(n) {
     if (n === S.n) return;
@@ -392,12 +441,12 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
       render();
       return;
     }
-    var was = E.flow(S.n, S.base, S.rot), wetBefore = was.count;
+    var was = E.flow(S.n, S.base, S.rot, S.wrap), wetBefore = was.count;
     S.rot[i] = (S.rot[i] + 1) % 4;
     turns[i]++;
     S.last = i;
     S.moves++;
-    var f = E.flow(S.n, S.base, S.rot), delays = C.ui.reduceMotion() ? null : E.fillDelays(was.wet, f, FILL_STEP);
+    var f = E.flow(S.n, S.base, S.rot, S.wrap), delays = C.ui.reduceMotion() ? null : E.fillDelays(was.wet, f, FILL_STEP);
     C.feedback(f.count > wetBefore ? 'select' : 'tap');
     if (f.count > wetBefore) flowFor(FLOW_MS + Math.max.apply(null, delays || [0]));
     render(f, delays); save();
@@ -436,7 +485,8 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
     if (S.daily) {
       if (!C.stats.daily('pipes', S.daily, { label: C.t('movesN', { m: C.num(S.moves) }), win: true, stars: st, moves: S.moves })) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
       C.achievements.unlock('pw-daily');
-    } else if (C.stats.best('pipes', 'moves' + S.n, S.moves, true) && !clean) note = C.t('fewestN', { n: C.num(S.moves) });
+    // a wrapping board keeps its own fewest turns, apart from the ordinary one of its size
+    } else if (C.stats.best('pipes', (S.wrap ? 'movesW' : 'moves') + S.n, S.moves, true) && !clean) note = C.t('fewestN', { n: C.num(S.moves) });
     ctx.clearSave();
     C.feedback('good');
     render(f);
@@ -445,7 +495,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
       ctx.finish({
         won: true, title: C.t('solvedPw'), note: note, stars: st, timeMs: elapsed, coins: coins, points: points,
         lines: [
-          S.daily ? { label: C.t('daily'), value: C.num(S.daily) } : { label: C.t('sizeN', { n: C.num(S.n) }), value: '' },
+          S.daily ? { label: C.t('daily'), value: C.num(S.daily) } : { label: C.t('sizeN', { n: C.num(S.n) }), value: S.wrap ? C.t('pwWrap') : '' },
           { label: C.t('movesL'), value: C.num(S.moves) },
           { label: C.t('parL'), value: C.num(S.par) },
           { label: C.t('time'), value: C.time(elapsed) }
@@ -544,7 +594,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
     render();
   }
   function render(f, delays) {
-    f = f || E.flow(S.n, S.base, S.rot);
+    f = f || E.flow(S.n, S.base, S.rot, S.wrap);
     var src = E.source(S.n), lockSvg = null;
     for (var i = 0; i < cells.length; i++) {
       var b = cells[i], svg = b.firstChild;
@@ -564,6 +614,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
       b.setAttribute('tabindex', i === focusAt ? '0' : '-1');
     }
     board.classList.toggle('pw-board--done', ended);
+    board.classList.toggle('pw-board--wrap', !!S.wrap);
     undoBtn.disabled = ended || S.last < 0;
     var running = !C.ui.reduceMotion() && (ended || Date.now() < flowUntil);
     board.classList.toggle('pw-board--flow', running);
@@ -571,6 +622,7 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
     top.innerHTML = '';
     if (S.daily) top.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('dailyPw') + ' — ' + C.num(S.daily) })]));
     else top.appendChild(C.ui.segmented(E.SIZES.map(function (n) { return { value: n, label: C.t('sizeN', { n: C.num(n) }) }; }), S.n, setSize));
+    if (S.wrap) top.appendChild(el('span', { class: 'ch-badge ch-badge--accent pw-wrapbadge' }, [el('span', { class: 'pw-wrapmark', 'aria-hidden': 'true', text: '⇄' }), el('span', { text: C.t('pwWrap') })]));
     var st = E.stars(S.moves, S.par);
     stars.innerHTML = '';
     for (var s = 0; s < 3; s++) stars.appendChild(el('span', { class: s < st ? '' : 'pw-lost', text: '★' }));
@@ -621,10 +673,21 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
       title: C.t('help'),
       body: [
         el('p', { class: 'ch-dim', text: C.t('rules') }),
+        S && S.wrap ? el('p', { class: 'ch-dim', text: C.t('pwWrapNote') }) : null,
         el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
         el('div', { class: 'ch-list' }, keys)
-      ],
+      ].filter(Boolean),
       actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  function showSettings() {
+    var m = null;
+    m = C.ui.modal({
+      title: C.t('settings'), closeButton: true,
+      body: [el('div', { class: 'ch-list' }, [el('div', { class: 'ch-item pw-setrow' }, [
+        el('div', { class: 'ch-item__label' }, [el('div', { text: C.t('pwWrap') }), el('div', { class: 'ch-item__hint', text: C.t('pwWrapNote') })]),
+        C.ui.switch(prefs.wrap, function (v) { m.close(); setWrap(v); })
+      ])])]
     });
   }
   // 3×3 boards for the tutorial with literal colours (the light theme's), each tile
@@ -663,13 +726,14 @@ if (typeof module !== 'undefined') module.exports = PipesEngineFactory;
   // the board is saved after every turn and lock; the daily one has its own slot
   ctx.autosave(function () {
     if (!S || ended) return { inProgress: false };
-    return { n: S.n, base: S.base, rot: S.rot, locked: S.locked, moves: S.moves, par: S.par, daily: S.daily, last: S.last, elapsed: C.now() - startedAt };
+    return { n: S.n, base: S.base, rot: S.rot, locked: S.locked, moves: S.moves, par: S.par, daily: S.daily, wrap: S.wrap, last: S.last, elapsed: C.now() - startedAt };
   });
   function save() { ctx.save(); }
   var saved = ctx.loadSave();
-  if (saved && E.valid(saved) && (saved.daily || null) === (dailyDate || null) && !E.won(saved.n, saved.base, saved.rot)) {
+  // a saved board keeps its own mode, whatever the switch says now; a daily never wraps
+  if (saved && E.valid(saved) && (saved.daily || null) === (dailyDate || null) && !(saved.daily && saved.wrap) && !E.won(saved.n, saved.base, saved.rot, !!saved.wrap)) {
     S = { n: saved.n, base: saved.base.slice(), rot: saved.rot.slice(), locked: saved.locked.slice(), moves: saved.moves, par: saved.par, daily: saved.daily || null,
-      last: saved.last >= 0 && saved.last < saved.base.length && saved.last % 1 === 0 ? saved.last : -1 };
+      last: saved.last >= 0 && saved.last < saved.base.length && saved.last % 1 === 0 ? saved.last : -1, wrap: !!saved.wrap };
     startedAt = C.now() - (saved.elapsed || 0); focusAt = E.source(S.n);
     build();
   } else newPuzzle(dailyDate ? DAILY_N : prefs.n);
