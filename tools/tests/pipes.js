@@ -128,6 +128,97 @@ module.exports = function (T) {
       ok(!!d && d[E.source(5)] === 0 && d.every((x, i) => (wasWet[i] || !f.wet[i]) ? x === 0 : x === (f.dist[i] - 1) * 70) && Math.max.apply(null, d) > 0, 'newly wet tiles fill one after another by distance, and tiles already wet or dry wait for nothing');
     }
     ok(/strokeDashoffset/.test(html) && /startTime = 0/.test(html) && /\.pw-pipe \.cur \{ display: none; \}/.test(html), 'the current runs on one shared clock and is off with reduced motion');
+    // #1445: the optional wrapping board, where a pipe leaving one edge comes in on the opposite one
+    {
+      ok(E.nb(5, 0, N, true) === 20 && E.nb(5, 0, W, true) === 4 && E.nb(5, 4, Ea, true) === 0 && E.nb(5, 22, S, true) === 2 && E.nb(5, 6, S, true) === 11 && E.nb(5, 0, N) === -1,
+        'with wrapping every edge neighbours the opposite edge, and without it the walls stay');
+      // the ordinary boards (and so the daily) are drawn exactly as before wrapping existed
+      let h = 0;
+      for (const n of [5, 7, 9]) for (let s = 1; s <= 5; s++) { const P = E.generate(n, rng(1445 + s)); for (const v of P.base.concat(P.rot, [P.par])) h = (h * 31 + v) >>> 0; }
+      ok(h === 1886263954, 'ordinary boards are the same puzzles as before wrapping (fingerprint ' + h + ')');
+      // An independent bot by the real rules: each tile may only take its clockwise turns;
+      // a side is open or shut for both tiles that share it, the far edge included. It
+      // narrows every tile's turns by its neighbours, guesses on the tile with fewest left,
+      // and accepts only a board the engine calls won. Then it taps its answer in, one
+      // quarter turn at a time.
+      const wrapSolve = (n, base) => {
+        const NN = n * n, D = [N, Ea, S, W], OPP = [2, 3, 0, 1];
+        const nbr = (i, k) => { const r = Math.floor(i / n), c = i % n; const rr = (r + (k === 0 ? -1 : k === 2 ? 1 : 0) + n) % n, cc = (c + (k === 3 ? -1 : k === 1 ? 1 : 0) + n) % n; return rr * n + cc; };
+        const start = base.map((m) => { const o = []; for (let k = 0; k < E.period(m); k++) o.push(k); return o; });
+        let nodes = 0;
+        const prune = (dom) => {
+          let changed = true;
+          while (changed) {
+            changed = false;
+            for (let i = 0; i < NN; i++) {
+              const keep = dom[i].filter((o) => {
+                const m = E.rot(base[i], o);
+                for (let k = 0; k < 4; k++) {
+                  const j = nbr(i, k), want = !!(m & D[k]);
+                  if (!dom[j].some((p) => !!(E.rot(base[j], p) & D[OPP[k]]) === want)) return false;
+                }
+                return true;
+              });
+              if (!keep.length) return false;
+              if (keep.length < dom[i].length) { dom[i] = keep; changed = true; }
+            }
+          }
+          return true;
+        };
+        const go = (dom) => {
+          if (nodes++ > 20000 || !prune(dom)) return null;
+          let pick = -1;
+          for (let i = 0; i < NN; i++) if (dom[i].length > 1 && (pick < 0 || dom[i].length < dom[pick].length)) pick = i;
+          if (pick < 0) { const r = dom.map((d) => d[0]); return E.won(n, base, r, true) ? r : null; }
+          for (const o of dom[pick]) { const d2 = dom.map((d) => d.slice()); d2[pick] = [o]; const r = go(d2); if (r) return r; }
+          return null;
+        };
+        return go(start);
+      };
+      let made = 0, crossing = 0, needWrap = 0, unsolved = 0, solved = 0, hard = 0, tapsOk = 0;
+      const g = rng(14450);
+      for (const n of E.SIZES) for (let k = 0; k < 8; k++) {
+        const P = E.generate(n, g, true);
+        if (!P || !P.wrap) continue;
+        made++;
+        const z = P.base.map(() => 0);
+        if (E.wraps(n, P.base) * 2 >= n) crossing++;
+        // the answer leans on the wrap: with walls the same pipes leak
+        if (E.won(n, P.base, z, true) && !E.won(n, P.base, z, false)) needWrap++;
+        if (!E.won(n, P.base, P.rot, true)) unsolved++;
+        if (P.par >= n && P.par === E.par(P.base, P.rot)) hard++;
+        const scr = P.base.map((m, i) => E.rot(m, P.rot[i])), ans = wrapSolve(n, scr);
+        if (!ans) continue;
+        solved++;
+        // play it in: every tap turns one tile a quarter clockwise, as on the page
+        const r = P.base.map(() => 0); let tapsN = 0;
+        for (let i = 0; i < r.length; i++) for (let t = 0; t < ans[i]; t++) { r[i] = (r[i] + 1) % 4; tapsN++; }
+        if (E.won(n, scr, r, true) && tapsN < 3 * n * n) tapsOk++;
+      }
+      ok(made === 24, 'every size makes a wrapping puzzle (' + made + '/24)');
+      ok(crossing === made && needWrap === made, 'every wrapping answer crosses the edge at least n/2 times and leaks if the walls came back (' + crossing + ', ' + needWrap + ' of ' + made + ')');
+      ok(unsolved === made && hard === made, 'every wrapping puzzle starts unsolved and needs at least n taps (' + unsolved + ', ' + hard + ' of ' + made + ')');
+      ok(solved === made && tapsOk === made, 'a bot playing by the wrapping rules solves every generated wrapping board from its scrambled turns (' + solved + ' solved, ' + tapsOk + ' tapped in, of ' + made + ')');
+      // across the edge on the board itself: one edge tile turned away, one tap wins
+      const P = E.generate(5, rng(1446), true), z = P.base.map(() => 0);
+      const edge = P.base.findIndex((m, i) => E.period(m) === 4 && E.DIRS.some((d) => (m & d) && E.across(5, i, d)));
+      const r1 = z.slice(); r1[edge] = 3;
+      const f1 = E.flow(5, P.base, r1, true);
+      r1[edge] = 0;
+      ok(edge >= 0 && (f1.count < 25 || f1.leaks > 0) && E.won(5, P.base, r1, true) && E.flow(5, P.base, r1, true).from.some((k, i) => k >= 0 && E.across(5, i, E.DIRS[k])),
+        'water runs across the edge: turning an edge tile back joins the board, and some tile is filled from over the edge');
+      const sv = { n: 5, base: P.base, rot: P.rot, locked: P.base.map(() => false), moves: 0, par: P.par, wrap: true };
+      ok(E.valid(sv) && !E.valid(Object.assign({}, sv, { wrap: false })) && !E.valid(Object.assign({}, sv, { wrap: 'yes' })) && E.valid(Object.assign({}, sv, { base: P5.base, rot: P5.rot, wrap: undefined })),
+        'a wrapping save is checked with its own rules; an old save without the mode is an ordinary board');
+      ok(/wrap = !dailyDate && prefs\.wrap;/.test(html) && /prefs\.wrap = prefs\.wrap === true;/.test(html) && /if \(!dailyDate\) ctx\.button\(\{ icon: 'gear'/.test(html)
+        && /C\.ui\.switch\(prefs\.wrap, function \(v\) \{ m\.close\(\); setWrap\(v\); \}\)/.test(html), 'wrapping is a switch behind the gear, off by default, and the daily never wraps');
+      ok(/wrap: S\.wrap, last: S\.last, elapsed/.test(html) && /wrap: !!saved\.wrap \}/.test(html) && /!\(saved\.daily && saved\.wrap\)/.test(html) && /E\.won\(saved\.n, saved\.base, saved\.rot, !!saved\.wrap\)/.test(html),
+        'a saved game keeps its own mode through a reload');
+      ok((html.match(/E\.flow\(S\.n, S\.base, S\.rot, S\.wrap\)/g) || []).length === 3 && !/E\.flow\(S\.n, S\.base, S\.rot\)/.test(html), 'the water, the win and the view all follow the board\'s mode');
+      ok(/\.pw-board--wrap \{[^}]*dashed/.test(html) && /classList\.toggle\('pw-board--wrap', !!S\.wrap\)/.test(html) && /C\.t\('pwWrap'\)/.test(html),
+        'a wrapping board is seen: a dashed water-blue frame and a badge');
+      ok(/\(S\.wrap \? 'movesW' : 'moves'\) \+ S\.n/.test(html), 'a wrapping board keeps its own fewest turns');
+    }
     ok(Date.now() - t0 < 3000, 'the Pipeworks tests finish in under 3 s (' + (Date.now() - t0) + ' ms)');
   }
   return { testPipes };
