@@ -50,7 +50,8 @@ module.exports = function (T) {
 
     // #1434: a search field as wide as the list, four results below; down went to the card
     // under the field's middle (the last result), not the first
-    const find = box('find', 20, 100, 1300, 60);
+    const searchField = (n, l, t, w, h) => Object.assign(box(n, l, t, w, h), { classList: { contains: (c) => c === 'ch-search__input' } });
+    const find = searchField('find', 20, 100, 1300, 60);
     const r1 = box('r1', 20, 200, 170, 170), r2 = box('r2', 210, 200, 170, 170),
       r3 = box('r3', 400, 200, 170, 170), r4 = box('r4', 590, 200, 170, 170);
     move = run([find, r1, r2, r3, r4], [home, daily]);
@@ -61,10 +62,16 @@ module.exports = function (T) {
     ok(name(move(find, 'ArrowDown')) === 'q1', 'right to left too: the first result in reading order');
     // as measured on a 390px phone: the field sits between its icon and clear button, so the
     // first and last cards of the row stick out past it
-    const field = box('field', 57, 13, 266, 44);
+    const field = searchField('field', 57, 13, 266, 44);
     const p1 = box('p1', 16, 70, 113, 136), p2 = box('p2', 139, 70, 112, 136), p3 = box('p3', 261, 70, 113, 136);
     move = run([field, p1, p2, p3], [home, daily]);
     ok(name(move(field, 'ArrowDown')) === 'p1', 'the first result is reached even where it sticks out past the field');
+    // a chip as wide as two cards keeps the nearest card below it (the first #1434 draft
+    // sent it to the first card it overlapped, skipping the one under it)
+    const chip2 = Object.assign(box('chip2', 849, 20, 222, 40), { classList: { contains: () => false } });
+    const k1 = box('k1', 710, 100, 112, 112), k2 = box('k2', 836, 100, 112, 112), k3 = box('k3', 962, 100, 112, 112);
+    move = run([chip2, k1, k2, k3], [home, daily]);
+    ok(name(move(chip2, 'ArrowDown')) === 'k3', 'down from a chip keeps the card nearest under it');
     move = run([find, r1, r2, r3, r4], [home, daily]);
     ok(name(move(r4, 'ArrowLeft')) === 'r3' && name(move(r1, 'ArrowUp')) === 'find', 'moves between cards are unchanged');
 
