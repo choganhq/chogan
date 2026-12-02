@@ -34,8 +34,15 @@ module.exports = function (T) {
     // the games' own «?» buttons open their help with ui.modal, not ctx.showHelp: the core marks
     // the window that button opens, and that window pauses the game until it closes
     ok(/var onClick = o\.icon === 'help' \? asReading\(o\.onClick\) : o\.onClick;/.test(src), 'the game bar\'s help button opens its window as reading');
-    ok(/ui\.modal = function \(o\) \{\n\s*var reads = readingNext;\n\s*readingNext = false;\n\s*if \(reads\) readingOpen\(\);/.test(src)
+    ok(/ui\.modal = function \(o\) \{\n(?:\s*\/\/[^\n]*\n)*\s*var reads = readingNext(?: \|\| [^;\n]*)?;\n\s*readingNext = false;\n\s*if \(reads\) readingOpen\(\);/.test(src)
       && /try \{ if \(o\.onClose\) o\.onClose\(via \|\| 'action'\); \} finally \{ if \(reads\) readingClosed\(\); \}/.test(src), 'a window opened from the help button pauses until it closes');
+    // #1446: Tile Tunes' tiles kept falling behind its settings window. A game's settings
+    // (gear) window pauses it like help does; every game titles that window with the core's
+    // «settings» string, so the core can tell it apart without a change in any game.
+    ok(/var reads = readingNext \|\| o\.title === Chogan\.t\('settings'\);/.test(src), 'a settings window pauses the game until it closes');
+    const withSettings = T.games().filter((g) => /C\.t\('settings'\)/.test(fs.readFileSync(path.join(ROOT, 'www/games', g.id, 'index.html'), 'utf8')));
+    const untitled = withSettings.filter((g) => !/title: C\.t\('settings'\)/.test(fs.readFileSync(path.join(ROOT, 'www/games', g.id, 'index.html'), 'utf8'))).map((g) => g.id);
+    ok(withSettings.length >= 40 && !untitled.length, 'every game with settings (' + withSettings.length + ') titles its window with the core string (' + untitled.join(', ') + ')');
     const fnSrc = (/\n  function asReading\(fn\) \{[^]*?\n  \}\n/.exec(src) || [''])[0];
     const sb2 = { readingNext: false };
     vm.createContext(sb2);

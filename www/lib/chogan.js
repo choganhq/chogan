@@ -3891,7 +3891,9 @@
   };
 
   ui.modal = function (o) {
-    var reads = readingNext;
+    // #1446: Tile Tunes' tiles kept falling behind its settings window; every game titles that
+    // window with the core's «settings» string, so it pauses the game like help does
+    var reads = readingNext || o.title === Chogan.t('settings');
     readingNext = false;
     if (reads) readingOpen();
     var scrim = el('div', { class: 'ch-scrim', role: 'dialog', 'aria-modal': 'true' });
