@@ -104,6 +104,14 @@ module.exports = function (T) {
     ok(!press('ArrowRight', a, { defaultPrevented: true }) && focused === null, 'an arrow another handler took is left alone');
     made.push({ attrs: { class: 'ch-scrim' } });
     ok(!press('ArrowRight') && focused === null, 'only the top dialog moves the focus');
+
+    // a game's document key handler registered before the dialog must step aside while a dialog
+    // is open, or it takes the arrows first (Chinese chess, found by the independent check)
+    const xq = fs.readFileSync(path.join(ROOT, 'www/games/xiangqi/index.html'), 'utf8');
+    const kd = xq.indexOf("document.addEventListener('keydown', function (e) {");
+    const arrow = xq.indexOf("k === 'ArrowLeft'", kd);
+    const guard = xq.indexOf("if (document.querySelector('.ch-scrim')) return;", kd);
+    ok(kd > 0 && guard > kd && guard < arrow, 'Chinese chess leaves the keys to an open dialog');
   }
   return { testDialogArrows };
 };
