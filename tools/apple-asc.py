@@ -130,6 +130,117 @@ def testflight():
         print("test info", a.get("locale"), "filled:", sorted(k for k, v in a.items() if v not in (None, "")))
 
 
+META = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fastlane", "metadata", "ios")
+
+
+def need(label, status, data, ok=(200, 201)):
+    if status not in ok:
+        show(label, status, data)
+        sys.exit(1)
+    return data
+
+
+def text(locale, name):
+    with open(os.path.join(META, locale, name), encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def put_screenshots(set_id, files):
+    """Replaces a screenshot set with the given PNG files, in order (#1110)."""
+    import hashlib
+    s, d = call("GET", "/v1/appScreenshotSets/%s/appScreenshots" % set_id)
+    for old in need("list screenshots", s, d).get("data", []):
+        call("DELETE", "/v1/appScreenshots/" + old["id"])
+    for path in files:
+        raw = open(path, "rb").read()
+        s, d = call("POST", "/v1/appScreenshots", {"data": {"type": "appScreenshots", "attributes": {
+            "fileName": os.path.basename(path), "fileSize": len(raw)}, "relationships": {
+            "appScreenshotSet": {"data": {"type": "appScreenshotSets", "id": set_id}}}}})
+        shot = need("reserve " + os.path.basename(path), s, d)["data"]
+        for op in shot["attributes"]["uploadOperations"]:
+            req = urllib.request.Request(op["url"], method=op["method"], data=raw[op["offset"]:op["offset"] + op["length"]])
+            for h in op["requestHeaders"]:
+                req.add_header(h["name"], h["value"])
+            urllib.request.urlopen(req, timeout=60).read()
+        s, d = call("PATCH", "/v1/appScreenshots/" + shot["id"], {"data": {"type": "appScreenshots", "id": shot["id"],
+            "attributes": {"uploaded": True, "sourceFileChecksum": hashlib.md5(raw).hexdigest()}}})
+        need("commit " + os.path.basename(path), s, d)
+    print("screenshots uploaded:", len(files))
+
+
+def listing():
+    """Fills the English (U.S.) App Store page from fastlane/metadata/ios: name, subtitle,
+    privacy URL, description, keywords, URLs, screenshots and the age rating. The app
+    privacy answers, price and review contact are not in the API and stay with the owner."""
+    loc = "en-US"
+    s, d = call("GET", "/v1/apps?filter[bundleId]=" + BUNDLE)
+    apps = need("find app", s, d)["data"]
+    if not apps:
+        print("no app record for", BUNDLE)
+        sys.exit(1)
+    app = apps[0]["id"]
+    s, d = call("GET", "/v1/apps/%s/appInfos" % app)
+    infos = need("app infos", s, d)["data"]
+    info = infos[0]["id"]
+    s, d = call("GET", "/v1/appInfos/%s/appInfoLocalizations" % info)
+    mine = [x for x in need("info localizations", s, d)["data"] if x["attributes"]["locale"] == loc]
+    attrs = {"name": text(loc, "name.txt"), "subtitle": text(loc, "subtitle.txt"), "privacyPolicyUrl": text(loc, "privacy_url.txt")}
+    if mine:
+        s, d = call("PATCH", "/v1/appInfoLocalizations/" + mine[0]["id"], {"data": {"type": "appInfoLocalizations", "id": mine[0]["id"], "attributes": attrs}})
+    else:
+        s, d = call("POST", "/v1/appInfoLocalizations", {"data": {"type": "appInfoLocalizations", "attributes": dict(attrs, locale=loc),
+            "relationships": {"appInfo": {"data": {"type": "appInfos", "id": info}}}}})
+    need("app info text", s, d)
+    s, d = call("GET", "/v1/apps/%s/appStoreVersions?filter[platform]=IOS&limit=5" % app)
+    versions = need("versions", s, d)["data"]
+    for v in versions:
+        print("version", v["attributes"]["versionString"], v["attributes"]["appStoreState"])
+    ver = [v for v in versions if v["attributes"]["appStoreState"] in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED")]
+    if not ver:
+        print("no editable version")
+        sys.exit(1)
+    ver = ver[0]["id"]
+    s, d = call("GET", "/v1/appStoreVersions/%s/appStoreVersionLocalizations" % ver)
+    mine = [x for x in need("version localizations", s, d)["data"] if x["attributes"]["locale"] == loc]
+    attrs = {"description": text(loc, "description.txt"), "keywords": text(loc, "keywords.txt"),
+             "promotionalText": text(loc, "promotional_text.txt"), "marketingUrl": text(loc, "marketing_url.txt"),
+             "supportUrl": text(loc, "support_url.txt")}
+    if mine:
+        vloc = mine[0]["id"]
+        s, d = call("PATCH", "/v1/appStoreVersionLocalizations/" + vloc, {"data": {"type": "appStoreVersionLocalizations", "id": vloc, "attributes": attrs}})
+    else:
+        s, d = call("POST", "/v1/appStoreVersionLocalizations", {"data": {"type": "appStoreVersionLocalizations", "attributes": dict(attrs, locale=loc),
+            "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": ver}}}}})
+        vloc = need("version text", s, d)["data"]["id"]
+    need("version text", s, d)
+    s, d = call("GET", "/v1/appStoreVersionLocalizations/%s/appScreenshotSets" % vloc)
+    sets = {x["attributes"]["screenshotDisplayType"]: x["id"] for x in need("screenshot sets", s, d)["data"]}
+    kind = "APP_IPHONE_67"
+    if kind not in sets:
+        s, d = call("POST", "/v1/appScreenshotSets", {"data": {"type": "appScreenshotSets", "attributes": {"screenshotDisplayType": kind},
+            "relationships": {"appStoreVersionLocalization": {"data": {"type": "appStoreVersionLocalizations", "id": vloc}}}}})
+        sets[kind] = need("screenshot set", s, d)["data"]["id"]
+    shots = sorted(os.path.join(META, loc, "screenshots", f) for f in os.listdir(os.path.join(META, loc, "screenshots")) if f.endswith(".png"))
+    if not shots:
+        print("no screenshots to upload")
+        sys.exit(2)
+    put_screenshots(sets[kind], shots)
+    s, d = call("GET", "/v1/appInfos/%s/ageRatingDeclaration" % info)
+    rating = need("age rating", s, d)["data"]
+    none = {k: "NONE" for k in ("alcoholTobaccoOrDrugUseOrReferences", "contests", "gamblingSimulated", "horrorOrFearThemes",
+            "matureOrSuggestiveThemes", "medicalOrTreatmentInformation", "profanityOrCrudeHumor", "sexualContentGraphicAndNudity",
+            "sexualContentOrNudity", "violenceCartoonOrFantasy", "violenceRealistic", "violenceRealisticProlongedGraphicOrSadistic",
+            "gunsOrOtherWeapons")}
+    flags = {k: False for k in ("gambling", "unrestrictedWebAccess", "lootBox", "messagingAndChat", "userGeneratedContent",
+             "advertising", "parentalControls", "healthOrWellnessTopics", "ageAssurance", "socialMedia")}
+    have = rating["attributes"]
+    print("age rating fields:", {k: v for k, v in sorted(have.items())})
+    body = {k: v for k, v in {**none, **flags}.items() if k in have}
+    s, d = call("PATCH", "/v1/ageRatingDeclarations/" + rating["id"], {"data": {"type": "ageRatingDeclarations", "id": rating["id"], "attributes": body}})
+    show("age rating", s, d)
+    print("listing done")
+
+
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == "sign":
         return sign(sys.argv[2])
@@ -138,6 +249,8 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "check"
     if mode == "testflight":
         return testflight()
+    if mode == "listing":
+        return listing()
     s, d = call("GET", "/v1/apps?limit=200")
     show("apps", s, d)
     if s != 200:
