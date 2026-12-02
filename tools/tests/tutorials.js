@@ -144,5 +144,16 @@ module.exports = function (T) {
       ok(/(?:var TUT =|return) \[\s*\{ title: C\.t\('tutTitle0'\), text: C\.t\('tutText0'\)/.test(html), g + ': it is the first card shown');
     }
   }
-  return { testFirstMoveTutorialsRound14, testFirstMoveTutorialsRound13,testFirstMoveTutorialsRound12, testFirstMoveTutorialsRound11, testFirstMoveTutorialsRound10, testFirstMoveTutorialsRound9, testFirstMoveTutorialsRound8, testFirstMoveTutorialsRound7, testFirstMoveTutorialsRound6, testFirstMoveTutorialsRound5, testGoTutorialStart, testFirstMoveTutorials, testFirstMoveTutorialsRound3, testFirstMoveTutorialsRound4 };
+  // #1060 round 15: Reversi, Carrom and Button Football opened on the goal or a rule and
+  // left the first tap, shot or flick to a later card. Carrom and Football prefix their keys.
+  function testFirstMoveTutorialsRound15() {
+    head('Reversi, Carrom, Button Football tutorials start with the first move (#1060)');
+    for (const [g, p] of [['reversi', 'tut'], ['carrom', 'cmTut'], ['football', 'fbTut']]) {
+      const html = fs.readFileSync(path.join(ROOT, 'www/games', g, 'index.html'), 'utf8');
+      const re = new RegExp(p + "Title0: '(?:[^'\\\\]|\\\\.)+', " + p + "Text0: '(?:[^'\\\\]|\\\\.)+'", 'g');
+      ok((html.match(re) || []).length === CODES.length, g + ': the first card exists in every language');
+      ok(new RegExp("(?:var TUT =|return) \\[\\s*\\{ title: C\\.t\\('" + p + "Title0'\\), text: C\\.t\\('" + p + "Text0'\\)").test(html), g + ': it is the first card shown');
+    }
+  }
+  return { testFirstMoveTutorialsRound15, testFirstMoveTutorialsRound14, testFirstMoveTutorialsRound13,testFirstMoveTutorialsRound12, testFirstMoveTutorialsRound11, testFirstMoveTutorialsRound10, testFirstMoveTutorialsRound9, testFirstMoveTutorialsRound8, testFirstMoveTutorialsRound7, testFirstMoveTutorialsRound6, testFirstMoveTutorialsRound5, testGoTutorialStart, testFirstMoveTutorials, testFirstMoveTutorialsRound3, testFirstMoveTutorialsRound4 };
 };
