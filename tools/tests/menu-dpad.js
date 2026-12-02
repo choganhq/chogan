@@ -75,6 +75,17 @@ module.exports = function (T) {
     move = run([find, r1, r2, r3, r4], [home, daily]);
     ok(name(move(r4, 'ArrowLeft')) === 'r3' && name(move(r1, 'ArrowUp')) === 'find', 'moves between cards are unchanged');
 
+    // #1436: right from the last card of a full row jumped to the layout button at the top,
+    // which sits a little further right than the last column; the row below is shorter
+    const layout = box('layout', 1022, 300, 42, 42);
+    const g1 = box('g1', 338, 450, 94, 94), g2 = box('g2', 968, 450, 94, 94);
+    const h1 = box('h1', 338, 590, 94, 94), h2 = box('h2', 653, 590, 94, 94);
+    move = run([layout, g1, g2, h1, h2], [home, daily]);
+    ok(name(move(g2, 'ArrowRight')) === 'none', 'right at the end of a row stays put, not the button above (#1436)');
+    ok(name(move(h2, 'ArrowRight')) === 'none', 'right at the end of a short last row stays put too');
+    ok(name(move(g1, 'ArrowRight')) === 'g2' && name(move(g2, 'ArrowLeft')) === 'g1', 'left and right still move along a row');
+    ok(name(move(g2, 'ArrowUp')) === 'layout' && name(move(g2, 'ArrowDown')) === 'h2', 'up and down are unchanged');
+
     const handler = menu.slice(to);
     ok(/var next = kbMove\(cur, e\.key\);/.test(handler), 'the arrow keys use it');
     ok(/e\.defaultPrevented \|\| e\.ctrlKey/.test(handler), 'a key another control used is left alone');
