@@ -12,6 +12,10 @@ cd "$(dirname "$0")/.."
 CHROME="${CHROME:-$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)}"
 if [ -z "$CHROME" ]; then echo "Chrome not found"; exit 1; fi
 PORT="${PORT:-8770}"
+# IOS=1 takes only the App Store set (#1110): 430x932 at 3x is 1290x2796, a size App Store
+# Connect accepts for the 6.9-inch slot; Play's 1080x2160 is refused there.
+WIN=450,900; DPR=2.4
+if [ -n "${IOS:-}" ]; then WIN=430,932; DPR=3; LANGS="${LANGS:-en}"; fi
 OUT=$(mktemp -d)
 
 # Temporary page: sets a few storage keys so the screenshots show a used app,
@@ -76,7 +80,7 @@ sleep 1
 
 shot() {
   "$CHROME" "${QUIET[@]}" --headless --disable-gpu --no-sandbox --hide-scrollbars \
-    --virtual-time-budget=8000 --window-size=450,900 --force-device-scale-factor=2.4 \
+    --virtual-time-budget=8000 --window-size="$WIN" --force-device-scale-factor="$DPR" \
     --screenshot="$OUT/$4/$1.png" \
     "http://127.0.0.1:$PORT/_shot.html?theme=$3&lang=$4${5:+&welcome=1}&to=$2" >/dev/null 2>&1
   echo "  $4/$1.png"
@@ -103,6 +107,15 @@ for lang in $LANGS; do
   shot 7 "games%2Ftower-defence%2Findex.html" light "$lang"
   shot 8 "index.html" dark "$lang"
 done
+
+if [ -n "${IOS:-}" ]; then
+  for lang in $LANGS; do
+    dir="fastlane/metadata/ios/${lang/en/en-US}/screenshots"
+    mkdir -p "$dir" && rm -f "$dir"/*.png && cp "$OUT/$lang"/*.png "$dir/"
+  done
+  echo "App Store screenshots placed in fastlane/metadata/ios/"
+  exit 0
+fi
 
 copy_to() {
   [ -d "$OUT/$2" ] || return 0
