@@ -50,6 +50,9 @@ module.exports = function (T) {
     });
     ok(themes.length > 1 && tones.length === 3 && String(tones[1]) === String(tones[2]) && !oldWeak.length,
       'without color-mix every palette has closed cells at 1.4:1 and flags at 3:1 (' + oldWeak.map((w) => w.sel).join('; ') + ')');
+    // #1441: old WebViews kept the 30% glare tone (#5e4c32, up to 2.56:1) after the mix was muted
+    const oldGlare = darks.filter(({ t }) => cr(rgb((tones[1] || ['#ffffff'])[0]), rgb(t[openTok])) > 2);
+    ok(darks.length >= 6 && tones.length === 3 && !oldGlare.length, 'without color-mix the dark closed cells are muted too, at most 2:1 against opened' + (oldGlare.length ? '; not in ' + oldGlare.map((w) => w.sel).join(' | ') : ''));
     ok(['--ms-closed: var(--ms-fallback, var(--c-surface-3))', 'var(--ms-flag, var(--ms-fallflag, var(--c-bad)))',
       '.ms-tut-flag { stroke: var(--ms-fallflag, var(--c-bad)); }'].every((r) => game.includes(r)),
       'and the board, its flag and the tutorial flag read them');
