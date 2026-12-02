@@ -232,8 +232,9 @@ def listing():
             "sexualContentOrNudity", "violenceCartoonOrFantasy", "violenceRealistic", "violenceRealisticProlongedGraphicOrSadistic",
             "gunsOrOtherWeapons")}
     flags = {k: False for k in ("gambling", "unrestrictedWebAccess", "lootBox", "messagingAndChat", "userGeneratedContent",
-             "advertising", "parentalControls", "healthOrWellnessTopics", "ageAssurance")}
+             "advertising", "parentalControls", "healthOrWellnessTopics", "ageAssurance", "socialMedia")}
     have = rating["attributes"]
+    print("age rating fields:", {k: v for k, v in sorted(have.items())})
     body = {k: v for k, v in {**none, **flags}.items() if k in have}
     s, d = call("PATCH", "/v1/ageRatingDeclarations/" + rating["id"], {"data": {"type": "ageRatingDeclarations", "id": rating["id"], "attributes": body}})
     show("age rating", s, d)
