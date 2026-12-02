@@ -48,6 +48,26 @@ module.exports = function (T) {
     ok(name(move(t1, 'ArrowDown')) === 't2', 'rail: down moves along the tabs');
     ok(name(move(t2, 'ArrowRight')) === 'c', 'rail: right returns to the page');
 
+    // #1434: a search field as wide as the list, four results below; down went to the card
+    // under the field's middle (the last result), not the first
+    const find = box('find', 20, 100, 1300, 60);
+    const r1 = box('r1', 20, 200, 170, 170), r2 = box('r2', 210, 200, 170, 170),
+      r3 = box('r3', 400, 200, 170, 170), r4 = box('r4', 590, 200, 170, 170);
+    move = run([find, r1, r2, r3, r4], [home, daily]);
+    ok(name(move(find, 'ArrowDown')) === 'r1', 'down from the search field reaches the first result (#1434)');
+    // right to left: the first result is on the right, and first in the page's order
+    const q1 = box('q1', 590, 200, 170, 170), q2 = box('q2', 400, 200, 170, 170);
+    move = run([find, q1, q2], [home, daily]);
+    ok(name(move(find, 'ArrowDown')) === 'q1', 'right to left too: the first result in reading order');
+    // as measured on a 390px phone: the field sits between its icon and clear button, so the
+    // first and last cards of the row stick out past it
+    const field = box('field', 57, 13, 266, 44);
+    const p1 = box('p1', 16, 70, 113, 136), p2 = box('p2', 139, 70, 112, 136), p3 = box('p3', 261, 70, 113, 136);
+    move = run([field, p1, p2, p3], [home, daily]);
+    ok(name(move(field, 'ArrowDown')) === 'p1', 'the first result is reached even where it sticks out past the field');
+    move = run([find, r1, r2, r3, r4], [home, daily]);
+    ok(name(move(r4, 'ArrowLeft')) === 'r3' && name(move(r1, 'ArrowUp')) === 'find', 'moves between cards are unchanged');
+
     const handler = menu.slice(to);
     ok(/var next = kbMove\(cur, e\.key\);/.test(handler), 'the arrow keys use it');
     ok(/e\.defaultPrevented \|\| e\.ctrlKey/.test(handler), 'a key another control used is left alone');
