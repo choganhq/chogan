@@ -3865,6 +3865,31 @@
     return true;
   };
 
+  // The control an arrow key moves to inside a dialog (#1439), by what is on screen: sideways
+  // only along the same row, up or down to the nearest row. null keeps the key's own job.
+  ui.dialogStep = function (box, at, key) {
+    var items = Array.prototype.filter.call(box.querySelectorAll('button, [href], input, select, textarea, [tabindex]'), function (n) {
+      return !n.disabled && n.tabIndex >= 0 && n.getClientRects().length > 0;
+    });
+    if (!items.length) return null;
+    if (items.indexOf(at) < 0) return box.querySelector('.ch-modal__actions button') || items[0];
+    var a = at.getBoundingClientRect(), ax = (a.left + a.right) / 2, ay = (a.top + a.bottom) / 2;
+    var side = key === 'ArrowLeft' || key === 'ArrowRight', best = null, bd = Infinity;
+    items.forEach(function (n) {
+      if (n === at) return;
+      var b = n.getBoundingClientRect(), cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2, d;
+      if (side) {
+        if (b.top >= a.bottom || b.bottom <= a.top) return;
+        d = key === 'ArrowRight' ? cx - ax : ax - cx;
+      } else {
+        if (key === 'ArrowDown' ? cy <= a.bottom : cy >= a.top) return;
+        d = Math.abs(cy - ay) * 4 + Math.abs(cx - ax);
+      }
+      if (d > 0 && d < bd) { bd = d; best = n; }
+    });
+    return best;
+  };
+
   ui.modal = function (o) {
     var reads = readingNext;
     readingNext = false;
@@ -3922,6 +3947,17 @@
       box.appendChild(row);
     }
     function onKey(e) {
+      // #1439: arrows did nothing in a dialog, so a keyboard or TV remote could not get from
+      // Skip to Next or from Menu to New run; only Tab could. An arrow moves to the nearest
+      // control on screen in its direction (so right is right in Persian too); with none
+      // there the key is left alone, so a long help text still scrolls.
+      if (/^Arrow(Left|Right|Up|Down)$/.test(e.key) && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        var tops = document.querySelectorAll('.ch-scrim'), tag = e.target && e.target.tagName;
+        if (tops[tops.length - 1] === scrim && !/^(INPUT|TEXTAREA|SELECT)$/.test(tag || '')) {
+          var to = ui.dialogStep(box, document.activeElement, e.key);
+          if (to) { e.preventDefault(); to.focus(); }
+        }
+      }
       // ضربدر که باشد، Escape هم باید کار کند حتی وقتی کلیک بیرون بسته است
       // preventDefault: otherwise the same Escape also reaches the next dialog's CloseWatcher
       // only the top dialog takes it: one Escape used to close the whole pile, locked or not
