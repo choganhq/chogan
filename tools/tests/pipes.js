@@ -81,7 +81,7 @@ module.exports = function (T) {
     ok(/ctx\.button\(\{ icon: 'undo', label: C\.t\('undo'\), onClick: undo \}\)/.test(html) && /S\.last = i;\s*S\.moves\+\+;/.test(html)
       && /S\.rot\[i\] = \(S\.rot\[i\] \+ 3\) % 4;\s*turns\[i\]--;\s*S\.last = -1;/.test(undoFn) && !/moves/.test(undoFn),
       'undo turns the last tile back a quarter, once, and the turn it cost still counts');
-    ok(/if \(S\.locked\[i\]\)/.test(undoFn) && /undoBtn\.disabled = ended \|\| S\.last < 0;/.test(html) && /C\.undoKey\(e\) && S\) \{ undo\(\);/.test(html)
+    ok(/if \(S\.locked\[i\]\)/.test(undoFn) && /undoBtn\.disabled = ended \|\| S\.last < 0;/.test(html) && /if \(C\.undoKey\(e\)\) \{ undo\(\);/.test(html)
       && /last: S\.last, elapsed/.test(html), 'undo leaves a locked tile alone, is off with nothing to take back, has U and Ctrl+Z, and survives a reload');
     ok(/LONG_MS = 420/.test(html) && /addEventListener\('contextmenu'/.test(html) && /C\.keyIs\(e, 'l'\)/.test(html) && /board\.addEventListener\('keydown'/.test(html), 'long press, right click and L lock a tile, and arrows move on the board');
     ok(/\.pw-board \{[^}]*direction: ltr;/.test(html) && /\.pw-cell--locked \{[^}]*outline/.test(html) && /C\.icon\('lock'/.test(html), 'the board is left to right in every language, and a locked tile has its own frame and a lock');
