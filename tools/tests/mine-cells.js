@@ -36,6 +36,11 @@ module.exports = function (T) {
     const closedOf = (t) => (mix ? mixed(rgb(accent), rgb(t[mix[1]]), shares[lum(rgb(t.bg)) < 0.2 ? 1 : 0]) : rgb(t[plain]));
     const weak = themes.filter(({ t }) => cr(closedOf(t), rgb(t[openTok])) < 1.4);
     ok(!weak.length, 'closed against opened is at least 1.4:1 in all ' + themes.length + ' blocks' + (weak.length ? '; not in ' + weak.map((w) => w.sel).join(' | ') : ''));
+    // #1441: at 30% of the orange the dark board glared (2.35-2.56:1) and pulled the eye off
+    // the numbers; a muted closed cell stays under 2:1 in the dark theme
+    const darks = themes.filter(({ t }) => lum(rgb(t.bg)) < 0.2);
+    const glare = darks.filter(({ t }) => cr(closedOf(t), rgb(t[openTok])) > 2);
+    ok(darks.length >= 6 && !glare.length, 'in the ' + darks.length + ' dark blocks closed cells are muted, at most 2:1 against opened' + (glare.length ? '; not in ' + glare.map((w) => w.sel).join(' | ') : ''));
     // old WebViews drop the mix: every palette then gets the written-out tones (#1297)
     const old = (game.match(/@supports not \(background: color-mix[^{]*\{([\s\S]*?)@supports \(background/) || ['', ''])[1];
     const tones = [...old.matchAll(/--ms-fallback: (#[0-9A-Fa-f]{6}); --ms-fallflag: (#[0-9A-Fa-f]{6});/g)].map((m) => m.slice(1));
