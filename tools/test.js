@@ -11435,7 +11435,7 @@ function testFootball() {
   const ids = ['fb-win', 'fb-hard', 'fb-shut'];
   ok(ids.every((id) => (core.match(new RegExp("\\{ id: '" + id + "'[^\\n]*", 'g')) || []).length === 1 && /dfr: '[^']+', ar: '[^']+', dar: '[^']+', hi: '[^']+', dhi: '[^']+', ru: '[^']+', dru: '[^']+', pt: '[^']+', dpt: '[^']+'(, it: '[^']+', dit: '[^']+')?(, el: '[^']+', del: '[^']+')? \}/.test(core.match(new RegExp("\\{ id: '" + id + "'[^\\n]*"))[0]) && html.indexOf("unlock('" + id + "')") > 0), 'the three Button Football awards exist once, in every language, and are unlocked');
   ok(/<script src="\.\.\/\.\.\/lib\/cue\.js"><\/script>/.test(html) && !/function tick\(|rollA \* |\(1 \+ T\.ball\)/.test(m[1]), 'the page loads lib/cue.js and keeps no copy of its physics');
-  ok(/ctx\.autosave\(/.test(html) && /ctx\.tutorialIfNew\(TUT\)/.test(html) && (html.match(/tArt\(\d\)/g) || []).length === 3, 'the match saves between flicks and the three-page tutorial shows once');
+  ok(/ctx\.autosave\(/.test(html) && /ctx\.tutorialIfNew\(TUT\)/.test(html) && (html.match(/tArt\(\d\)/g) || []).length === 4, 'the match saves between flicks and the four-page tutorial shows once');
   ok(!/[\s{,]again: '/.test(html), 'the page leaves the core\'s "again" label alone');
   const ms = Date.now() - t0;
   ok(ms < 12000, 'the Button Football group runs in under 12 s (' + ms + ' ms)');
