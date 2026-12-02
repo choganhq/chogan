@@ -189,5 +189,14 @@ module.exports = function (T) {
     ok(!/margin-block/.test(fs.readFileSync(FILE, 'utf8')), 'no margin-block, which Chrome 79 to 86 ignore');
   }
 
-  return { testSeasonDates, testSeasonMore, testSeasonTables, testSeasonWiring, testSeasonSwitch, testSeasonNoPersianCalendar };
+  // The profile's pill row hides its scrollbar, so with a mouse it could not be scrolled
+  // sideways at all; a wheel and a drag have to do it.
+  function testProfileJumpMouse() {
+    head('The profile pill row scrolls with a mouse wheel and a drag');
+    const html = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');
+    ok(/jump\.addEventListener\('wheel'/.test(html), 'the row maps the wheel onto its own scroll');
+    ok(/jump\.addEventListener\('pointermove'/.test(html), 'the row can be dragged with a mouse');
+  }
+
+  return { testProfileJumpMouse, testSeasonDates, testSeasonMore, testSeasonTables, testSeasonWiring, testSeasonSwitch, testSeasonNoPersianCalendar };
 };
