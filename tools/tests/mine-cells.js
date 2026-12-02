@@ -36,6 +36,11 @@ module.exports = function (T) {
     const closedOf = (t) => (mix ? mixed(rgb(accent), rgb(t[mix[1]]), shares[lum(rgb(t.bg)) < 0.2 ? 1 : 0]) : rgb(t[plain]));
     const weak = themes.filter(({ t }) => cr(closedOf(t), rgb(t[openTok])) < 1.4);
     ok(!weak.length, 'closed against opened is at least 1.4:1 in all ' + themes.length + ' blocks' + (weak.length ? '; not in ' + weak.map((w) => w.sel).join(' | ') : ''));
+    // #1441: at 30% of the orange the dark board glared (2.35-2.56:1) and pulled the eye off
+    // the numbers; a muted closed cell stays under 2:1 in the dark theme
+    const darks = themes.filter(({ t }) => lum(rgb(t.bg)) < 0.2);
+    const glare = darks.filter(({ t }) => cr(closedOf(t), rgb(t[openTok])) > 2);
+    ok(darks.length >= 6 && !glare.length, 'in the ' + darks.length + ' dark blocks closed cells are muted, at most 2:1 against opened' + (glare.length ? '; not in ' + glare.map((w) => w.sel).join(' | ') : ''));
     // old WebViews drop the mix: every palette then gets the written-out tones (#1297)
     const old = (game.match(/@supports not \(background: color-mix[^{]*\{([\s\S]*?)@supports \(background/) || ['', ''])[1];
     const tones = [...old.matchAll(/--ms-fallback: (#[0-9A-Fa-f]{6}); --ms-fallflag: (#[0-9A-Fa-f]{6});/g)].map((m) => m.slice(1));
@@ -45,6 +50,9 @@ module.exports = function (T) {
     });
     ok(themes.length > 1 && tones.length === 3 && String(tones[1]) === String(tones[2]) && !oldWeak.length,
       'without color-mix every palette has closed cells at 1.4:1 and flags at 3:1 (' + oldWeak.map((w) => w.sel).join('; ') + ')');
+    // #1441: old WebViews kept the 30% glare tone (#5e4c32, up to 2.56:1) after the mix was muted
+    const oldGlare = darks.filter(({ t }) => cr(rgb((tones[1] || ['#ffffff'])[0]), rgb(t[openTok])) > 2);
+    ok(darks.length >= 6 && tones.length === 3 && !oldGlare.length, 'without color-mix the dark closed cells are muted too, at most 2:1 against opened' + (oldGlare.length ? '; not in ' + oldGlare.map((w) => w.sel).join(' | ') : ''));
     ok(['--ms-closed: var(--ms-fallback, var(--c-surface-3))', 'var(--ms-flag, var(--ms-fallflag, var(--c-bad)))',
       '.ms-tut-flag { stroke: var(--ms-fallflag, var(--c-bad)); }'].every((r) => game.includes(r)),
       'and the board, its flag and the tutorial flag read them');
