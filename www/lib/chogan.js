@@ -1020,7 +1020,7 @@
       today: 'Σήμερα', dailyDone: 'Έγινε σήμερα', dailyOpen: 'Δεν παίχτηκε ακόμα',
       emptyDaily: 'Τίποτα καταγεγραμμένο αυτή τη μέρα', noAchievements: 'Καμία διάκριση ακόμα',
       sun: 'Κ', mon: 'Δ', tue: 'Τ', wed: 'Τ', thu: 'Π', fri: 'Π', sat: 'Σ',
-      unlocks: 'Θέματα και χαρακτήρες', unlockCost: 'Ξεκλείδωμα', owned: 'Ξεκλειδωμένο', apply: 'Επιλογή',
+      unlocks: 'Θέματα και χαρακτήρες', unlockCost: 'Ξεκλείδωμα', owned: 'Ξεκλείδωτο', apply: 'Επιλογή',
       tutorial: 'Πώς παίζεται', gotIt: 'Κατάλαβα', stars: 'αστέρια'
     },
     zh: {
