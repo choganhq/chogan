@@ -13,5 +13,115 @@ module.exports = function (T) {
     ok(/if \(!stroke\.stored\) \{ S\.stack\.push\(\[-1, before\]\); stroke\.stored = true; \}/.test(html), 'the grid is stored once per stroke, so one undo takes it all back');
     ok((html.match(/dragRule: '[^']+'/g) || []).length === 13, 'the help says so in every language');
   }
-  return { testTerritoriesDrag };
+
+  function trEngine(html) {
+    return new Function(html.split('/* ==== ENGINE START ==== */')[1].split('/* ==== ENGINE END ==== */')[0] + ';return TerritoriesEngineFactory();')();
+  }
+  function trRng(seed) {
+    let a = seed >>> 0;
+    return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+
+  // #1465: Easy boards need no lookahead and start with one locked animal; Hard and the
+  // daily stay exactly the boards they were, so a date never changes its puzzle.
+  function testTerritoriesLevels() {
+    head('Territories: Easy and Hard levels (#1465)');
+    const html = fs.readFileSync(path.join(ROOT, 'www/games/territories/index.html'), 'utf8');
+    const E = trEngine(html);
+    let easyOk = 0, givenOk = 0, runs = 0;
+    for (const n of [6, 7]) for (let s = 1; s <= 4; s++) {
+      runs++;
+      const P = E.generate(n, trRng(100 + s), 'easy');
+      const res = E.solve(n, P.reg, null, true);
+      if (res.solved && res.levels && res.levels[2] === 0) easyOk++;
+      if (typeof P.given === 'number' && P.given >= 0 && P.sol[Math.floor(P.given / n)] === P.given % n) givenOk++;
+    }
+    ok(runs === 8 && easyOk === runs, 'every Easy board solves with no lookahead (' + easyOk + '/' + runs + ')');
+    ok(givenOk === runs, 'every Easy board names one given animal, on its solution (' + givenOk + '/' + runs + ')');
+    const H = E.generate(6, trRng(7), 'hard');
+    ok(H.given === -1 && E.generate(6, trRng(7)).reg.join('') === H.reg.join(''), 'Hard has no given animal and is the board the no-level call makes');
+    const out = [];
+    for (const [n, s] of [[6, 1], [6, 2], [7, 3], [8, 4]]) out.push(n + ':' + E.generate(n, trRng(s)).reg.join(''));
+    // the hash of these four boards from the generator before #1465 (commit 0cd4f88)
+    ok(require('crypto').createHash('sha1').update(out.join('|')).digest('hex').slice(0, 16) === '8eab3222fcb3f235', 'Hard and daily boards are unchanged from before #1465');
+    ok(/var level = dailyDate \? 'hard' : prefs\.level;/.test(html), 'the daily is always Hard');
+    const base = { n: 6, reg: H.reg, g: new Array(36).fill(0), mistakes: 0 };
+    ok(E.valid(base), 'a save from before #1465 (no given) still loads');
+    ok(!E.valid(Object.assign({}, base, { given: 99 })) && !E.valid(Object.assign({}, base, { given: 3 })), 'a save whose given is off the board or not an animal is refused');
+    ok(/prefs = \{ n: 6, auto: false, level: ctx\.firstLevel\('hard', 'easy'\) \};\s*ctx\.store\.set\('prefs', prefs\);/.test(html) &&
+      /if \(LEVELS\.indexOf\(prefs\.level\) < 0\) prefs\.level = 'hard';/.test(html), 'new players start on Easy, players with prefs stay on Hard');
+    ok(/if \(i === S\.given\) \{ C\.feedback\('bad'\); render\(\); return; \}/.test(html), 'a tap on the given animal changes nothing and costs nothing');
+    ok((html.match(/if \(S\.given >= 0\) S\.g\[S\.given\] = E\.ANIMAL;/g) || []).length === 2, 'clear and undo both put the given animal back');
+    ok(/return !!S && S\.g\.some\(function \(v, i\) \{ return v !== E\.EMPTY && i !== S\.given; \}\);/.test(html), 'the given animal alone does not count as progress');
+  }
+
+  // #1465: a hint explains the next step, and never comes free.
+  function testTerritoriesHint() {
+    head('Territories: hints (#1465)');
+    const html = fs.readFileSync(path.join(ROOT, 'www/games/territories/index.html'), 'utf8');
+    const E = trEngine(html);
+    ok(E.stars(0, true) === 2 && E.stars(1, true) === 2 && E.stars(2, true) === 1 && E.stars(0, false) === 3, 'a hint caps the result at two stars');
+    ok(/clean = S\.mistakes === 0 && !S\.hinted/.test(html), 'and takes the no-mistake award');
+    let walks = 0, wins = 0, wrongFirst = 0, answers = 0, explained = 0, steps = 0;
+    for (const [n, s, lvl] of [[6, 11, 'easy'], [6, 12, 'hard'], [7, 13, 'hard'], [8, 14, 'easy']]) {
+      walks++;
+      const P = E.generate(n, trRng(s), lvl);
+      const sol = E.answer(n, P.reg);
+      if (sol && sol.join() === P.sol.map((c, r) => r * n + c).join()) answers++;
+      const g = new Array(n * n).fill(E.EMPTY);
+      if (P.given >= 0) g[P.given] = E.ANIMAL;
+      // a wrong animal: the hint must say so before anything else
+      const wrong = g.findIndex((v, i) => v === E.EMPTY && sol.indexOf(i) < 0);
+      g[wrong] = E.ANIMAL;
+      const h0 = E.hint(n, P.reg, g, sol, false);
+      if (h0 && h0.kind === 'wrongA' && h0.cells.indexOf(wrong) >= 0) wrongFirst++;
+      g[wrong] = E.EMPTY;
+      for (let k = 0; k < 4 * n * n && !E.won(n, P.reg, g); k++) {
+        const h = E.hint(n, P.reg, g, sol, false);
+        if (!h || !h.cells.length) break;
+        steps++;
+        if (h.area && h.area.length) explained++;
+        for (const c of h.cells) g[c] = h.kind === 'wrongA' || h.kind === 'wrongX' ? E.EMPTY : sol.indexOf(c) >= 0 ? E.ANIMAL : E.CROSS;
+      }
+      if (E.won(n, P.reg, g)) wins++;
+    }
+    ok(answers === walks, 'answer() finds the generated solution (' + answers + '/' + walks + ')');
+    ok(wrongFirst === walks, 'a wrong animal is named first (' + wrongFirst + '/' + walks + ')');
+    ok(walks === 4 && wins === walks, 'following the hints alone wins every board (' + wins + '/' + walks + ')');
+    ok(steps > 0 && explained >= steps * 0.5, 'most hints mark a reason, not just a cell (' + explained + '/' + steps + ')');
+    for (const k of ['hint', 'hintUsed']) ok(new RegExp("C\\.t\\('" + k + "'\\)").test(html), "the page uses the core's " + k);
+  }
+
+  // #1465: the tile look. Regions that touch must never look alike, in either theme.
+  function testTerritoriesTiles() {
+    head('Territories: tile colours and patterns (#1465)');
+    const html = fs.readFileSync(path.join(ROOT, 'www/games/territories/index.html'), 'utf8');
+    const E = trEngine(html);
+    ok(Array.isArray(E.LIGHT) && E.LIGHT.length === 8 && Array.isArray(E.DARK) && E.DARK.length === 8, 'eight colours a theme');
+    const css = html.split('<style>')[1].split('</style>')[0];
+    const varsOk = [0, 1, 2, 3, 4, 5, 6, 7].every(i => css.indexOf('--tr-c' + i + ': ' + E.LIGHT[i] + ';') >= 0 && (css.split('--tr-c' + i + ': ' + E.DARK[i] + ';').length - 1) === 2);
+    ok(varsOk, 'the CSS colours are the engine\'s lists, in light and both dark rules');
+    let worst = 1e9, boards = 0;
+    // 8x8 boards cost the most to make, and CI runs about three times slower: one is enough
+    for (const [n, s] of [[6, 1], [6, 2], [6, 3], [7, 1], [7, 2], [7, 3], [8, 1]]) {
+      boards++;
+      const P = E.generate(n, trRng(200 + s));
+      const t = E.tint(n, P.reg);
+      for (const [a, b] of E.touchingRegions(n, P.reg)) {
+        worst = Math.min(worst, E.deltaE(E.LIGHT[t[a]], E.LIGHT[t[b]]), E.deltaE(E.DARK[t[a]], E.DARK[t[b]]));
+      }
+    }
+    ok(boards === 7 && worst >= 25, 'touching regions differ by ΔE ≥ 25 in both themes (worst ' + worst.toFixed(1) + ')');
+    ok(!/--tr-r\d/.test(html) && !/function edges\(/.test(html), 'no dark region borders are left');
+    ok(/\.tr-board--pat \.tr-cell\[data-c="0"\]/.test(css) && /classList\.toggle\('tr-board--pat', prefs\.pat\)/.test(html), 'a pattern mode exists');
+    ok(/C\.ui\.switch\(prefs\.auto[\s\S]{0,400}C\.ui\.switch\(prefs\.pat/.test(html), 'its switch is behind the gear, after auto-cross');
+    ok(/prefers-reduced-motion[^{]*\{[^}]*\.tr-pop[^}]*\.tr-draw path[^}]*animation: none/.test(css), 'the pop and the draw honour reduced motion');
+    const keys = ['stGiven', 'hintRule', 'givenRule', 'patterns', 'patNote', 'hWrongA', 'hWrongX', 'hSees', 'hRow', 'hCol', 'hReg',
+      'fRegRow', 'fRegCol', 'fRowReg', 'fColReg', 'fRegsRows', 'fRegsCols', 'fRowsRegs', 'fColsRegs', 'fRowsCols', 'fColsRows',
+      'roomRow', 'roomCol', 'roomReg', 'hGive'];
+    const missing = keys.filter(k => (html.match(new RegExp('\\b' + k + ": '[^']+'", 'g')) || []).length !== 13);
+    ok(missing.length === 0, 'every new string is in all 13 languages' + (missing.length ? ' (missing: ' + missing.join(', ') + ')' : ''));
+  }
+
+  return { testTerritoriesDrag, testTerritoriesLevels, testTerritoriesHint, testTerritoriesTiles };
 };
