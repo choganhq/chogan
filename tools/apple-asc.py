@@ -241,6 +241,31 @@ def listing():
     print("listing done")
 
 
+def internal_testers():
+    """Adds every App Store Connect user of the team to the app's internal TestFlight group
+    (#1451). Internal builds need no beta review, so a fix can be tried within minutes; the
+    public-link group waits a day for each build. Prints counts only: this log is public."""
+    s, d = call("GET", "/v1/apps?filter[bundleId]=" + BUNDLE)
+    app = need("find app", s, d)["data"][0]["id"]
+    s, d = call("GET", "/v1/betaGroups?filter[app]=%s&filter[isInternalGroup]=true" % app)
+    groups = need("groups", s, d)["data"]
+    if not groups:
+        print("no internal group")
+        sys.exit(1)
+    group = groups[0]["id"]
+    s, d = call("GET", "/v1/users?limit=50")
+    users = need("users", s, d)["data"]
+    print("team users:", len(users))
+    for u in users:
+        a = u["attributes"]
+        s, d = call("POST", "/v1/betaTesters", {"data": {"type": "betaTesters", "attributes": {
+            "email": a["username"], "firstName": a.get("firstName") or "Owner", "lastName": a.get("lastName") or "Owner"},
+            "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": group}]}}}})
+        show("add internal tester", s, d)
+    s, d = call("GET", "/v1/betaGroups/%s/betaTesters?limit=50" % group)
+    print("internal group testers:", len(need("testers", s, d)["data"]))
+
+
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == "sign":
         return sign(sys.argv[2])
@@ -249,6 +274,8 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "check"
     if mode == "testflight":
         return testflight()
+    if mode == "internal-testers":
+        return internal_testers()
     if mode == "listing":
         return listing()
     s, d = call("GET", "/v1/apps?limit=200")
