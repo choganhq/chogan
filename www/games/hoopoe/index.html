@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>هدهد — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .hd-wrap > .ch-fit { --fit-ar: calc(270 / 420); }
+  .ch-fit > .hd-box { position: relative; aspect-ratio: var(--fit-ar); }
+  /* a canvas does not stretch to its offsets; without a CSS size it shows at its backing
+     size times the pixel ratio (Goose, #919) */
+  .hd-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; touch-action: none; border-radius: var(--r-lg); direction: ltr; user-select: none; -webkit-user-select: none; }
+  .hd-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .hd-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function HoopoeEngineFactory() {
+  'use strict';
+
+  // The logical view is VW by VH; the bird flies at a fixed BX while the stone gates
+  // come towards it. S.x is how far the bird has flown, in the same units.
+  var DT = 1 / 60, VW = 270, VH = 420, GROUND = 372, BX = 80, R = 10;
+  // a flap sets the climb speed outright, so every flap lifts the bird the same 58 units
+  var GRAV = 1300, FLAP = -390, VMAX = 520;
+  // Gates: GW wide, SPACING apart, the first FIRST ahead of the bird. The gap narrows
+  // from GAP0 by GAP_STEP a gate down to GAP_MIN, and the next gap's middle moves at
+  // most SHIFT0 + gate number, capped at SHIFT_MAX, from the last one, so the course
+  // starts gentle and every gate can be reached from the one before.
+  var GW = 48, SPACING = 180, FIRST = 330, GAP0 = 150, GAP_MIN = 112, GAP_STEP = 1.2;
+  var SHIFT0 = 55, SHIFT_MAX = 92, EDGE = 40;
+  // speed in units a second: V0 at the start, V_STEP more for every gate passed, up to V_MAX
+  var V0 = 110, V_STEP = 1.5, V_MAX = 165;
+  // the daily flight ends at its GOAL-th gate
+  var GOAL = 40;
+
+  function mulberry(sd) {
+    var a = sd >>> 0;
+    return function () { a = (a + 0x6D2B79F5) >>> 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function gapOf(i) { return Math.max(GAP_MIN, GAP0 - i * GAP_STEP); }
+  function shiftOf(i) { return Math.min(SHIFT_MAX, SHIFT0 + i); }
+
+  // Gates are made one after another from the seed as the bird gets near them, so a
+  // saved flight keeps only the seed and makes the same gates again.
+  function ensure(S, n) {
+    while (S.gates.length < n) {
+      var i = S.gates.length, gap = gapOf(i), lo = EDGE + gap / 2, hi = GROUND - EDGE - gap / 2;
+      var prev = i ? S.gates[i - 1].c : (VH * 0.42 + 20), d = (S.rnd() * 2 - 1) * shiftOf(i);
+      var c = Math.max(lo, Math.min(hi, prev + d));
+      S.gates.push({ x: FIRST + i * SPACING, c: Math.round(c * 10) / 10, gap: gap });
+    }
+  }
+
+  function fromSeed(seed, goal) {
+    var S = {
+      seed: seed >>> 0, goal: goal ? GOAL : 0, tick: 0, x: 0, y: VH * 0.42, vy: 0, score: 0, flaps: 0,
+      over: false, won: false, why: '', ev: [], gates: [], rnd: mulberry(seed >>> 0)
+    };
+    ensure(S, 4);
+    return S;
+  }
+  function newGame(rnd, goal) { return fromSeed(Math.floor(rnd() * 4294967296), goal); }
+  function speed(S) { return Math.min(V_MAX, V0 + S.score * V_STEP); }
+
+  // does the bird, a circle of R at (BX, y), touch the rectangle?
+  function touches(y, x0, y0, x1, y1) {
+    var nx = Math.max(x0, Math.min(BX, x1)), ny = Math.max(y0, Math.min(y, y1));
+    return (BX - nx) * (BX - nx) + (y - ny) * (y - ny) < R * R;
+  }
+  function end(S, why) { S.over = true; S.why = why; S.ev.push({ t: 'hit', why: why }); }
+
+  function step(S) {
+    if (S.over) return;
+    S.tick++;
+    S.vy = Math.min(VMAX, S.vy + GRAV * DT);
+    S.y += S.vy * DT;
+    // the sky has no lid: the bird stops at the top instead of dying there
+    if (S.y < R) { S.y = R; if (S.vy < 0) S.vy = 0; }
+    S.x += speed(S) * DT;
+    ensure(S, S.score + 4);
+    if (S.y + R >= GROUND) { S.y = GROUND - R; end(S, 'ground'); return; }
+    for (var i = Math.max(0, S.score - 1); i < S.score + 2; i++) {
+      var g = S.gates[i], gx = g.x - S.x;
+      if (gx > BX + R || gx + GW < BX - R) continue;
+      if (touches(S.y, gx, -999, gx + GW, g.c - g.gap / 2) || touches(S.y, gx, g.c + g.gap / 2, gx + GW, GROUND)) { end(S, 'stone'); return; }
+    }
+    var next = S.gates[S.score];
+    if (next.x + GW / 2 - S.x < BX) {
+      S.score++;
+      S.ev.push({ t: 'pass', n: S.score });
+      if (S.goal && S.score >= S.goal) { S.over = true; S.won = true; S.ev.push({ t: 'win' }); }
+    }
+  }
+
+  function flap(S) {
+    if (S.over) return false;
+    S.vy = FLAP; S.flaps++;
+    S.ev.push({ t: 'flap' });
+    return true;
+  }
+
+  // the gates from just behind the bird to past the right edge, in view units
+  function near(S) {
+    ensure(S, S.score + 4);
+    var out = [];
+    for (var i = Math.max(0, S.score - 2); i < S.gates.length; i++) {
+      var g = S.gates[i], sx = g.x - S.x;
+      if (sx > VW + 10) break;
+      if (sx + GW > -10) out.push({ i: i, x: sx, top: g.c - g.gap / 2, bottom: g.c + g.gap / 2, passed: i < S.score });
+    }
+    return out;
+  }
+
+  function drain(S) { var e = S.ev; S.ev = []; return e; }
+
+  var KEYS = ['tick', 'x', 'y', 'vy', 'score', 'flaps'];
+  function snapshot(S) {
+    var o = { seed: S.seed, goal: S.goal, over: S.over, won: S.won };
+    KEYS.forEach(function (k) { o[k] = S[k]; });
+    return o;
+  }
+  function restore(o) {
+    if (!o || typeof o.seed !== 'number' || !isFinite(o.seed) || o.seed < 0) return null;
+    if (!KEYS.every(function (k) { return typeof o[k] === 'number' && isFinite(o[k]); })) return null;
+    if (o.goal !== 0 && o.goal !== GOAL) return null;
+    if (o.score < 0 || o.score > 1e5 || Math.floor(o.score) !== o.score || o.x < 0 || o.y < 0 || o.y > GROUND || Math.abs(o.vy) > VMAX * 2) return null;
+    // a score the distance could not have reached is a broken save
+    if ((o.score > 0 && FIRST + (o.score - 1) * SPACING + GW / 2 > o.x + BX + 1) || FIRST + o.score * SPACING + GW / 2 < o.x + BX - 1) return null;
+    var S = fromSeed(o.seed, o.goal);
+    KEYS.forEach(function (k) { S[k] = o[k]; });
+    S.over = !!o.over; S.won = !!o.won;
+    ensure(S, S.score + 4);
+    return S;
+  }
+
+  return {
+    DT: DT, VW: VW, VH: VH, GROUND: GROUND, BX: BX, R: R, GRAV: GRAV, FLAP: FLAP, VMAX: VMAX,
+    GW: GW, SPACING: SPACING, FIRST: FIRST, GAP0: GAP0, GAP_MIN: GAP_MIN, SHIFT_MAX: SHIFT_MAX, EDGE: EDGE,
+    V0: V0, V_MAX: V_MAX, GOAL: GOAL,
+    fromSeed: fromSeed, newGame: newGame, step: step, flap: flap, near: near, speed: speed,
+    gapOf: gapOf, shiftOf: shiftOf, ensure: ensure, drain: drain, snapshot: snapshot, restore: restore
+  };
+}
+if (typeof module !== 'undefined') module.exports = HoopoeEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = HoopoeEngineFactory();
+  var VW = E.VW, VH = E.VH, GROUND = E.GROUND;
+  var ACCENT = '#966C2D';
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'hoopoe',
+    name: { fa: 'هدهد', en: 'Hoopoe', zh: '戴胜', de: 'Wiedehopf', es: 'Abubilla', pl: 'Dudek', fr: 'Huppe', ar: 'الهدهد', hi: 'हुदहुद', ru: 'Удод', pt: 'Poupa', it: 'Upupa', el: 'Τσαλαπετεινός' },
+    accent: ACCENT,
+    mood: 'dots',
+    strings: {
+      fa: {
+        scene: 'هدهدی که میان برج‌های آجری پرواز می‌کند', tapGo: 'برای پرواز صفحه را لمس کن.', hint: 'با هر لمس بال بزن و میان برج‌ها بمان.',
+        gatesN: 'دروازه: {n}', bestN: 'بهترین: {n}', goalN: 'هدف: {n}', dailyTl: 'پرواز روزانه', newRun: 'پرواز تازه',
+        bump: 'تق!', homeT: 'پرواز تمام شد!', downT: 'هدهد نشست', gatesL: 'دروازه‌ها', tries: 'تلاش‌ها', kFlap: 'بال زدن', kAgain: 'پرواز تازه',
+        rules: 'هر لمس هدهد را به بال زدن وامی‌دارد و کمی بالا می‌برد؛ میان دو لمس آرام پایین می‌آید. از شکاف میان هر جفت برج آجری بگذر. برخورد با برج یا زمین پرواز را تمام می‌کند. هر دروازه‌ای که رد کنی یک امتیاز است. شکاف‌ها کم‌کم تنگ‌تر و پرواز کم‌کم تندتر می‌شود، پس شروعش آرام است. در پرواز بی‌پایان رکوردت را بشکن. پرواز روزانه چهل دروازه است و برای همه یکسان؛ به دروازه‌ی آخر که برسی تمامش کرده‌ای.',
+        tutTitle0: 'لمس کن تا بپرد', tutText0: 'هر جای صفحه را لمس کن، یا کلید فاصله را بزن، تا هدهد بال بزند و بالا برود. میان دو لمس آرام پایین می‌آید.',
+        tutTitle1: 'از شکاف بگذر', tutText1: 'از شکاف میان برج‌ها رد شو. برخورد با برج یا زمین پرواز را تمام می‌کند.',
+        tutTitle2: 'کمی دورتر', tutText2: 'هر دروازه یک امتیاز است و شکاف‌ها کم‌کم تنگ‌تر می‌شوند. پرواز روزانه چهل دروازه است و برای همه یکسان.'
+      },
+      en: {
+        scene: 'A hoopoe flying between brick towers', tapGo: 'Tap to fly.', hint: 'Tap to flap and keep between the towers.',
+        gatesN: 'Gates: {n}', bestN: 'Best: {n}', goalN: 'Goal: {n}', dailyTl: 'Daily flight', newRun: 'New flight',
+        bump: 'Bump!', homeT: 'Flight complete!', downT: 'The hoopoe landed', gatesL: 'Gates', tries: 'Tries', kFlap: 'Flap', kAgain: 'New flight',
+        rules: 'Each tap makes the hoopoe flap and rise a little; between taps it glides down. Fly through the gap in every pair of brick towers. Touching a tower or the ground ends the flight. Every gate you pass is a point. The gaps slowly narrow and the flight slowly speeds up, so the start is gentle. In the endless flight, beat your best. The daily flight is forty gates, the same course for everyone; reach the last gate to finish it.',
+        tutTitle0: 'Tap to fly', tutText0: 'Tap anywhere on the screen, or press Space, and the hoopoe flaps up. Between taps it glides down.',
+        tutTitle1: 'Through the gaps', tutText1: 'Fly through the gap between the towers. Touching a tower or the ground ends the flight.',
+        tutTitle2: 'A little further', tutText2: 'Every gate is a point. The gaps narrow slowly. The daily flight is forty gates, the same for everyone.'
+      },
+      pl: {
+        scene: 'Dudek lecący między ceglanymi wieżami', tapGo: 'Stuknij, aby lecieć.', hint: 'Stukaj, by machać skrzydłami, i trzymaj się między wieżami.',
+        gatesN: 'Bramy: {n}', bestN: 'Najlepszy: {n}', goalN: 'Cel: {n}', dailyTl: 'Lot dnia', newRun: 'Nowy lot',
+        bump: 'Bum!', homeT: 'Lot ukończony!', downT: 'Dudek wylądował', gatesL: 'Bramy', tries: 'Próby', kFlap: 'Machnij skrzydłami', kAgain: 'Nowy lot',
+        rules: 'Każde stuknięcie sprawia, że dudek macha skrzydłami i trochę się wznosi; między stuknięciami szybuje w dół. Przelatuj przez lukę w każdej parze ceglanych wież. Dotknięcie wieży lub ziemi kończy lot. Każda minięta brama to punkt. Luki powoli się zwężają, a lot powoli przyspiesza, więc początek jest łagodny. W locie bez końca pobij swój rekord. Lot dnia to czterdzieści bram, ta sama trasa dla wszystkich; dotrzyj do ostatniej bramy, aby go ukończyć.',
+        tutTitle0: 'Stuknij, by lecieć', tutText0: 'Stuknij w dowolnym miejscu ekranu albo naciśnij spację, a dudek machnie skrzydłami i się wzniesie. Między stuknięciami szybuje w dół.',
+        tutTitle1: 'Przez luki', tutText1: 'Przelatuj przez lukę między wieżami. Dotknięcie wieży lub ziemi kończy lot.',
+        tutTitle2: 'Coraz dalej', tutText2: 'Każda brama to punkt. Luki powoli się zwężają. Lot dnia to czterdzieści bram, taki sam dla wszystkich.'
+      },
+      fr: {
+        scene: 'Une huppe qui vole entre des tours de brique', tapGo: 'Touche pour voler.', hint: 'Touche pour battre des ailes et reste entre les tours.',
+        gatesN: 'Portes : {n}', bestN: 'Record : {n}', goalN: 'Objectif : {n}', dailyTl: 'Vol du jour', newRun: 'Nouveau vol',
+        bump: 'Boum !', homeT: 'Vol terminé !', downT: 'La huppe s’est posée', gatesL: 'Portes', tries: 'Essais', kFlap: 'Battre des ailes', kAgain: 'Nouveau vol',
+        rules: 'Chaque touche fait battre des ailes à la huppe, qui monte un peu ; entre deux touches, elle plane vers le bas. Passe par l’ouverture de chaque paire de tours de brique. Toucher une tour ou le sol met fin au vol. Chaque porte franchie vaut un point. Les ouvertures se resserrent peu à peu et le vol accélère peu à peu, le début est donc doux. En vol sans fin, bats ton record. Le vol du jour compte quarante portes, le même parcours pour tous ; atteins la dernière porte pour le terminer.',
+        tutTitle0: 'Touche pour voler', tutText0: 'Touche l’écran n’importe où, ou appuie sur Espace, et la huppe bat des ailes pour monter. Entre deux touches, elle plane vers le bas.',
+        tutTitle1: 'Par les ouvertures', tutText1: 'Passe par l’ouverture entre les tours. Toucher une tour ou le sol met fin au vol.',
+        tutTitle2: 'Toujours plus loin', tutText2: 'Chaque porte vaut un point. Les ouvertures se resserrent peu à peu. Le vol du jour compte quarante portes, le même pour tous.'
+      },
+      ar: {
+        scene: 'هدهد يطير بين أبراج من الطوب', tapGo: 'انقر لتطير.', hint: 'انقر لترفرف وابقَ بين الأبراج.',
+        gatesN: 'البوابات: {n}', bestN: 'الأفضل: {n}', goalN: 'الهدف: {n}', dailyTl: 'طيران اليوم', newRun: 'طيران جديد',
+        bump: 'طاخ!', homeT: 'اكتمل الطيران!', downT: 'حطّ الهدهد', gatesL: 'البوابات', tries: 'المحاولات', kFlap: 'رفرف', kAgain: 'طيران جديد',
+        rules: 'كل نقرة تجعل الهدهد يرفرف ويرتفع قليلًا، وبين النقرات ينزلق نازلًا. اعبر الفتحة في كل زوج من أبراج الطوب. لمس برج أو الأرض ينهي الطيران. كل بوابة تعبرها نقطة. تضيق الفتحات شيئًا فشيئًا ويتسارع الطيران شيئًا فشيئًا، فالبداية هادئة. في الطيران بلا نهاية حطّم رقمك القياسي. طيران اليوم أربعون بوابة، المسار نفسه للجميع؛ صِل إلى البوابة الأخيرة لتنهيه.',
+        tutTitle0: 'انقر لتطير', tutText0: 'انقر في أي مكان على الشاشة، أو اضغط مفتاح المسافة، فيرفرف الهدهد ويرتفع. وبين النقرات ينزلق نازلًا.',
+        tutTitle1: 'عبر الفتحات', tutText1: 'اعبر الفتحة بين الأبراج. لمس برج أو الأرض ينهي الطيران.',
+        tutTitle2: 'أبعد قليلًا', tutText2: 'كل بوابة نقطة، والفتحات تضيق شيئًا فشيئًا. طيران اليوم أربعون بوابة، واحد للجميع.'
+      },
+      hi: {
+        scene: 'ईंट की मीनारों के बीच उड़ता हुदहुद', tapGo: 'उड़ने के लिए छुएँ।', hint: 'पंख फड़फड़ाने के लिए छुएँ और मीनारों के बीच रहें।',
+        gatesN: 'द्वार: {n}', bestN: 'सर्वश्रेष्ठ: {n}', goalN: 'लक्ष्य: {n}', dailyTl: 'आज की उड़ान', newRun: 'नई उड़ान',
+        bump: 'धप!', homeT: 'उड़ान पूरी!', downT: 'हुदहुद नीचे उतर गया', gatesL: 'द्वार', tries: 'कोशिशें', kFlap: 'पंख फड़फड़ाएँ', kAgain: 'नई उड़ान',
+        rules: 'हर टैप पर हुदहुद पंख फड़फड़ाकर थोड़ा ऊपर उठता है; दो टैप के बीच वह धीरे-धीरे नीचे सरकता है। ईंट की हर मीनार-जोड़ी के बीच की खाली जगह से उड़ें। किसी मीनार या ज़मीन को छूते ही उड़ान ख़त्म हो जाती है। पार किया हर द्वार एक अंक है। खाली जगहें धीरे-धीरे सँकरी होती हैं और उड़ान धीरे-धीरे तेज़ होती है, इसलिए शुरुआत आसान है। अंतहीन उड़ान में अपना रिकॉर्ड तोड़ें। आज की उड़ान चालीस द्वारों की है, सबके लिए एक ही रास्ता; उसे पूरा करने के लिए आख़िरी द्वार तक पहुँचें।',
+        tutTitle0: 'उड़ने के लिए छुएँ', tutText0: 'स्क्रीन पर कहीं भी छुएँ, या स्पेस दबाएँ, और हुदहुद पंख फड़फड़ाकर ऊपर उठेगा। दो टैप के बीच वह नीचे सरकता है।',
+        tutTitle1: 'खाली जगह से निकलें', tutText1: 'मीनारों के बीच की खाली जगह से उड़ें। मीनार या ज़मीन को छूते ही उड़ान ख़त्म।',
+        tutTitle2: 'थोड़ा और आगे', tutText2: 'हर द्वार एक अंक है। खाली जगहें धीरे-धीरे सँकरी होती हैं। आज की उड़ान चालीस द्वारों की है, सबके लिए एक जैसी।'
+      },
+      ru: {
+        scene: 'Удод летит между кирпичными башнями', tapGo: 'Коснитесь, чтобы лететь.', hint: 'Касайтесь, чтобы взмахнуть крыльями, и держитесь между башнями.',
+        gatesN: 'Ворота: {n}', bestN: 'Рекорд: {n}', goalN: 'Цель: {n}', dailyTl: 'Полёт дня', newRun: 'Новый полёт',
+        bump: 'Бум!', homeT: 'Полёт завершён!', downT: 'Удод приземлился', gatesL: 'Ворота', tries: 'Попытки', kFlap: 'Взмах крыльями', kAgain: 'Новый полёт',
+        rules: 'Каждое касание заставляет удода взмахнуть крыльями и немного подняться; между касаниями он плавно снижается. Пролетайте через просвет в каждой паре кирпичных башен. Касание башни или земли завершает полёт. Каждые пройденные ворота — очко. Просветы понемногу сужаются, а полёт понемногу ускоряется, так что начало спокойное. В бесконечном полёте бейте свой рекорд. Полёт дня — сорок ворот, одна трасса для всех; долетите до последних ворот, чтобы завершить его.',
+        tutTitle0: 'Касание — взлёт', tutText0: 'Коснитесь экрана в любом месте или нажмите пробел, и удод взмахнёт крыльями и поднимется. Между касаниями он снижается.',
+        tutTitle1: 'Сквозь просветы', tutText1: 'Пролетайте через просвет между башнями. Касание башни или земли завершает полёт.',
+        tutTitle2: 'Чуть дальше', tutText2: 'Каждые ворота — очко. Просветы понемногу сужаются. Полёт дня — сорок ворот, одинаковый для всех.'
+      },
+      pt: {
+        scene: 'Uma poupa voando entre torres de tijolo', tapGo: 'Toque para voar.', hint: 'Toque para bater as asas e fique entre as torres.',
+        gatesN: 'Portais: {n}', bestN: 'Recorde: {n}', goalN: 'Meta: {n}', dailyTl: 'Voo do dia', newRun: 'Novo voo',
+        bump: 'Pou!', homeT: 'Voo completo!', downT: 'A poupa pousou', gatesL: 'Portais', tries: 'Tentativas', kFlap: 'Bater as asas', kAgain: 'Novo voo',
+        rules: 'Cada toque faz a poupa bater as asas e subir um pouco; entre os toques ela plana para baixo. Passe pela abertura de cada par de torres de tijolo. Tocar numa torre ou no chão encerra o voo. Cada portal que você passa vale um ponto. As aberturas estreitam aos poucos e o voo acelera aos poucos, então o começo é tranquilo. No voo sem fim, bata seu recorde. O voo do dia tem quarenta portais, o mesmo percurso para todos; chegue ao último portal para completá-lo.',
+        tutTitle0: 'Toque para voar', tutText0: 'Toque em qualquer lugar da tela, ou aperte Espaço, e a poupa bate as asas e sobe. Entre os toques ela plana para baixo.',
+        tutTitle1: 'Pelas aberturas', tutText1: 'Passe pela abertura entre as torres. Tocar numa torre ou no chão encerra o voo.',
+        tutTitle2: 'Um pouco mais longe', tutText2: 'Cada portal vale um ponto. As aberturas estreitam aos poucos. O voo do dia tem quarenta portais, igual para todos.'
+      },
+      it: {
+        scene: 'Un’upupa che vola tra torri di mattoni', tapGo: 'Tocca per volare.', hint: 'Tocca per battere le ali e resta tra le torri.',
+        gatesN: 'Porte: {n}', bestN: 'Record: {n}', goalN: 'Obiettivo: {n}', dailyTl: 'Volo del giorno', newRun: 'Nuovo volo',
+        bump: 'Bum!', homeT: 'Volo completato!', downT: 'L’upupa si è posata', gatesL: 'Porte', tries: 'Tentativi', kFlap: 'Batti le ali', kAgain: 'Nuovo volo',
+        rules: 'Ogni tocco fa battere le ali all’upupa, che sale un po’; tra un tocco e l’altro plana verso il basso. Passa nel varco di ogni coppia di torri di mattoni. Toccare una torre o il suolo chiude il volo. Ogni porta superata vale un punto. I varchi si stringono piano piano e il volo accelera piano piano, quindi l’inizio è tranquillo. Nel volo senza fine batti il tuo record. Il volo del giorno è di quaranta porte, lo stesso percorso per tutti; raggiungi l’ultima porta per completarlo.',
+        tutTitle0: 'Tocca per volare', tutText0: 'Tocca un punto qualsiasi dello schermo, o premi Spazio, e l’upupa batte le ali e sale. Tra un tocco e l’altro plana verso il basso.',
+        tutTitle1: 'Attraverso i varchi', tutText1: 'Passa nel varco tra le torri. Toccare una torre o il suolo chiude il volo.',
+        tutTitle2: 'Un po’ più lontano', tutText2: 'Ogni porta vale un punto. I varchi si stringono piano piano. Il volo del giorno è di quaranta porte, uguale per tutti.'
+      },
+      el: {
+        scene: 'Ένας τσαλαπετεινός πετά ανάμεσα σε πύργους από τούβλα', tapGo: 'Πάτα για να πετάξεις.', hint: 'Πάτα για να χτυπήσεις τα φτερά και μείνε ανάμεσα στους πύργους.',
+        gatesN: 'Πύλες: {n}', bestN: 'Ρεκόρ: {n}', goalN: 'Στόχος: {n}', dailyTl: 'Ημερήσια πτήση', newRun: 'Νέα πτήση',
+        bump: 'Μπαμ!', homeT: 'Η πτήση ολοκληρώθηκε!', downT: 'Ο τσαλαπετεινός προσγειώθηκε', gatesL: 'Πύλες', tries: 'Προσπάθειες', kFlap: 'Χτύπα τα φτερά', kAgain: 'Νέα πτήση',
+        rules: 'Κάθε πάτημα κάνει τον τσαλαπετεινό να χτυπήσει τα φτερά του και να ανέβει λίγο· ανάμεσα στα πατήματα γλιστρά προς τα κάτω. Πέρνα από το άνοιγμα κάθε ζευγαριού πύργων από τούβλα. Αν αγγίξεις πύργο ή το έδαφος, η πτήση τελειώνει. Κάθε πύλη που περνάς είναι ένας πόντος. Τα ανοίγματα στενεύουν σιγά σιγά και η πτήση επιταχύνει σιγά σιγά, οπότε η αρχή είναι ήπια. Στην ατέλειωτη πτήση σπάσε το ρεκόρ σου. Η ημερήσια πτήση έχει σαράντα πύλες, την ίδια διαδρομή για όλους· φτάσε στην τελευταία πύλη για να την ολοκληρώσεις.',
+        tutTitle0: 'Πάτα για να πετάξεις', tutText0: 'Πάτα οπουδήποτε στην οθόνη ή πάτησε το Space, και ο τσαλαπετεινός χτυπά τα φτερά του και ανεβαίνει. Ανάμεσα στα πατήματα γλιστρά προς τα κάτω.',
+        tutTitle1: 'Μέσα από τα ανοίγματα', tutText1: 'Πέρνα από το άνοιγμα ανάμεσα στους πύργους. Αν αγγίξεις πύργο ή το έδαφος, η πτήση τελειώνει.',
+        tutTitle2: 'Λίγο πιο μακριά', tutText2: 'Κάθε πύλη είναι ένας πόντος. Τα ανοίγματα στενεύουν σιγά σιγά. Η ημερήσια πτήση έχει σαράντα πύλες, ίδια για όλους.'
+      },
+      zh: {
+        scene: '在砖塔之间飞翔的戴胜', tapGo: '点一下开始飞。', hint: '点一下扇动翅膀，保持在塔之间。',
+        gatesN: '门：{n}', bestN: '最佳：{n}', goalN: '目标：{n}', dailyTl: '每日飞行', newRun: '重新飞',
+        bump: '砰！', homeT: '飞行完成！', downT: '戴胜落地了', gatesL: '穿过的门', tries: '尝试次数', kFlap: '扇动翅膀', kAgain: '重新飞',
+        rules: '每点一下，戴胜就扇一下翅膀，向上飞一点；两次点击之间它会慢慢滑落。从每对砖塔之间的空隙穿过。碰到砖塔或地面，飞行就结束。每穿过一道门得一分。空隙会慢慢变窄，飞行也会慢慢加快，所以开头很轻松。无尽飞行里，努力打破自己的纪录。每日飞行共四十道门，所有人的路线都一样；飞到最后一道门就完成了。',
+        tutTitle0: '点一下就飞', tutText0: '点屏幕任何地方，或按空格键，戴胜就会扇动翅膀向上飞。两次点击之间它会慢慢滑落。',
+        tutTitle1: '穿过空隙', tutText1: '从塔之间的空隙穿过。碰到砖塔或地面，飞行就结束。',
+        tutTitle2: '再远一点', tutText2: '每道门得一分，空隙会慢慢变窄。每日飞行共四十道门，所有人都一样。'
+      },
+      de: {
+        scene: 'Ein Wiedehopf fliegt zwischen Backsteintürmen', tapGo: 'Tippe, um zu fliegen.', hint: 'Tippe zum Flügelschlag und bleib zwischen den Türmen.',
+        gatesN: 'Tore: {n}', bestN: 'Bestwert: {n}', goalN: 'Ziel: {n}', dailyTl: 'Flug des Tages', newRun: 'Neuer Flug',
+        bump: 'Bumm!', homeT: 'Flug geschafft!', downT: 'Der Wiedehopf ist gelandet', gatesL: 'Tore', tries: 'Versuche', kFlap: 'Flügelschlag', kAgain: 'Neuer Flug',
+        rules: 'Jedes Tippen lässt den Wiedehopf mit den Flügeln schlagen und ein Stück steigen; zwischen zwei Tippern gleitet er nach unten. Flieg durch die Lücke jedes Paars von Backsteintürmen. Wer einen Turm oder den Boden berührt, beendet den Flug. Jedes durchflogene Tor ist ein Punkt. Die Lücken werden langsam enger und der Flug langsam schneller, der Anfang ist also sanft. Im endlosen Flug schlägst du deinen Bestwert. Der Flug des Tages hat vierzig Tore, dieselbe Strecke für alle; erreiche das letzte Tor, um ihn zu schaffen.',
+        tutTitle0: 'Tippen zum Fliegen', tutText0: 'Tippe irgendwo auf den Bildschirm oder drück die Leertaste, und der Wiedehopf schlägt mit den Flügeln und steigt. Zwischen zwei Tippern gleitet er nach unten.',
+        tutTitle1: 'Durch die Lücken', tutText1: 'Flieg durch die Lücke zwischen den Türmen. Wer einen Turm oder den Boden berührt, beendet den Flug.',
+        tutTitle2: 'Ein Stück weiter', tutText2: 'Jedes Tor ist ein Punkt. Die Lücken werden langsam enger. Der Flug des Tages hat vierzig Tore, für alle gleich.'
+      },
+      es: {
+        scene: 'Una abubilla que vuela entre torres de ladrillo', tapGo: 'Toca para volar.', hint: 'Toca para aletear y mantente entre las torres.',
+        gatesN: 'Puertas: {n}', bestN: 'Mejor: {n}', goalN: 'Meta: {n}', dailyTl: 'Vuelo del día', newRun: 'Vuelo nuevo',
+        bump: '¡Pum!', homeT: '¡Vuelo completo!', downT: 'La abubilla se posó', gatesL: 'Puertas', tries: 'Intentos', kFlap: 'Aletear', kAgain: 'Vuelo nuevo',
+        rules: 'Cada toque hace que la abubilla aletee y suba un poco; entre toques planea hacia abajo. Pasa por el hueco de cada par de torres de ladrillo. Tocar una torre o el suelo termina el vuelo. Cada puerta que pasas es un punto. Los huecos se estrechan poco a poco y el vuelo se acelera poco a poco, así que el comienzo es suave. En el vuelo sin fin, supera tu récord. El vuelo del día tiene cuarenta puertas, el mismo recorrido para todos; llega a la última puerta para completarlo.',
+        tutTitle0: 'Toca para volar', tutText0: 'Toca en cualquier parte de la pantalla, o pulsa Espacio, y la abubilla aletea y sube. Entre toques planea hacia abajo.',
+        tutTitle1: 'Por los huecos', tutText1: 'Pasa por el hueco entre las torres. Tocar una torre o el suelo termina el vuelo.',
+        tutTitle2: 'Un poco más lejos', tutText2: 'Cada puerta es un punto. Los huecos se estrechan poco a poco. El vuelo del día tiene cuarenta puertas, igual para todos.'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+
+  var S = null, raf = 0, last = 0, acc = 0, paused = false, waiting = true, ended = false, tries = 0, startedAt = 0, seed = 0;
+  // drawing state: the floating word, the crest raised after a flap, the wing beat,
+  // loose feathers and the sparkle over a gate just passed
+  var pop = null, crest = 0, beat = 0, hurt = 0, bits = [];
+
+  var cv = el('canvas', { class: 'hd-canvas', role: 'img', 'aria-label': C.t('scene') });
+  var box = el('div', { class: 'hd-box' }, [cv]);
+  var top = el('div', { class: 'hd-top ch-above' });
+  var status = el('div', { class: 'hd-status', role: 'status', 'aria-live': 'polite' });
+  var wrap = el('div', { class: 'hd-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [top, status])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('newRun'), onClick: function () { newRun(); } });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------- runs */
+
+  function seeded(sd) {
+    var a = sd >>> 0;
+    return function () { a = (a + 0x6D2B79F5) >>> 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  // the daily course comes from the day, the same for everyone
+  function rngFor(sd) { return dailyDate ? C.daily('hoopoe', dailyDate).rng : seeded(sd); }
+
+  // A flight starts waiting for a tap: the bird must not drop before the thumb is ready
+  function newRun() {
+    seed = Math.floor(Math.random() * 4294967296);
+    S = E.newGame(rngFor(seed), !!dailyDate);
+    tries++;
+    startedAt = C.now();
+    ended = false; waiting = true; last = 0; acc = 0;
+    pop = null; crest = 0; beat = 0; hurt = 0; bits = [];
+    ctx.clearSave();
+    renderTop(); renderStatus();
+    draw();
+  }
+
+  function blocked() { return paused || waiting || document.hidden || !!document.querySelector('.ch-scrim'); }
+  function tick(now) {
+    raf = 0;
+    if (!S) return;
+    var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    var run = !blocked() && !ended;
+    if (run) {
+      // a fixed step, so a flight plays the same on every screen
+      acc += dt;
+      var n = 0;
+      while (acc >= E.DT && n < 8) {
+        E.step(S); acc -= E.DT; n++;
+        events();
+        if (ended) break;
+      }
+      if (n >= 8) acc = 0;
+    }
+    if (!blocked() || ended) {
+      if (pop) { pop.t -= dt * 0.8; if (pop.t <= 0) pop = null; }
+      crest = Math.max(0, crest - dt * 2.5); beat = Math.max(0, beat - dt * 5); hurt = Math.max(0, hurt - dt * 1.5);
+      bits = bits.filter(function (b) { b.t -= dt * (b.kind === 'spark' ? 2.2 : 0.9); b.x += b.vx * dt; b.y += b.vy * dt; b.vy += (b.kind === 'spark' ? 0 : 40) * dt; return b.t > 0; });
+    }
+    draw();
+    // the loop sleeps while the flight waits; a tap or the app coming back wakes it
+    if (run || ((pop || bits.length || crest || hurt) && !blocked())) raf = requestAnimationFrame(tick);
+  }
+  function kick() { if (!raf) { last = 0; raf = requestAnimationFrame(tick); } }
+
+  function flap() {
+    if (!S || ended || S.over) return;
+    if (document.querySelector('.ch-scrim')) return;
+    if (waiting) go();
+    if (blocked()) return;
+    E.flap(S);
+    events();
+  }
+
+  function events() {
+    var ev = E.drain(S);
+    for (var i = 0; i < ev.length; i++) {
+      var e = ev[i];
+      if (e.t === 'flap') {
+        crest = 1; beat = 1;
+        C.audio.sfx('tap');
+        if (!C.ui.reduceMotion() && Math.random() < 0.35) bits.push({ kind: 'feather', x: E.BX - 8, y: S.y + 4, vx: -30 - Math.random() * 20, vy: 10, t: 1, r: Math.random() * 6 });
+      } else if (e.t === 'pass') {
+        C.audio.sfx('coin');
+        if (!C.ui.reduceMotion()) for (var k = 0; k < 6; k++) bits.push({ kind: 'spark', x: E.BX + 14, y: S.y, vx: Math.cos(k * 1.047) * 40, vy: Math.sin(k * 1.047) * 40, t: 1, r: 0 });
+        if (e.n % 10 === 0 && !(S.goal && e.n >= S.goal)) pop = { text: C.t('gatesN', { n: C.num(e.n) }), t: 1.2 };
+        // a long flight is kept every few gates, so a killed app loses little of it
+        if (e.n % 5 === 0) ctx.save();
+      } else if (e.t === 'hit') {
+        ended = true; hurt = 1;
+        C.feedback('bad'); C.haptic('error');
+        pop = { text: C.t('bump'), t: 1 };
+        ctx.clearSave();
+        setTimeout(finish, C.ui.reduceMotion() ? 300 : 1100);
+      } else if (e.t === 'win') {
+        ended = true;
+        C.audio.sfx('win'); C.feedback('good'); C.haptic('success');
+        pop = { text: C.t('homeT'), t: 1.4 };
+        ctx.clearSave();
+        setTimeout(finish, C.ui.reduceMotion() ? 300 : 1100);
+      }
+    }
+    if (ev.length) renderTop();
+  }
+
+  function finish() {
+    var won = S.won, sc = S.score, note = null;
+    var coins = Math.min(30, 1 + Math.floor(sc / 3)), points = Math.min(120, 2 + sc * 2);
+    if (sc >= 25) C.achievements.unlock('hd-25');
+    if (sc >= 50 && !dailyDate) C.achievements.unlock('hd-50');
+    var lines = [{ label: C.t('gatesL'), value: C.num(sc) }];
+    if (dailyDate) {
+      if (won) {
+        C.achievements.unlock('hd-daily');
+        coins += 8; points += 25;
+        if (!C.stats.daily('hoopoe', dailyDate, { label: C.t('gatesN', { n: C.num(sc) }), win: true, tries: tries })) { coins = Math.max(1, Math.round(coins * 0.2)); points = Math.max(1, Math.round(points * 0.2)); }
+      } else { coins = 1; points = 2; }
+      lines.push({ label: C.t('tries'), value: C.num(tries) });
+    } else {
+      if (C.stats.best('hoopoe', 'score', sc) && sc > 0) note = C.t('bestN', { n: C.num(sc) });
+      lines.push({ label: C.t('best'), value: C.num(C.stats.getBest('hoopoe', 'score') || sc) });
+    }
+    ctx.finish({
+      // an endless flight is neither won nor lost; the daily one is won at its last gate
+      won: dailyDate ? won : null,
+      title: won ? C.t('homeT') : C.t('downT'),
+      note: note, timeMs: C.now() - startedAt, coins: coins, points: points,
+      lines: lines,
+      shareText: 'چوگان · هدهد' + (dailyDate ? ('\nروزانه ' + dailyDate) : '') + '\nدروازه ' + sc,
+      paint: function (g, w, h) { paintShare(g, w, h); },
+      againLabel: C.t('newRun'),
+      onAgain: dailyDate && won ? null : function () { newRun(); }
+    });
+  }
+
+  /* --------------------------------------------------------------- draw */
+
+  function dark() {
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark') return true;
+    if (t === 'light') return false;
+    return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  // Dawn over the hills in the light theme, a moonlit evening in the dark one. The towers
+  // are sun-baked brick with a turquoise tile band, like an old pigeon tower.
+  function palette(dk) {
+    return dk ? {
+      sky0: '#141A36', sky1: '#3B355E', sun: '#F3E6B8', far: '#2B3050', far2: '#363B60', hill: '#22343A', tree: '#152427', dome: '#2A3F45',
+      brick: '#93613F', brick2: '#7C5034', mortar: 'rgba(0,0,0,.28)', tile: '#2B9C93', tile2: '#D9F2EC', niche: '#2A1A12',
+      ground: '#4A3A2A', path: '#2B7F78', path2: '#1F5C57', cloud: 'rgba(255,255,255,.07)',
+      body: '#D9925A', wing: '#1B1714', bar: '#F2EDE4', beak: '#2A221D', eye: '#1B1714',
+      text: 'rgba(244,238,228,.97)', shade: 'rgba(0,0,0,.6)', red: '#FF6B5E', veil: 'rgba(10,12,24,.5)', fill: '#E0B46A', track: 'rgba(255,255,255,.14)'
+    } : {
+      sky0: '#8CCBE6', sky1: '#FBE3C2', sun: '#FFF3D0', far: '#B6C4D6', far2: '#C9D3E0', hill: '#8FB07F', tree: '#3F6B4A', dome: '#7FA2A0',
+      brick: '#C98E5A', brick2: '#B57A48', mortar: 'rgba(90,50,20,.3)', tile: '#2AA39A', tile2: '#FFFFFF', niche: '#5A3820',
+      ground: '#E2C79A', path: '#35A69C', path2: '#2A847C', cloud: 'rgba(255,255,255,.7)',
+      body: '#E0914C', wing: '#221C18', bar: '#FFFFFF', beak: '#3A2E28', eye: '#1B1714',
+      text: 'rgba(255,255,255,.98)', shade: 'rgba(40,24,10,.55)', red: '#E0443A', veil: 'rgba(40,30,20,.32)', fill: ACCENT, track: 'rgba(0,0,0,.12)'
+    };
+  }
+
+  function rr(g, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    g.beginPath();
+    g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+  }
+
+  // the landscape scrolls slower the further away it is
+  function backdrop(g, P, dist) {
+    var i, x, grad = g.createLinearGradient(0, 0, 0, GROUND);
+    grad.addColorStop(0, P.sky0); grad.addColorStop(1, P.sky1);
+    g.fillStyle = grad; g.fillRect(0, 0, VW, GROUND);
+    g.fillStyle = P.sun; g.beginPath(); g.arc(196, 92, 22, 0, Math.PI * 2); g.fill();
+    g.fillStyle = P.cloud;
+    for (i = 0; i < 4; i++) {
+      x = ((i * 97 - dist * 0.08) % 380 + 380) % 380 - 50;
+      var y = 50 + (i * 53) % 110;
+      g.beginPath(); g.ellipse(x, y, 26, 8, 0, 0, Math.PI * 2); g.ellipse(x + 16, y - 5, 16, 7, 0, 0, Math.PI * 2); g.fill();
+    }
+    // far mountains, then a nearer ridge
+    ridge(g, P.far, dist * 0.12, 250, 46, 0.013, 0.031);
+    ridge(g, P.far2, dist * 0.2, 285, 24, 0.021, 0.047);
+    var off = dist * 0.4;
+    g.fillStyle = P.hill;
+    g.beginPath(); g.moveTo(0, GROUND);
+    for (x = 0; x <= VW; x += 6) g.lineTo(x, GROUND - 26 - Math.sin((x + off) * 0.02) * 8 - Math.sin((x + off) * 0.047) * 5);
+    g.lineTo(VW, GROUND); g.closePath(); g.fill();
+    // cypresses and a garden pavilion on the near hill
+    for (i = -1; i < 6; i++) {
+      var cx = i * 62 - (off % 62), base = GROUND - 22;
+      var n = Math.floor((off + cx) / 62 + 0.5);
+      if ((n % 5 + 5) % 5 === 2) {
+        g.fillStyle = P.dome;
+        g.fillRect(cx - 14, base - 16, 28, 18);
+        g.beginPath(); g.arc(cx, base - 16, 12, Math.PI, 0); g.fill();
+        g.beginPath(); g.moveTo(cx - 2, base - 27); g.lineTo(cx, base - 36); g.lineTo(cx + 2, base - 27); g.fill();
+      } else {
+        g.fillStyle = P.tree;
+        var h = 30 + ((n * 37) % 3 + 3) % 3 * 7;
+        g.beginPath(); g.ellipse(cx, base - h / 2, 6, h / 2, 0, 0, Math.PI * 2); g.fill();
+      }
+    }
+  }
+  function ridge(g, col, off, base, amp, f1, f2) {
+    g.fillStyle = col;
+    g.beginPath(); g.moveTo(0, GROUND);
+    for (var x = 0; x <= VW; x += 5) g.lineTo(x, base - amp * (0.6 + 0.4 * Math.sin((x + off) * f1)) - amp * 0.35 * Math.sin((x + off) * f2 + 1));
+    g.lineTo(VW, GROUND); g.closePath(); g.fill();
+  }
+  // a tiled garden path along the ground, moving with the towers
+  function ground(g, P, dist) {
+    g.fillStyle = P.ground; g.fillRect(0, GROUND, VW, VH - GROUND);
+    g.fillStyle = P.path; g.fillRect(0, GROUND, VW, 9);
+    g.fillStyle = P.path2; g.fillRect(0, GROUND + 9, VW, 2);
+    g.fillStyle = P.tile2;
+    var off = dist % 18;
+    for (var x = -off; x < VW + 18; x += 18) { g.beginPath(); g.moveTo(x, GROUND + 4.5); g.lineTo(x + 3, GROUND + 1.5); g.lineTo(x + 6, GROUND + 4.5); g.lineTo(x + 3, GROUND + 7.5); g.closePath(); g.fill(); }
+    g.fillStyle = 'rgba(0,0,0,.06)';
+    for (x = -(dist % 30); x < VW + 30; x += 30) g.fillRect(x, GROUND + 18, 14, 3);
+  }
+
+  // One brick shaft between y0 and y1, its tiled lip at the gap side. The lip reaches a
+  // little past the shaft, which is drawn exactly as wide as the stone the bird can touch.
+  function tower(g, P, x, y0, y1, lipAtTop) {
+    var w = E.GW, i;
+    g.save();
+    g.beginPath(); g.rect(x, y0, w, y1 - y0); g.clip();
+    g.fillStyle = P.brick; g.fillRect(x, y0, w, y1 - y0);
+    g.fillStyle = P.brick2; g.fillRect(x + w - 9, y0, 9, y1 - y0);
+    g.strokeStyle = P.mortar; g.lineWidth = 1;
+    var start = lipAtTop ? y0 : y1, dir = lipAtTop ? 1 : -1;
+    for (i = 0; i * 8 < y1 - y0 + 8; i++) {
+      var yy = start + dir * i * 8;
+      g.beginPath(); g.moveTo(x, yy); g.lineTo(x + w, yy); g.stroke();
+      for (var j = (i % 2) * 8; j < w; j += 16) { g.beginPath(); g.moveTo(x + j, yy); g.lineTo(x + j, yy + dir * 8); g.stroke(); }
+    }
+    // two arched pigeon holes just behind the lip
+    g.fillStyle = P.niche;
+    var ny = lipAtTop ? y0 + 20 : y1 - 34;
+    [x + 10, x + w - 20].forEach(function (nx) { g.beginPath(); g.moveTo(nx, ny + 14); g.lineTo(nx, ny + 5); g.arc(nx + 5, ny + 5, 5, Math.PI, 0); g.lineTo(nx + 10, ny + 14); g.closePath(); g.fill(); });
+    g.restore();
+    var ly = lipAtTop ? y0 : y1 - 12;
+    g.fillStyle = P.brick2; g.fillRect(x - 3, ly, w + 6, 12);
+    g.fillStyle = P.tile; g.fillRect(x - 3, ly + 2, w + 6, 8);
+    g.fillStyle = P.tile2;
+    for (i = 0; i < 6; i++) { var dx = x + 1 + i * 9; g.beginPath(); g.moveTo(dx, ly + 6); g.lineTo(dx + 3, ly + 3.5); g.lineTo(dx + 6, ly + 6); g.lineTo(dx + 3, ly + 8.5); g.closePath(); g.fill(); }
+  }
+  function towers(g, P) {
+    E.near(S).forEach(function (t) {
+      tower(g, P, t.x, -20, t.top, false);
+      tower(g, P, t.x, t.bottom, GROUND, true);
+    });
+  }
+
+  // Our hoopoe, side on and facing the way it flies: cinnamon body, black and white
+  // barred wings and tail, a long thin curved bill and a crest that fans up on a flap.
+  function bird(g, P, x, y, ang, crestUp, wing, flash) {
+    g.save(); g.translate(x, y); g.rotate(ang);
+    // tail
+    g.fillStyle = P.wing; rr(g, -24, -4, 14, 7, 3); g.fill();
+    g.fillStyle = P.bar; g.fillRect(-19, -4, 3, 7);
+    // crest: five feathers, cinnamon with black tips, fanned by crestUp
+    for (var k = 0; k < 5; k++) {
+      var a = -2.2 + k * (0.22 + crestUp * 0.18) - crestUp * 0.3, len = 11 + (k === 2 ? 2 : 0) + crestUp * 3;
+      g.save(); g.translate(4, -9); g.rotate(a);
+      g.fillStyle = P.body; rr(g, 0, -2, len, 4, 2); g.fill();
+      g.fillStyle = P.wing; rr(g, len - 3, -2, 3.5, 4, 2); g.fill();
+      g.restore();
+    }
+    // body and head
+    g.fillStyle = P.body;
+    g.beginPath(); g.ellipse(-2, 0, 13, 9, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(9, -5, 7, 0, Math.PI * 2); g.fill();
+    // bill
+    g.strokeStyle = P.beak; g.lineWidth = 2.2; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(15, -4); g.quadraticCurveTo(22, -3, 27, 1); g.stroke();
+    // eye
+    g.fillStyle = P.eye; g.beginPath(); g.arc(11, -6.5, 1.6, 0, Math.PI * 2); g.fill();
+    // wing, beating down after a flap
+    g.save(); g.translate(-3, -2); g.rotate(-0.9 * wing + 0.25);
+    g.fillStyle = P.wing; g.beginPath(); g.ellipse(-4, 0, 11, 5.5, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = P.bar;
+    for (var b = 0; b < 3; b++) g.fillRect(-11 + b * 5, -4, 2, 8);
+    g.restore();
+    if (flash > 0) { g.strokeStyle = P.red; g.globalAlpha = flash; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 18, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; }
+    g.restore();
+  }
+  function drawBird(g, P) {
+    var rm = C.ui.reduceMotion();
+    // the bird noses up on a flap and down in a dive; with reduced motion it stays level
+    var ang = rm ? 0 : Math.max(-0.45, Math.min(0.8, S.vy / 650));
+    if (S.over && !S.won) ang = rm ? 0.3 : 0.9;
+    bird(g, P, E.BX, S.y, ang, crest, beat, hurt);
+    bits.forEach(function (b) {
+      g.globalAlpha = Math.max(0, b.t);
+      if (b.kind === 'spark') {
+        g.fillStyle = P.tile2; g.beginPath(); g.arc(b.x, b.y, 2.2, 0, Math.PI * 2); g.fill();
+      } else {
+        g.save(); g.translate(b.x, b.y); g.rotate(b.r + (1 - b.t) * 3);
+        g.fillStyle = P.body; rr(g, -4, -1.5, 8, 3, 1.5); g.fill();
+        g.restore();
+      }
+      g.globalAlpha = 1;
+    });
+  }
+
+  function font() { return getComputedStyle(document.body).fontFamily || 'sans-serif'; }
+  function label(g, P, text, y, size, alpha) {
+    g.globalAlpha = alpha;
+    g.font = '800 ' + size + 'px ' + font(); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = P.shade; g.strokeText(text, VW / 2, y, VW - 16);
+    g.fillStyle = P.text; g.fillText(text, VW / 2, y, VW - 16);
+    g.globalAlpha = 1;
+  }
+
+  function scene(g, P) {
+    backdrop(g, P, S.x);
+    towers(g, P);
+    ground(g, P, S.x);
+    drawBird(g, P);
+  }
+
+  var view = { w: 0, h: 0 };
+  function draw() {
+    if (!S) return;
+    var r = box.getBoundingClientRect(), W = Math.max(60, Math.round(r.width)), H = Math.max(100, Math.round(r.height));
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    // both sides: a new canvas is 300×150 (#359)
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    view.w = W; view.h = H;
+    var g = cv.getContext('2d'), P = palette(dark()), k = Math.min(W / VW, H / VH);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.translate((W - VW * k) / 2, (H - VH * k) / 2); g.scale(k, k);
+    g.save();
+    rr(g, 0, 0, VW, VH, 14); g.clip();
+    scene(g, P);
+    // the daily flight shows how far to its last gate
+    if (S.goal) {
+      g.fillStyle = P.track; g.fillRect(0, 0, VW, 6);
+      g.fillStyle = P.fill; g.fillRect(0, 0, VW * Math.min(1, S.score / S.goal), 6);
+    }
+    if (!waiting || ended) label(g, P, C.num(S.score), 44, 34, 1);
+    if (waiting && !ended) {
+      g.fillStyle = P.veil; g.fillRect(0, 0, VW, VH);
+      // a finger mark under the bird says where to tap
+      g.strokeStyle = P.text; g.lineWidth = 3;
+      g.globalAlpha = 0.9; g.beginPath(); g.arc(VW / 2, VH * 0.62, 22, 0, Math.PI * 2); g.stroke();
+      g.globalAlpha = 0.3; g.fillStyle = P.text; g.beginPath(); g.arc(VW / 2, VH * 0.62, 22, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+      label(g, P, C.t('tapGo'), VH * 0.3, 22, 1);
+    }
+    if (pop) label(g, P, pop.text, VH * 0.4 - (1 - Math.min(1, pop.t)) * 10, 26, Math.max(0, Math.min(1, pop.t * 2)));
+    g.restore();
+  }
+
+  // the share card: the sky as the flight ended
+  function paintShare(g, w, h) {
+    var P = palette(dark());
+    g.fillStyle = P.sky1; g.fillRect(0, 0, w, h);
+    var k = Math.min(w / VW, h / VH);
+    g.save();
+    g.translate((w - VW * k) / 2, (h - VH * k) / 2); g.scale(k, k);
+    scene(g, P);
+    g.restore();
+  }
+
+  /* ----------------------------------------------------------------- ui */
+
+  function renderTop() {
+    top.innerHTML = '';
+    if (dailyDate) top.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('dailyTl') + ' — ' + C.num(dailyDate) })]));
+    if (!S) return;
+    top.appendChild(el('span', { class: 'ch-badge', text: C.t('gatesN', { n: C.num(S.score) }) }));
+    if (dailyDate) top.appendChild(el('span', { class: 'ch-badge', text: C.t('goalN', { n: C.num(E.GOAL) }) }));
+    else {
+      var best = C.stats.getBest('hoopoe', 'score');
+      if (best) top.appendChild(el('span', { class: 'ch-badge', text: C.t('bestN', { n: C.num(best) }) }));
+    }
+  }
+  function renderStatus() { status.textContent = waiting ? C.t('tapGo') : C.t('hint'); }
+  function go() { if (waiting) { waiting = false; last = 0; acc = 0; renderStatus(); kick(); } }
+
+  /* -------------------------------------------------------------- input */
+
+  // A tap anywhere in the game area flaps; buttons and links keep their own taps
+  ctx.main.addEventListener('pointerdown', function (e) {
+    if (!S || (e.target.closest && e.target.closest('button, a, input, select'))) return;
+    if (e.button !== undefined && e.button > 0) return;
+    e.preventDefault();
+    C.audio.unlock();
+    flap();
+  });
+  ctx.main.addEventListener('contextmenu', function (e) { if (e.target === cv) e.preventDefault(); });
+  ctx.main.style.touchAction = 'none';
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || e.repeat) return;
+    if (e.target && e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'Enter' || C.keyIs(e, 'w')) { e.preventDefault(); flap(); }
+    else if (C.keyIs(e, 'r')) { e.preventDefault(); newRun(); }
+  });
+  // a flight waits while the app is away, and comes back waiting for a tap
+  C.onPause(function () { paused = true; if (S && !ended) waiting = true; ctx.save(); renderStatus(); draw(); });
+  C.onResume(function () { paused = false; draw(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { if (S && !ended) { waiting = true; renderStatus(); } } else draw(); });
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw); } catch (er) { /* old WebViews */ } }
+  // the words on the board use the app's font, which may arrive after the first frame
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); });
+
+  /* --------------------------------------------------------------- help */
+
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('rules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('Space / ↑', C.t('kFlap')), kb('R', C.t('kAgain'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // little pictures for the tutorial: the sky, two towers, the bird and a tapping finger
+  var BIRD_SVG = function (x, y) {
+    return '<g transform="translate(' + x + ',' + y + ')">' +
+      '<path d="M2 -9 l-5 -10 M4 -9 l-1 -12 M6 -9 l4 -10" stroke="#E0914C" stroke-width="3" stroke-linecap="round"/>' +
+      '<rect x="-20" y="-3" width="10" height="5" rx="2" fill="#221C18"/>' +
+      '<ellipse cx="-2" cy="0" rx="11" ry="7" fill="#E0914C"/><circle cx="7" cy="-4" r="5.5" fill="#E0914C"/>' +
+      '<path d="M12 -3 q6 1 10 4" stroke="#3A2E28" stroke-width="2" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="8.5" cy="-5" r="1.3" fill="#1B1714"/>' +
+      '<ellipse cx="-6" cy="-1" rx="8" ry="4" fill="#221C18"/><path d="M-11 -4 v6 M-7 -4 v7 M-3 -4 v6" stroke="#fff" stroke-width="1.5"/></g>';
+  };
+  var TOWER_SVG = function (x, gapTop, gapBottom) {
+    return '<rect x="' + x + '" y="0" width="26" height="' + gapTop + '" fill="#C98E5A"/><rect x="' + (x - 2) + '" y="' + (gapTop - 7) + '" width="30" height="7" fill="#2AA39A"/>' +
+      '<rect x="' + x + '" y="' + gapBottom + '" width="26" height="' + (106 - gapBottom) + '" fill="#C98E5A"/><rect x="' + (x - 2) + '" y="' + gapBottom + '" width="30" height="7" fill="#2AA39A"/>';
+  };
+  function tArt(kind) {
+    var s = '<svg viewBox="0 0 200 120" width="100%" direction="ltr"><defs><linearGradient id="hdsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8CCBE6"/><stop offset="1" stop-color="#FBE3C2"/></linearGradient></defs>' +
+      '<rect width="200" height="120" rx="10" fill="url(#hdsky)"/><rect y="106" width="200" height="14" fill="#E2C79A"/><rect y="106" width="200" height="4" fill="#35A69C"/>';
+    if (kind === 0) {
+      s += BIRD_SVG(70, 52) + '<path d="M70 70 v12" stroke="' + ACCENT + '" stroke-width="2.5" stroke-dasharray="3 3"/>' +
+        '<circle cx="140" cy="70" r="16" fill="' + ACCENT + '" fill-opacity=".25" stroke="' + ACCENT + '" stroke-width="3"/>' +
+        '<path d="M140 46 v-12 M126 52 l-8 -8 M154 52 l8 -8" stroke="' + ACCENT + '" stroke-width="3" stroke-linecap="round"/>';
+    } else if (kind === 1) {
+      s += TOWER_SVG(110, 36, 80) + BIRD_SVG(70, 60) + '<path d="M95 58 h20" stroke="' + ACCENT + '" stroke-width="2.5" stroke-dasharray="4 3"/>';
+    } else {
+      s += TOWER_SVG(60, 30, 80) + TOWER_SVG(120, 44, 86) + BIRD_SVG(30, 56) +
+        '<text x="176" y="30" font-size="20" font-weight="800" fill="' + ACCENT + '" text-anchor="middle">' + C.num(40) + '</text>';
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle0'), text: C.t('tutText0'), art: tArt(0) },
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: tArt(1) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: tArt(2) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // A flight in progress is saved every few gates and when the app goes away; the daily
+  // flight has its own slot
+  ctx.autosave(function () {
+    if (!S || S.over || ended) return { inProgress: false };
+    return { s: E.snapshot(S), seed: seed, tries: tries, daily: dailyDate || null, elapsed: C.now() - startedAt };
+  });
+  function resumeRun(sv) {
+    var R = E.restore(sv.s);
+    if (!R || R.over) return false;
+    if (!!R.goal !== !!dailyDate) return false;
+    S = R; seed = sv.seed; tries = sv.tries || 1; startedAt = C.now() - (sv.elapsed || 0);
+    ended = false; waiting = true; last = 0; acc = 0; pop = null; crest = 0; beat = 0; hurt = 0; bits = [];
+    renderTop(); renderStatus(); draw();
+    return true;
+  }
+  var saved = ctx.loadSave();
+  if (dailyDate) {
+    if (!(saved && saved.s && saved.daily === dailyDate && resumeRun(saved))) newRun();
+    if (C.stats.dailyDone('hoopoe', dailyDate)) {
+      var rec = C.stats.dailyOf(dailyDate).hoopoe;
+      C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+    }
+  } else if (!(saved && saved.s && !saved.daily && resumeRun(saved))) {
+    newRun();
+  }
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
