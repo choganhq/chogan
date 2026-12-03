@@ -155,5 +155,15 @@ module.exports = function (T) {
       ok(new RegExp("(?:var TUT =|return) \\[\\s*\\{ title: C\\.t\\('" + p + "Title0'\\), text: C\\.t\\('" + p + "Text0'\\)").test(html), g + ': it is the first card shown');
     }
   }
-  return { testFirstMoveTutorialsRound15, testFirstMoveTutorialsRound14, testFirstMoveTutorialsRound13,testFirstMoveTutorialsRound12, testFirstMoveTutorialsRound11, testFirstMoveTutorialsRound10, testFirstMoveTutorialsRound9, testFirstMoveTutorialsRound8, testFirstMoveTutorialsRound7, testFirstMoveTutorialsRound6, testFirstMoveTutorialsRound5, testGoTutorialStart, testFirstMoveTutorials, testFirstMoveTutorialsRound3, testFirstMoveTutorialsRound4 };
+  // The #1060 close check: Koi-Koi's first card stopped after the hand card, so the draw
+  // half of the turn (and its own tap) was never told
+  function testKoikoiDrawHalfTutorial() {
+    head('Koi-Koi tutorial tells the draw half of the first turn (#1060)');
+    const html = fs.readFileSync(path.join(ROOT, 'www/games/koikoi/index.html'), 'utf8');
+    const cards = [...html.matchAll(/tutText0: '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);
+    ok(cards.length === CODES.length, 'a first card in every language');
+    const deck = ['دسته', 'deck', 'talii', 'pioche', 'الرزمة', 'गड्डी', 'колоды', 'monte', 'mazzo', 'τράπουλας', '牌堆', 'Stapels', 'mazo'];
+    ok(cards.length > 0 && cards.every((c, i) => c.includes(deck[i])), 'each says the deck card turns up');
+  }
+  return { testKoikoiDrawHalfTutorial, testFirstMoveTutorialsRound15, testFirstMoveTutorialsRound14, testFirstMoveTutorialsRound13,testFirstMoveTutorialsRound12, testFirstMoveTutorialsRound11, testFirstMoveTutorialsRound10, testFirstMoveTutorialsRound9, testFirstMoveTutorialsRound8, testFirstMoveTutorialsRound7, testFirstMoveTutorialsRound6, testFirstMoveTutorialsRound5, testGoTutorialStart, testFirstMoveTutorials, testFirstMoveTutorialsRound3, testFirstMoveTutorialsRound4 };
 };
