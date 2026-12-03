@@ -23,6 +23,15 @@ module.exports = function (T) {
     // every song: parses, has its title in every language, ends in a short while, and
     // its lanes follow the tune without ever asking for the same lane on a new pitch
     const songs = E.SONGS;
+    // #1456: the lullaby's last bar had E and D as half beats, so it was a beat short
+    // of its 3/4 bar and the ending rushed. With its one-beat pickup, no note may cross
+    // a bar line, and the last bar with the pickup makes whole bars.
+    (function () {
+      const n = E.chart('lullaby').notes;
+      let t = 0; const cross = [];
+      n.forEach((x, i) => { const a = t; t += x.d; for (let b = 1; b < t; b += 3) if (b > a + 1e-9 && b < t - 1e-9) cross.push(i); });
+      ok(n.length > 30 && !cross.length && Math.abs(t % 3) < 1e-9, 'Brahms’ Lullaby keeps its 3/4 bars to the last note (' + t + ' beats' + (cross.length ? ', notes across a bar line: ' + cross.join(', ') : '') + ')');
+    })();
     ok(songs.length >= 8 && new Set(songs.map((s) => s.id)).size === songs.length, 'at least eight songs with their own ids (' + songs.length + ')');
     const bad = [];
     const used = new Set();
