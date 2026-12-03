@@ -23,6 +23,7 @@ module.exports = function (T) {
     chess: 'its bot already starts on Easy (PREFS0)',
     mastermind: 'puzzle size, no opponent',
     sudoku: 'puzzle difficulty, no opponent',
+    territories: 'puzzle difficulty, no opponent; newcomers start on Easy through firstLevel (#1465)',
     watersort: 'puzzle size, no opponent',
     petals: 'word difficulty, no opponent',
     wordfall: 'typing speed, no opponent'
