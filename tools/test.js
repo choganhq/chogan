@@ -5317,6 +5317,19 @@ function testPasur() {
   S = fix(mk('4C 6D', 'JS', 'KH', '2H 3H'));
   info = E.play(S, E.parse('JS'), null);
   ok(info && !info.sur && S.surs[0] === 0 && !S.table.length, 'خالی کردن میز با سرباز سور نیست');
+  // A clear that is not a sur says why, or players read it as a lost sur (#1453)
+  ok(info.noSur === 'jack', 'a jack clearing the table is reported as no sur, reason jack');
+  S = fix(mk('4C 6D', 'AS', 'KH'));
+  info = E.play(S, E.parse('AS'), null);
+  ok(info.noSur === 'last', 'a last-deal clear is reported as no sur, reason last');
+  S = fix(mk('4C 6D', 'AS', 'KH', '2H 3H'));
+  info = E.play(S, E.parse('AS'), null);
+  ok(info.sur && !info.noSur, 'a real sur carries no no-sur reason');
+  S = fix(mk('4C 6D 9S', 'AS', 'KH'));
+  info = E.play(S, E.parse('AS'), P('4C 6D'));
+  ok(info && !info.sur && !info.noSur && S.table.length === 1, 'a capture that leaves cards carries no no-sur reason');
+  ok(/C\.t\(info\.noSur === 'jack' \? 'noSurJack' : 'noSurLast'\)/.test(psPage), 'the table note shows the no-sur reason');
+  ok(/if \(info\.player === 0\) C\.ui\.toast\(\{ icon: 'info', title: C\.t\(info\.noSur/.test(psPage), 'your own clear that is not a sur also shows a toast that outlives the bot reply');
   S = fix(mk('3C 3D 8H 5S', '8C 2D', 'KH'));
   ok(E.play(S, E.parse('8C'), null) === null, 'با چند راه باید یکی انتخاب شود');
   ok(E.play(S, E.parse('8C'), P('8H')) === null, 'برداشتی که جمعش ۱۱ نیست رد می‌شود');
