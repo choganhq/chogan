@@ -5329,6 +5329,7 @@ function testPasur() {
   info = E.play(S, E.parse('AS'), P('4C 6D'));
   ok(info && !info.sur && !info.noSur && S.table.length === 1, 'a capture that leaves cards carries no no-sur reason');
   ok(/C\.t\(info\.noSur === 'jack' \? 'noSurJack' : 'noSurLast'\)/.test(psPage), 'the table note shows the no-sur reason');
+  ok(/if \(info\.player === 0\) C\.ui\.toast\(\{ icon: 'info', title: C\.t\(info\.noSur/.test(psPage), 'your own clear that is not a sur also shows a toast that outlives the bot reply');
   S = fix(mk('3C 3D 8H 5S', '8C 2D', 'KH'));
   ok(E.play(S, E.parse('8C'), null) === null, 'با چند راه باید یکی انتخاب شود');
   ok(E.play(S, E.parse('8C'), P('8H')) === null, 'برداشتی که جمعش ۱۱ نیست رد می‌شود');
