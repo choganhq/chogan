@@ -165,5 +165,16 @@ module.exports = function (T) {
     const deck = ['دسته', 'deck', 'talii', 'pioche', 'الرزمة', 'गड्डी', 'колоды', 'monte', 'mazzo', 'τράπουλας', '牌堆', 'Stapels', 'mazo'];
     ok(cards.length > 0 && cards.every((c, i) => c.includes(deck[i])), 'each says the deck card turns up');
   }
-  return { testKoikoiDrawHalfTutorial, testFirstMoveTutorialsRound15, testFirstMoveTutorialsRound14, testFirstMoveTutorialsRound13,testFirstMoveTutorialsRound12, testFirstMoveTutorialsRound11, testFirstMoveTutorialsRound10, testFirstMoveTutorialsRound9, testFirstMoveTutorialsRound8, testFirstMoveTutorialsRound7, testFirstMoveTutorialsRound6, testFirstMoveTutorialsRound5, testGoTutorialStart, testFirstMoveTutorials, testFirstMoveTutorialsRound3, testFirstMoveTutorialsRound4 };
+  // The #1060 close check: a just-placed ship is no longer the selected one, so the first
+  // tap on it only picks it and the second turns it. The card said one tap turns it.
+  function testBattleshipTurnTutorial() {
+    head('Battleship tutorial says a placed ship is picked first, then turned (#1060)');
+    const html = fs.readFileSync(path.join(ROOT, 'www/games/battleship/index.html'), 'utf8');
+    const cards = [...html.matchAll(/tutText0: '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);
+    ok(cards.length === CODES.length, 'a first card in every language');
+    // the words for "to pick it", in the order the game file lists its languages
+    const pick = ['انتخاب شود', 'pick it', 'zaznaczyć', 'choisir', 'لتحديدها', 'चुनें', 'выбрать', 'escolher', 'selezionarla', 'επιλέξεις', '选中', 'Auswählen', 'elegirlo'];
+    ok(cards.length > 0 && cards.every((c, i) => c.includes(pick[i])), 'each names the picking tap');
+  }
+  return { testBattleshipTurnTutorial, testKoikoiDrawHalfTutorial, testFirstMoveTutorialsRound15, testFirstMoveTutorialsRound14, testFirstMoveTutorialsRound13,testFirstMoveTutorialsRound12, testFirstMoveTutorialsRound11, testFirstMoveTutorialsRound10, testFirstMoveTutorialsRound9, testFirstMoveTutorialsRound8, testFirstMoveTutorialsRound7, testFirstMoveTutorialsRound6, testFirstMoveTutorialsRound5, testGoTutorialStart, testFirstMoveTutorials, testFirstMoveTutorialsRound3, testFirstMoveTutorialsRound4 };
 };
