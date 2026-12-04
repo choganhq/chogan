@@ -1,6 +1,6 @@
 'use strict';
 module.exports = function (T) {
-  const { ok, head, loadEngine, rng, fs, path, ROOT, LOCALE_CODES } = T;
+  const { ok, head, loadEngine, rng, fs, path, vm, ROOT, LOCALE_CODES } = T;
   // #1457: a one-tap flyer through brick gates («هدهد» / Hoopoe)
   function testHoopoe() {
     head('Hoopoe (#1457)');
@@ -69,6 +69,25 @@ module.exports = function (T) {
     const D = fly(E.fromSeed(20261203, true), 15, 1e6);
     ok(D.won && D.over && D.score === E.GOAL && E.drain(D).some((e) => e.t === 'win'), 'a daily flight is won at its ' + E.GOAL + 'th gate');
     ok(!fly(E.fromSeed(20261203), 15, E.GOAL + 5).won, 'an endless flight goes on past it');
+
+    // a new flight asked for during the "Bump!" moment must wait for the result dialog
+    const fn = (re) => (html.match(re) || [''])[0];
+    const newRun = fn(/  function newRun\(\) \{[\s\S]*?\n  \}/);
+    const box = { ending: true, dailyDate: null, tries: 0, Math, E: { newGame: () => { box.made++; return {}; } }, made: 0, rngFor: () => 0, C: { now: () => 0 }, ctx: { clearSave: () => {} }, renderTop: () => {}, renderStatus: () => {}, draw: () => {} };
+    vm.runInNewContext(newRun + '\nnewRun();', box);
+    ok(newRun.length > 0 && box.made === 0, 'no new flight while the last one has not shown its result');
+    box.ending = false;
+    vm.runInNewContext(newRun + '\nnewRun();', box);
+    ok(box.made === 1, 'and one as soon as it has');
+
+    // canvas sentences follow the page's direction
+    const label = fn(/  function label\([\s\S]*?\n  \}/);
+    const drawn = (dir) => {
+      const g = { strokeText: () => {}, fillText: () => {} };
+      vm.runInNewContext(label + "\nlabel(g, { shade: '', text: '' }, 'x.', 0, 10, 1);", { g, VW: 100, font: () => 'serif', document: { documentElement: { dir } } });
+      return g.direction;
+    };
+    ok(drawn('rtl') === 'rtl' && drawn('ltr') === 'ltr', 'a canvas label is written in the direction of the page');
 
     // save and resume
     S = E.fromSeed(1457); fly(S, 15, 12); E.flap(S); run(S, 3);
