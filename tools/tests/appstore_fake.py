@@ -50,7 +50,8 @@ def run(has_build=True, has_price=False, hollow=False):
         if path.endswith("/primaryCategory"):
             return (200, {"data": {"id": "BOOKS"}}) if has_price else (404, {"errors": []})
         if path.endswith("/appInfos"):
-            return 200, {"data": [{"id": "i1", "attributes": {}}]}
+            return 200, {"data": [{"id": "live", "attributes": {"state": "READY_FOR_DISTRIBUTION"}},
+                                  {"id": "i1", "attributes": {"state": "PREPARE_FOR_SUBMISSION"}}]}
         return 200, {"data": {"id": "x", "attributes": {}}}
 
     src = open(SCRIPT, encoding="utf-8").read()

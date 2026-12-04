@@ -358,7 +358,7 @@ def prepare():
     print("content rights answered:", bool((d.get("data") or {}).get("attributes", {}).get("contentRightsDeclaration")))
     infos = get("app infos", "/v1/apps/%s/appInfos" % app)
     # a live app has two records; the one being edited is not the one on sale
-    info = next((i for i in infos if i["attributes"].get("appStoreState") in editable), infos[0])
+    info = next((i for i in infos if (i["attributes"].get("state") or i["attributes"].get("appStoreState")) in editable), infos[0])
     s, d = call("GET", "/v1/appInfos/%s/primaryCategory" % info["id"])
     category = (d.get("data") or {}).get("id") if s == 200 else None
     if not category:
