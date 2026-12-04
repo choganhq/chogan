@@ -14,6 +14,7 @@ module.exports = function (T) {
     const said = (normal.empty || []).join('\n');
     ok(/copyright/.test(said) && /contactPhone/.test(said) && !/contactEmail/.test(said) && /keywords/.test(said) && !/description/.test(said), 'the report names the fields still empty, not the filled ones (' + said + ')');
     ok(missing.exit === 1 && missing.writes === 0, 'with no processed build for this version nothing is written');
+    ok(normal.copyright === '2026 Chogan (choganhq)' && normal.category === 'GAMES' && priced.copyright === null && priced.category === null, 'the copyright and the Games category are set only where empty');
     ok(normal.submitted === false && normal.leaked === false, 'nothing is submitted for review and no contact reaches the public log');
   }
   return { testAppStorePrepare };
