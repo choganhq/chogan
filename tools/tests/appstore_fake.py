@@ -8,7 +8,7 @@ VERSION_JS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
 CODE = int(re.search(r"APP_VERSION_CODE = (\d+)", VERSION_JS).group(1))
 
 
-def run(has_build=True, has_price=False):
+def run(has_build=True, has_price=False, hollow=False):
     seen = {"version": None, "build": None, "price": None, "writes": 0, "submitted": False}
 
     def call(method, path, body=None):
@@ -31,11 +31,17 @@ def run(has_build=True, has_price=False):
         if "/appStoreVersions?" in path:
             return 200, {"data": [{"id": "v1", "attributes": {"versionString": "1.0", "appStoreState": "PREPARE_FOR_SUBMISSION", "copyright": None}}]}
         if path.endswith("/appPriceSchedule"):
-            return (200, {"data": {"id": "s1"}}) if has_price else (404, {"errors": []})
+            return (200, {"data": {"id": "s1"}}) if has_price or hollow else (404, {"errors": []})
+        if "/manualPrices" in path:
+            return 200, {"data": [{"id": "m1"}] if has_price else []}
         if "/appPricePoints?" in path:
             return 200, {"data": [{"id": "paid", "attributes": {"customerPrice": "0.99"}}, {"id": "free-point", "attributes": {"customerPrice": "0.0"}}]}
         if path.endswith("/appStoreReviewDetail"):
             return 200, {"data": {"id": "r1", "attributes": {"contactEmail": CONTACT, "contactPhone": None}}}
+        if path.endswith("/appStoreVersionLocalizations"):
+            return 200, {"data": [{"id": "l1", "attributes": {"locale": "en-US", "description": "d", "keywords": "", "supportUrl": "u"}}]}
+        if path.endswith("/appScreenshotSets"):
+            return 200, {"data": [{"id": "ss1"}]}
         if path.endswith("/appInfos"):
             return 200, {"data": [{"id": "i1", "attributes": {}}]}
         return 200, {"data": {"id": "x", "attributes": {}}}
@@ -55,8 +61,9 @@ def run(has_build=True, has_price=False):
             code = e.code
         except Exception as e:  # the old script has no such mode
             code = repr(e)
-    seen.update(exit=code, leaked=CONTACT in out.getvalue())
+    lines = out.getvalue().splitlines()
+    seen.update(exit=code, leaked=CONTACT in out.getvalue(), empty=[x for x in lines if " empty:" in x])
     return seen
 
 
-print(json.dumps({"normal": run(), "priced": run(has_price=True), "missing": run(has_build=False)}))
+print(json.dumps({"normal": run(), "priced": run(has_price=True), "missing": run(has_build=False), "hollow": run(hollow=True)}))

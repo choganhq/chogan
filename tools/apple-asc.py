@@ -291,7 +291,7 @@ def prepare():
     if not build:
         print("no processed build", code, "for", want)
         sys.exit(1)
-    editable = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED")
+    editable = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY")
     ver = next((v for v in get("versions", "/v1/apps/%s/appStoreVersions?filter[platform]=IOS&limit=5" % app)
                 if v["attributes"]["appStoreState"] in editable), None)
     if not ver:
@@ -304,8 +304,13 @@ def prepare():
     need("attach build", s, d, ok=(200, 204))
     print("version", want, "has build", code)
 
+    # a schedule can exist with no price in it, which is still an app with no price
     s, d = call("GET", "/v1/apps/%s/appPriceSchedule" % app)
-    if s == 404:
+    priced = False
+    if s != 404:
+        need("price schedule", s, d)
+        priced = bool(get("prices", "/v1/appPriceSchedules/%s/manualPrices?limit=1" % d["data"]["id"]))
+    if not priced:
         points = get("price points", "/v1/apps/%s/appPricePoints?filter[territory]=USA&limit=200" % app)
         free = next((x["id"] for x in points if float(x["attributes"]["customerPrice"]) == 0), None)
         if not free:
@@ -320,20 +325,31 @@ def prepare():
         need("free price", s, d)
         print("price: set to free")
     else:
-        need("price", s, d)
         print("price: already set, left as it is")
 
-    def filled(attrs):
-        return sorted(k for k, v in (attrs or {}).items() if v not in (None, ""))
+    def empty(label, path, fields):
+        s, d = call("GET", path) if path else (200, {"data": {"attributes": fields[1]}})
+        have = ((d.get("data") or {}).get("attributes") or {}) if s == 200 else {}
+        names = fields[0] if path else fields
+        print(label, "empty:", [k for k in names if have.get(k) in (None, "")])
 
     print("build export compliance answered:", build["attributes"].get("usesNonExemptEncryption") is not None)
-    print("version filled:", filled(ver["attributes"]))
-    s, d = call("GET", "/v1/appStoreVersions/%s/appStoreReviewDetail" % ver["id"])
-    print("review contact filled:", filled((d.get("data") or {}).get("attributes")) if s == 200 else [])
+    print("version empty:", [k for k in ("copyright",) if ver["attributes"].get(k) in (None, "")])
+    empty("review contact", "/v1/appStoreVersions/%s/appStoreReviewDetail" % ver["id"],
+          (("contactFirstName", "contactLastName", "contactPhone", "contactEmail"), None))
+    locs = get("version text", "/v1/appStoreVersions/%s/appStoreVersionLocalizations" % ver["id"])
+    for loc in locs:
+        a = loc["attributes"]
+        sets = get("screenshot sets", "/v1/appStoreVersionLocalizations/%s/appScreenshotSets" % loc["id"])
+        print("page", a.get("locale"), "empty:", [k for k in ("description", "keywords", "supportUrl") if not a.get(k)],
+              "screenshot sets:", len(sets))
+    print("app privacy answers: not in the API, check them in App Store Connect")
     s, d = call("GET", "/v1/apps/" + app)
     print("content rights answered:", bool((d.get("data") or {}).get("attributes", {}).get("contentRightsDeclaration")))
     infos = get("app infos", "/v1/apps/%s/appInfos" % app)
-    s, d = call("GET", "/v1/appInfos/%s/primaryCategory" % infos[0]["id"])
+    # a live app has two records; the one being edited is not the one on sale
+    info = next((i for i in infos if i["attributes"].get("appStoreState") in editable), infos[0])
+    s, d = call("GET", "/v1/appInfos/%s/primaryCategory" % info["id"])
     print("primary category:", (d.get("data") or {}).get("id") if s == 200 else None)
 
 
