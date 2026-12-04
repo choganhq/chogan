@@ -165,12 +165,26 @@ def put_screenshots(set_id, files):
         s, d = call("PATCH", "/v1/appScreenshots/" + shot["id"], {"data": {"type": "appScreenshots", "id": shot["id"],
             "attributes": {"uploaded": True, "sourceFileChecksum": hashlib.md5(raw).hexdigest()}}})
         need("commit " + os.path.basename(path), s, d)
-    # Apple checks the image after the upload; a rejected one shows only here
-    s, d = call("GET", "/v1/appScreenshotSets/%s/appScreenshots" % set_id)
-    states = [(x["attributes"].get("assetDeliveryState") or {}).get("state") for x in need("read screenshots", s, d).get("data", [])]
-    print("screenshots uploaded:", len(files), "states:", states)
-    if "FAILED" in states:
-        sys.exit(1)
+    print("screenshots uploaded:", len(files))
+    wait_delivery(set_id)
+
+
+def wait_delivery(set_id, tries=40):
+    """Apple checks an image after the upload returns, so an early look says only
+    UPLOAD_COMPLETE; wait until each one is accepted or refused (#1476)."""
+    for attempt in range(tries):
+        s, d = call("GET", "/v1/appScreenshotSets/%s/appScreenshots" % set_id)
+        found = [x["attributes"].get("assetDeliveryState") or {} for x in need("read screenshots", s, d).get("data", [])]
+        states = [x.get("state") for x in found]
+        if "FAILED" in states:
+            print("screenshot refused, states:", states, "errors:", [x.get("errors") for x in found if x.get("state") == "FAILED"])
+            sys.exit(1)
+        if states and all(x == "COMPLETE" for x in states):
+            print("screenshots accepted:", len(states))
+            return
+        time.sleep(15)
+    print("screenshots still not accepted, states:", states)
+    sys.exit(1)
 
 
 def listing():
