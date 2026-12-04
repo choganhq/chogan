@@ -309,7 +309,10 @@ def prepare():
     priced = False
     if s != 404:
         need("price schedule", s, d)
-        priced = bool(get("prices", "/v1/appPriceSchedules/%s/manualPrices?limit=1" % d["data"]["id"]))
+        # Apple answers 404 here, not an empty list, while the app has no price
+        s, d = call("GET", "/v1/appPriceSchedules/%s/manualPrices?limit=1" % d["data"]["id"])
+        if s != 404:
+            priced = bool(need("prices", s, d)["data"])
     if not priced:
         points = get("price points", "/v1/apps/%s/appPricePoints?filter[territory]=USA&limit=200" % app)
         free = next((x["id"] for x in points if float(x["attributes"]["customerPrice"]) == 0), None)
