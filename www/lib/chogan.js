@@ -4304,10 +4304,23 @@
   function boxOf(b) {
     return { left: b.offsetLeft + 'px', top: b.offsetTop + 'px', width: b.offsetWidth + 'px', height: b.offsetHeight + 'px' };
   }
-  function slidePill(wrap, from) {
-    var b = $$('button', wrap).filter(function (x) { return x.getAttribute('aria-selected') === 'true'; })[0];
-    if (!b || !b.animate || !b.offsetWidth) return;
+  function chosenOf(wrap) {
+    return $$('button', wrap).filter(function (x) { return x.getAttribute('aria-selected') === 'true' || x.getAttribute('aria-pressed') === 'true'; })[0];
+  }
+  // where the highlight is right now: still on its way, or on the chosen button
+  function highlightOf(wrap) {
+    var x = $$('.ch-seg__pill', wrap)[0] || chosenOf(wrap);
+    return x && x.offsetWidth ? boxOf(x) : null;
+  }
+  // also for a screen that sets the choice itself: a pill still travelling would go to the old one
+  ui.stopSlide = function (wrap) {
     $$('.ch-seg__pill', wrap).forEach(function (x) { wrap.removeChild(x); });
+    wrap.classList.remove('ch-seg--sliding');
+  };
+  function slidePill(wrap, from) {
+    var b = chosenOf(wrap);
+    if (!b || !b.animate || !b.offsetWidth) return;
+    ui.stopSlide(wrap);
     var to = boxOf(b);
     var pill = el('span', { class: 'ch-seg__pill', 'aria-hidden': 'true', style: to });
     wrap.appendChild(pill);
@@ -4322,6 +4335,13 @@
     run.oncancel = done;
   }
 
+  // The same slide for a game's own switch: change() moves aria-pressed
+  ui.slideChoice = function (wrap, change) {
+    var was = chosenOf(wrap), from = ui.reduceMotion() ? null : highlightOf(wrap);
+    change();
+    if (from && chosenOf(wrap) !== was) slidePill(wrap, from);
+  };
+
   ui.segmented = function (options, value, onChange) {
     var wrap = el('div', { class: 'ch-seg', role: 'tablist' });
     options.forEach(function (o) {
@@ -4333,8 +4353,7 @@
       }, o.node ? [o.node] : null);
       if (o.node && o.title) { b.setAttribute('aria-label', o.title); b.title = o.title; }
       b.addEventListener('click', function () {
-        var old = $$('button', wrap).filter(function (x) { return x.getAttribute('aria-selected') === 'true'; })[0];
-        var from = old && old !== b && old.offsetWidth && !ui.reduceMotion() ? boxOf(old) : null;
+        var from = chosenOf(wrap) !== b && !ui.reduceMotion() ? highlightOf(wrap) : null;
         // theme, language and motion redraw the whole page, so the slide has to continue on
         // the picker that takes this one's place
         var place = from ? $$('.ch-seg').indexOf(wrap) : -1;

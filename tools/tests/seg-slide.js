@@ -40,6 +40,9 @@ module.exports = function (T) {
         n.animate = () => {};
       }
       if (tag === 'span') {
+        // an absolutely placed pill has a box of its own, here the one it was given
+        n.offsetLeft = parseInt(props.style.left, 10); n.offsetTop = parseInt(props.style.top, 10);
+        n.offsetWidth = parseInt(props.style.width, 10); n.offsetHeight = parseInt(props.style.height, 10);
         n.animate = (frames, timing) => { const run = { frames, timing }; animations.push(run); return run; };
       }
       if (props.class === 'ch-seg') all.push(n);
@@ -99,6 +102,31 @@ module.exports = function (T) {
     });
     old.querySelectorAll('button')[2].listeners.click();
     ok(fresh && w.animations.length === 1 && pills(fresh).length === 1, 'a redrawn picker takes over the slide');
+
+    // a second tap mid-slide starts from where the pill is, not from where it was going
+    w = world({ reduce: () => false });
+    seg = w.ui.segmented(three, 'a', () => {});
+    tap(seg, 2);
+    const flying = pills(seg)[0];
+    if (flying) Object.assign(flying, { offsetLeft: 40, offsetTop: 3, offsetWidth: 50, offsetHeight: 38 });
+    tap(seg, 1);
+    ok(w.animations[1] && w.animations[1].frames[0].left === '40px', 'a second tap mid-slide goes on from where the pill is');
+    ok(typeof w.ui.stopSlide === 'function', 'a screen can stop a slide it overrides');
+    if (w.ui.stopSlide) w.ui.stopSlide(seg);
+    ok(pills(seg).length === 0 && !seg.cls.includes('ch-seg--sliding'), 'a stopped slide leaves nothing behind');
+    ok(/C\.ui\.stopSlide\(row\);/.test(fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8')), 'Esc, which resets the menu filters itself, stops the slide');
+
+    // a game's own switch built on aria-pressed (Sums: erase or keep)
+    ok(typeof w.ui.slideChoice === 'function', 'a game can slide its own switch');
+    if (w.ui.slideChoice) {
+      const sw = w.ui.segmented(three, 'a', () => {});
+      const bs = sw.querySelectorAll('button');
+      bs.forEach((b, i) => { delete b.attrs['aria-selected']; b.setAttribute('aria-pressed', i === 0); });
+      const n = w.animations.length;
+      w.ui.slideChoice(sw, () => bs.forEach((b, i) => b.setAttribute('aria-pressed', i === 1)));
+      ok(w.animations.length === n + 1 && w.animations[n].frames[1].left === '55px', 'the pill slides to the button now pressed');
+    }
+    ok(/C\.ui\.slideChoice\(tools, render\)/.test(fs.readFileSync(path.join(ROOT, 'www/games/sums/index.html'), 'utf8')), 'the Sums erase/keep switch uses it');
 
     const css = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.css'), 'utf8');
     ok(/\.ch-seg__pill \{ position: absolute;/.test(css) && /\.ch-seg button \{[^}]*z-index: 1;/.test(css), 'the pill is laid under the labels');
