@@ -215,16 +215,18 @@ def listing():
     need("version text", s, d)
     s, d = call("GET", "/v1/appStoreVersionLocalizations/%s/appScreenshotSets" % vloc)
     sets = {x["attributes"]["screenshotDisplayType"]: x["id"] for x in need("screenshot sets", s, d)["data"]}
-    kind = "APP_IPHONE_67"
-    if kind not in sets:
-        s, d = call("POST", "/v1/appScreenshotSets", {"data": {"type": "appScreenshotSets", "attributes": {"screenshotDisplayType": kind},
-            "relationships": {"appStoreVersionLocalization": {"data": {"type": "appStoreVersionLocalizations", "id": vloc}}}}})
-        sets[kind] = need("screenshot set", s, d)["data"]["id"]
-    shots = sorted(os.path.join(META, loc, "screenshots", f) for f in os.listdir(os.path.join(META, loc, "screenshots")) if f.endswith(".png"))
-    if not shots:
-        print("no screenshots to upload")
-        sys.exit(2)
-    put_screenshots(sets[kind], shots)
+    # the app runs on iPad too, so Apple wants both sizes
+    for kind, sub in (("APP_IPHONE_67", ""), ("APP_IPAD_PRO_3GEN_129", "ipad")):
+        folder = os.path.join(META, loc, "screenshots", sub)
+        shots = sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".png"))
+        if not shots:
+            print("no screenshots to upload for", kind)
+            sys.exit(2)
+        if kind not in sets:
+            s, d = call("POST", "/v1/appScreenshotSets", {"data": {"type": "appScreenshotSets", "attributes": {"screenshotDisplayType": kind},
+                "relationships": {"appStoreVersionLocalization": {"data": {"type": "appStoreVersionLocalizations", "id": vloc}}}}})
+            sets[kind] = need("screenshot set", s, d)["data"]["id"]
+        put_screenshots(sets[kind], shots)
     s, d = call("GET", "/v1/appInfos/%s/ageRatingDeclaration" % info)
     rating = need("age rating", s, d)["data"]
     none = {k: "NONE" for k in ("alcoholTobaccoOrDrugUseOrReferences", "contests", "gamblingSimulated", "horrorOrFearThemes",

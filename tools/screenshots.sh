@@ -15,7 +15,9 @@ PORT="${PORT:-8770}"
 # IOS=1 takes only the App Store set (#1110): 430x932 at 3x is 1290x2796, a size App Store
 # Connect accepts for the 6.9-inch slot; Play's 1080x2160 is refused there.
 WIN=450,900; DPR=2.4
+# IOS=ipad takes the 13-inch iPad set, which an app that runs on iPad must have (#1476).
 if [ -n "${IOS:-}" ]; then WIN=430,932; DPR=3; LANGS="${LANGS:-en}"; fi
+if [ "${IOS:-}" = ipad ]; then WIN=1032,1376; DPR=2; fi
 OUT=$(mktemp -d)
 
 # Temporary page: sets a few storage keys so the screenshots show a used app,
@@ -111,6 +113,7 @@ done
 if [ -n "${IOS:-}" ]; then
   for lang in $LANGS; do
     dir="fastlane/metadata/ios/${lang/en/en-US}/screenshots"
+    [ "$IOS" = ipad ] && dir="$dir/ipad"
     mkdir -p "$dir" && rm -f "$dir"/*.png && cp "$OUT/$lang"/*.png "$dir/"
   done
   echo "App Store screenshots placed in fastlane/metadata/ios/"
