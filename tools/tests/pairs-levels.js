@@ -160,7 +160,7 @@ module.exports = function (T) {
     let main = null;
     const C = {
       el, t: (k, p) => k + (p ? JSON.stringify(p) : ''), num: String, time: String,
-      icon: () => el('svg'), boot() {}, keyIs: (e, k) => (e.key || '').toLowerCase() === k,
+      icon: () => el('svg'), boot() {}, keyIs: (e, k) => (e.key || '').toLowerCase() === k, shareHead: () => 'head',
       onPause() {}, onResume() {}, feedback() {}, haptic() {}, audio: { sfx() {} }, rrect() {},
       achievements: { unlock() {} }, daily: () => ({ rng: lcg(1) }),
       stats: { best: () => false, getBest: () => 0, daily: () => true, dailyDone: () => false, dailyOf: () => ({}) },
