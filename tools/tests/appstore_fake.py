@@ -33,7 +33,8 @@ def run(has_build=True, has_price=False, hollow=False):
         if path.endswith("/appPriceSchedule"):
             return (200, {"data": {"id": "s1"}}) if has_price or hollow else (404, {"errors": []})
         if "/manualPrices" in path:
-            return 200, {"data": [{"id": "m1"}] if has_price else []}
+            # the real API answers 404, not an empty list, for a schedule with no price
+            return (200, {"data": [{"id": "m1"}]}) if has_price else (404, {"errors": []})
         if "/appPricePoints?" in path:
             return 200, {"data": [{"id": "paid", "attributes": {"customerPrice": "0.99"}}, {"id": "free-point", "attributes": {"customerPrice": "0.0"}}]}
         if path.endswith("/appStoreReviewDetail"):
