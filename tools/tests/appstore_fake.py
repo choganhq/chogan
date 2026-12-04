@@ -9,7 +9,7 @@ CODE = int(re.search(r"APP_VERSION_CODE = (\d+)", VERSION_JS).group(1))
 
 
 def run(has_build=True, has_price=False, hollow=False):
-    seen = {"version": None, "build": None, "price": None, "writes": 0, "submitted": False}
+    seen = {"version": None, "build": None, "price": None, "writes": 0, "submitted": False, "copyright": None, "category": None}
 
     def call(method, path, body=None):
         if method != "GET":
@@ -17,7 +17,11 @@ def run(has_build=True, has_price=False, hollow=False):
             if "Submission" in path:
                 seen["submitted"] = True
             if method == "PATCH" and path == "/v1/appStoreVersions/v1":
-                seen["version"] = body["data"]["attributes"]["versionString"]
+                a = body["data"]["attributes"]
+                seen["version"] = a.get("versionString", seen["version"])
+                seen["copyright"] = a.get("copyright", seen["copyright"])
+            if path == "/v1/appInfos/i1":
+                seen["category"] = body["data"]["relationships"]["primaryCategory"]["data"]["id"]
             if path == "/v1/appStoreVersions/v1/relationships/build":
                 seen["build"] = body["data"]["id"]
             if path == "/v1/appPriceSchedules":
@@ -29,7 +33,7 @@ def run(has_build=True, has_price=False, hollow=False):
             good = {"id": "build-now", "attributes": {"version": str(CODE), "processingState": "VALID", "usesNonExemptEncryption": False}}
             return 200, {"data": [good] if has_build else []}
         if "/appStoreVersions?" in path:
-            return 200, {"data": [{"id": "v1", "attributes": {"versionString": "1.0", "appStoreState": "PREPARE_FOR_SUBMISSION", "copyright": None}}]}
+            return 200, {"data": [{"id": "v1", "attributes": {"versionString": "1.0", "appStoreState": "PREPARE_FOR_SUBMISSION", "copyright": "by hand" if has_price else None}}]}
         if path.endswith("/appPriceSchedule"):
             return (200, {"data": {"id": "s1"}}) if has_price or hollow else (404, {"errors": []})
         if "/manualPrices" in path:
@@ -43,8 +47,11 @@ def run(has_build=True, has_price=False, hollow=False):
             return 200, {"data": [{"id": "l1", "attributes": {"locale": "en-US", "description": "d", "keywords": "", "supportUrl": "u"}}]}
         if path.endswith("/appScreenshotSets"):
             return 200, {"data": [{"id": "ss1"}]}
+        if path.endswith("/primaryCategory"):
+            return (200, {"data": {"id": "BOOKS"}}) if has_price else (404, {"errors": []})
         if path.endswith("/appInfos"):
-            return 200, {"data": [{"id": "i1", "attributes": {}}]}
+            return 200, {"data": [{"id": "live", "attributes": {"state": "READY_FOR_DISTRIBUTION"}},
+                                  {"id": "i1", "attributes": {"state": "PREPARE_FOR_SUBMISSION"}}]}
         return 200, {"data": {"id": "x", "attributes": {}}}
 
     src = open(SCRIPT, encoding="utf-8").read()

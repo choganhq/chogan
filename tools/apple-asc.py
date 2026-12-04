@@ -337,7 +337,14 @@ def prepare():
         print(label, "empty:", [k for k in names if have.get(k) in (None, "")])
 
     print("build export compliance answered:", build["attributes"].get("usesNonExemptEncryption") is not None)
-    print("version empty:", [k for k in ("copyright",) if ver["attributes"].get(k) in (None, "")])
+    if not ver["attributes"].get("copyright"):
+        # the same holder and year as LICENSE, so the two cannot drift apart
+        with open(os.path.join(META, "..", "..", "..", "LICENSE"), encoding="utf-8") as f:
+            line = re.search(r"^Copyright \(c\) (.+)$", f.read(), re.M).group(1).strip()
+        s, d = call("PATCH", "/v1/appStoreVersions/" + ver["id"], {"data": {"type": "appStoreVersions", "id": ver["id"],
+            "attributes": {"copyright": line}}})
+        need("copyright", s, d)
+        print("copyright: set from LICENSE")
     empty("review contact", "/v1/appStoreVersions/%s/appStoreReviewDetail" % ver["id"],
           (("contactFirstName", "contactLastName", "contactPhone", "contactEmail"), None))
     locs = get("version text", "/v1/appStoreVersions/%s/appStoreVersionLocalizations" % ver["id"])
@@ -351,9 +358,15 @@ def prepare():
     print("content rights answered:", bool((d.get("data") or {}).get("attributes", {}).get("contentRightsDeclaration")))
     infos = get("app infos", "/v1/apps/%s/appInfos" % app)
     # a live app has two records; the one being edited is not the one on sale
-    info = next((i for i in infos if i["attributes"].get("appStoreState") in editable), infos[0])
+    info = next((i for i in infos if (i["attributes"].get("state") or i["attributes"].get("appStoreState")) in editable), infos[0])
     s, d = call("GET", "/v1/appInfos/%s/primaryCategory" % info["id"])
-    print("primary category:", (d.get("data") or {}).get("id") if s == 200 else None)
+    category = (d.get("data") or {}).get("id") if s == 200 else None
+    if not category:
+        s, d = call("PATCH", "/v1/appInfos/" + info["id"], {"data": {"type": "appInfos", "id": info["id"], "relationships": {
+            "primaryCategory": {"data": {"type": "appCategories", "id": "GAMES"}}}}})
+        need("category", s, d)
+        category = "GAMES"
+    print("primary category:", category)
 
 
 def main():
