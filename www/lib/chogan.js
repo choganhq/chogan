@@ -4298,6 +4298,30 @@
     return b;
   };
 
+  // The chosen pill slides to the new choice instead of jumping (#1481). It is a throwaway
+  // copy under the labels, so the resting look stays plain CSS and nothing has to be measured
+  // again after a rotation, a language change or a hidden dialog.
+  function boxOf(b) {
+    return { left: b.offsetLeft + 'px', top: b.offsetTop + 'px', width: b.offsetWidth + 'px', height: b.offsetHeight + 'px' };
+  }
+  function slidePill(wrap, from) {
+    var b = $$('button', wrap).filter(function (x) { return x.getAttribute('aria-selected') === 'true'; })[0];
+    if (!b || !b.animate || !b.offsetWidth) return;
+    $$('.ch-seg__pill', wrap).forEach(function (x) { wrap.removeChild(x); });
+    var to = boxOf(b);
+    var pill = el('span', { class: 'ch-seg__pill', 'aria-hidden': 'true', style: to });
+    wrap.appendChild(pill);
+    wrap.classList.add('ch-seg--sliding');
+    var done = function () {
+      if (pill.parentNode !== wrap) return; // a newer tap took over
+      wrap.removeChild(pill);
+      wrap.classList.remove('ch-seg--sliding');
+    };
+    var run = pill.animate([from, to], { duration: 220, easing: 'cubic-bezier(.2, .8, .3, 1)' });
+    run.onfinish = done;
+    run.oncancel = done;
+  }
+
   ui.segmented = function (options, value, onChange) {
     var wrap = el('div', { class: 'ch-seg', role: 'tablist' });
     options.forEach(function (o) {
@@ -4309,10 +4333,19 @@
       }, o.node ? [o.node] : null);
       if (o.node && o.title) { b.setAttribute('aria-label', o.title); b.title = o.title; }
       b.addEventListener('click', function () {
+        var old = $$('button', wrap).filter(function (x) { return x.getAttribute('aria-selected') === 'true'; })[0];
+        var from = old && old !== b && old.offsetWidth && !ui.reduceMotion() ? boxOf(old) : null;
+        // theme, language and motion redraw the whole page, so the slide has to continue on
+        // the picker that takes this one's place
+        var place = from ? $$('.ch-seg').indexOf(wrap) : -1;
         $$('button', wrap).forEach(function (x) { x.setAttribute('aria-selected', 'false'); });
         b.setAttribute('aria-selected', 'true');
         Chogan.feedback('select');
         onChange(o.value);
+        // the new choice may itself be Animations: Off
+        if (!from || ui.reduceMotion()) return;
+        var now = wrap.isConnected === false ? $$('.ch-seg')[place] : wrap;
+        if (now && $$('button', now).length === options.length) slidePill(now, from);
       });
       wrap.appendChild(b);
     });
