@@ -146,6 +146,8 @@ module.exports = function (T) {
         g + ' (' + lang + '): no Persian, starts with the app name (got ' + JSON.stringify(got) + ')');
     }
     ok(ran === cases.length, 'every share case ran (' + ran + ')');
+    ok(/g\.fillText\(Chogan\.t\('appName'\), xs, 150\)/.test(fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8')),
+      'the share picture writes the app name in the app language, not by writing direction');
   }
 
   return { testShareTextHasNoPersian, testShareTextFollowsLanguage };

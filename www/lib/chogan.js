@@ -2853,7 +2853,8 @@
       g.textAlign = START;
       g.fillStyle = col.game;
       g.font = '800 46px ' + fam;
-      g.fillText(rtl ? 'چوگان' : 'Chogan', xs, 150);
+      // not by direction: Arabic is right-to-left too and got the Persian name
+      g.fillText(Chogan.t('appName'), xs, 150);
       if (o.game) {
         g.textAlign = END;
         g.fillStyle = col.faint;
