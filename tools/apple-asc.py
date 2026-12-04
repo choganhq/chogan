@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """App Store Connect checks for #1110. Reads KEY_ID, ISSUER_ID and KEY_P8 from the
 environment, never prints them. Exit 0 ok, 1 a request failed, 2 cannot test."""
-import base64, json, os, subprocess, sys, time, urllib.request, urllib.error
+import base64, json, os, re, subprocess, sys, time, urllib.request, urllib.error
 import jwt
 
 BUNDLE = os.environ.get("IOS_BUNDLE_ID", "io.github.choganhq.chogan.ios")
@@ -266,6 +266,93 @@ def internal_testers():
     print("internal group testers:", len(need("testers", s, d)["data"]))
 
 
+def prepare():
+    """Sets the App Store version to APP_VERSION, attaches the processed build numbered
+    APP_VERSION_CODE and makes the app free when it has no price (#1471). It never submits
+    for review. The Actions log is public, so it prints which fields are filled, no values
+    of any contact."""
+    with open(os.path.join(META, "..", "..", "..", "www", "version.js"), encoding="utf-8") as f:
+        src = f.read()
+    want = re.search(r"APP_VERSION = '([^']+)'", src).group(1)
+    code = re.search(r"APP_VERSION_CODE = (\d+)", src).group(1)
+
+    def get(label, path):
+        s, d = call("GET", path)
+        return need(label, s, d)["data"]
+
+    apps = get("find app", "/v1/apps?filter[bundleId]=" + BUNDLE)
+    if not apps:
+        print("no app record for", BUNDLE)
+        sys.exit(1)
+    app = apps[0]["id"]
+    # looked up before any write, so a missing build leaves the page as it was
+    builds = get("builds", "/v1/builds?filter[app]=%s&filter[version]=%s" % (app, code))
+    build = next((b for b in builds if b["attributes"]["version"] == code and b["attributes"]["processingState"] == "VALID"), None)
+    if not build:
+        print("no processed build", code, "for", want)
+        sys.exit(1)
+    editable = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY")
+    ver = next((v for v in get("versions", "/v1/apps/%s/appStoreVersions?filter[platform]=IOS&limit=5" % app)
+                if v["attributes"]["appStoreState"] in editable), None)
+    if not ver:
+        print("no editable version")
+        sys.exit(1)
+    s, d = call("PATCH", "/v1/appStoreVersions/" + ver["id"], {"data": {"type": "appStoreVersions", "id": ver["id"],
+        "attributes": {"versionString": want}}})
+    need("version number", s, d)
+    s, d = call("PATCH", "/v1/appStoreVersions/%s/relationships/build" % ver["id"], {"data": {"type": "builds", "id": build["id"]}})
+    need("attach build", s, d, ok=(200, 204))
+    print("version", want, "has build", code)
+
+    # a schedule can exist with no price in it, which is still an app with no price
+    s, d = call("GET", "/v1/apps/%s/appPriceSchedule" % app)
+    priced = False
+    if s != 404:
+        need("price schedule", s, d)
+        priced = bool(get("prices", "/v1/appPriceSchedules/%s/manualPrices?limit=1" % d["data"]["id"]))
+    if not priced:
+        points = get("price points", "/v1/apps/%s/appPricePoints?filter[territory]=USA&limit=200" % app)
+        free = next((x["id"] for x in points if float(x["attributes"]["customerPrice"]) == 0), None)
+        if not free:
+            print("no free price point")
+            sys.exit(1)
+        s, d = call("POST", "/v1/appPriceSchedules", {"data": {"type": "appPriceSchedules", "relationships": {
+            "app": {"data": {"type": "apps", "id": app}},
+            "baseTerritory": {"data": {"type": "territories", "id": "USA"}},
+            "manualPrices": {"data": [{"type": "appPrices", "id": "${free}"}]}}},
+            "included": [{"type": "appPrices", "id": "${free}", "attributes": {"startDate": None},
+                          "relationships": {"appPricePoint": {"data": {"type": "appPricePoints", "id": free}}}}]})
+        need("free price", s, d)
+        print("price: set to free")
+    else:
+        print("price: already set, left as it is")
+
+    def empty(label, path, fields):
+        s, d = call("GET", path) if path else (200, {"data": {"attributes": fields[1]}})
+        have = ((d.get("data") or {}).get("attributes") or {}) if s == 200 else {}
+        names = fields[0] if path else fields
+        print(label, "empty:", [k for k in names if have.get(k) in (None, "")])
+
+    print("build export compliance answered:", build["attributes"].get("usesNonExemptEncryption") is not None)
+    print("version empty:", [k for k in ("copyright",) if ver["attributes"].get(k) in (None, "")])
+    empty("review contact", "/v1/appStoreVersions/%s/appStoreReviewDetail" % ver["id"],
+          (("contactFirstName", "contactLastName", "contactPhone", "contactEmail"), None))
+    locs = get("version text", "/v1/appStoreVersions/%s/appStoreVersionLocalizations" % ver["id"])
+    for loc in locs:
+        a = loc["attributes"]
+        sets = get("screenshot sets", "/v1/appStoreVersionLocalizations/%s/appScreenshotSets" % loc["id"])
+        print("page", a.get("locale"), "empty:", [k for k in ("description", "keywords", "supportUrl") if not a.get(k)],
+              "screenshot sets:", len(sets))
+    print("app privacy answers: not in the API, check them in App Store Connect")
+    s, d = call("GET", "/v1/apps/" + app)
+    print("content rights answered:", bool((d.get("data") or {}).get("attributes", {}).get("contentRightsDeclaration")))
+    infos = get("app infos", "/v1/apps/%s/appInfos" % app)
+    # a live app has two records; the one being edited is not the one on sale
+    info = next((i for i in infos if i["attributes"].get("appStoreState") in editable), infos[0])
+    s, d = call("GET", "/v1/appInfos/%s/primaryCategory" % info["id"])
+    print("primary category:", (d.get("data") or {}).get("id") if s == 200 else None)
+
+
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == "sign":
         return sign(sys.argv[2])
@@ -278,6 +365,8 @@ def main():
         return internal_testers()
     if mode == "listing":
         return listing()
+    if mode == "prepare":
+        return prepare()
     s, d = call("GET", "/v1/apps?limit=200")
     show("apps", s, d)
     if s != 200:
