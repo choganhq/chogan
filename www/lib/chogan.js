@@ -2759,6 +2759,17 @@
     return text.indexOf(url) >= 0 ? text : (text ? text + '\n' : '') + url;
   };
 
+  // The first lines of every game's share text (#1484). Each game wrote them itself, in
+  // Persian, so a player in English or German sent friends 'چوگان · …' whatever the app
+  // said. Chogan.game sets the name; extra (a size, a level) joins the first line.
+  var shareName = null;
+  Chogan.shareHead = function (daily, extra) {
+    var l = state.settings.lang;
+    var n = shareName ? (shareName[l] || shareName.en || shareName.fa || '') : '';
+    return Chogan.t('appName') + (n ? ' · ' + n : '') + (extra ? ' · ' + extra : '') +
+      (daily ? '\n' + Chogan.t('daily') + ' ' + daily : '');
+  };
+
   Chogan.share = function (text) {
     if (global.navigator && global.navigator.share) {
       global.navigator.share({ text: text }).catch(function () { copyText(text); });
@@ -2842,7 +2853,8 @@
       g.textAlign = START;
       g.fillStyle = col.game;
       g.font = '800 46px ' + fam;
-      g.fillText(rtl ? 'چوگان' : 'Chogan', xs, 150);
+      // not by direction: Arabic is right-to-left too and got the Persian name
+      g.fillText(Chogan.t('appName'), xs, 150);
       if (o.game) {
         g.textAlign = END;
         g.fillStyle = col.faint;
@@ -5151,6 +5163,7 @@
     Chogan.recent.touch(cfg.id);
     Chogan.keepAwake.hold();
     if (cfg.strings) Chogan.strings(cfg.strings);
+    shareName = cfg.name || null;
     // a card game opts in, so its flights follow the card speed setting (#425)
     if (cfg.cardSpeed) Chogan.cards.paced = true;
 
