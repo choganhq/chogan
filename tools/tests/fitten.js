@@ -141,6 +141,14 @@ module.exports = function (T) {
       !E.valid(Object.assign({}, V, { tray: [0, 1] })) && !E.valid(Object.assign({}, V, { tray: [19, 0, 0] })) && !E.valid(Object.assign({}, V, { score: -1 })) &&
       !E.valid(Object.assign({}, V, { g: g6, tray: [H2, V5, -1] })) && !E.valid(null),
       'a save is checked before it is restored (size, values, a full line, the tray, the score, a finished game)');
+    {
+      const html = fs.readFileSync(path.join(ROOT, 'www/games/fitten/index.html'), 'utf8');
+      const full = Object.assign({}, E.newGame(3), { g: g6, tray: [H2, V5, -1] });
+      ok(E.valid(Object.assign({}, full, { back: [E.newGame(3)] })) && !E.valid(full) && !E.valid(Object.assign({}, full, { back: [] })),
+        'a board with no room is still a saved game while its last piece can be taken back');
+      ok(/var stuck = t\.over && (S|G)\.back\.length > 0;/.test(html) && /dismissable: false,[\s\S]{0,200}onClick: undoMove[\s\S]{0,120}bank\(\); over\(\);/.test(html) && /if \(E\.isOver\((S|G)\)\) askStuck\(\);/.test(html),
+        'no room halfway through a set asks to undo or finish, also after reopening');
+    }
 
     // the page
     ok(/C\.daily\('fitten', dailyDate\)\.rng/.test(html), 'the daily game is seeded by the day');
@@ -189,7 +197,9 @@ module.exports = function (T) {
       ok(can && E.history(undefined).length === 0 && E.history([{ g: [] }]).length === 0 && E.history([1, 2, 3]).length === 0, 'a missing or broken saved undo list is dropped, so old saves still load');
       ok(/icon: 'undo', label: C\.t\('undoMove'\)/.test(html) && /C\.undoKey\(e\)/.test(html) && /back: (S|G)\.back, daily/.test(html) && /back: E\.history\(saved\.back\)/.test(html),
         'the page has an undo button and key, and the undo list is saved and restored');
-      ok(/if \(t\.refilled \|\| t\.over\) bank\(\);/.test(html) && html.split("C.stats.best('fitten', 'score'").length === 2, 'the best score is written only once a piece can no longer be taken back');
+      // a set half used when the board fills leaves steps behind; the button must not stay lit
+      ok(/function over\(\) \{\n    ended = true;\n    undoBtn\.disabled = true;/.test(html), 'the undo button goes dead when the game ends');
+      ok(/if \(t\.refilled \|\| \(t\.over && !stuck\)\) bank\(\);/.test(html) && html.split("C.stats.best('fitten', 'score'").length === 2, 'the best score is written only once a piece can no longer be taken back');
       ok(!/برگشت به عقب ندارد|no undo|不能悔棋|kein Rückgängig|ni deshacer|ani cofania|d’annulation|ولا تراجع|न पूर्ववत|отмены хода\.|отмены нет|nem( como)? desfazer|si può annullare|né annullamenti|ούτε αναίρεση/.test(html), 'no rules text still says there is no undo');
     }
     // strings: every language, the same keys, none named like a core key
