@@ -212,6 +212,25 @@ module.exports = function (T) {
     ok(/ch-fit/.test(html) && /--fit-ar/.test(html) && /ch-split/.test(html), 'the board uses the core layout');
     const boxRule = (html.match(/\.ch-fit > \.hc-box \{([^}]*)\}/) || [])[1];
     ok(boxRule !== undefined && !/(^|[\s;])(width|height)\s*:/.test(boxRule), 'the board slot takes its size from the core rule, never its own (#736)');
+    // #1486: a piece can be taken back until the next three arrive
+    {
+      const S = E.newGame(77);
+      const snap = () => JSON.stringify([S.g, S.tray, S.score, S.placed, S.lines, S.streak, S.seed]);
+      const next = () => { for (let k = 0; k < 3; k++) { if (S.tray[k] < 0) continue; for (const [q, r] of E.CELLS) if (E.canPlace(S.g, S.tray[k], q, r)) return [k, q, r]; } return null; };
+      const put = () => { const a = next(); return E.place(S, a[0], a[1], a[2]); };
+      const can = typeof E.undo === 'function';
+      ok(can && E.undo(S) === -1, 'there is nothing to undo on a new board');
+      const s0 = snap(), a = put(), s1 = snap(), b = put();
+      ok(can && E.valid(S) && E.history(S.back).length === 2 && E.undo(S) === b.slot && snap() === s1 && E.undo(S) === a.slot && snap() === s0 && E.undo(S) === -1,
+        'two pieces are taken back one at a time: board, tray, score, lines and streak return, and each piece goes back to its own place');
+      put(); put(); const t = put();
+      ok(can && t.refilled && S.back.length === 0 && E.undo(S) === -1, 'once the next three pieces have arrived nothing before them can be undone');
+      ok(can && E.history(undefined).length === 0 && E.history([{ g: [] }]).length === 0 && E.history([1, 2, 3]).length === 0, 'a missing or broken saved undo list is dropped, so old saves still load');
+      ok(/icon: 'undo', label: C\.t\('undoMove'\)/.test(html) && /C\.undoKey\(e\)/.test(html) && /back: (S|G)\.back, daily/.test(html) && /back: E\.history\(saved\.back\)/.test(html),
+        'the page has an undo button and key, and the undo list is saved and restored');
+      ok(/if \(t\.refilled \|\| t\.over\) bank\(\);/.test(html) && html.split("C.stats.best('honeycomb', 'score'").length === 2, 'the best score is written only once a piece can no longer be taken back');
+      ok(!/برگشت به عقب ندارد|no undo|不能悔棋|kein Rückgängig|ni deshacer|ani cofania|d’annulation|ولا تراجع|न पूर्ववत|отмены хода\.|отмены нет|nem( como)? desfazer|si può annullare|né annullamenti|ούτε αναίρεση/.test(html), 'no rules text still says there is no undo');
+    }
     // strings: every language, the same keys, none named like a core key
     const sm = html.match(/strings: \{\n([\s\S]*?)\n {4}\}\n {2}\}\);/);
     const langs = {};
