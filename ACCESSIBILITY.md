@@ -21,4 +21,4 @@ Chogan should be playable by as many people as possible. This page says honestly
 
 ## Tell us
 
-If something keeps you from playing, please [open an issue](https://github.com/choganhq/chogan/issues/new/choose) or write to choganhq@gmail.com, in any language. Say which game, which device or browser, and what assistive technology you use, if any. Reports like this are treated as bugs, not wishes.
+If something keeps you from playing, please [report it on our issues site](https://issues.playchogan.com/) (no account needed) or write to choganhq@gmail.com, in any language. Say which game, which device or browser, and what assistive technology you use, if any. Reports like this are treated as bugs, not wishes.
