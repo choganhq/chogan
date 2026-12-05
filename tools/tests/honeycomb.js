@@ -190,6 +190,8 @@ module.exports = function (T) {
       const full = Object.assign({}, E.newGame(3), { g: g7, tray: [FLOWER, H5, -1] });
       ok(E.valid(Object.assign({}, full, { back: [E.newGame(3)] })) && !E.valid(full) && !E.valid(Object.assign({}, full, { back: [] })),
         'a board with no room is still a saved game while its last piece can be taken back');
+      ok(!E.valid(Object.assign({}, full, { back: [{}] })), 'a stuck board whose history cannot be read is not restored');
+      ok(/querySelector\('\.ch-scrim'\)\) \{ stuckTimer = setTimeout\(ask, 300\); return; \}/.test(html), 'the stuck question waits for an open window to close');
       ok(/var stuck = t\.over && (S|G)\.back\.length > 0;/.test(html) && /dismissable: false,[\s\S]{0,200}onClick: undoMove[\s\S]{0,120}bank\(\); over\(\);/.test(html) && /if \(E\.isOver\((S|G)\)\) askStuck\(\);/.test(html),
         'no room halfway through a set asks to undo or finish, also after reopening');
     }
