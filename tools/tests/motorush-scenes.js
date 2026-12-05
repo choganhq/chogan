@@ -152,6 +152,8 @@ module.exports = function (T) {
     ok(help.length > 0 && !/segmented|SCENE|scene/.test(help), 'and never inside the help');
     ok(/prefs\.scene = scene; ctx\.store\.set\('prefs', prefs\)/.test(html) && /E\.newGame\(rngFor\(seed\), !!dailyDate, prefs\.diff, prefs\.scene[,)]/.test(html), 'the scene is saved and starts the ride');
     ok(/C\.t\('gripN'/.test(html) && /weather\(g, P\)/.test(html) && /nightFade\(g\)/.test(html) && /farLights\(/.test(html), 'the page shows the grip, draws rain and snow, and hides the road past the headlights at night');
+    // #1499: sunny is daylight in a dark theme too
+    ok(/basePalette\(sc === 'sunny' \|\| !sc \? false/.test(html) && /P\.dark = P\.scene === 'sunny' \? false/.test(html), 'the sunny road is the daylight palette in either theme (#1499)');
   }
   return { testMotoRushScenes };
 };
