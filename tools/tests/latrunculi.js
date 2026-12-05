@@ -24,6 +24,12 @@ module.exports = function (T) {
     const mv = (S, a, b) => E.apply(S, { from: sq(a), to: sq(b) });
     const names = (list) => list.map((i) => 'abcdefgh'[i & 7] + (8 - (i >> 3))).sort().join(' ');
 
+    // found by the check before release: an undone loss still earned the clean-win award
+    ok(/if \(h\.t === 2 && h\.caps\.length\) S\.lost = true/.test(html) && html.includes("if (!S.lost) C.achievements.unlock('lt-clean')") && html.includes('lost: !!S.lost') && html.includes('S.lost = !!v.lost'),
+      'taking a move back does not bring back the clean-win award, also after a reload');
+    ok(!html.includes("C.t('seatOne')") && html.includes("C.t('playerN', { n: C.num(1) })"), 'both seats are named the same way');
+    ok(html.includes('value: C.num(Math.ceil(S.history.length / 2))'), 'the result counts moves per side, not half-moves');
+
     const start = E.newState();
     ok(E.countOf(start.board, 1) === 8 && E.countOf(start.board, 2) === 8 && start.turn === 1 &&
       start.board.slice(0, 8).every((v) => v === 2) && start.board.slice(56).every((v) => v === 1), 'eight stones a side on its own back row, the first player moves first');
