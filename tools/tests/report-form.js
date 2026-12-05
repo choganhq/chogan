@@ -361,7 +361,9 @@ module.exports = function (T) {
       const p = read(page);
       for (const lang of ['fa', 'en']) {
         const sec = (new RegExp('<section lang="' + lang + '"[\\s\\S]*?</section>').exec(p) || [''])[0];
-        ok(/playchogan\.com\/report/.test(sec) && /(hash|هش)/.test(sec) && /(three days|سه روز)/.test(sec), page + ' (' + lang + ') explains the report form, the hashed address and the three days');
+        ok(/(hash|هش)/.test(sec) && /(three days|سه روز)/.test(sec), page + ' (' + lang + ') explains the hashed address and the three days of the report form');
+        // The text kept sending readers to the bare form, where nothing already reported can be seen (#1488).
+        ok(sec.includes('href="https://issues.playchogan.com/?lang=' + lang + '"') && !/playchogan\.com\/report/.test(sec), page + ' (' + lang + ') links the issues site, not the bare form');
         ok(!/(accounts or servers\.|حساب کاربری و سرور نداریم)/.test(sec), page + ' (' + lang + ') no longer says there is no server at all');
       }
     }
