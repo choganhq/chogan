@@ -14,7 +14,7 @@ module.exports = function (T) {
   const WORD = ['airhockey', 'apiary', 'backgammon', 'battleship', 'bowling', 'carrom', 'chain', 'checkers',
     'circuit', 'corners', 'corridor', 'crazyeights', 'darts', 'dicelands', 'dominoes', 'dots', 'durak',
     'eightball', 'football', 'fourfold', 'fourrow', 'ginrummy', 'go', 'gomoku', 'gorillas', 'hex',
-    'hillrider', 'hillside', 'hokm', 'hues', 'koikoi', 'linkup', 'ludo', 'mancala', 'morris', 'motorush',
+    'hillrider', 'hillside', 'hokm', 'hues', 'koikoi', 'latrunculi', 'linkup', 'ludo', 'mancala', 'morris', 'motorush',
     'muncher', 'nainjaune', 'pasur', 'peak', 'pingpong', 'pushout', 'reversi', 'senet', 'shelem',
     'snooker', 'speed', 'tanks', 'wrigglers'];
   const NUMERIC = ['liarsdice', 'passit', 'shogi', 'xiangqi'];
