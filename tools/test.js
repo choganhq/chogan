@@ -37,7 +37,7 @@ let checks = 0;
 // is no longer raised in each pull request, where it made every new-game PR conflict
 // with the last (#493); it is raised at release time. Lowering it means checks were
 // removed on purpose and must be said in the PR.
-const MIN_CHECKS = 21354;
+const MIN_CHECKS = 21961;
 
 function ok(cond, msg) {
   checks++;
@@ -7942,6 +7942,10 @@ function testCommunityFiles() {
   ok(/Contributor Covenant/.test(coc) && /version 2\.1/.test(coc) && /choganhq@gmail\.com/.test(coc), 'code of conduct is Contributor Covenant 2.1 with our contact');
   const sec = read('SECURITY.md');
   ok(sec.includes('https://github.com/choganhq/chogan/security/advisories/new') && sec.includes('choganhq@gmail.com'), 'security policy names the private report form and the email');
+  // Reporters without a GitHub account were still sent there after #1488.
+  const SITE = 'https://issues.playchogan.com/';
+  ok(['ACCESSIBILITY.md', 'SECURITY.md'].every((f) => read(f).includes('](' + SITE + ')') && !/github\.com\/choganhq\/chogan\/issues/.test(read(f))) &&
+    read('fastlane/metadata/ios/en-US/support_url.txt').trim() === SITE, 'the accessibility and security pages and the App Store support link point to the issues site');
   const tplDir = path.join(ROOT, '.github/ISSUE_TEMPLATE');
   const forms = fs.existsSync(tplDir) ? fs.readdirSync(tplDir).filter((f) => /\.ya?ml$/.test(f) && !/^config\./.test(f)) : [];
   ok(forms.length >= 2, 'issue templates found (' + forms.length + ')');

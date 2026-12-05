@@ -9,7 +9,7 @@ Chogan has no server, no accounts and no network access: the games run entirely 
 - Anything that would let someone ship a changed APK or web build under our name: the signing, the release workflow, the F-Droid reproducible build, the GitHub Pages deploy.
 - A dependency with a known vulnerability that reaches the shipped app.
 
-Game bugs, cheats for the daily challenge or the league, and wrong scores are ordinary issues; please open them in the [issue tracker](https://github.com/choganhq/chogan/issues).
+Game bugs, cheats for the daily challenge or the league, and wrong scores are ordinary issues; please report them on the [issues site](https://issues.playchogan.com/), no account needed.
 
 ## How to report
 
