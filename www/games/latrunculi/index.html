@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>لاترونکولی — چوگان</title>
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The accent is too dark to see on the dark slab, so the move marks have their own token.
+     The stones and the slab are the game's own tokens: one light and one dark side, like
+     Roman glass counters, re-tuned in the dark theme so the dark stone still stands out */
+  :root { --lt-cell: #EADFCB; --lt-line: #B7A27F; --lt-p1: #FFFDF6; --lt-p1-rim: #7E6A45; --lt-p2: #3D3531; --lt-p2-rim: #15100D; --lt-mark: #5A0C78; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --lt-cell: #62584B; --lt-line: #8A7D6A; --lt-p1: #F4EEDD; --lt-p1-rim: #B7A47E; --lt-p2: #1A1614; --lt-p2-rim: #C4B8A8; --lt-mark: #E2B4F7; }
+  }
+  :root[data-theme="dark"] { --lt-cell: #62584B; --lt-line: #8A7D6A; --lt-p1: #F4EEDD; --lt-p1-rim: #B7A47E; --lt-p2: #1A1614; --lt-p2-rim: #C4B8A8; --lt-mark: #E2B4F7; }
+  .lt-wrap { gap: var(--s-2); }
+  .lt-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .lt-player {
+    width: 100%; max-width: 480px; display: flex; align-items: center; gap: var(--s-2);
+    background: var(--c-surface); border-radius: var(--r-md); padding: 8px 12px;
+    box-shadow: var(--sh-1); border: 2px solid transparent; min-height: 48px;
+    transition: border-color var(--t-mid) var(--ease), box-shadow var(--t-mid) var(--ease);
+  }
+  .lt-player--on { border-color: var(--lt-mark); box-shadow: var(--sh-2); }
+  .lt-player__dot { width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%; border: 2px solid; }
+  .lt-player__name { flex: 1; min-width: 0; font-weight: 700; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lt-player__what { font-size: var(--fs-xs); font-weight: 700; color: var(--c-text-dim); }
+  .lt-count { font-weight: 800; font-size: var(--fs-md); font-variant-numeric: tabular-nums; min-width: 1.4em; text-align: center; }
+  .lt-thinking { animation: lt-blink 900ms infinite; }
+  @keyframes lt-blink { 50% { opacity: .55; } }
+  /* a small radius: with the card radius the square slab's corners stuck out of it */
+  .lt-boardbox { aspect-ratio: 1; background: var(--c-surface); border-radius: 6px; box-shadow: var(--sh-2); }
+  .lt-canvas { width: 100%; height: 100%; display: block; touch-action: manipulation; cursor: pointer; }
+  /* two lines of room, so a longer hint never moves the board between two taps */
+  .lt-status {
+    min-height: 56px; max-width: 480px; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; font-weight: 700; font-size: var(--fs-sm); color: var(--c-text-dim); padding: 4px 10px;
+  }
+  .lt-status__more { font-size: var(--fs-xs); color: var(--c-bad); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function LatrunculiEngineFactory() {
+  'use strict';
+  // One row each, not the two of some reconstructions: with 16 a side the first front rows
+  // could not get past each other and bot games ran to 200-350 moves, far past a short session.
+  var N = 8, CELLS = 64, PIECES = 8;
+  // The ancient rules are lost, so a game between two careful players has no natural end:
+  // after this many moves with nothing taken (30 each) the stones are counted instead.
+  var QUIET = 60;
+  var WIN = 100000, INF = 1e9;
+  // looked up once: inside the test sandbox every global read is slow, and the search made
+  // millions of them (a hard move took over a second there)
+  var low = Math.min, abs = Math.abs, round = Math.round;
+
+  var DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  // neighbours of every square and, in the same direction, the square beyond it
+  var NEAR = [], FAR = [];
+  (function () {
+    for (var i = 0; i < CELLS; i++) {
+      var r = i >> 3, c = i & 7, near = [], far = [];
+      for (var d = 0; d < 4; d++) {
+        var r1 = r + DIRS[d][0], c1 = c + DIRS[d][1], r2 = r1 + DIRS[d][0], c2 = c1 + DIRS[d][1];
+        if (r1 < 0 || r1 >= N || c1 < 0 || c1 >= N) continue;
+        near.push(r1 * N + c1);
+        far.push(r2 < 0 || r2 >= N || c2 < 0 || c2 >= N ? -1 : r2 * N + c2);
+      }
+      NEAR.push(near); FAR.push(far);
+    }
+  })();
+  // a corner has no line through it, so without its own rule a stone there could never be taken
+  var CORNERS = [[0, 1, 8], [7, 6, 15], [56, 57, 48], [63, 62, 55]];
+
+  function other(p) { return p === 1 ? 2 : 1; }
+  function startBoard() {
+    var b = [];
+    for (var i = 0; i < CELLS; i++) b.push(i < N ? 2 : i >= CELLS - N ? 1 : 0);
+    return b;
+  }
+  function countOf(b, p) {
+    var n = 0;
+    for (var i = 0; i < CELLS; i++) if (b[i] === p) n++;
+    return n;
+  }
+
+  // The squares the stone on `from` can reach: any distance along a row or column, no jumping
+  function targets(b, from) {
+    var out = [], r = from >> 3, c = from & 7;
+    for (var d = 0; d < 4; d++) {
+      var y = r + DIRS[d][0], x = c + DIRS[d][1];
+      while (y >= 0 && y < N && x >= 0 && x < N && !b[y * N + x]) {
+        out.push(y * N + x);
+        y += DIRS[d][0]; x += DIRS[d][1];
+      }
+    }
+    return out;
+  }
+  // a move is one number, from * 64 + to
+  function movesOf(b, p) {
+    var out = [];
+    for (var i = 0; i < CELLS; i++) {
+      if (b[i] !== p) continue;
+      var t = targets(b, i);
+      for (var k = 0; k < t.length; k++) out.push(i * CELLS + t[k]);
+    }
+    return out;
+  }
+  function hasMove(b, p) {
+    for (var i = 0; i < CELLS; i++) {
+      if (b[i] !== p) continue;
+      var n = NEAR[i];
+      for (var k = 0; k < n.length; k++) if (!b[n[k]]) return true;
+    }
+    return false;
+  }
+  // What the stone that has just arrived on `to` takes. Only the mover takes: stepping in
+  // between two enemy stones is safe.
+  function captures(b, to, p) {
+    var out = [], q = other(p), near = NEAR[to], far = FAR[to];
+    for (var d = 0; d < near.length; d++) {
+      if (b[near[d]] === q && far[d] >= 0 && b[far[d]] === p) out.push(near[d]);
+    }
+    for (var k = 0; k < 4; k++) {
+      var K = CORNERS[k];
+      if (b[K[0]] === q && (to === K[1] || to === K[2]) && b[K[1]] === p && b[K[2]] === p) out.push(K[0]);
+    }
+    return out;
+  }
+  // what a move would take, leaving the board as it was
+  function wouldTake(b, from, to) {
+    var p = b[from];
+    b[from] = 0; b[to] = p;
+    var c = captures(b, to, p);
+    b[to] = 0; b[from] = p;
+    return c;
+  }
+
+  function newState(mode, level) {
+    return { mode: mode || 'ai', level: level || 'medium', board: startBoard(), turn: 1, quiet: 0, history: [], result: null };
+  }
+  function keyOf(b, turn) { return b.join('') + turn; }
+  function isLegal(S, m) {
+    return !!m && !S.result && S.board[m.from] === S.turn && targets(S.board, m.from).indexOf(m.to) >= 0;
+  }
+  // how often the position now on the board has stood there; nothing before a capture can recur
+  function seen(S) {
+    var h = S.history;
+    if (!h.length) return 1;
+    var key = h[h.length - 1].key, n = 0;
+    for (var i = h.length - 1; i >= 0; i--) {
+      if (h[i].key === key) n++;
+      if (h[i].caps.length) return n;
+    }
+    // the position the game opened with stood once too, though no move led to it
+    return h[0].was === key ? n + 1 : n;
+  }
+  function byCount(b, why) {
+    var a = countOf(b, 1), z = countOf(b, 2);
+    return { winner: a > z ? 1 : z > a ? 2 : 0, why: why };
+  }
+  function judge(S) {
+    var b = S.board;
+    if (countOf(b, 1) < 2) return { winner: 2, why: 'stones' };
+    if (countOf(b, 2) < 2) return { winner: 1, why: 'stones' };
+    if (!hasMove(b, S.turn)) return { winner: other(S.turn), why: 'blocked' };
+    if (S.quiet >= QUIET) return byCount(b, 'quiet');
+    if (seen(S) >= 3) return byCount(b, 'repeat');
+    return null;
+  }
+  function apply(S, m) {
+    if (!isLegal(S, m)) return null;
+    var p = S.turn, b = S.board;
+    var was = S.history.length ? null : keyOf(b, p);
+    b[m.from] = 0; b[m.to] = p;
+    var caps = captures(b, m.to, p);
+    for (var i = 0; i < caps.length; i++) b[caps[i]] = 0;
+    var h = { from: m.from, to: m.to, caps: caps, t: p, quiet: S.quiet };
+    S.quiet = caps.length ? 0 : S.quiet + 1;
+    S.turn = other(p);
+    h.key = keyOf(b, S.turn);
+    if (was) h.was = was;
+    S.history.push(h);
+    S.result = judge(S);
+    return { caps: caps, result: S.result };
+  }
+  function undoOne(S) {
+    var h = S.history.pop();
+    if (!h) return false;
+    S.board[h.to] = 0; S.board[h.from] = h.t;
+    for (var i = 0; i < h.caps.length; i++) S.board[h.caps[i]] = other(h.t);
+    S.turn = h.t; S.quiet = h.quiet; S.result = null;
+    return true;
+  }
+  // against the computer one undo takes back its reply and your move together
+  function takeBack(S) {
+    if (!undoOne(S)) return false;
+    if (S.mode === 'ai') while (S.turn !== 1 && undoOne(S)) { /* back to the player's turn */ }
+    return true;
+  }
+  /* ------------------------------------------------------------ opponent */
+
+  // Stones first; then room to move, company (a stone beside a friend is harder to flank),
+  // coming forward (two careful sides otherwise never meet) and, for the side that is ahead,
+  // closing in — without that it shuffles until the count.
+  function evaluate(b, p) {
+    var mine = [], theirs = [], room = 0, company = 0, v = 0, i, k;
+    for (i = 0; i < CELLS; i++) {
+      if (!b[i]) continue;
+      var own = b[i] === p ? 1 : -1;
+      (own > 0 ? mine : theirs).push(i);
+      var row = i >> 3;
+      v += own * low(b[i] === 1 ? N - 1 - row : row, 4) * 3;
+      var n = NEAR[i];
+      for (k = 0; k < n.length; k++) {
+        if (!b[n[k]]) room += own;
+        else if (b[n[k]] === b[i]) company += own;
+      }
+    }
+    v += (mine.length - theirs.length) * 100 + room * 2 + company * 3;
+    var lead = mine.length - theirs.length;
+    if (lead !== 0) {
+      var hunters = lead > 0 ? mine : theirs, prey = lead > 0 ? theirs : mine, far = 0;
+      for (i = 0; i < hunters.length; i++) {
+        var best = 14;
+        for (k = 0; k < prey.length; k++) {
+          var d = abs((hunters[i] >> 3) - (prey[k] >> 3)) + abs((hunters[i] & 7) - (prey[k] & 7));
+          if (d < best) best = d;
+        }
+        far += best;
+      }
+      v -= (lead > 0 ? 1 : -1) * round(far * 12 / (hunters.length || 1));
+    }
+    return v;
+  }
+  // moves that take something are searched first, which is what makes alpha-beta cut
+  function ordered(b, p) {
+    var all = movesOf(b, p), hit = [], rest = [];
+    for (var i = 0; i < all.length; i++) {
+      var from = all[i] >> 6, to = all[i] & 63;
+      (wouldTake(b, from, to).length ? hit : rest).push(all[i]);
+    }
+    return hit.concat(rest);
+  }
+  function doMove(b, from, to) {
+    var p = b[from];
+    b[from] = 0; b[to] = p;
+    var c = captures(b, to, p);
+    for (var i = 0; i < c.length; i++) b[c[i]] = 0;
+    return c;
+  }
+  function unMove(b, from, to, c) {
+    var p = b[to];
+    b[to] = 0; b[from] = p;
+    for (var i = 0; i < c.length; i++) b[c[i]] = other(p);
+  }
+  function negamax(ctx, p, depth, alpha, beta, ply) {
+    var b = ctx.board;
+    if (countOf(b, p) < 2) return -WIN + ply;
+    if (!hasMove(b, p)) return -WIN + ply;
+    if (depth <= 0) return evaluate(b, p);
+    if (++ctx.nodes > ctx.limit) { ctx.stopped = true; return evaluate(b, p); }
+    var ms = ordered(b, p), best = -INF;
+    for (var i = 0; i < ms.length; i++) {
+      var from = ms[i] >> 6, to = ms[i] & 63;
+      var c = doMove(b, from, to);
+      var v = -negamax(ctx, other(p), depth - 1, -beta, -alpha, ply + 1);
+      unMove(b, from, to, c);
+      if (v > best) best = v;
+      if (v > alpha) alpha = v;
+      if (alpha >= beta || ctx.stopped) break;
+    }
+    return best;
+  }
+  // Hard is bounded by a count of positions, never by the clock: the daily opponent has to
+  // answer the same way on a slow phone and a fast one.
+  var LEVELS = ['easy', 'medium', 'hard'];
+  var STRENGTH = {
+    easy: { depth: 1, limit: 4000, noise: 60, blunder: 0.3 },
+    medium: { depth: 2, limit: 30000, noise: 6, blunder: 0 },
+    hard: { depth: 4, limit: 20000, noise: 2, blunder: 0 }
+  };
+  function aiMove(S, level, rnd) {
+    var L = STRENGTH[level] || STRENGTH.medium;
+    rnd = rnd || Math.random;
+    var p = S.turn, b = S.board.slice();
+    var ms = ordered(b, p);
+    if (!ms.length) return null;
+    if (L.blunder && rnd() < L.blunder) {
+      var any = ms[Math.floor(rnd() * ms.length)];
+      return { from: any >> 6, to: any & 63 };
+    }
+    // drawn before the search, so how deep it gets never changes what the seed hands out
+    var jitter = ms.map(function () { return (rnd() - 0.5) * L.noise; });
+    var past = {}, i;
+    for (i = S.history.length - 1; i >= 0; i--) {
+      past[S.history[i].key] = true;
+      if (S.history[i].caps.length) break;
+    }
+    var scored = ms.map(function (m, k) { return { m: m, j: jitter[k], v: 0 }; });
+    var done = scored;
+    var ctx = { board: b, nodes: 0, limit: L.limit, stopped: false };
+    for (var depth = 1; depth <= L.depth; depth++) {
+      var next = [], alpha = -Infinity;
+      for (i = 0; i < done.length; i++) {
+        var from = done[i].m >> 6, to = done[i].m & 63;
+        var c = doMove(b, from, to), v;
+        // going back to a position already seen is what drags a game to the count
+        var again = !c.length && past[keyOf(b, other(p))] ? 40 : 0;
+        // the window leaves room for the jitter, or a cut-off score could pass for a good one
+        v = -negamax(ctx, other(p), depth - 1, -Infinity, -(alpha - L.noise - 41), 1) - again;
+        unMove(b, from, to, c);
+        if (ctx.stopped) break;
+        next.push({ m: done[i].m, j: done[i].j, v: v });
+        if (v > alpha) alpha = v;
+      }
+      if (ctx.stopped) break; // a half-searched depth is not compared with a finished one
+      next.sort(function (x, y) { return (y.v + y.j) - (x.v + x.j); });
+      done = next;
+    }
+    return { from: done[0].m >> 6, to: done[0].m & 63 };
+  }
+
+  // The day's game opens with two quiet moves each, so every day starts from a new position
+  // that nobody can take anything from yet
+  function dailyStart(rnd) {
+    var S = newState('ai', 'medium');
+    for (var n = 0; n < 4; n++) {
+      var ms = movesOf(S.board, S.turn).filter(function (m) {
+        var from = m >> 6, to = m & 63, b = S.board.slice();
+        if (doMove(b, from, to).length) return false;
+        var q = other(S.turn);
+        return movesOf(b, q).every(function (r) { return !wouldTake(b, r >> 6, r & 63).length; });
+      });
+      var m = ms[Math.floor(rnd() * ms.length)];
+      apply(S, { from: m >> 6, to: m & 63 });
+    }
+    S.history = []; S.quiet = 0;
+    return S;
+  }
+
+  var api = {
+    N: N, CELLS: CELLS, PIECES: PIECES, QUIET: QUIET, LEVELS: LEVELS, STRENGTH: STRENGTH, CORNERS: CORNERS,
+    other: other, startBoard: startBoard, countOf: countOf, targets: targets, movesOf: movesOf, hasMove: hasMove,
+    captures: captures, wouldTake: wouldTake, newState: newState, isLegal: isLegal, seen: seen, judge: judge,
+    apply: apply, undoOne: undoOne, takeBack: takeBack, evaluate: evaluate, aiMove: aiMove, dailyStart: dailyStart
+  };
+  if (typeof self !== 'undefined') self.LatrunculiEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = LatrunculiEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = LatrunculiEngineFactory(), N = E.N;
+  var ACCENT = '#5A0C78';
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'latrunculi',
+    name: { fa: 'لاترونکولی', en: 'Latrunculi', zh: '拉特伦库利棋', de: 'Latrunculi', es: 'Latrunculi', pl: 'Latrunculi', fr: 'Latrunculi', ar: 'لاترونكولي', hi: 'लैट्रंकुली', ru: 'Латрункули', pt: 'Latrunculi', it: 'Latrunculi', el: 'Λατρούνκουλι' },
+    accent: ACCENT,
+    mood: 'dots',
+    strings: {
+      fa: {
+        vsBot: 'با حریف', two: 'دو نفره', modeT: 'حریف', levelT: 'سختی', settingsT: 'تنظیم بازی', begin: 'شروع دست',
+        bot: 'حریف', playerN: 'بازیکن {n}', thinking: 'فکر می‌کند…', yourMove: 'نوبت توست', turnOf: 'نوبت {n}',
+        pickHint: 'یکی از مهره‌هایت را انتخاب کن', toHint: 'حالا خانه‌ی مقصد را بزن',
+        lostL: 'مهره‌هایی که حریف گرفت: {n}', quietL: 'حرکت مانده تا شمارش: {n}', stonesL: 'مهره', movesL: 'حرکت',
+        draw: 'مساوی', playerWon: 'برنده: {n}', whyStones: 'فقط یک مهره ماند', whyBlocked: 'راه حرکتی نماند',
+        whyQuiet: 'سی حرکت برای هر طرف بدون گرفتن مهره: مهره‌ها شمرده شد',
+        whyRepeat: 'یک وضعیت سه بار تکرار شد: مهره‌ها شمرده شد', newMatch: 'دست تازه', undoMove: 'برگرداندن حرکت',
+        boardL: 'تخته‌ی لاترونکولی', kCursor: 'جابه‌جایی نشانگر', kGo: 'انتخاب و حرکت', kCancel: 'لغو انتخاب',
+        dailyT: 'لاترونکولی روزانه', vsMedium: 'مقابل حریف متوسط',
+        rules: 'این یک بازسازی امروزی است: قاعده‌ی رومی بازی گم شده. روی تخته‌ی ۸×۸ هر طرف ۸ مهره در ردیف خودش دارد. مهره هر چند خانه‌ی خالی که بخواهی به بالا، پایین، چپ یا راست می‌رود و از روی مهره‌ای نمی‌پرد. اگر با حرکتت مهره‌ی حریف بین مهره‌ی تازه‌رسیده و مهره‌ی دیگرت در یک خط و چسبیده بماند، گرفته می‌شود؛ یک حرکت می‌تواند چند مهره بگیرد. رفتن خودت بین دو مهره‌ی حریف خطری ندارد. مهره‌ی گوشه وقتی گرفته می‌شود که دو خانه‌ی کنارش مال تو باشد. وقتی برای حریف یک مهره بماند یا نتواند حرکت کند، می‌بری. بعد از ۳۰ حرکت هر طرف بدون گرفتن مهره، یا سه بار تکرار یک وضعیت، هر که مهره‌ی بیشتری دارد برنده است و برابری مساوی.',
+        tutTitle1: 'مثل رخ حرکت کن',
+        tutText1: 'روی مهره‌ات بزن، بعد روی یکی از خانه‌های روشن. مهره تا وقتی راه خالی باشد در همان سطر یا ستون می‌رود.',
+        tutTitle2: 'از دو طرف بگیر',
+        tutText2: 'مهره‌ی حریف را بین دو مهره‌ی خودت در یک سطر یا ستون گیر بینداز. فقط حرکت تو می‌گیرد؛ رفتن بین دو مهره‌ی حریف خطری ندارد.',
+        tutTitle3: 'گوشه‌ها',
+        tutText3: 'مهره‌ی گوشه خط دو طرفه ندارد: وقتی هر دو خانه‌ی کنارش را بگیری، گرفته می‌شود.', tutTitle4: 'برد',
+        tutText4: 'حریف را به یک مهره برسان یا راهش را ببند. اگر مدتی هیچ مهره‌ای گرفته نشود، هر که مهره‌ی بیشتری دارد می‌برد.'
+      },
+      en: {
+        vsBot: 'Computer', two: 'Two players', modeT: 'Opponent', levelT: 'Difficulty', settingsT: 'Game options',
+        begin: 'Start game', bot: 'Computer', playerN: 'Player {n}', thinking: 'Thinking…', yourMove: 'Your move',
+        turnOf: 'Turn: {n}', pickHint: 'Choose one of your stones', toHint: 'Now tap where it goes',
+        lostL: 'Stones taken from you: {n}', quietL: 'Moves left before the count: {n}', stonesL: 'Stones',
+        movesL: 'Moves', draw: 'Draw', playerWon: 'Winner: {n}', whyStones: 'Only one stone was left',
+        whyBlocked: 'No move was left', whyQuiet: '30 moves each with no capture: the stones were counted',
+        whyRepeat: 'The same position came up three times: the stones were counted', newMatch: 'New game',
+        undoMove: 'Undo move', boardL: 'Latrunculi board', kCursor: 'Move the cursor', kGo: 'Choose and move',
+        kCancel: 'Drop the choice', dailyT: 'Daily Latrunculi', vsMedium: 'Against medium',
+        rules: 'This is a modern reconstruction: the Roman rules are lost. On an 8×8 board each side has 8 stones on its own back row. A stone moves any number of empty squares up, down or sideways and never jumps. An opponent’s stone is captured when your move leaves it between the stone you moved and another of yours, side by side in a line; one move can capture several. Moving between two of the opponent’s stones yourself is safe. A stone in a corner is captured when your stones hold both squares next to it. You win when the other side has one stone left or cannot move. After 30 moves each with no capture, or when a position comes up three times, the side with more stones wins; equal numbers are a draw.',
+        tutTitle1: 'Move in straight lines',
+        tutText1: 'Tap your stone, then one of the marked squares. It slides along its row or column as far as the way is clear.',
+        tutTitle2: 'Capture from two sides',
+        tutText2: 'Trap your opponent’s stone between two of yours in a row or column. Only your own move captures; stepping between two of theirs is safe.',
+        tutTitle3: 'The corners',
+        tutText3: 'A corner has no line through it: hold both squares next to it and the stone there is captured.',
+        tutTitle4: 'Winning',
+        tutText4: 'Leave the other side with one stone, or with no move. If nothing is captured for a long while, more stones wins.'
+      },
+      zh: {
+        vsBot: '对电脑', two: '双人', modeT: '对手', levelT: '难度', settingsT: '对局设置', begin: '开始对局', bot: '电脑',
+        playerN: '玩家 {n}', thinking: '思考中…', yourMove: '轮到你了', turnOf: '轮到：{n}', pickHint: '选一枚你的棋子',
+        toHint: '再点它要去的格子', lostL: '你被吃掉的棋子：{n}', quietL: '距离数子还剩步数：{n}', stonesL: '棋子', movesL: '步数', draw: '平局',
+        playerWon: '胜者：{n}', whyStones: '只剩一枚棋子', whyBlocked: '无子可动', whyQuiet: '双方各 30 步没有吃子：按子数判定',
+        whyRepeat: '同一局面出现三次：按子数判定', newMatch: '新对局', undoMove: '悔棋', boardL: '拉特伦库利棋盘', kCursor: '移动光标', kGo: '选子和落子',
+        kCancel: '取消选择', dailyT: '每日拉特伦库利', vsMedium: '对战中等电脑',
+        rules: '这是一种现代复原规则：罗马时代的规则已经失传。棋盘 8×8，双方各有 8 枚棋子，排在自己的底线。棋子沿上下左右走任意多个空格，不能跳过别的棋子。走完后，若对方棋子紧夹在你刚走的棋子和你另一枚棋子之间（同一直线），它就被吃掉；一步可以吃多枚。自己走到两枚敌子中间是安全的。角上的棋子，当你占住与它相邻的两格时被吃掉。对方只剩一枚棋子或无子可动，你就获胜。双方各走 30 步没有吃子，或同一局面出现三次，则子多者胜，子数相同为平局。',
+        tutTitle1: '走直线', tutText1: '先点你的棋子，再点标出的格子。只要路是空的，它可沿本行或本列任意走。', tutTitle2: '两面夹吃',
+        tutText2: '在横线或竖线上用两枚己子夹住敌子。只有走棋的一方吃子；自己走进两枚敌子之间是安全的。', tutTitle3: '角落',
+        tutText3: '角上的棋子无法被直线夹住：占住它相邻的两格就能吃掉它。', tutTitle4: '取胜', tutText4: '让对方只剩一枚棋子，或无路可走。若长时间无人吃子，则子多者胜。'
+      },
+      de: {
+        vsBot: 'Computer', two: 'Zu zweit', modeT: 'Gegner', levelT: 'Stärke', settingsT: 'Spieloptionen',
+        begin: 'Partie starten', bot: 'Computer', playerN: 'Spieler {n}', thinking: 'Überlegt…',
+        yourMove: 'Du bist am Zug', turnOf: 'Am Zug: {n}', pickHint: 'Wähle einen deiner Steine',
+        toHint: 'Jetzt das Zielfeld antippen', lostL: 'Dir geschlagene Steine: {n}',
+        quietL: 'Züge bis zur Zählung: {n}', stonesL: 'Steine', movesL: 'Züge', draw: 'Unentschieden',
+        playerWon: 'Gewonnen: {n}', whyStones: 'Nur ein Stein blieb übrig', whyBlocked: 'Kein Zug war mehr möglich',
+        whyQuiet: 'Je 30 Züge ohne Schlag: die Steine wurden gezählt',
+        whyRepeat: 'Dreimal dieselbe Stellung: die Steine wurden gezählt', newMatch: 'Neue Partie',
+        undoMove: 'Zug zurück', boardL: 'Latrunculi-Brett', kCursor: 'Cursor bewegen', kGo: 'Wählen und ziehen',
+        kCancel: 'Auswahl aufheben', dailyT: 'Latrunculi des Tages', vsMedium: 'Gegen Mittel',
+        rules: 'Eine moderne Rekonstruktion: die römischen Regeln sind verloren. Auf einem 8×8-Brett hat jede Seite 8 Steine in ihrer Grundreihe. Ein Stein zieht beliebig viele freie Felder gerade nach oben, unten oder zur Seite und springt nie. Ein gegnerischer Stein wird geschlagen, wenn dein Zug ihn zwischen den gezogenen und einen anderen deiner Steine einklemmt, direkt nebeneinander in einer Linie; ein Zug kann mehrere schlagen. Selbst zwischen zwei Gegner zu ziehen ist ungefährlich. Ein Eckstein wird geschlagen, wenn deine Steine beide Nachbarfelder besetzen. Du gewinnst, wenn der Gegner nur noch einen Stein hat oder nicht ziehen kann. Nach je 30 Zügen ohne Schlag oder dreimal derselben Stellung gewinnt, wer mehr Steine hat; Gleichstand ist unentschieden.',
+        tutTitle1: 'Gerade ziehen',
+        tutText1: 'Tippe deinen Stein an, dann ein markiertes Feld. Er gleitet in Reihe oder Spalte, so weit der Weg frei ist.',
+        tutTitle2: 'Von zwei Seiten schlagen',
+        tutText2: 'Klemme einen gegnerischen Stein zwischen zwei eigene in Reihe oder Spalte. Nur der ziehende schlägt; zwischen zwei Gegner zu ziehen ist sicher.',
+        tutTitle3: 'Die Ecken',
+        tutText3: 'Durch eine Ecke führt keine Linie: besetze beide Nachbarfelder und der Eckstein ist geschlagen.',
+        tutTitle4: 'Gewinnen',
+        tutText4: 'Lass dem Gegner nur einen Stein oder keinen Zug. Wird lange nichts geschlagen, gewinnt die größere Zahl.'
+      },
+      es: {
+        vsBot: 'Ordenador', two: 'Dos jugadores', modeT: 'Rival', levelT: 'Dificultad',
+        settingsT: 'Opciones de partida', begin: 'Empezar partida', bot: 'Ordenador', playerN: 'Jugador {n}',
+        thinking: 'Pensando…', yourMove: 'Te toca', turnOf: 'Turno de {n}', pickHint: 'Elige una de tus fichas',
+        toHint: 'Ahora toca la casilla de destino', lostL: 'Fichas que te han quitado: {n}',
+        quietL: 'Jugadas antes del recuento: {n}', stonesL: 'Fichas', movesL: 'Jugadas', draw: 'Empate',
+        playerWon: 'Gana {n}', whyStones: 'Quedó una sola ficha', whyBlocked: 'No quedaba ninguna jugada',
+        whyQuiet: '30 jugadas cada uno sin capturas: se contaron las fichas',
+        whyRepeat: 'La misma posición se repitió tres veces: se contaron las fichas', newMatch: 'Partida nueva',
+        undoMove: 'Deshacer jugada', boardL: 'Tablero de latrunculi', kCursor: 'Mover el cursor',
+        kGo: 'Elegir y mover', kCancel: 'Cancelar la selección', dailyT: 'Latrunculi del día',
+        vsMedium: 'Contra nivel medio',
+        rules: 'Es una reconstrucción moderna: las reglas romanas se perdieron. En un tablero de 8×8 cada bando tiene 8 fichas en su fila. Una ficha avanza las casillas vacías que quiera en vertical u horizontal y nunca salta. Una ficha rival se captura cuando tu jugada la deja entre la ficha que moviste y otra tuya, pegadas y en línea; una jugada puede capturar varias. Meterte tú entre dos rivales no tiene peligro. Una ficha en la esquina se captura cuando tus fichas ocupan las dos casillas contiguas. Ganas cuando al rival le queda una ficha o no puede mover. Tras 30 jugadas cada uno sin capturas, o si una posición se repite tres veces, gana quien tenga más fichas; con las mismas, empate.',
+        tutTitle1: 'Muévete en línea recta',
+        tutText1: 'Toca tu ficha y luego una casilla marcada. Se desliza por su fila o columna mientras el camino esté libre.',
+        tutTitle2: 'Captura por dos lados',
+        tutText2: 'Encierra una ficha rival entre dos tuyas en fila o columna. Solo captura quien mueve; meterte entre dos rivales es seguro.',
+        tutTitle3: 'Las esquinas',
+        tutText3: 'Por la esquina no pasa ninguna línea: ocupa las dos casillas contiguas y esa ficha queda capturada.',
+        tutTitle4: 'Cómo ganar',
+        tutText4: 'Deja al rival con una sola ficha o sin jugada. Si pasa mucho sin capturas, gana quien tenga más fichas.'
+      },
+      pl: {
+        vsBot: 'Komputer', two: 'Dwóch graczy', modeT: 'Przeciwnik', levelT: 'Poziom', settingsT: 'Ustawienia gry',
+        begin: 'Rozpocznij', bot: 'Komputer', playerN: 'Gracz {n}', thinking: 'Myśli…', yourMove: 'Twój ruch',
+        turnOf: 'Ruch: {n}', pickHint: 'Wybierz swój kamień', toHint: 'Teraz wskaż pole docelowe',
+        lostL: 'Zbite twoje kamienie: {n}', quietL: 'Ruchy do liczenia: {n}', stonesL: 'Kamienie', movesL: 'Ruchy',
+        draw: 'Remis', playerWon: 'Wygrywa: {n}', whyStones: 'Został jeden kamień', whyBlocked: 'Brak możliwego ruchu',
+        whyQuiet: 'Po 30 ruchów bez bicia: policzono kamienie',
+        whyRepeat: 'Ta sama pozycja trzy razy: policzono kamienie', newMatch: 'Nowa partia', undoMove: 'Cofnij ruch',
+        boardL: 'Plansza latrunculi', kCursor: 'Przesuń kursor', kGo: 'Wybierz i przesuń', kCancel: 'Anuluj wybór',
+        dailyT: 'Latrunculi dnia', vsMedium: 'Przeciw średniemu',
+        rules: 'To współczesna rekonstrukcja: rzymskie zasady zaginęły. Na planszy 8×8 każda strona ma 8 kamieni w swoim rzędzie. Kamień idzie o dowolną liczbę pustych pól w pionie lub poziomie i nigdy nie przeskakuje. Kamień rywala jest zbity, gdy po twoim ruchu stoi między kamieniem, którym ruszyłeś, a innym twoim, tuż obok siebie w linii; jeden ruch może zbić kilka. Wejście między dwa kamienie rywala jest bezpieczne. Kamień w rogu jest zbity, gdy twoje kamienie zajmują oba sąsiednie pola. Wygrywasz, gdy rywalowi zostaje jeden kamień albo nie może się ruszyć. Po 30 ruchach każdego bez bicia albo po trzykrotnym powtórzeniu pozycji wygrywa ten, kto ma więcej kamieni; równa liczba to remis.',
+        tutTitle1: 'Ruch po linii',
+        tutText1: 'Dotknij kamienia, potem zaznaczonego pola. Sunie wzdłuż rzędu lub kolumny, dopóki droga jest wolna.',
+        tutTitle2: 'Bij z dwóch stron',
+        tutText2: 'Zamknij kamień rywala między dwoma swoimi w rzędzie lub kolumnie. Bije tylko ten, kto rusza; wejście między dwóch rywali jest bezpieczne.',
+        tutTitle3: 'Rogi',
+        tutText3: 'Przez róg nie przechodzi linia: zajmij oba sąsiednie pola, a kamień w rogu jest zbity.',
+        tutTitle4: 'Wygrana',
+        tutText4: 'Zostaw rywalowi jeden kamień albo żadnego ruchu. Gdy długo nie ma bicia, wygrywa większa liczba kamieni.'
+      },
+      fr: {
+        vsBot: 'Ordinateur', two: 'Deux joueurs', modeT: 'Adversaire', levelT: 'Difficulté',
+        settingsT: 'Options de partie', begin: 'Commencer', bot: 'Ordinateur', playerN: 'Joueur {n}',
+        thinking: 'Réflexion…', yourMove: 'À toi de jouer', turnOf: 'Au tour de {n}',
+        pickHint: 'Choisis un de tes pions', toHint: 'Touche la case d’arrivée', lostL: 'Pions qu’on t’a pris : {n}',
+        quietL: 'Coups avant le décompte : {n}', stonesL: 'Pions', movesL: 'Coups', draw: 'Égalité',
+        playerWon: 'Victoire : {n}', whyStones: 'Il ne restait qu’un pion', whyBlocked: 'Plus aucun coup possible',
+        whyQuiet: '30 coups chacun sans prise : les pions ont été comptés',
+        whyRepeat: 'La même position trois fois : les pions ont été comptés', newMatch: 'Nouvelle partie',
+        undoMove: 'Annuler le coup', boardL: 'Plateau de latrunculi', kCursor: 'Déplacer le curseur',
+        kGo: 'Choisir et déplacer', kCancel: 'Annuler la sélection', dailyT: 'Latrunculi du jour',
+        vsMedium: 'Contre le niveau moyen',
+        rules: 'C’est une reconstitution moderne : les règles romaines sont perdues. Sur un plateau de 8×8, chaque camp a 8 pions sur sa rangée. Un pion avance d’autant de cases vides qu’on veut, tout droit, et ne saute jamais. Un pion adverse est pris quand ton coup le laisse entre le pion joué et un autre des tiens, collés et alignés ; un coup peut en prendre plusieurs. Te glisser entre deux pions adverses est sans danger. Un pion dans un coin est pris quand tes pions occupent les deux cases voisines. Tu gagnes quand l’adversaire n’a plus qu’un pion ou ne peut plus bouger. Après 30 coups chacun sans prise, ou la même position trois fois, le camp qui a le plus de pions gagne ; à égalité, match nul.',
+        tutTitle1: 'Avance tout droit',
+        tutText1: 'Touche ton pion puis une case marquée. Il glisse sur sa ligne ou sa colonne tant que la voie est libre.',
+        tutTitle2: 'Prends en tenaille',
+        tutText2: 'Coince un pion adverse entre deux des tiens, en ligne ou en colonne. Seul le coup joué prend ; te glisser entre deux adversaires est sans risque.',
+        tutTitle3: 'Les coins',
+        tutText3: 'Aucune ligne ne traverse un coin : occupe les deux cases voisines et le pion est pris.',
+        tutTitle4: 'La victoire',
+        tutText4: 'Laisse à l’adversaire un seul pion, ou aucun coup. Si rien n’est pris pendant longtemps, le plus grand nombre gagne.'
+      },
+      ar: {
+        vsBot: 'ضد الكمبيوتر', two: 'لاعبان', modeT: 'الخصم', levelT: 'المستوى', settingsT: 'خيارات اللعب',
+        begin: 'ابدأ الجولة', bot: 'الكمبيوتر', playerN: 'اللاعب {n}', thinking: 'يفكّر…', yourMove: 'دورك',
+        turnOf: 'الدور: {n}', pickHint: 'اختر أحد أحجارك', toHint: 'الآن المس مربع الوصول',
+        lostL: 'أحجارك المأسورة: {n}', quietL: 'نقلات قبل العدّ: {n}', stonesL: 'الأحجار', movesL: 'النقلات',
+        draw: 'تعادل', playerWon: 'الفائز: {n}', whyStones: 'بقي حجر واحد فقط', whyBlocked: 'لم تبقَ أي نقلة',
+        whyQuiet: '30 نقلة لكل طرف دون أسر: عُدّت الأحجار', whyRepeat: 'تكرر الوضع نفسه ثلاث مرات: عُدّت الأحجار',
+        newMatch: 'جولة جديدة', undoMove: 'تراجع عن النقلة', boardL: 'رقعة لاترونكولي', kCursor: 'تحريك المؤشر',
+        kGo: 'اختيار ونقل', kCancel: 'إلغاء الاختيار', dailyT: 'لاترونكولي اليوم', vsMedium: 'ضد المستوى المتوسط',
+        rules: 'هذه إعادة بناء حديثة، فقواعد الرومان ضاعت. على رقعة 8×8 لكل طرف 8 أحجار في صفه. يتحرك الحجر أي عدد من المربعات الفارغة عموديًا أو أفقيًا ولا يقفز. يؤسر حجر الخصم عندما تتركه نقلتك بين الحجر الذي حركته وحجر آخر لك متلاصقين على خط واحد، وقد تأسر نقلة واحدة عدة أحجار. دخولك أنت بين حجرين للخصم آمن. يؤسر حجر الزاوية عندما تشغل أحجارك المربعين المجاورين له. تفوز حين يبقى للخصم حجر واحد أو يعجز عن الحركة. بعد 30 نقلة لكل طرف دون أسر، أو تكرار وضع ثلاث مرات، يفوز صاحب الأحجار الأكثر، والتساوي تعادل.',
+        tutTitle1: 'تحرك في خط مستقيم',
+        tutText1: 'المس حجرك ثم أحد المربعات المعلّمة. ينزلق في صفه أو عموده ما دام الطريق خاليًا.',
+        tutTitle2: 'اأسر من جانبين',
+        tutText2: 'احصر حجر الخصم بين حجرين لك في صف أو عمود. نقلتك أنت فقط تأسر، ودخولك بين حجرين للخصم آمن.',
+        tutTitle3: 'الزوايا', tutText3: 'لا يمر خط عبر الزاوية: اشغل المربعين المجاورين فيؤسر الحجر الذي فيها.',
+        tutTitle4: 'الفوز',
+        tutText4: 'اترك للخصم حجرًا واحدًا أو لا نقلة. إذا طال الوقت دون أسر يفوز صاحب الأحجار الأكثر.'
+      },
+      hi: {
+        vsBot: 'कंप्यूटर', two: 'दो खिलाड़ी', modeT: 'प्रतिद्वंद्वी', levelT: 'स्तर', settingsT: 'खेल के विकल्प',
+        begin: 'बाज़ी शुरू करें', bot: 'कंप्यूटर', playerN: 'खिलाड़ी {n}', thinking: 'सोच रहा है…',
+        yourMove: 'आपकी चाल', turnOf: 'बारी: {n}', pickHint: 'अपनी कोई गोटी चुनें',
+        toHint: 'अब मंज़िल वाला खाना दबाएँ', lostL: 'आपकी मारी गई गोटियाँ: {n}',
+        quietL: 'गिनती से पहले बची चालें: {n}', stonesL: 'गोटियाँ', movesL: 'चालें', draw: 'बराबरी',
+        playerWon: 'विजेता: {n}', whyStones: 'केवल एक गोटी बची', whyBlocked: 'कोई चाल नहीं बची',
+        whyQuiet: 'दोनों की 30-30 चालें बिना मार के: गोटियाँ गिनी गईं',
+        whyRepeat: 'एक ही स्थिति तीन बार आई: गोटियाँ गिनी गईं', newMatch: 'नई बाज़ी', undoMove: 'चाल वापस लें',
+        boardL: 'लैट्रंकुली की बिसात', kCursor: 'कर्सर चलाएँ', kGo: 'चुनें और चलें', kCancel: 'चयन रद्द करें',
+        dailyT: 'आज की लैट्रंकुली', vsMedium: 'मध्यम के ख़िलाफ़',
+        rules: 'यह आधुनिक पुनर्रचना है: रोमन नियम खो चुके हैं। 8×8 की बिसात पर हर पक्ष की 8 गोटियाँ अपनी पंक्ति में होती हैं। गोटी ऊपर, नीचे या बगल में जितने चाहें खाली खाने चलती है और कभी कूदती नहीं। आपकी चाल से विरोधी गोटी आपकी चली हुई गोटी और दूसरी गोटी के बीच एक सीध में सटकर फँस जाए तो वह मारी जाती है; एक चाल से कई गोटियाँ मर सकती हैं। खुद दो विरोधी गोटियों के बीच जाना सुरक्षित है। कोने की गोटी तब मरती है जब उसके दोनों पड़ोसी खानों पर आपकी गोटियाँ हों। विरोधी की एक गोटी बचे या वह चल न सके तो आप जीतते हैं। दोनों की 30-30 चालें बिना मार के हों या एक स्थिति तीन बार आए, तो ज़्यादा गोटियों वाला जीतता है; बराबर होने पर बराबरी।',
+        tutTitle1: 'सीधी रेखा में चलें',
+        tutText1: 'अपनी गोटी दबाएँ, फिर कोई निशान वाला खाना। रास्ता खाली हो तो वह पंक्ति या स्तंभ में सरकती है।',
+        tutTitle2: 'दो ओर से मारें',
+        tutText2: 'विरोधी गोटी को पंक्ति या स्तंभ में अपनी दो गोटियों के बीच फँसाएँ। केवल चलने वाला मारता है; दो विरोधियों के बीच जाना सुरक्षित है।',
+        tutTitle3: 'कोने',
+        tutText3: 'कोने से कोई सीधी रेखा नहीं गुज़रती: दोनों पड़ोसी खाने घेरें और कोने की गोटी मारी जाती है।',
+        tutTitle4: 'जीत',
+        tutText4: 'विरोधी के पास एक गोटी या कोई चाल न छोड़ें। देर तक कोई मार न हो तो ज़्यादा गोटियों वाला जीतता है।'
+      },
+      ru: {
+        vsBot: 'Компьютер', two: 'Вдвоём', modeT: 'Соперник', levelT: 'Сложность', settingsT: 'Настройки партии',
+        begin: 'Начать партию', bot: 'Компьютер', playerN: 'Игрок {n}', thinking: 'Думает…', yourMove: 'Ваш ход',
+        turnOf: 'Ходит: {n}', pickHint: 'Выберите свой камень', toHint: 'Теперь нажмите, куда идти',
+        lostL: 'Взято ваших камней: {n}', quietL: 'Ходов до подсчёта: {n}', stonesL: 'Камни', movesL: 'Ходы',
+        draw: 'Ничья', playerWon: 'Победил: {n}', whyStones: 'Остался один камень', whyBlocked: 'Ходов не осталось',
+        whyQuiet: 'По 30 ходов без взятия: камни подсчитаны',
+        whyRepeat: 'Позиция повторилась трижды: камни подсчитаны', newMatch: 'Новая партия', undoMove: 'Отменить ход',
+        boardL: 'Доска латрункули', kCursor: 'Двигать курсор', kGo: 'Выбрать и походить', kCancel: 'Снять выбор',
+        dailyT: 'Латрункули дня', vsMedium: 'Против среднего',
+        rules: 'Это современная реконструкция: римские правила утрачены. На доске 8×8 у каждой стороны 8 камней в своём ряду. Камень идёт на любое число пустых клеток по вертикали или горизонтали и не прыгает. Камень соперника взят, когда после вашего хода он зажат между камнем, которым вы походили, и другим вашим, вплотную на одной линии; одним ходом можно взять несколько. Самому встать между двумя камнями соперника безопасно. Камень в углу берётся, когда ваши камни занимают обе соседние клетки. Вы побеждаете, когда у соперника остаётся один камень или нет хода. После 30 ходов каждого без взятия или трёхкратного повторения позиции выигрывает тот, у кого камней больше; поровну — ничья.',
+        tutTitle1: 'Ходите по прямой',
+        tutText1: 'Нажмите на камень, затем на отмеченную клетку. Он скользит по ряду или столбцу, пока путь свободен.',
+        tutTitle2: 'Берите с двух сторон',
+        tutText2: 'Зажмите камень соперника между двумя своими в ряду или столбце. Берёт только ходящий; встать между двумя чужими безопасно.',
+        tutTitle3: 'Углы',
+        tutText3: 'Через угол не проходит линия: займите обе соседние клетки, и камень в углу взят.',
+        tutTitle4: 'Победа',
+        tutText4: 'Оставьте сопернику один камень или ни одного хода. Если долго нет взятий, побеждает тот, у кого камней больше.'
+      },
+      pt: {
+        vsBot: 'Robô', two: 'Dois jogadores', modeT: 'Adversário', levelT: 'Dificuldade',
+        settingsT: 'Opções da partida', begin: 'Começar partida', bot: 'Robô', playerN: 'Jogador {n}',
+        thinking: 'Pensando…', yourMove: 'Sua vez', turnOf: 'Vez de {n}', pickHint: 'Escolha uma peça sua',
+        toHint: 'Agora toque na casa de destino', lostL: 'Peças capturadas de você: {n}',
+        quietL: 'Jogadas até a contagem: {n}', stonesL: 'Peças', movesL: 'Jogadas', draw: 'Empate',
+        playerWon: 'Vitória: {n}', whyStones: 'Sobrou uma só peça', whyBlocked: 'Não restou nenhuma jogada',
+        whyQuiet: '30 jogadas cada sem captura: as peças foram contadas',
+        whyRepeat: 'A mesma posição surgiu três vezes: as peças foram contadas', newMatch: 'Nova partida',
+        undoMove: 'Desfazer jogada', boardL: 'Tabuleiro de latrunculi', kCursor: 'Mover o cursor',
+        kGo: 'Escolher e mover', kCancel: 'Cancelar a escolha', dailyT: 'Latrunculi do dia',
+        vsMedium: 'Contra o nível médio',
+        rules: 'É uma reconstrução moderna: as regras romanas se perderam. Num tabuleiro 8×8, cada lado tem 8 peças na sua fileira. Uma peça anda quantas casas vazias quiser na vertical ou na horizontal e nunca salta. Uma peça rival é capturada quando sua jogada a deixa entre a peça movida e outra sua, coladas e em linha; uma jogada pode capturar várias. Entrar você mesmo entre duas rivais é seguro. Uma peça no canto é capturada quando suas peças ocupam as duas casas vizinhas. Você vence quando o rival fica com uma peça ou não pode mover. Após 30 jogadas de cada um sem captura, ou a mesma posição três vezes, vence quem tiver mais peças; empate se forem iguais.',
+        tutTitle1: 'Ande em linha reta',
+        tutText1: 'Toque na sua peça e depois numa casa marcada. Ela desliza pela fileira ou coluna enquanto o caminho estiver livre.',
+        tutTitle2: 'Capture pelos dois lados',
+        tutText2: 'Prenda uma peça rival entre duas suas numa fileira ou coluna. Só quem move captura; entrar entre duas rivais é seguro.',
+        tutTitle3: 'Os cantos',
+        tutText3: 'Nenhuma linha atravessa o canto: ocupe as duas casas vizinhas e a peça dali é capturada.',
+        tutTitle4: 'Vitória',
+        tutText4: 'Deixe o rival com uma só peça ou sem jogada. Se nada for capturado por muito tempo, vence quem tem mais.'
+      },
+      it: {
+        vsBot: 'Computer', two: 'Due giocatori', modeT: 'Avversario', levelT: 'Difficoltà',
+        settingsT: 'Opzioni partita', begin: 'Inizia partita', bot: 'Computer', playerN: 'Giocatore {n}',
+        thinking: 'Sta pensando…', yourMove: 'Tocca a te', turnOf: 'Turno: {n}', pickHint: 'Scegli una tua pedina',
+        toHint: 'Ora tocca la casella di arrivo', lostL: 'Pedine che ti hanno preso: {n}',
+        quietL: 'Mosse prima del conteggio: {n}', stonesL: 'Pedine', movesL: 'Mosse', draw: 'Patta',
+        playerWon: 'Vittoria: {n}', whyStones: 'È rimasta una sola pedina', whyBlocked: 'Nessuna mossa possibile',
+        whyQuiet: '30 mosse a testa senza prese: si sono contate le pedine',
+        whyRepeat: 'La stessa posizione per tre volte: si sono contate le pedine', newMatch: 'Nuova partita',
+        undoMove: 'Annulla mossa', boardL: 'Tavoliere dei latrunculi', kCursor: 'Muovi il cursore',
+        kGo: 'Scegli e muovi', kCancel: 'Annulla la scelta', dailyT: 'Latrunculi del giorno',
+        vsMedium: 'Contro livello medio',
+        rules: 'È una ricostruzione moderna: le regole romane sono perdute. Su un tavoliere 8×8 ogni parte ha 8 pedine sulla propria riga. Una pedina si muove di quante caselle libere vuoi in verticale o in orizzontale e non salta mai. Una pedina avversaria è presa quando la tua mossa la lascia tra la pedina mossa e un’altra tua, attaccate e in linea; una mossa può prenderne diverse. Infilarti tu tra due avversarie è sicuro. Una pedina nell’angolo è presa quando le tue occupano entrambe le caselle vicine. Vinci quando all’avversario resta una pedina o non può muovere. Dopo 30 mosse a testa senza prese, o la stessa posizione tre volte, vince chi ha più pedine; a parità è patta.',
+        tutTitle1: 'Muovi in linea retta',
+        tutText1: 'Tocca la tua pedina e poi una casella segnata. Scorre lungo riga o colonna finché la via è libera.',
+        tutTitle2: 'Cattura da due lati',
+        tutText2: 'Stringi una pedina avversaria tra due tue in riga o colonna. Cattura solo chi muove; infilarsi tra due avversarie è sicuro.',
+        tutTitle3: 'Gli angoli',
+        tutText3: 'L’angolo non è attraversato da una linea: occupa le due caselle vicine e la pedina è presa.',
+        tutTitle4: 'Vittoria',
+        tutText4: 'Lascia all’avversario una sola pedina o nessuna mossa. Se a lungo non si prende nulla, vince chi ne ha di più.'
+      },
+      el: {
+        vsBot: 'Υπολογιστής', two: 'Δύο παίκτες', modeT: 'Αντίπαλος', levelT: 'Δυσκολία',
+        settingsT: 'Επιλογές παρτίδας', begin: 'Έναρξη παρτίδας', bot: 'Υπολογιστής', playerN: 'Παίκτης {n}',
+        thinking: 'Σκέφτεται…', yourMove: 'Η σειρά σου', turnOf: 'Σειρά: {n}', pickHint: 'Διάλεξε ένα πούλι σου',
+        toHint: 'Τώρα πάτησε το τετράγωνο προορισμού', lostL: 'Πούλια που σου πήραν: {n}',
+        quietL: 'Κινήσεις ως την καταμέτρηση: {n}', stonesL: 'Πούλια', movesL: 'Κινήσεις', draw: 'Ισοπαλία',
+        playerWon: 'Νικητής: {n}', whyStones: 'Έμεινε μόνο ένα πούλι', whyBlocked: 'Δεν έμεινε καμία κίνηση',
+        whyQuiet: '30 κινήσεις ο καθένας χωρίς αιχμαλωσία: μετρήθηκαν τα πούλια',
+        whyRepeat: 'Η ίδια θέση εμφανίστηκε τρεις φορές: μετρήθηκαν τα πούλια', newMatch: 'Νέα παρτίδα',
+        undoMove: 'Αναίρεση κίνησης', boardL: 'Ταμπλό λατρούνκουλι', kCursor: 'Μετακίνηση δρομέα',
+        kGo: 'Επιλογή και κίνηση', kCancel: 'Ακύρωση επιλογής', dailyT: 'Λατρούνκουλι της ημέρας',
+        vsMedium: 'Απέναντι στο μεσαίο',
+        rules: 'Πρόκειται για σύγχρονη ανακατασκευή: οι ρωμαϊκοί κανόνες χάθηκαν. Σε ταμπλό 8×8 κάθε πλευρά έχει 8 πούλια στη σειρά της. Ένα πούλι πηγαίνει όσα άδεια τετράγωνα θέλεις κάθετα ή οριζόντια και δεν πηδά ποτέ. Ένα αντίπαλο πούλι αιχμαλωτίζεται όταν η κίνησή σου το αφήνει ανάμεσα στο πούλι που κούνησες και σε άλλο δικό σου, κολλητά και σε ευθεία· μια κίνηση μπορεί να πάρει πολλά. Αν μπεις εσύ ανάμεσα σε δύο αντίπαλα, δεν κινδυνεύεις. Πούλι σε γωνία αιχμαλωτίζεται όταν τα δικά σου κρατούν και τα δύο διπλανά τετράγωνα. Κερδίζεις όταν ο αντίπαλος μείνει με ένα πούλι ή δεν μπορεί να κινηθεί. Μετά από 30 κινήσεις ο καθένας χωρίς αιχμαλωσία, ή αν μια θέση εμφανιστεί τρεις φορές, κερδίζει όποιος έχει περισσότερα πούλια· ίσα σημαίνει ισοπαλία.',
+        tutTitle1: 'Κινήσου σε ευθεία',
+        tutText1: 'Πάτησε το πούλι σου και μετά ένα σημειωμένο τετράγωνο. Γλιστρά στη γραμμή ή τη στήλη όσο ο δρόμος είναι ελεύθερος.',
+        tutTitle2: 'Αιχμαλώτισε από δύο πλευρές',
+        tutText2: 'Στρίμωξε ένα αντίπαλο πούλι ανάμεσα σε δύο δικά σου σε γραμμή ή στήλη. Μόνο η κίνησή σου αιχμαλωτίζει· να μπεις ανάμεσα σε δύο αντίπαλα είναι ασφαλές.',
+        tutTitle3: 'Οι γωνίες',
+        tutText3: 'Από τη γωνία δεν περνά ευθεία: κράτα και τα δύο διπλανά τετράγωνα και το πούλι εκεί αιχμαλωτίζεται.',
+        tutTitle4: 'Νίκη',
+        tutText4: 'Άφησε τον αντίπαλο με ένα πούλι ή χωρίς κίνηση. Αν για πολύ δεν αιχμαλωτίζεται τίποτα, κερδίζουν τα περισσότερα πούλια.'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  var prefs = ctx.store.get('prefs', null);
+  if (!prefs) prefs = { mode: 'ai', level: ctx.firstLevel('medium') };
+  if (prefs.mode !== '2p') prefs.mode = 'ai';
+  if (E.LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium');
+
+  var S = null, aiTimer = null;
+  var sel = -1, cur = 60, kbOn = false;
+
+  // A move slides and taken stones fade where they stood; the board is final first, so
+  // nothing waits for the animation
+  var MOVE_MS = 200, GONE_MS = 320;
+  var fx = null, fxRaf = 0;
+  function fxStart(h) {
+    if (C.ui.reduceMotion()) return;
+    // the clock is the frame's own, set by the first frame that draws the move
+    fx = { h: h, t0: null, now: 0 };
+    if (!fxRaf) fxRaf = requestAnimationFrame(fxTick);
+  }
+  function fxTick(at) {
+    fxRaf = 0;
+    if (fx) {
+      if (fx.t0 === null) fx.t0 = at;
+      fx.now = at - fx.t0;
+    }
+    draw();
+    if (fx) fxRaf = requestAnimationFrame(fxTick);
+  }
+  function fxView() {
+    if (!fx) return null;
+    var move = Math.min(1, fx.now / MOVE_MS), gone = Math.max(0, Math.min(1, (fx.now - MOVE_MS) / GONE_MS));
+    if (move >= 1 && gone >= 1) { fx = null; return null; }
+    return { h: fx.h, move: move, gone: gone };
+  }
+
+  var canvas = el('canvas', { class: 'lt-canvas', role: 'img', 'aria-label': C.t('boardL') });
+  var boardBox = el('div', { class: 'lt-boardbox' }, [canvas]);
+  var topRow = el('div', { class: 'lt-top ch-above' });
+  var rivalCard = el('div', { class: 'lt-player ch-above' });
+  var youCard = el('div', { class: 'lt-player' });
+  var statusEl = el('div', { class: 'lt-status', role: 'status', 'aria-live': 'polite' });
+  var wrap = el('div', { class: 'lt-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [boardBox]), el('div', { class: 'ch-side' }, [topRow, rivalCard, youCard, statusEl])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'undo', label: C.t('undoMove'), onClick: undo });
+  ctx.button({ icon: 'refresh', label: C.t('newMatch'), onClick: askNew });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------ setup */
+
+  function newGame(mode, level, daily) {
+    stopAi();
+    // the day's game is the same opening against the same medium opponent for everyone
+    S = daily ? E.dailyStart(C.daily('latrunculi', daily).rng) : E.newState(mode, level);
+    S.daily = daily || null;
+    S.done = false;
+    S.startedAt = C.now();
+    sel = -1; fx = null; cur = 60;
+    if (!daily) { prefs.mode = S.mode; prefs.level = S.level; ctx.store.set('prefs', prefs); }
+    render();
+    save();
+    maybeAi();
+  }
+  function busy() { return !S || S.done || (S.mode === 'ai' && S.turn === 2); }
+  function lastMove() { return S.history.length ? S.history[S.history.length - 1] : null; }
+
+  /* --------------------------------------------------------------- draw */
+
+  function colors() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n, f) { return (cs.getPropertyValue(n) || '').trim() || f; }
+    return {
+      cell: v('--lt-cell', '#EADFCB'), line: v('--lt-line', '#B7A27F'),
+      stone: [null, v('--lt-p1', '#FFFDF6'), v('--lt-p2', '#3D3531')],
+      rim: [null, v('--lt-p1-rim', '#7E6A45'), v('--lt-p2-rim', '#15100D')],
+      mark: v('--lt-mark', ACCENT), bad: v('--c-bad', '#C8574B'), text: v('--c-text', '#2C2620')
+    };
+  }
+  // shared by drawing and reading a tap, so a tap lands on the square drawn under it
+  function geo(size) {
+    var pad = Math.max(2, size * 0.012);
+    return { pad: pad, step: (size - pad * 2) / N };
+  }
+  function stone(g, x, y, r, col, who) {
+    g.fillStyle = col.stone[who];
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = col.rim[who]; g.lineWidth = Math.max(1.5, r * 0.14);
+    g.stroke();
+    // the second ring tells the sides apart by shape as well as by shade
+    if (who === 2) { g.lineWidth = Math.max(1, r * 0.09); g.beginPath(); g.arc(x, y, r * 0.5, 0, Math.PI * 2); g.stroke(); }
+  }
+  function drawBoard(g, size, v) {
+    var col = v.col, G = geo(size), step = G.step, i;
+    var X = function (i) { return G.pad + (i & 7) * step + step / 2; };
+    var Y = function (i) { return G.pad + (i >> 3) * step + step / 2; };
+    var square = function (i, inset) { g.fillRect(X(i) - step / 2 + inset, Y(i) - step / 2 + inset, step - inset * 2, step - inset * 2); };
+    g.fillStyle = col.cell;
+    g.fillRect(G.pad, G.pad, step * N, step * N);
+    var last = v.last;
+    if (last) { g.fillStyle = C.alpha(col.mark, 0.28); square(last.from, 0); square(last.to, 0); }
+    if (v.sel >= 0) { g.fillStyle = C.alpha(col.mark, 0.45); square(v.sel, 0); }
+    g.strokeStyle = col.line; g.lineWidth = Math.max(1, step * 0.03);
+    for (i = 0; i <= N; i++) {
+      g.beginPath(); g.moveTo(G.pad + i * step, G.pad); g.lineTo(G.pad + i * step, G.pad + step * N); g.stroke();
+      g.beginPath(); g.moveTo(G.pad, G.pad + i * step); g.lineTo(G.pad + step * N, G.pad + i * step); g.stroke();
+    }
+    var F = v.fx, r = step * 0.37;
+    var cross = function (i) {
+      var d = step * 0.16;
+      g.strokeStyle = col.bad; g.lineWidth = Math.max(2, step * 0.07); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(X(i) - d, Y(i) - d); g.lineTo(X(i) + d, Y(i) + d); g.moveTo(X(i) + d, Y(i) - d); g.lineTo(X(i) - d, Y(i) + d); g.stroke();
+      g.lineCap = 'butt';
+    };
+    // where stones were just taken, so nobody has to wonder where one went
+    if (last) {
+      for (i = 0; i < last.caps.length; i++) {
+        var q = last.caps[i];
+        if (v.board[q]) continue;
+        if (F && F.gone < 1) {
+          g.globalAlpha = 1 - F.gone;
+          stone(g, X(q), Y(q), r * (1 - 0.5 * F.gone), col, 3 - last.t);
+          g.globalAlpha = 1;
+        } else cross(q);
+      }
+    }
+    if (v.targets) {
+      g.fillStyle = C.alpha(col.mark, 0.8);
+      for (i = 0; i < v.targets.length; i++) { g.beginPath(); g.arc(X(v.targets[i]), Y(v.targets[i]), step * 0.13, 0, Math.PI * 2); g.fill(); }
+    }
+    for (i = 0; i < N * N; i++) {
+      if (!v.board[i]) continue;
+      var x = X(i), y = Y(i);
+      if (F && F.move < 1 && F.h.to === i) {
+        var k = 1 - Math.pow(1 - F.move, 3);
+        x = X(F.h.from) + (x - X(F.h.from)) * k; y = Y(F.h.from) + (y - Y(F.h.from)) * k;
+      }
+      stone(g, x, y, r, col, v.board[i]);
+    }
+    if (v.cursor >= 0) {
+      g.strokeStyle = col.text; g.lineWidth = Math.max(2, step * 0.07);
+      g.setLineDash([step * 0.16, step * 0.1]);
+      g.strokeRect(X(v.cursor) - step / 2 + 2, Y(v.cursor) - step / 2 + 2, step - 4, step - 4);
+      g.setLineDash([]);
+    }
+  }
+  function draw() {
+    if (!S) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var size = boardBox.clientWidth || 320;
+    var px = Math.round(size * dpr);
+    // both sides: a new canvas is 300×150 (#359)
+    if (canvas.width !== px || canvas.height !== px) { canvas.width = px; canvas.height = px; }
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, size, size);
+    drawBoard(g, size, {
+      col: colors(), board: S.board, sel: sel, targets: sel >= 0 ? E.targets(S.board, sel) : null,
+      last: lastMove(), cursor: kbOn && !S.done ? cur : -1, fx: fxView()
+    });
+  }
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(boardBox);
+  else window.addEventListener('resize', function () { draw(); });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(function () { render(); }, 60); });
+  }
+  // the board is the game's own colours, so the result card keeps them too
+  function cardPaint() {
+    var board = S.board.slice(), col = colors();
+    return function (g, W, H) {
+      var side = Math.min(W, H);
+      g.translate((W - side) / 2, (H - side) / 2);
+      drawBoard(g, side, { col: col, board: board, sel: -1, targets: null, last: null, cursor: -1, fx: null });
+    };
+  }
+
+  /* -------------------------------------------------- players and status */
+
+  function pname(p) {
+    // with two people on the phone "You" would point at nobody (#1328)
+    if (p === 1) return C.state.profile.name || (S.mode === '2p' ? C.t('seatOne') : C.t('you'));
+    if (S.mode === 'ai') return C.t('bot') + ' · ' + C.t(S.level);
+    return C.players.name(2) || C.t('playerN', { n: C.num(2) });
+  }
+  function playerCard(box, p) {
+    var col = colors(), n = E.countOf(S.board, p);
+    box.innerHTML = '';
+    // classList, not className: the rival's row also carries the layout's ch-above (#359)
+    box.classList.toggle('lt-player--on', S.turn === p && !S.done);
+    box.classList.toggle('lt-thinking', p === 2 && S.mode === 'ai' && S.turn === 2 && !S.done);
+    box.appendChild(el('div', { class: 'lt-player__dot', style: { background: col.stone[p], 'border-color': col.rim[p] } }));
+    box.appendChild(el('div', { class: 'lt-player__name', text: pname(p) }));
+    box.appendChild(el('div', { class: 'lt-player__what', text: C.t('stonesL') }));
+    box.appendChild(el('div', { class: 'lt-count', text: C.num(n) }));
+  }
+  function whyText(w) {
+    return C.t(w === 'blocked' ? 'whyBlocked' : w === 'quiet' ? 'whyQuiet' : w === 'repeat' ? 'whyRepeat' : 'whyStones');
+  }
+  function setStatus() {
+    var line, more = '';
+    var last = lastMove();
+    if (S.done && S.result) {
+      line = (S.result.winner ? C.t('playerWon', { n: pname(S.result.winner) }) : C.t('draw')) + ' · ' + whyText(S.result.why);
+    } else {
+      if (S.mode === 'ai' && S.turn === 2) line = C.t('thinking');
+      else line = (S.mode === 'ai' ? C.t('yourMove') : C.t('turnOf', { n: pname(S.turn) })) + ' · ' + C.t(sel >= 0 ? 'toHint' : 'pickHint');
+      var left = E.QUIET - S.quiet;
+      if (S.mode === 'ai' && S.turn === 1 && last && last.t === 2 && last.caps.length) more = C.t('lostL', { n: C.num(last.caps.length) });
+      else if (left <= 20) more = C.t('quietL', { n: C.num(left) });
+    }
+    statusEl.innerHTML = '';
+    statusEl.appendChild(el('span', { text: line }));
+    if (more) statusEl.appendChild(el('span', { class: 'lt-status__more', text: more }));
+  }
+  function drawPlayers() {
+    playerCard(rivalCard, 2);
+    playerCard(youCard, 1);
+    setStatus();
+  }
+  function renderTop() {
+    topRow.innerHTML = '';
+    if (S.daily) {
+      topRow.appendChild(el('span', { class: 'ch-badge ch-badge--accent' },
+        [C.icon('calendar', 14), el('span', { text: C.t('dailyT') + ' — ' + C.num(S.daily) })]));
+      topRow.appendChild(el('span', { class: 'ch-badge', text: C.t('vsMedium') }));
+      return;
+    }
+    topRow.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: settings,
+      text: S.mode === 'ai' ? C.t('vsBot') + ' · ' + C.t(S.level) : C.t('two') }));
+    var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+    gear.addEventListener('click', settings);
+    topRow.appendChild(gear);
+  }
+  function render() {
+    renderTop();
+    if (S.mode === '2p') { rivalCard.classList.add('ch-tap'); rivalCard.onclick = renameP2; }
+    else { rivalCard.classList.remove('ch-tap'); rivalCard.onclick = null; }
+    drawPlayers();
+    draw();
+  }
+  // #1299: one name for player 2 in every game, kept by the core
+  function renameP2() {
+    C.ui.renamePlayer(2, { placeholder: C.t('playerN', { n: C.num(2) }), onDone: drawPlayers });
+  }
+  function settings() {
+    var o = S && !S.daily ? { mode: S.mode, level: S.level } : { mode: prefs.mode, level: prefs.level };
+    var body = el('div', { class: 'ch-col', style: { gap: 'var(--s-3)', 'align-items': 'center' } });
+    function rows() {
+      body.innerHTML = '';
+      body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('modeT') }));
+      body.appendChild(C.ui.segmented([{ value: 'ai', label: C.t('vsBot') }, { value: '2p', label: C.t('two') }], o.mode, function (v) { o.mode = v; rows(); }));
+      if (o.mode === 'ai') {
+        body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('levelT') }));
+        body.appendChild(C.ui.segmented(E.LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), o.level, function (v) { o.level = v; }));
+      }
+      if (S && !S.done && S.history.length) body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('resetWarn') }));
+    }
+    rows();
+    C.ui.modal({
+      title: C.t('settingsT'), closeButton: true, body: [body],
+      actions: [{ label: C.t('cancel') }, { label: C.t('begin'), kind: 'primary', onClick: function () { newGame(o.mode, o.level); } }]
+    });
+  }
+
+  /* -------------------------------------------------------------- moves */
+
+  function bad() { C.feedback('bad'); }
+  function pick(q) {
+    if (busy() || q < 0 || q >= N * N) return;
+    if (S.board[q] === S.turn) {
+      sel = sel === q ? -1 : q;
+      C.feedback('tap');
+      draw(); setStatus();
+      return;
+    }
+    if (sel >= 0 && E.isLegal(S, { from: sel, to: q })) { play({ from: sel, to: q }, true); return; }
+    bad();
+  }
+  function play(m, byHuman) {
+    var res = E.apply(S, m);
+    if (!res) { bad(); return; }
+    sel = -1;
+    checkDouble(lastMove());
+    fxStart(lastMove());
+    if (res.caps.length) { C.audio.sfx('pop'); C.haptic(byHuman ? 'success' : 'error'); }
+    else { C.audio.sfx('place'); if (byHuman) C.haptic('tap'); }
+    draw();
+    drawPlayers();
+    if (res.result) { finish(); return; }
+    save();
+    maybeAi();
+  }
+  function maybeAi() {
+    stopAi();
+    if (!S || S.done || S.mode !== 'ai' || S.turn !== 2) return;
+    drawPlayers();
+    aiTimer = setTimeout(function () {
+      aiTimer = null;
+      if (!S || S.done || S.turn !== 2) return;
+      // the daily opponent draws from the date and the move number, the same for everyone
+      var rnd = S.daily ? C.daily('latrunculi', S.daily + '|' + S.history.length).rng : Math.random;
+      var m = E.aiMove(S, S.level, rnd);
+      if (m) play(m, false);
+    }, 420);
+  }
+  function stopAi() { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } }
+  function undo() {
+    if (!S || S.done) return;
+    if (!S.history.length) { bad(); return; }
+    stopAi();
+    E.takeBack(S);
+    sel = -1; fx = null;
+    C.feedback('tap');
+    draw();
+    drawPlayers();
+    save();
+    maybeAi();
+  }
+  function askNew() {
+    function go() {
+      if (S.daily) newGame('ai', 'medium', S.daily);
+      else newGame(S.mode, S.level);
+    }
+    if (!S || S.done || !S.history.length) { go(); return; }
+    C.ui.confirm({ title: C.t('newMatch'), body: C.t('resetWarn'), onOk: go });
+  }
+
+  /* ------------------------------------------------------------- result */
+
+  function finish() {
+    S.done = true;
+    stopAi();
+    sel = -1;
+    draw();
+    drawPlayers();
+    var r = S.result, vsBot = S.mode === 'ai';
+    var won = r.winner === 1, tie = r.winner === 0;
+    var l1 = E.countOf(S.board, 1), l2 = E.countOf(S.board, 2);
+    // with two people there is no opponent level to set the reward by
+    var base = vsBot ? ({ easy: 5, medium: 10, hard: 18 }[S.level] || 10) : 8;
+    var k = won ? 1 : (tie ? 0.6 : 0.35);
+    var coins = Math.max(2, Math.round(base * k)) + (S.daily ? 8 : 0);
+    var points = Math.max(3, Math.round(won ? base * 4 : base * 1.2 * (tie ? 1.5 : 1))) + (S.daily ? 25 : 0);
+    if (vsBot && won) {
+      C.achievements.unlock('lt-win');
+      if (S.level === 'hard') C.achievements.unlock('lt-hard');
+      if (l1 === E.PIECES) C.achievements.unlock('lt-clean');
+    }
+    if (S.daily) {
+      var first = C.stats.daily('latrunculi', S.daily, { label: C.num(l1) + ' - ' + C.num(l2), win: won, diff: l1 - l2 });
+      if (!first) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
+    }
+    ctx.clearSave();
+    var title = tie ? C.t('draw') : (vsBot ? C.t(won ? 'won' : 'lost') : C.t('playerWon', { n: pname(r.winner) }));
+    var daily = S.daily, mode = S.mode, level = S.level;
+    var data = {
+      won: vsBot ? won : null,
+      title: title,
+      note: whyText(r.why),
+      timeMs: C.now() - S.startedAt, coins: coins, points: points,
+      lines: [
+        { label: pname(1), value: C.num(l1) },
+        { label: pname(2), value: C.num(l2) },
+        { label: C.t('movesL'), value: C.num(S.history.length) }
+      ],
+      shareText: C.shareHead(daily) + '\n' + title + ' · ' + C.num(l1) + ' - ' + C.num(l2),
+      paint: cardPaint(),
+      onAgain: daily ? null : function () { newGame(mode, level); }
+    };
+    // long enough to see the last capture before the card covers it
+    setTimeout(function () { ctx.finish(data); }, C.ui.reduceMotion() ? 150 : 700);
+  }
+  // two stones taken by one move, against the computer
+  function checkDouble(h) {
+    if (S.mode === 'ai' && h.t === 1 && h.caps.length >= 2) C.achievements.unlock('lt-double');
+  }
+
+  /* -------------------------------------------------------------- saves */
+
+  ctx.autosave(function () {
+    if (!S || S.done || !S.history.length) return { inProgress: false };
+    // only the moves: the position is replayed from them, so a damaged save cannot put
+    // stones where the rules never could
+    return {
+      s: {
+        mode: S.mode, level: S.level, daily: S.daily, elapsed: C.now() - S.startedAt,
+        moves: S.history.map(function (h) { return [h.from, h.to]; })
+      }
+    };
+  });
+  function save() { ctx.save(); }
+  function restore(v) {
+    if (!v || !Array.isArray(v.moves) || !v.moves.length || E.LEVELS.indexOf(v.level) < 0) return false;
+    if (v.mode !== 'ai' && v.mode !== '2p') return false;
+    var T = v.daily ? E.dailyStart(C.daily('latrunculi', v.daily).rng) : E.newState(v.mode, v.level);
+    T.mode = v.mode; T.level = v.level;
+    for (var i = 0; i < v.moves.length; i++) {
+      var m = v.moves[i];
+      if (!m || !E.apply(T, { from: m[0], to: m[1] })) return false;
+    }
+    if (T.result) return false;
+    S = T;
+    S.daily = v.daily || null; S.done = false;
+    S.startedAt = C.now() - (v.elapsed || 0);
+    return true;
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  canvas.addEventListener('click', function (e) {
+    var r = canvas.getBoundingClientRect(), G = geo(r.width);
+    var c = Math.floor((e.clientX - r.left - G.pad) / G.step), y = Math.floor((e.clientY - r.top - G.pad) / G.step);
+    if (c < 0 || c >= N || y < 0 || y >= N) return;
+    kbOn = false;
+    cur = y * N + c;
+    pick(cur);
+    draw();
+  });
+  window.addEventListener('keydown', function (e) {
+    if (!S || S.done) return;
+    if (document.querySelector('.ch-scrim')) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.key === 'Escape') {
+      if (sel >= 0) { sel = -1; draw(); setStatus(); e.preventDefault(); }
+      return;
+    }
+    // the board is never mirrored, so the arrows stay as they point in every language (#338)
+    var d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+    if (d) {
+      e.preventDefault();
+      if (kbOn) cur = Math.max(0, Math.min(N - 1, (cur >> 3) + d[0])) * N + Math.max(0, Math.min(N - 1, (cur & 7) + d[1]));
+      kbOn = true;
+      draw(); return;
+    }
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      if (!kbOn) { kbOn = true; draw(); return; }
+      pick(cur); draw();
+    }
+  });
+  C.onPause(function () { stopAi(); });
+  C.onResume(function () { if (S && !S.done) maybeAi(); });
+
+  /* --------------------------------------------------------------- help */
+
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('rules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('kCursor')), kb('Space / Enter', C.t('kGo')), kb('Esc', C.t('kCancel')), kb('U / Ctrl+Z', C.t('undoMove'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // a 5×3 corner of the board: 1 and 2 are the two sides' stones, @ the stone that moves, # one that is taken
+  function art(rows) {
+    var s = '<svg viewBox="0 0 200 110" width="100%">';
+    for (var r = 0; r < rows.length; r++) {
+      for (var c = 0; c < rows[r].length; c++) {
+        var x = 25 + c * 30, y = 10 + r * 30, k = rows[r].charAt(c);
+        s += '<rect x="' + x + '" y="' + y + '" width="30" height="30" fill="var(--lt-cell)" stroke="var(--lt-line)"/>';
+        if (k === '1' || k === '@') s += '<circle cx="' + (x + 15) + '" cy="' + (y + 15) + '" r="11" fill="var(--lt-p1)" stroke="var(--lt-p1-rim)" stroke-width="2"/>';
+        if (k === '2' || k === '#') s += '<circle cx="' + (x + 15) + '" cy="' + (y + 15) + '" r="11" fill="var(--lt-p2)" stroke="var(--lt-p2-rim)" stroke-width="2"/>';
+        if (k === '#') s += '<path d="M' + (x + 6) + ' ' + (y + 6) + 'l18 18M' + (x + 24) + ' ' + (y + 6) + 'l-18 18" stroke="var(--c-bad)" stroke-width="3" fill="none"/>';
+        if (k === '@') s += '<circle cx="' + (x + 15) + '" cy="' + (y + 15) + '" r="14" fill="none" stroke="var(--lt-mark)" stroke-width="3"/>';
+        if (k === '.') s += '<circle cx="' + (x + 15) + '" cy="' + (y + 15) + '" r="4" fill="var(--lt-mark)"/>';
+      }
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: art(['  .  ', '..@..', '  .  ']) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: art(['     ', ' 1#@ ', '     ']) },
+    { title: C.t('tutTitle3'), text: C.t('tutText3'), art: art(['#@   ', '1    ', '     ']) },
+    { title: C.t('tutTitle4'), text: C.t('tutText4'), art: art(['  2  ', ' 1 1 ', '  1  ']) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (saved && saved.s && (saved.s.daily || null) === (dailyDate || null) && restore(saved.s)) {
+    render();
+    maybeAi();
+  } else {
+    if (dailyDate) newGame('ai', 'medium', dailyDate);
+    else newGame(prefs.mode, prefs.level);
+  }
+  if (dailyDate && C.stats.dailyDone('latrunculi', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).latrunculi;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
