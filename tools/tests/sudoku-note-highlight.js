@@ -11,7 +11,7 @@ module.exports = function (T) {
       const m = html.match(new RegExp('\\n  function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}\\n'));
       return m ? m[0] : '';
     };
-    const names = ['paint', 'padState', 'hlMarks', 'isPeer', 'notesOf'];
+    const names = ['paint', 'padState', 'hlMarks', 'isPeer', 'notesOf', 'coloursOn'];
     const src = names.map(fn);
     ok(src.every((x) => x.length > 0), 'paint and its helpers are found in the Sudoku page (' + names.filter((n, i) => !src[i]).join(', ') + ')');
     const solution = [];
@@ -27,7 +27,7 @@ module.exports = function (T) {
       const n = { tag, cls: (attrs && attrs.class) || '', text: (attrs && attrs.text) || '', kids: [], appendChild(k) { n.kids.push(k); return k; } };
       return n;
     }
-    const cells = []; for (let i = 0; i < 81; i++) cells.push({ className: '', innerHTML: '', appendChild(k) { this.kids = (this.kids || []).concat(k); return k; }, kids: [] });
+    const cells = []; for (let i = 0; i < 81; i++) cells.push({ className: '', innerHTML: '', hasAttribute: () => false, setAttribute() {}, removeAttribute() {}, appendChild(k) { this.kids = (this.kids || []).concat(k); return k; }, kids: [] });
     const box = {
       E, el, cells, selected: 0, Math, Object, document: { createTextNode: (t) => ({ text: t }) },
       S: { grid, solution, notes, hinted: {}, puzzle: solution.map(() => 0), mistakes: 0 },
