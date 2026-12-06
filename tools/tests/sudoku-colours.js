@@ -68,7 +68,7 @@ module.exports = function (T) {
       const notes = []; for (let i = 0; i < 81; i++) notes.push([]);
       const e0 = grid.findIndex((x) => !x); notes[e0] = [p.solution[e0], (p.solution[e0] % 9) + 1];
       const cells = []; for (let i = 0; i < 81; i++) cells.push({ className: '', innerHTML: '', kids: [], attrs: {}, appendChild(k) { this.kids.push(k); return k; }, setAttribute(k, v) { this.attrs[k] = v; }, hasAttribute(k) { return k in this.attrs; }, removeAttribute(k) { delete this.attrs[k]; } });
-      const pads = []; for (let v = 1; v <= 9; v++) pads.push({ v, colours: false, btn: { attrs: {}, setAttribute(k, x) { this.attrs[k] = x; } }, left: {}, lab: { innerHTML: '', kids: [], textContent: '', appendChild(k) { this.kids.push(k); return k; } } });
+      const pads = []; for (let v = 1; v <= 9; v++) pads.push({ v, colours: false, btn: { attrs: {}, setAttribute(k, x) { this.attrs[k] = x; }, removeAttribute(k) { delete this.attrs[k]; } }, left: {}, lab: { innerHTML: '', kids: [], textContent: '', appendChild(k) { this.kids.push(k); return k; } } });
       const el = (tag, a) => ({ tag, cls: (a && a.class) || '', text: (a && a.text) || '', innerHTML: '', kids: [], appendChild(k) { this.kids.push(k); return k; } });
       const S = { grid, solution: p.solution, notes, struck: notes.map(() => []), hinted: {}, puzzle: p.puzzle, mistakes: 0 };
       const box = { E, el, cells, pads, selected: -1, Math, Object, document: { createTextNode: (t) => ({ text: t }) }, S, prefs: { highlight: 'peers', showErrors: false, colours }, C: { num: String }, ctx: { setStat() {} }, hintBtn: {}, cageHtml: [], isKiller: () => false };
@@ -76,6 +76,8 @@ module.exports = function (T) {
       vm.runInContext(srcs.join('') + [html.match(/\n  var TOKENS = \[[\s\S]*?\n  \];\n/)[0], html.match(/\n  var TOKEN_SHAPES = \{[\s\S]*?\n  \};\n/)[0]].join('') + '\npaint();', box);
       return { S, cells, pads, e0, solved: E.solve(p.puzzle), puzzle: p.puzzle };
     };
+    // turning the option off again must not leave the pad labels behind (found in review)
+    ok(/if \(colours\) p\.btn\.setAttribute\('aria-label'[^\n]*else p\.btn\.removeAttribute\('aria-label'\)/.test(html), 'switching the option off removes the pad button labels again');
     let off, on;
     try { off = run(false); on = run(true); } catch (e) { ok(false, 'paint() ran with the option on and off: ' + e.message); off = null; }
     if (off && on) {
