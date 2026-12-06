@@ -4118,9 +4118,9 @@ function testWayOut() {
     ok(ln[0] < ln[1] && ln[2] >= 5, 'arrows grow longer with the board (' + ln.map((x) => x.toFixed(1)) + ')');
     ok(nc[0] < nc[1] && nc[1] < nc[2], 'boards hold more arrows along the ladder (' + nc.map((x) => x.toFixed(1)) + ')');
     const p1 = E.plan(1), p5 = E.plan(5), p12 = E.plan(12), p40 = E.plan(40), p400 = E.plan(400);
-    ok(p1.w === 3 && p1.h === 3 && p5.w * p5.h > 30 && p12.w * p12.h > p5.w * p5.h && p40.w === E.MAX_W && p40.h === E.MAX_H && p400.w === E.MAX_W,
-      'the size climbs steeply, then holds at the cap');
-    ok(maxMs < 60, 'a board is built fast enough for a phone (at most ' + maxMs + 'ms here)');
+    ok(p1.w === 3 && p1.h === 3 && p5.w * p5.h > 30 && p12.w * p12.h > p5.w * p5.h && p40.w === 12 && p40.h === 18 && p400.w === E.MAX_W && p400.h === E.MAX_H,
+      'the size climbs steeply, holds the old size to level 40, then grows to the deep cap (#1501)');
+    ok(maxMs < 300, 'a board is built fast enough for a phone (at most ' + maxMs + 'ms here)');
   }
 
   // the page
@@ -4146,7 +4146,8 @@ function testWayOutPromises() {
   for (const lv of [1, 2, 3, 5, 8, 12, 20, 30, 45, 80, 150, 300]) {
     for (let sd = 0; sd < 4; sd++) {
       const t0 = Date.now(), S = E.generate(lv, rng(lv * 131 + sd * 7));
-      if (Date.now() - t0 > 60) slow++;
+      // levels past 40 are about three times the old board, so they get a wider budget (#1501)
+      if (Date.now() - t0 > (lv > 40 ? 500 : 60)) slow++;
       boards++;
       if (lv > 2 && S.w === 3 && S.h === 3) fallback++;
       // every arrow cell, tapped at its centre, picks that arrow
@@ -4174,7 +4175,7 @@ function testWayOutPromises() {
   ok(hintFree, 'every hint names an arrow that can leave at once');
   ok(roundTrip, 'a save taken at any point comes back with the same hearts, arrows and hint');
   ok(picks, 'tapping the centre of any arrow cell picks that arrow');
-  ok(fallback === 0 && slow === 0, 'no level up to 300 needs the fallback board or more than 60 ms (' + fallback + ' fallbacks, ' + slow + ' slow)');
+  ok(fallback === 0 && slow === 0, 'no level up to 300 needs the fallback board or more than 60 ms (500 ms past level 40) (' + fallback + ' fallbacks, ' + slow + ' slow)');
   const a = E.generate(20, rng(20261017)), b = E.generate(20, rng(20261017));
   ok(JSON.stringify(a) === JSON.stringify(b), 'the daily board (level 20 from the day\'s seed) is the same on every device');
 }
