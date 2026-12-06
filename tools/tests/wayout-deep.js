@@ -8,6 +8,11 @@ module.exports = function (T) {
     const E = loadEngine('wayout', 'WayOutEngineFactory');
     const sizes = (L) => { const P = E.plan(L); return P.w + 'x' + P.h; };
     ok(sizes(40) === '12x18' && sizes(30) === '12x18', 'levels up to 40 keep the old board size (' + sizes(30) + ', ' + sizes(40) + ')');
+    // the jitter in generate() must not widen a level that existed before (found by the independent check)
+    let widest = 0;
+    const rj = rng(40);
+    for (let L = 28; L <= 40; L++) for (let i = 0; i < 6; i++) { const S = E.generate(L, rj); widest = Math.max(widest, S.w > 12 || S.h > 18 ? 1 : 0); }
+    ok(widest === 0, 'generated boards for levels 28 to 40 stay within 12 x 18');
     const deep = E.plan(100);
     ok(deep.w > 12 && deep.h > 18 && deep.w <= E.MAX_W && deep.h <= E.MAX_H, 'level 100 is larger than the old cap (' + deep.w + 'x' + deep.h + ')');
     const r = rng(1501);
