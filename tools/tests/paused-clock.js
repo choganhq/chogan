@@ -41,7 +41,7 @@ module.exports = function (T) {
       fourrow: 2, freecell: 6, ginrummy: 7, gridlock: 10, hillside: 2, hop: 2, hues: 7, jigsaw: 6,
       klondike: 6, koikoi: 6, maze: 2, minesweeper: 7, motorush: 5, muncher: 1, nainjaune: 7,
       nonogram: 2, numberdrop: 2, pairs: 7, peak: 6, petals: 5, piano: 6, pipes: 2, quilt: 3, senet: 2,
-      shogi: 8, sliding: 7, speed: 6, spider: 6, sudoku: 4, tanks: 1, wayout: 12, wordfall: 3,
+      shogi: 8, sliding: 7, speed: 6, spider: 6, sudoku: 4, tanks: 1, wayout: 14, wordfall: 3,
       xiangqi: 6
     };
     const games = T.games();
@@ -68,7 +68,7 @@ module.exports = function (T) {
       // shown clocks: maze, minesweeper, nonogram, sudoku, trio, mahjong. The rest repeat a held
       // button (eightball, gorillas, snooker, tanks) or restart a dropped frame loop.
       eightball: 1, gorillas: 1, mahjong: 1, maze: 1, minesweeper: 1, nonogram: 1, snooker: 1,
-      starraid: 1, sudoku: 1, tanks: 1, trio: 1, wordfall: 1, wrigglers: 1
+      starraid: 1, sudoku: 1, tanks: 1, trio: 1, wayout: 1, wordfall: 1, wrigglers: 1
     };
     const PERF = {
       // shown: tower-defence's countdown to the next wave. The rest are animation, bot and input times.
@@ -85,7 +85,7 @@ module.exports = function (T) {
       blockdrop: 5, bridges: 3, dominoes: 1, freecell: 2, gridlock: 2, hillrider: 1, jigsaw: 4,
       klondike: 2, lights: 1, mahjong: 4, maze: 3, minesweeper: 7, nonogram: 5, pairs: 1,
       pipes: 1, shogi: 1, sliding: 2, spider: 2, storekeeper: 1, sudoku: 4, sums: 1,
-      territories: 1, trio: 5, watersort: 1, wayout: 3, xiangqi: 1, pyramid: 1, wordsearch: 2
+      territories: 1, trio: 5, watersort: 1, wayout: 5, xiangqi: 1, pyramid: 1, wordsearch: 2
     };
     // games that write a running time into the game bar, whatever drives it
     const BAR = ['blockdrop', 'minesweeper', 'nonogram', 'sudoku'];
