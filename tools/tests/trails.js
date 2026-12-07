@@ -162,6 +162,12 @@ module.exports = function (T) {
     // colour is never the only cue: nine colours, six marks, every pair of up to 18 told apart by both
     const pal = (html.match(/var PAL = \[([^\]]+)\]/) || [, ''])[1].match(/#[0-9A-Fa-f]{6}/g) || [];
     ok(pal.length === 9 && /case 5:|default:/.test(html) && (html.match(/case \d:/g) || []).length >= 5, 'nine path colours and six marks');
+    // #1522: a light page gets a pale board with its own, deeper nine colours
+    const palL = (html.match(/var PAL_LIGHT = \[([^\]]+)\]/) || [, ''])[1].match(/#[0-9A-Fa-f]{6}/g) || [];
+    let minL = 1e9; for (let i = 0; i < palL.length; i++) for (let j = i + 1; j < palL.length; j++) minL = Math.min(minL, dE(palL[i], palL[j]));
+    ok(palL.length === 9 && minL >= 15, 'the nine light-board colours differ by ΔE 15 or more (' + minL.toFixed(1) + ')');
+    ok(palL.length === 9 && palL.every((c) => dE(c, '#E9E0CF') >= 25), 'every light-board colour stands out from the pale board');
+    ok(/PAL = PAL_LIGHT/.test(html) && /MutationObserver/.test(html) && /attributeFilter: \['data-theme', 'data-colors'\]/.test(html) && /prefers-color-scheme: dark/.test(html), 'the board repaints when the theme or colour theme changes');
     const ids = new Set(); for (let i = 0; i < 18; i++) ids.add((i % 9) + '/' + (i % 6));
     ok(ids.size === 18, 'pair 0 to 17 each get a different colour and mark combination');
     let minD = 1e9; for (let i = 0; i < pal.length; i++) for (let j = i + 1; j < pal.length; j++) minD = Math.min(minD, dE(pal[i], pal[j]));
