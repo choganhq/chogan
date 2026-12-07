@@ -165,6 +165,10 @@ module.exports = function (T) {
     const near = list.filter((g) => g.id !== 'wordsearch').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
     ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5 && html.indexOf("ACCENT = '" + gm.color + "'") > 0 && hd(hue(gm.color), 314) >= 15 && hd(hue(gm.color), 52) >= 15,
       'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + '), keeps white text at 4.5:1, stays clear of Chain Reaction and Ludo\'s hues and matches the page');
+    // #1521: the word language is a game setting, like in Five Letters; it follows the app until picked
+    ok((html.match(/\bwdWordLang: '/g) || []).length === LOCALE_CODES.length, 'the word-language title is written in every language of the app');
+    ok(/prefs\.words/.test(html) && /function wordLang\(\)/.test(html) && /setPref\('words'/.test(html) && /E\.LANGS\.map\(/.test(html) && !/var LANG = E\.WORDS\[C\.state/.test(html),
+      'the word language is a saved preference, picked from every list behind the gear, and no longer read straight from the app language');
     ok(Date.now() - t0 < 3000, 'the Word Search tests finish in under 3 s (' + (Date.now() - t0) + ' ms)');
   }
   return { testWordSearch };
