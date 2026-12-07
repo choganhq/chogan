@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>مسیرها — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The board is dark in every theme on purpose: the nine path colours were picked to read on
+     one background, and the "contrast" theme or dark mode must not turn two of them alike.
+     Each pair also has its own mark inside both dots, so colour is never the only cue. */
+  .tr-wrap > .ch-fit { --fit-ar: 1; }
+  .ch-fit > .tr-box { height: 100%; position: relative; }
+  /* a drag from a dot is read with pointer events; with the default touch-action the
+     browser would take the drag for a scroll and never send pointerup */
+  .tr-svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; border-radius: var(--r-lg); box-shadow: var(--sh-2); cursor: pointer; outline: none; }
+  .tr-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap;
+    font-weight: 700; color: var(--c-text-dim); font-variant-numeric: tabular-nums; min-height: 36px; }
+  /* the line under the board keeps its room, so nothing jumps while a path grows */
+  .tr-msg { display: flex; justify-content: center; align-items: center; text-align: center; min-height: 44px; font-weight: 700; color: var(--c-text-dim); }
+  .tr-hint { animation: tr-pulse 1.1s ease-in-out infinite; }
+  @keyframes tr-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+  .tr-win { animation: tr-pop .5s ease-out; transform-box: fill-box; transform-origin: center; }
+  @keyframes tr-pop { 40% { transform: scale(1.12); } }
+  @media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .tr-hint, :root:not([data-motion="on"]) .tr-win { animation: none; } }
+  :root[data-motion="off"] .tr-hint, :root[data-motion="off"] .tr-win { animation: none; }
+  @container game (min-aspect-ratio: 5 / 4) {
+    .tr-wrap > .ch-fit { --fit-ar: 1; }
+    /* a phone on its side: plain centring would cut off the top where it cannot be scrolled to */
+    .tr-wrap.ch-split > .ch-side { justify-content: safe center; gap: var(--s-2); }
+  }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function TrailsEngineFactory() {
+  'use strict';
+  var MIN_N = 5, MAX_N = 9, MAX_HIST = 60, DAILY_N = 7;
+  var DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1];
+  // Pairs wanted at the start of generation and the most it may split into, by size.
+  // More, shorter paths leave fewer ways to fill the board, so a split is the cure for a
+  // second solution; the start counts are the least that still gave unique boards quickly.
+  var K0 = { 5: 4, 6: 5, 7: 7, 8: 9, 9: 12 };
+  var KMAX = { 5: 8, 6: 10, 7: 12, 8: 16, 9: 18 };
+  var ROUNDS = 30, BUDGET = 25000, MIN_LEN = 3;
+
+  // Integer-only generator: the same seed gives the same board on every engine and phone.
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  var NB = {};
+  function nbrs(n) {
+    if (NB[n]) return NB[n];
+    var out = [], r, c, d, a;
+    for (r = 0; r < n; r++) for (c = 0; c < n; c++) {
+      a = [];
+      for (d = 0; d < 4; d++) { var rr = r + DR[d], cc = c + DC[d]; if (rr >= 0 && cc >= 0 && rr < n && cc < n) a.push(rr * n + cc); }
+      out.push(a);
+    }
+    NB[n] = out;
+    return out;
+  }
+  function adjacent(n, a, b) { return nbrs(n)[a].indexOf(b) >= 0; }
+
+  // ---- the solver: grows one path at a time from the dot with the fewest ways out, and gives
+  // up a branch as soon as an empty cell can no longer reach two neighbours. It counts
+  // solutions up to `limit`, so "exactly one" is a proof, not a guess; `budget` bounds the work
+  // and `aborted` says it ran out (the count is then only a lower bound).
+  function solve(n, ends, limit, budget) {
+    var N = n * n, nb = nbrs(n), K = ends.length, occ = [], head = [], fin = [], paths = [], k, i;
+    var isTarget = [];
+    for (i = 0; i < N; i++) { occ.push(-1); isTarget.push(-1); }
+    for (k = 0; k < K; k++) {
+      occ[ends[k][0]] = k; occ[ends[k][1]] = k; head.push(ends[k][0]); fin.push(false); paths.push([ends[k][0]]);
+      isTarget[ends[k][1]] = k;
+    }
+    var nodes = 0, count = 0, first = null, second = null, aborted = false, left = K;
+    function dead() {
+      for (var c = 0; c < N; c++) {
+        if (occ[c] !== -1) continue;
+        var a = nb[c], m = 0;
+        for (var j = 0; j < a.length; j++) {
+          var x = a[j];
+          if (occ[x] === -1) m++;
+          else if (!fin[occ[x]] && (head[occ[x]] === x || isTarget[x] === occ[x])) m++;
+        }
+        if (m < 2) return true;
+      }
+      return false;
+    }
+    function copy() { return paths.map(function (p) { return p.slice(); }); }
+    function dfs() {
+      if (aborted || count >= limit) return;
+      if (++nodes > budget) { aborted = true; return; }
+      var c, j;
+      if (left === 0) {
+        for (c = 0; c < N; c++) if (occ[c] === -1) return;
+        count++;
+        if (!first) first = copy(); else if (!second) second = copy();
+        return;
+      }
+      var best = -1, bo = null, k2;
+      for (k2 = 0; k2 < K; k2++) {
+        if (fin[k2]) continue;
+        var o = [], a = nb[head[k2]];
+        for (j = 0; j < a.length; j++) { var x = a[j]; if (occ[x] === -1 || x === ends[k2][1]) o.push(x); }
+        if (!o.length) return;
+        if (best < 0 || o.length < bo.length) { best = k2; bo = o; if (o.length === 1) break; }
+      }
+      if (dead()) return;
+      for (j = 0; j < bo.length; j++) {
+        var x2 = bo[j], prev = head[best];
+        if (x2 === ends[best][1]) {
+          fin[best] = true; left--; paths[best].push(x2); head[best] = x2;
+          dfs();
+          head[best] = prev; paths[best].pop(); fin[best] = false; left++;
+        } else {
+          occ[x2] = best; head[best] = x2; paths[best].push(x2);
+          dfs();
+          paths[best].pop(); head[best] = prev; occ[x2] = -1;
+        }
+        if (aborted || count >= limit) return;
+      }
+    }
+    dfs();
+    return { count: count, sol: first, sol2: second, nodes: nodes, aborted: aborted };
+  }
+
+  // A random path through every cell (Hamiltonian), by "backbite" moves from a snake.
+  function hamPath(n, rnd) {
+    var N = n * n, p = [], pos = [], r, c, nb = nbrs(n);
+    for (r = 0; r < n; r++) for (c = 0; c < n; c++) p.push(r * n + (r % 2 ? n - 1 - c : c));
+    function reindex() { for (var q = 0; q < N; q++) pos[p[q]] = q; }
+    reindex();
+    for (var s = 0; s < N * 40; s++) {
+      if (rnd() < 0.5) { p.reverse(); reindex(); }
+      var e = p[N - 1], a = nb[e], x = a[Math.floor(rnd() * a.length)], j = pos[x];
+      if (j >= N - 2) continue;
+      var tail = p.splice(j + 1).reverse();
+      p = p.concat(tail); reindex();
+    }
+    return p;
+  }
+  function owners(N, paths) {
+    var o = [], i;
+    for (i = 0; i < N; i++) o.push(-1);
+    paths.forEach(function (p, k) { p.forEach(function (c) { o[c] = k; }); });
+    return o;
+  }
+
+  // The board is made from a solution: one long path is cut into pieces, the cut ends become the
+  // dots. The solver then looks for a second way to fill the board; where it finds one the piece
+  // that differs is cut in two (one more pair), until the board has a single solution or the
+  // size's limit on pairs is reached. A board that never became unique is still solvable (it
+  // was made from a solution), and says so in `unique`.
+  function make(n, seed) {
+    var rnd = rng(seed), N = n * n, k0 = K0[n], kmax = KMAX[n], round, fallback = null;
+    for (round = 0; round < ROUNDS; round++) {
+      var ham = hamPath(n, rnd), lens = [], rem = N - MIN_LEN * k0, k, at = 0, paths = [];
+      for (k = 0; k < k0; k++) lens.push(MIN_LEN);
+      while (rem > 0) { lens[Math.floor(rnd() * k0)]++; rem--; }
+      for (k = 0; k < k0; k++) { paths.push(ham.slice(at, at + lens[k])); at += lens[k]; }
+      for (;;) {
+        var ends = paths.map(function (q) { return [q[0], q[q.length - 1]]; });
+        if (!fallback) fallback = { n: n, ends: ends, sol: paths.map(function (q) { return q.slice(); }), unique: false };
+        var r = solve(n, ends, 2, BUDGET);
+        if (r.aborted) break;
+        if (r.count === 1) return { n: n, ends: ends, sol: paths, unique: true };
+        if (paths.length >= kmax || !r.sol2) break;
+        var mine = owners(N, paths), other = owners(N, r.sol), cand = [];
+        // the solver's first answer may be the made one; compare against whichever differs
+        if (mine.join() === other.join()) other = owners(N, r.sol2);
+        paths.forEach(function (q, i) {
+          if (q.length >= 2 * MIN_LEN && q.some(function (c) { return mine[c] !== other[c]; })) cand.push(i);
+        });
+        if (!cand.length) paths.forEach(function (q, i) { if (q.length >= 2 * MIN_LEN) cand.push(i); });
+        if (!cand.length) break;
+        var pi = cand[Math.floor(rnd() * cand.length)], q = paths[pi];
+        var cut = MIN_LEN + Math.floor(rnd() * (q.length - 2 * MIN_LEN + 1));
+        paths.splice(pi, 1, q.slice(0, cut), q.slice(cut));
+      }
+    }
+    return fallback;
+  }
+
+  // Level l: the size grows every three levels from 5 to 9; the seed is fixed by the number.
+  function levelSize(level) { return Math.min(MAX_N, MIN_N + Math.floor((level - 1) / 3)); }
+  function levelSeed(level) { return (Math.imul(level, 40503) + 12345) >>> 0; }
+
+  function copyPaths(paths) { return paths.map(function (p) { return p.slice(); }); }
+  function newGame(puz, level) {
+    return { n: puz.n, ends: puz.ends, sol: puz.sol, unique: !!puz.unique, level: level || 0,
+      paths: puz.ends.map(function () { return []; }), hist: [], hints: 0 };
+  }
+  function endOf(S, cell) {
+    for (var k = 0; k < S.ends.length; k++) if (S.ends[k][0] === cell || S.ends[k][1] === cell) return k;
+    return -1;
+  }
+  function owner(S, cell) {
+    for (var k = 0; k < S.paths.length; k++) if (S.paths[k].indexOf(cell) >= 0) return k;
+    return -1;
+  }
+  function complete(S, k) {
+    var p = S.paths[k];
+    return p.length >= 2 && ((p[0] === S.ends[k][0] && p[p.length - 1] === S.ends[k][1]) || (p[0] === S.ends[k][1] && p[p.length - 1] === S.ends[k][0]));
+  }
+
+  // Touching a dot starts its path over from that dot; touching a square on a path takes that
+  // path up from there (the rest of it is erased). Returns the pair being drawn, or -1.
+  function begin(S, cell) {
+    var k = endOf(S, cell);
+    if (k >= 0) { S.paths[k] = [cell]; return k; }
+    k = owner(S, cell);
+    if (k >= 0) { S.paths[k].length = S.paths[k].indexOf(cell) + 1; return k; }
+    return -1;
+  }
+  // One step of pair k's path to a neighbouring square. false means the step is not allowed.
+  function extend(S, k, cell) {
+    var p = S.paths[k], n = S.n;
+    if (!p.length || !adjacent(n, p[p.length - 1], cell)) return false;
+    var idx = p.indexOf(cell);
+    if (idx >= 0) { p.length = idx + 1; return true; }       // back over itself: erase
+    if (complete(S, k)) return false;
+    var e = endOf(S, cell);
+    if (e >= 0 && e !== k) return false;                      // another pair's dot
+    if (e === k) { p.push(cell); return true; }                // its own other dot: joined
+    var j = owner(S, cell);
+    if (j >= 0) S.paths[j].length = S.paths[j].indexOf(cell); // across another path: cut it
+    p.push(cell);
+    return true;
+  }
+  // A finger can skip squares between two events: walk towards the target one square at a time.
+  function drag(S, k, cell) {
+    var n = S.n, changed = false;
+    for (var guard = 0; guard < n * 2; guard++) {
+      var p = S.paths[k];
+      if (!p.length) return changed;
+      var h = p[p.length - 1];
+      if (h === cell) return changed;
+      var at = p.indexOf(cell);
+      if (at >= 0) { p.length = at + 1; return true; }
+      var dr = Math.floor(cell / n) - Math.floor(h / n), dc = cell % n - h % n;
+      var stepR = dr ? h + (dr > 0 ? n : -n) : -1, stepC = dc ? h + (dc > 0 ? 1 : -1) : -1;
+      var first = Math.abs(dr) >= Math.abs(dc) ? stepR : stepC, second = first === stepR ? stepC : stepR;
+      if (first >= 0 && extend(S, k, first)) changed = true;
+      else if (second >= 0 && extend(S, k, second)) changed = true;
+      else return changed;
+    }
+    return changed;
+  }
+  function filled(S) { var t = 0; S.paths.forEach(function (p) { t += p.length; }); return t; }
+  function linked(S) { var t = 0; for (var k = 0; k < S.ends.length; k++) if (complete(S, k)) t++; return t; }
+  function solved(S) { return linked(S) === S.ends.length && filled(S) === S.n * S.n; }
+  function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  function push(S, before) {
+    S.hist.push(before);
+    if (S.hist.length > MAX_HIST) S.hist.shift();
+  }
+  function undo(S) {
+    if (!S.hist.length) return false;
+    S.paths = S.hist.pop();
+    return true;
+  }
+  function restart(S) {
+    if (!filled(S)) return false;
+    push(S, copyPaths(S.paths));
+    S.paths = S.ends.map(function () { return []; });
+    return true;
+  }
+  // A few squares of one correct path, from where the player's own path stops. Which pair: the
+  // one with the shortest answer that is not yet drawn the way the answer draws it.
+  function hint(S) {
+    var best = -1, k;
+    for (k = 0; k < S.ends.length; k++) {
+      var s = S.sol[k], rev = s.slice().reverse(), p = S.paths[k];
+      if (same(p, s) || same(p, rev)) continue;
+      if (best < 0 || s.length < S.sol[best].length) best = k;
+    }
+    if (best < 0) return null;
+    var sol = S.sol[best], pp = S.paths[best], rv = sol.slice().reverse(), from = 0, use = sol;
+    [sol, rv].forEach(function (o) {
+      if (pp.length > 1 && pp.length <= o.length && same(pp, o.slice(0, pp.length)) && pp.length - 1 > from) { from = pp.length - 1; use = o; }
+    });
+    return { k: best, cells: use.slice(from, from + 5) };
+  }
+  function stars(S) { return S.hints === 0 ? 3 : S.hints <= 2 ? 2 : 1; }
+
+  function isInt(v, lo, hi) { return typeof v === 'number' && v % 1 === 0 && v >= lo && v <= hi; }
+  function validPaths(n, ends, paths) {
+    if (!Array.isArray(paths) || paths.length !== ends.length) return false;
+    var seen = {}, dots = {};
+    ends.forEach(function (e, k) { dots[e[0]] = k; dots[e[1]] = k; });
+    for (var k = 0; k < paths.length; k++) {
+      var p = paths[k];
+      if (!Array.isArray(p) || p.length > n * n) return false;
+      for (var i = 0; i < p.length; i++) {
+        var c = p[i];
+        if (!isInt(c, 0, n * n - 1) || seen[c]) return false;
+        seen[c] = true;
+        if (dots[c] !== undefined && dots[c] !== k) return false;
+        if (i && !adjacent(n, p[i - 1], c)) return false;
+      }
+      if (p.length && p[0] !== ends[k][0] && p[0] !== ends[k][1]) return false;
+    }
+    return true;
+  }
+  // A save is trusted only when its board is a real puzzle with a real solution: every square
+  // covered once by paths that join their own dots.
+  function valid(S) {
+    if (!S || typeof S !== 'object' || !isInt(S.n, MIN_N, MAX_N)) return false;
+    var n = S.n, N = n * n;
+    if (!Array.isArray(S.ends) || S.ends.length < 2 || S.ends.length > KMAX[n] || !Array.isArray(S.sol) || S.sol.length !== S.ends.length) return false;
+    var dots = {}, k, i;
+    for (k = 0; k < S.ends.length; k++) {
+      var e = S.ends[k];
+      if (!Array.isArray(e) || e.length !== 2 || !isInt(e[0], 0, N - 1) || !isInt(e[1], 0, N - 1) || e[0] === e[1] || dots[e[0]] || dots[e[1]]) return false;
+      dots[e[0]] = dots[e[1]] = true;
+    }
+    var cover = {}, total = 0;
+    for (k = 0; k < S.sol.length; k++) {
+      var s = S.sol[k];
+      if (!Array.isArray(s) || s.length < 2 || s[0] !== S.ends[k][0] || s[s.length - 1] !== S.ends[k][1]) return false;
+      for (i = 0; i < s.length; i++) {
+        if (!isInt(s[i], 0, N - 1) || cover[s[i]] || (i && !adjacent(n, s[i - 1], s[i]))) return false;
+        cover[s[i]] = true; total++;
+      }
+    }
+    if (total !== N) return false;
+    if (!validPaths(n, S.ends, S.paths)) return false;
+    if (!isInt(S.level, 0, 100000) || !isInt(S.hints, 0, 100000) || typeof S.unique !== 'boolean') return false;
+    if (!Array.isArray(S.hist) || S.hist.length > MAX_HIST) return false;
+    for (i = 0; i < S.hist.length; i++) if (!validPaths(n, S.ends, S.hist[i])) return false;
+    return true;
+  }
+
+  return {
+    MIN_N: MIN_N, MAX_N: MAX_N, DAILY_N: DAILY_N, K0: K0, KMAX: KMAX, rng: rng,
+    solve: solve, make: make, levelSize: levelSize, levelSeed: levelSeed, newGame: newGame,
+    begin: begin, extend: extend, drag: drag, complete: complete, filled: filled, linked: linked, solved: solved,
+    push: push, undo: undo, restart: restart, hint: hint, stars: stars, valid: valid,
+    copyPaths: copyPaths, same: same, endOf: endOf, owner: owner
+  };
+}
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = TrailsEngineFactory();
+  var ACCENT = '#0D1773';
+  C.boot({});
+  var ctx = C.game({
+    id: 'trails',
+    name: { fa: 'مسیرها', en: 'Trails', pl: 'Ścieżki', fr: 'Sentiers', ar: 'مسارات', hi: 'पगडंडियाँ', ru: 'Тропы', pt: 'Trilhas', it: 'Sentieri', el: 'Μονοπάτια', zh: '连线小径', de: 'Pfade', es: 'Senderos' },
+    accent: ACCENT,
+    mood: 'menu',
+    strings: {
+      fa: {
+        trBoard: 'تخته‌ی مسیرها', trLevel: 'مرحله‌ی {n}', trPairs: '{a} از {b} وصل شد', trFill: '{p}٪ پر شد',
+        trWon: 'حل شد!', trNext: 'مرحله‌ی بعد', trHinted: 'این مسیر را دنبال کن', trHintsLbl: 'کمک‌ها',
+        trSizeLbl: 'اندازه', trLevelLbl: 'مرحله', trDailyLbl: 'معمای روز', trMoveKey: 'جابه‌جایی نشانگر و کشیدن مسیر',
+        trPickKey: 'برداشتن یا گذاشتن مسیر',
+        rules: 'هر جفت نقطه‌ی هم‌رنگ را با مسیری از میان خانه‌ها به هم وصل کن. مسیرها هم‌دیگر را قطع نمی‌کنند و خانه‌ی مشترک ندارند، و در پایان باید همه‌ی خانه‌ها پر باشند. از یک نقطه شروع به کشیدن کن؛ با برگشتن روی مسیر خودت آن را پاک می‌کنی و با کشیدن روی مسیر دیگر آن را می‌بُری. هر جفت نشانه‌ی خودش را هم دارد، پس رنگ تنها راهنما نیست.',
+        tutTitle1: 'جفت‌ها را وصل کن',
+        tutText1: 'از یک نقطه از میان خانه‌ها بکش تا نقطه‌ای با همان رنگ و همان نشانه.',
+        tutTitle2: 'همه‌ی خانه‌ها را پر کن',
+        tutText2: 'مسیرها هم‌دیگر را قطع نمی‌کنند. روی مسیر دیگر بکشی آن را می‌بُری، روی مسیر خودت برگردی پاک می‌شود.',
+        tutTitle3: 'گیر کردی؟ راهنما بگیر',
+        tutText3: 'راهنما چند خانه از یک مسیر درست را نشان می‌دهد. برگرداندن آخرین کشیدنت را پس می‌گیرد.'
+      },
+      en: {
+        trBoard: 'Puzzle board', trLevel: 'Level {n}', trPairs: '{a} of {b} linked', trFill: '{p}% filled',
+        trWon: 'Solved!', trNext: 'Next level', trHinted: 'Follow this path', trHintsLbl: 'Hints used',
+        trSizeLbl: 'Size', trLevelLbl: 'Level', trDailyLbl: 'Daily puzzle', trMoveKey: 'Move the cursor and draw',
+        trPickKey: 'Pick up or put down a path',
+        rules: 'Join every pair of matching dots with a path that runs through the squares. Paths cannot cross or share a square, and every square must be filled in the end. Drag from a dot; drag back over your own path to erase it, or across another path to cut it. Each pair also has its own mark, so colour is never the only clue.',
+        tutTitle1: 'Join the pairs',
+        tutText1: 'Drag from a dot through the squares to the dot with the same colour and the same mark.',
+        tutTitle2: 'Fill every square',
+        tutText2: 'Paths cannot cross. Drag over another path to cut it, or back over your own to erase it.',
+        tutTitle3: 'Stuck? Ask for a hint',
+        tutText3: 'A hint shows a few squares of one correct path. Undo takes back your last stroke.'
+      },
+      pl: {
+        trBoard: 'Plansza zagadki', trLevel: 'Poziom {n}', trPairs: 'Połączono {a} z {b}', trFill: 'Wypełniono {p}%',
+        trWon: 'Rozwiązane!', trNext: 'Następny poziom', trHinted: 'Idź tą ścieżką', trHintsLbl: 'Użyte podpowiedzi',
+        trSizeLbl: 'Rozmiar', trLevelLbl: 'Poziom', trDailyLbl: 'Zagadka dnia', trMoveKey: 'Przesuń kursor i rysuj',
+        trPickKey: 'Podnieś lub odłóż ścieżkę',
+        rules: 'Połącz każdą parę jednakowych kropek ścieżką biegnącą przez pola. Ścieżki nie mogą się krzyżować ani dzielić pola, a na końcu każde pole musi być zajęte. Przeciągaj od kropki; cofnięcie się po własnej ścieżce ją wymazuje, a przeciągnięcie przez cudzą ją przecina. Każda para ma też własny znak, więc kolor nie jest jedyną wskazówką.',
+        tutTitle1: 'Połącz pary',
+        tutText1: 'Przeciągnij od kropki przez pola do kropki w tym samym kolorze i z tym samym znakiem.',
+        tutTitle2: 'Wypełnij każde pole',
+        tutText2: 'Ścieżki nie mogą się krzyżować. Przeciągnięcie przez cudzą ścieżkę ją przecina, cofnięcie po własnej ją wymazuje.',
+        tutTitle3: 'Utknąłeś? Poproś o podpowiedź',
+        tutText3: 'Podpowiedź pokazuje kilka pól jednej prawidłowej ścieżki. Cofnij wycofuje ostatni ruch.'
+      },
+      fr: {
+        trBoard: 'Plateau du casse-tête', trLevel: 'Niveau {n}', trPairs: '{a} sur {b} reliées', trFill: '{p} % rempli',
+        trWon: 'Résolu !', trNext: 'Niveau suivant', trHinted: 'Suis ce chemin', trHintsLbl: 'Indices utilisés',
+        trSizeLbl: 'Taille', trLevelLbl: 'Niveau', trDailyLbl: 'Casse-tête du jour', trMoveKey: 'Déplacer le curseur et tracer',
+        trPickKey: 'Prendre ou poser un chemin',
+        rules: 'Relie chaque paire de points assortis par un chemin qui passe par les cases. Les chemins ne peuvent ni se croiser ni partager une case, et toutes les cases doivent être remplies à la fin. Glisse depuis un point ; repasser sur ton propre chemin l’efface, traverser un autre chemin le coupe. Chaque paire a aussi son propre signe : la couleur n’est jamais le seul indice.',
+        tutTitle1: 'Relie les paires',
+        tutText1: 'Glisse depuis un point à travers les cases jusqu’au point de même couleur et de même signe.',
+        tutTitle2: 'Remplis chaque case',
+        tutText2: 'Les chemins ne peuvent pas se croiser. Glisser sur un autre chemin le coupe, revenir sur le tien l’efface.',
+        tutTitle3: 'Bloqué ? Demande un indice',
+        tutText3: 'Un indice montre quelques cases d’un chemin correct. Annuler reprend ton dernier tracé.'
+      },
+      ar: {
+        trBoard: 'لوحة اللغز', trLevel: 'المستوى {n}', trPairs: 'تم ربط {a} من {b}', trFill: 'امتلأ {p}٪',
+        trWon: 'تم الحل!', trNext: 'المستوى التالي', trHinted: 'اتبع هذا المسار', trHintsLbl: 'التلميحات المستخدمة',
+        trSizeLbl: 'الحجم', trLevelLbl: 'المستوى', trDailyLbl: 'لغز اليوم', trMoveKey: 'حرّك المؤشر وارسم',
+        trPickKey: 'ارفع المسار أو ضعه',
+        rules: 'صِل كل زوج من النقاط المتشابهة بمسار يمر عبر المربعات. لا يجوز أن تتقاطع المسارات أو تتشارك مربعًا، ويجب أن تُملأ كل المربعات في النهاية. اسحب من نقطة؛ والرجوع فوق مسارك يمحوه، والسحب فوق مسار آخر يقطعه. ولكل زوج علامته الخاصة أيضًا، فاللون ليس الدليل الوحيد.',
+        tutTitle1: 'صِل الأزواج',
+        tutText1: 'اسحب من نقطة عبر المربعات إلى النقطة التي لها اللون نفسه والعلامة نفسها.',
+        tutTitle2: 'املأ كل مربع',
+        tutText2: 'لا تتقاطع المسارات. السحب فوق مسار آخر يقطعه، والرجوع فوق مسارك يمحوه.',
+        tutTitle3: 'عالق؟ اطلب تلميحًا',
+        tutText3: 'يُظهر التلميح بضعة مربعات من مسار صحيح. التراجع يلغي آخر سحبة.'
+      },
+      hi: {
+        trBoard: 'पहेली का बोर्ड', trLevel: 'स्तर {n}', trPairs: '{b} में से {a} जुड़े', trFill: '{p}% भरा',
+        trWon: 'हल हो गया!', trNext: 'अगला स्तर', trHinted: 'इस रास्ते पर चलें', trHintsLbl: 'इस्तेमाल हुए संकेत',
+        trSizeLbl: 'आकार', trLevelLbl: 'स्तर', trDailyLbl: 'आज की पहेली', trMoveKey: 'कर्सर हिलाएँ और रास्ता बनाएँ',
+        trPickKey: 'रास्ता उठाएँ या रखें',
+        rules: 'मेल खाते हर बिंदु-जोड़े को खानों से गुज़रते रास्ते से जोड़ें. रास्ते न एक-दूसरे को काट सकते हैं, न कोई खाना साझा कर सकते हैं, और अंत में हर खाना भरा होना चाहिए. किसी बिंदु से खींचना शुरू करें; अपने रास्ते पर लौटने से वह मिट जाता है, और दूसरे रास्ते के ऊपर से खींचने से वह कट जाता है. हर जोड़े का अपना चिह्न भी है, इसलिए रंग अकेला संकेत नहीं है.',
+        tutTitle1: 'जोड़े मिलाएँ',
+        tutText1: 'एक बिंदु से खानों के बीच से खींचकर उसी रंग और उसी चिह्न वाले बिंदु तक पहुँचें.',
+        tutTitle2: 'हर खाना भरें',
+        tutText2: 'रास्ते आपस में नहीं कटते. दूसरे रास्ते पर खींचने से वह कटता है, अपने रास्ते पर लौटने से मिटता है.',
+        tutTitle3: 'अटक गए? संकेत लें',
+        tutText3: 'संकेत एक सही रास्ते के कुछ खाने दिखाता है. पूर्ववत आपकी आखिरी लकीर वापस ले लेता है.'
+      },
+      ru: {
+        trBoard: 'Поле головоломки', trLevel: 'Уровень {n}', trPairs: 'Соединено {a} из {b}', trFill: 'Заполнено {p}%',
+        trWon: 'Решено!', trNext: 'Следующий уровень', trHinted: 'Иди по этому пути', trHintsLbl: 'Подсказок',
+        trSizeLbl: 'Размер', trLevelLbl: 'Уровень', trDailyLbl: 'Загадка дня', trMoveKey: 'Двигать курсор и рисовать',
+        trPickKey: 'Поднять или опустить путь',
+        rules: 'Соедините каждую пару одинаковых точек путём через клетки. Пути не могут пересекаться и делить клетку, а в конце заполнены должны быть все клетки. Ведите от точки; возврат по своему пути стирает его, а проход через чужой путь его разрезает. У каждой пары есть и свой знак, так что цвет не единственная подсказка.',
+        tutTitle1: 'Соедините пары',
+        tutText1: 'Ведите от точки через клетки до точки того же цвета и с тем же знаком.',
+        tutTitle2: 'Заполните все клетки',
+        tutText2: 'Пути не пересекаются. Проход через чужой путь разрезает его, возврат по своему стирает.',
+        tutTitle3: 'Застряли? Возьмите подсказку',
+        tutText3: 'Подсказка показывает несколько клеток верного пути. Отмена возвращает последний штрих.'
+      },
+      pt: {
+        trBoard: 'Tabuleiro do enigma', trLevel: 'Nível {n}', trPairs: '{a} de {b} ligados', trFill: '{p}% preenchido',
+        trWon: 'Resolvido!', trNext: 'Próximo nível', trHinted: 'Siga este caminho', trHintsLbl: 'Dicas usadas',
+        trSizeLbl: 'Tamanho', trLevelLbl: 'Nível', trDailyLbl: 'Enigma do dia', trMoveKey: 'Mover o cursor e desenhar',
+        trPickKey: 'Pegar ou soltar um caminho',
+        rules: 'Ligue cada par de pontos iguais com um caminho que passa pelas casas. Os caminhos não podem se cruzar nem dividir uma casa, e no fim todas as casas precisam estar preenchidas. Arraste a partir de um ponto; voltar sobre o próprio caminho o apaga, e passar sobre outro caminho o corta. Cada par também tem a sua marca, então a cor nunca é a única pista.',
+        tutTitle1: 'Ligue os pares',
+        tutText1: 'Arraste de um ponto pelas casas até o ponto da mesma cor e da mesma marca.',
+        tutTitle2: 'Preencha todas as casas',
+        tutText2: 'Os caminhos não se cruzam. Passar sobre outro caminho o corta; voltar sobre o seu o apaga.',
+        tutTitle3: 'Travou? Peça uma dica',
+        tutText3: 'Uma dica mostra algumas casas de um caminho certo. Desfazer retoma o último traço.'
+      },
+      it: {
+        trBoard: 'Tavola del rompicapo', trLevel: 'Livello {n}', trPairs: '{a} di {b} collegate', trFill: '{p}% riempito',
+        trWon: 'Risolto!', trNext: 'Livello successivo', trHinted: 'Segui questo percorso', trHintsLbl: 'Suggerimenti usati',
+        trSizeLbl: 'Dimensione', trLevelLbl: 'Livello', trDailyLbl: 'Rompicapo del giorno', trMoveKey: 'Muovi il cursore e disegna',
+        trPickKey: 'Solleva o posa un percorso',
+        rules: 'Collega ogni coppia di punti uguali con un percorso che passa per le caselle. I percorsi non possono incrociarsi né condividere una casella, e alla fine tutte le caselle devono essere piene. Trascina da un punto; tornare sul tuo percorso lo cancella, attraversare un altro percorso lo taglia. Ogni coppia ha anche un suo segno, quindi il colore non è mai l’unico indizio.',
+        tutTitle1: 'Collega le coppie',
+        tutText1: 'Trascina da un punto attraverso le caselle fino al punto dello stesso colore e dello stesso segno.',
+        tutTitle2: 'Riempi ogni casella',
+        tutText2: 'I percorsi non si incrociano. Attraversare un altro percorso lo taglia, tornare sul tuo lo cancella.',
+        tutTitle3: 'Bloccato? Chiedi un suggerimento',
+        tutText3: 'Un suggerimento mostra alcune caselle di un percorso giusto. Annulla riprende l’ultimo tratto.'
+      },
+      el: {
+        trBoard: 'Ταμπλό του γρίφου', trLevel: 'Επίπεδο {n}', trPairs: 'Ενώθηκαν {a} από {b}', trFill: 'Γέμισε κατά {p}%',
+        trWon: 'Λύθηκε!', trNext: 'Επόμενο επίπεδο', trHinted: 'Ακολούθησε αυτή τη διαδρομή', trHintsLbl: 'Βοηθήματα που χρησιμοποιήθηκαν',
+        trSizeLbl: 'Μέγεθος', trLevelLbl: 'Επίπεδο', trDailyLbl: 'Γρίφος της ημέρας', trMoveKey: 'Κίνηση του δρομέα και σχεδίαση',
+        trPickKey: 'Σήκωμα ή τοποθέτηση διαδρομής',
+        rules: 'Ένωσε κάθε ζευγάρι ίδιων κουκκίδων με μια διαδρομή που περνά από τα τετράγωνα. Οι διαδρομές δεν μπορούν να διασταυρώνονται ούτε να μοιράζονται τετράγωνο, και στο τέλος πρέπει να γεμίσουν όλα τα τετράγωνα. Σύρε από μια κουκκίδα· αν γυρίσεις πάνω στη δική σου διαδρομή, σβήνεται, ενώ αν περάσεις πάνω από άλλη, κόβεται. Κάθε ζευγάρι έχει και δικό του σημάδι, άρα το χρώμα δεν είναι ποτέ η μόνη ένδειξη.',
+        tutTitle1: 'Ένωσε τα ζευγάρια',
+        tutText1: 'Σύρε από μια κουκκίδα μέσα από τα τετράγωνα ως την κουκκίδα με το ίδιο χρώμα και το ίδιο σημάδι.',
+        tutTitle2: 'Γέμισε κάθε τετράγωνο',
+        tutText2: 'Οι διαδρομές δεν διασταυρώνονται. Αν περάσεις πάνω από άλλη, κόβεται· αν γυρίσεις πάνω στη δική σου, σβήνεται.',
+        tutTitle3: 'Κόλλησες; Ζήτα βοήθεια',
+        tutText3: 'Το βοήθημα δείχνει μερικά τετράγωνα μιας σωστής διαδρομής. Η αναίρεση παίρνει πίσω την τελευταία γραμμή.'
+      },
+      zh: {
+        trBoard: '谜题棋盘', trLevel: '第 {n} 关', trPairs: '已连接 {a} / {b}', trFill: '已填满 {p}%',
+        trWon: '完成！', trNext: '下一关', trHinted: '沿着这条路径走', trHintsLbl: '已用提示',
+        trSizeLbl: '尺寸', trLevelLbl: '关卡', trDailyLbl: '每日谜题', trMoveKey: '移动光标并画线',
+        trPickKey: '拿起或放下路径',
+        rules: '用穿过方格的路径连接每一对相同的圆点。路径不能交叉，也不能共用方格，最后每个方格都必须填满。从圆点开始拖动；沿自己的路径退回会擦掉它，拖过另一条路径会把它截断。每一对还有各自的图案，所以颜色不是唯一的线索。',
+        tutTitle1: '连接成对的点', tutText1: '从一个圆点出发，穿过方格，拖到颜色和图案都相同的圆点。', tutTitle2: '填满每个方格', tutText2: '路径不能交叉。拖过另一条路径会截断它，沿自己的路径退回会擦掉它。',
+        tutTitle3: '卡住了？看提示', tutText3: '提示会显示一条正确路径上的几个方格。撤销会收回最后一笔。'
+      },
+      de: {
+        trBoard: 'Rätselfeld', trLevel: 'Stufe {n}', trPairs: '{a} von {b} verbunden', trFill: '{p} % gefüllt',
+        trWon: 'Gelöst!', trNext: 'Nächste Stufe', trHinted: 'Folge diesem Weg', trHintsLbl: 'Genutzte Tipps',
+        trSizeLbl: 'Größe', trLevelLbl: 'Stufe', trDailyLbl: 'Tagesrätsel', trMoveKey: 'Cursor bewegen und zeichnen',
+        trPickKey: 'Weg aufnehmen oder ablegen',
+        rules: 'Verbinde jedes Paar gleicher Punkte mit einem Weg durch die Felder. Wege dürfen sich nicht kreuzen und kein Feld teilen, und am Ende muss jedes Feld belegt sein. Zieh von einem Punkt aus; zurück über den eigenen Weg löscht ihn, quer über einen anderen Weg durchtrennt ihn. Jedes Paar hat auch ein eigenes Zeichen, die Farbe ist also nie der einzige Hinweis.',
+        tutTitle1: 'Verbinde die Paare',
+        tutText1: 'Zieh von einem Punkt durch die Felder zum Punkt mit derselben Farbe und demselben Zeichen.',
+        tutTitle2: 'Fülle jedes Feld',
+        tutText2: 'Wege kreuzen sich nicht. Über einen anderen Weg zu ziehen durchtrennt ihn, zurück über den eigenen löscht ihn.',
+        tutTitle3: 'Festgefahren? Hol dir einen Tipp',
+        tutText3: 'Ein Tipp zeigt ein paar Felder eines richtigen Wegs. Zurück nimmt den letzten Strich zurück.'
+      },
+      es: {
+        trBoard: 'Tablero del acertijo', trLevel: 'Nivel {n}', trPairs: '{a} de {b} unidas', trFill: '{p}% lleno',
+        trWon: '¡Resuelto!', trNext: 'Siguiente nivel', trHinted: 'Sigue este camino', trHintsLbl: 'Pistas usadas',
+        trSizeLbl: 'Tamaño', trLevelLbl: 'Nivel', trDailyLbl: 'Acertijo del día', trMoveKey: 'Mover el cursor y dibujar',
+        trPickKey: 'Levantar o soltar un camino',
+        rules: 'Une cada pareja de puntos iguales con un camino que pase por las casillas. Los caminos no pueden cruzarse ni compartir casilla, y al final todas las casillas deben estar llenas. Arrastra desde un punto; volver sobre tu propio camino lo borra y cruzar otro camino lo corta. Cada pareja tiene además su propia marca, así que el color nunca es la única pista.',
+        tutTitle1: 'Une las parejas',
+        tutText1: 'Arrastra desde un punto por las casillas hasta el punto del mismo color y la misma marca.',
+        tutTitle2: 'Llena cada casilla',
+        tutText2: 'Los caminos no se cruzan. Pasar sobre otro camino lo corta; volver sobre el tuyo lo borra.',
+        tutTitle3: '¿Atascado? Pide una pista',
+        tutText3: 'Una pista muestra unas casillas de un camino correcto. Deshacer recupera el último trazo.'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  // Nine path colours that read on the board's own dark background, and six marks drawn in
+  // both dots of a pair. Pair i takes colour i mod 9 and mark i mod 6, so up to 18 pairs are
+  // all different in both, and a player who cannot tell two colours apart can still match marks.
+  var PAL = ['#FF5A5F', '#FF9F1C', '#FFD93D', '#3DDC84', '#22D3EE', '#4D8DFF', '#B07CFF', '#FF7AC6', '#E5E7EB'];
+  var INK = '#10141F', BG = '#1B2233', CELLBG = '#262F45', UNIT = 100;
+  var NS = 'http://www.w3.org/2000/svg';
+
+  var level = ctx.store.get('level', 1);
+  if (typeof level !== 'number' || level % 1 !== 0 || level < 1 || level > 100000) level = 1;
+
+  var S = null, daily = null, ended = false, active = -1, before = null, lastCell = -1, hintView = null, hintTimer = 0;
+  var kbCur = 0, kbShow = false, kbActive = -1, kbBefore = null, celebrate = false;
+
+  var top = el('div', { class: 'tr-top ch-above' });
+  var tBadge = el('span'), tSize = el('span', { class: 'ch-badge' });
+  top.appendChild(tBadge); top.appendChild(tSize);
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'tr-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', C.t('trBoard'));
+  svg.setAttribute('tabindex', '0');
+  svg.setAttribute('dir', 'ltr');
+  var box = el('div', { class: 'tr-box' }, [svg]);
+  var msg = el('div', { class: 'tr-msg', role: 'status', 'aria-live': 'polite' });
+  var wrap = el('div', { class: 'tr-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [top, msg])]);
+
+  ctx.button({ icon: 'undo', label: C.t('undo'), onClick: undo });
+  ctx.button({ icon: 'bulb', label: C.t('hint'), onClick: showHint });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: restart });
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* --------------------------------------------------------------- game */
+
+  function newGame() {
+    var puz = dailyDate ? E.make(E.DAILY_N, C.daily('trails', dailyDate).seed) : E.make(E.levelSize(level), E.levelSeed(level));
+    S = E.newGame(puz, dailyDate ? 0 : level);
+    daily = dailyDate || null;
+    resetView();
+    paint(); ctx.save();
+  }
+  function resetView() {
+    ended = false; active = -1; before = null; lastCell = -1; kbActive = -1; kbBefore = null; celebrate = false; clearHint();
+    kbCur = S.ends[0][0];
+  }
+  function clearHint() { hintView = null; if (hintTimer) { clearTimeout(hintTimer); hintTimer = 0; } }
+
+  function undo() {
+    if (!S || ended) return;
+    if (E.undo(S)) { C.feedback('tap'); clearHint(); paint(); ctx.save(); }
+  }
+  function restart() {
+    if (!S || ended) return;
+    if (E.restart(S)) { C.feedback('tap'); clearHint(); paint(); ctx.save(); }
+  }
+  function showHint() {
+    if (!S || ended) return;
+    var h = E.hint(S);
+    if (!h) return;
+    S.hints++;
+    hintView = h;
+    if (hintTimer) clearTimeout(hintTimer);
+    hintTimer = setTimeout(function () { hintTimer = 0; hintView = null; paint(); }, 4000);
+    C.ui.toast({ icon: 'bulb', title: C.t('trHinted'), ms: 1800 });
+    paint(); ctx.save();
+  }
+
+  // a stroke ends: keep one undo step if the board changed, then see whether it is solved
+  function endStroke(snap) {
+    if (snap && !E.same(snap, S.paths)) { E.push(S, snap); ctx.save(); }
+    if (!ended && E.solved(S)) win();
+  }
+
+  function win() {
+    ended = true; active = -1; kbActive = -1; celebrate = true; clearHint();
+    var st = E.stars(S), n = S.n;
+    if (!daily) { level = S.level + 1; ctx.store.set('level', level); }
+    ctx.clearSave();
+    C.feedback('good');
+    paint();
+    setTimeout(function () { finish(st, n); }, C.ui.reduceMotion() ? 0 : 700);
+  }
+  function finish(st, n) {
+    var coins = 2 + st + (n - 5), points = 6 * n + st * 4;
+    if (daily && !C.stats.daily('trails', daily, { label: C.num(n) + '×' + C.num(n), win: true, stars: st })) {
+      coins = Math.max(1, Math.round(coins * 0.2)); points = Math.max(1, Math.round(points * 0.2));
+    }
+    C.achievements.unlock('trl-win');
+    if (n >= 9) C.achievements.unlock('trl-big');
+    if (n >= 7 && S.hints === 0) C.achievements.unlock('trl-pure');
+    if (daily) C.achievements.unlock('trl-daily');
+    var lines = [];
+    if (daily) lines.push({ label: C.t('daily'), value: C.num(daily) });
+    else lines.push({ label: C.t('trLevelLbl'), value: C.num(S.level) });
+    lines.push({ label: C.t('trSizeLbl'), value: C.num(n) + '×' + C.num(n) });
+    lines.push({ label: C.t('trHintsLbl'), value: C.num(S.hints) });
+    var o = {
+      won: true, title: C.t('trWon'), stars: st, coins: coins, points: points, lines: lines,
+      shareText: C.shareHead(daily, daily ? '' : C.t('trLevel', { n: C.num(S.level) })) + ' ' + C.num(n) + '×' + C.num(n) + ' ' + new Array(st + 1).join('⭐')
+    };
+    if (!daily) { o.againLabel = C.t('trNext'); o.onAgain = function () { newGame(); }; }
+    ctx.finish(o);
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  function pairColor(k) { return PAL[k % PAL.length]; }
+  function cx(cell) { return (cell % S.n) * UNIT + UNIT / 2; }
+  function cy(cell) { return Math.floor(cell / S.n) * UNIT + UNIT / 2; }
+  // the mark of a pair, in the ink colour, centred on a dot
+  function markSvg(shape, x, y) {
+    var s = 17, f = ' fill="' + INK + '"';
+    switch (shape % 6) {
+      case 0: return '<circle cx="' + x + '" cy="' + y + '" r="' + (s * .8) + '"' + f + '/>';
+      case 1: return '<rect x="' + (x - s * .75) + '" y="' + (y - s * .75) + '" width="' + (s * 1.5) + '" height="' + (s * 1.5) + '"' + f + '/>';
+      case 2: return '<polygon points="' + x + ',' + (y - s) + ' ' + (x + s * 1.05) + ',' + (y + s * .8) + ' ' + (x - s * 1.05) + ',' + (y + s * .8) + '"' + f + '/>';
+      case 3: return '<polygon points="' + x + ',' + (y - s * 1.1) + ' ' + (x + s * 1.1) + ',' + y + ' ' + x + ',' + (y + s * 1.1) + ' ' + (x - s * 1.1) + ',' + y + '"' + f + '/>';
+      case 4: return '<path d="M' + (x - s) + ' ' + y + 'H' + (x + s) + 'M' + x + ' ' + (y - s) + 'V' + (y + s) + '" stroke="' + INK + '" stroke-width="11" stroke-linecap="butt" fill="none"/>';
+      default: return '<circle cx="' + x + '" cy="' + y + '" r="' + (s * .85) + '" fill="none" stroke="' + INK + '" stroke-width="8"/>';
+    }
+  }
+  function pts(path) { return path.map(function (c) { return cx(c) + ',' + cy(c); }).join(' '); }
+  function paint() {
+    var n = S.n, W = n * UNIT, s = '', k, c, r, i;
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + W);
+    s += '<rect width="' + W + '" height="' + W + '" fill="' + BG + '"/>';
+    var own = [];
+    for (c = 0; c < n * n; c++) own.push(-1);
+    S.paths.forEach(function (p, q) { p.forEach(function (cell) { own[cell] = q; }); });
+    for (c = 0; c < n * n; c++) {
+      r = Math.floor(c / n);
+      s += '<rect x="' + ((c % n) * UNIT + 3) + '" y="' + (r * UNIT + 3) + '" width="' + (UNIT - 6) + '" height="' + (UNIT - 6) + '" rx="10" fill="' + (own[c] >= 0 ? pairColor(own[c]) : CELLBG) + '"' + (own[c] >= 0 ? ' fill-opacity=".26"' : '') + '/>';
+    }
+    for (k = 0; k < S.paths.length; k++) {
+      if (S.paths[k].length > 1) s += '<polyline points="' + pts(S.paths[k]) + '" fill="none" stroke="' + pairColor(k) + '" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>';
+    }
+    if (hintView) {
+      s += '<g class="tr-hint" pointer-events="none"><polyline points="' + pts(hintView.cells) + '" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 26"/>';
+      hintView.cells.forEach(function (cell) { s += '<circle cx="' + cx(cell) + '" cy="' + cy(cell) + '" r="11" fill="#fff"/>'; });
+      s += '</g>';
+    }
+    for (k = 0; k < S.ends.length; k++) {
+      var done = E.complete(S, k);
+      for (i = 0; i < 2; i++) {
+        var d = S.ends[k][i], x = cx(d), y = cy(d);
+        s += '<g' + (celebrate ? ' class="tr-win" style="animation-delay:' + ((k % 9) * 45) + 'ms"' : '') + '><circle cx="' + x + '" cy="' + y + '" r="34" fill="' + pairColor(k) + '"' + (done ? ' stroke="#fff" stroke-width="5"' : '') + '/>' + markSvg(k, x, y) + '</g>';
+      }
+    }
+    if (kbShow && !ended) {
+      s += '<rect x="' + ((kbCur % n) * UNIT + 6) + '" y="' + (Math.floor(kbCur / n) * UNIT + 6) + '" width="' + (UNIT - 12) + '" height="' + (UNIT - 12) + '" rx="12" fill="none" stroke="#fff" stroke-width="6" stroke-dasharray="' + (kbActive >= 0 ? '0' : '14 8') + '"/>';
+    }
+    svg.innerHTML = s;
+    paintTop();
+  }
+  function paintTop() {
+    tBadge.textContent = '';
+    if (daily) tBadge.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('trDailyLbl') })]));
+    else tBadge.appendChild(el('span', { class: 'ch-badge ch-badge--accent', text: C.t('trLevel', { n: C.num(S.level) }) }));
+    tSize.textContent = C.num(S.n) + '×' + C.num(S.n);
+    var pct = Math.floor(E.filled(S) * 100 / (S.n * S.n));
+    var t = C.t('trPairs', { a: C.num(E.linked(S)), b: C.num(S.ends.length) }) + ' · ' + C.t('trFill', { p: C.num(pct) });
+    if (msg.textContent !== t) msg.textContent = t;
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  function cellAt(e) {
+    var m = svg.getScreenCTM();
+    if (!m || !svg.createSVGPoint) return -1;
+    var pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    var p = pt.matrixTransform(m.inverse()), c = Math.floor(p.x / UNIT), r = Math.floor(p.y / UNIT);
+    if (c < 0 || r < 0 || c >= S.n || r >= S.n) return -1;
+    return r * S.n + c;
+  }
+  svg.addEventListener('pointerdown', function (e) {
+    if (!S || ended || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    kbShow = false; kbActive = -1;
+    var cell = cellAt(e);
+    if (cell < 0) return;
+    var snap = E.copyPaths(S.paths), k = E.begin(S, cell);
+    if (k < 0) return;
+    active = k; before = snap; lastCell = cell; clearHint();
+    try { svg.setPointerCapture(e.pointerId); } catch (err) { /* a synthetic event has no live pointer */ }
+    C.feedback('tap');
+    paint();
+  });
+  svg.addEventListener('pointermove', function (e) {
+    if (active < 0 || ended) return;
+    var cell = cellAt(e);
+    if (cell < 0 || cell === lastCell) return;
+    lastCell = cell;
+    var was = E.complete(S, active);
+    if (E.drag(S, active, cell)) {
+      if (!was && E.complete(S, active)) C.feedback('good');
+      paint();
+    }
+  });
+  function up() {
+    if (active < 0) return;
+    var snap = before;
+    active = -1; before = null; lastCell = -1;
+    endStroke(snap);
+    paint();
+  }
+  svg.addEventListener('pointerup', up);
+  svg.addEventListener('pointercancel', up);
+  svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // Keyboard: arrows move a cursor over the board (the board is a picture, so left is always
+  // left, in Persian too); Space or Enter picks up the path under the cursor, and the arrows then
+  // draw it until Space, Enter or Escape puts it down or the pair is joined.
+  function kbDrop() {
+    if (kbActive < 0) return;
+    var snap = kbBefore;
+    kbActive = -1; kbBefore = null;
+    endStroke(snap);
+  }
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !S) return;
+    var ae = document.activeElement;
+    if (ae && ae.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (ended) return;
+    var key = e.key, n = S.n, d = key === 'ArrowUp' ? 0 : key === 'ArrowRight' ? 1 : key === 'ArrowDown' ? 2 : key === 'ArrowLeft' ? 3 : -1;
+    if (d >= 0) {
+      e.preventDefault(); kbShow = true;
+      var r = Math.floor(kbCur / n) + (d === 0 ? -1 : d === 2 ? 1 : 0), c = kbCur % n + (d === 1 ? 1 : d === 3 ? -1 : 0);
+      if (r < 0 || c < 0 || r >= n || c >= n) { paint(); return; }
+      var next = r * n + c;
+      if (kbActive >= 0) {
+        var was = E.complete(S, kbActive);
+        if (!E.extend(S, kbActive, next)) { C.feedback('bad'); return; }
+        kbCur = next;
+        if (!was && E.complete(S, kbActive)) { C.feedback('good'); kbDrop(); } else C.feedback('tap');
+      } else kbCur = next;
+      paint();
+      return;
+    }
+    if (key === ' ' || key === 'Enter') {
+      e.preventDefault(); kbShow = true;
+      if (kbActive >= 0) kbDrop();
+      else {
+        var snap = E.copyPaths(S.paths), k = E.begin(S, kbCur);
+        if (k >= 0) { kbActive = k; kbBefore = snap; clearHint(); C.feedback('tap'); }
+      }
+      paint();
+      return;
+    }
+    if (key === 'Escape') { if (kbActive >= 0) { e.preventDefault(); kbDrop(); paint(); } return; }
+    if (C.keyIs(e, 'h')) { e.preventDefault(); showHint(); return; }
+    if (C.keyIs(e, 'r')) { e.preventDefault(); restart(); }
+  });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('rules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ ↓ →', C.t('trMoveKey')), kb('Space', C.t('trPickKey')), kb('U / Ctrl+Z', C.t('undo')), kb('H', C.t('hint')), kb('R', C.t('restart'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // Tutorial pictures: a small board in the game's own colours, a path drawn step by step
+  function tArt(step) {
+    var A = '#FF5A5F', B = '#22D3EE', n = 4, u = 30, x0 = 40, y0 = 5, s = '<svg viewBox="0 0 200 110" width="100%" aria-hidden="true"><rect x="10" y="2" width="180" height="106" rx="10" fill="#E4E7F8"/>';
+    function X(c) { return x0 + (c % n) * u + u / 2; }
+    function Y(c) { return y0 + Math.floor(c / n) * u + u / 2 + 1; }
+    function cells(own) {
+      var o = '';
+      for (var c = 0; c < n * n; c++) o += '<rect x="' + (x0 + (c % n) * u + 1) + '" y="' + (y0 + Math.floor(c / n) * u + 2) + '" width="' + (u - 2) + '" height="' + (u - 2) + '" rx="4" fill="' + (own[c] || '#262F45') + '"' + (own[c] ? ' fill-opacity=".3"' : '') + '/>';
+      return o;
+    }
+    function line(path, col) { return '<polyline points="' + path.map(function (c) { return X(c) + ',' + Y(c); }).join(' ') + '" fill="none" stroke="' + col + '" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>'; }
+    function dot(c, col, mark) {
+      var m = mark ? '<circle cx="' + X(c) + '" cy="' + Y(c) + '" r="4" fill="#10141F"/>' : '<rect x="' + (X(c) - 3.5) + '" y="' + (Y(c) - 3.5) + '" width="7" height="7" fill="#10141F"/>';
+      return '<circle cx="' + X(c) + '" cy="' + Y(c) + '" r="9" fill="' + col + '"/>' + m;
+    }
+    var pa = [0, 1, 2, 6, 10], pb = [3, 7, 11, 15, 14, 13];
+    var own = {};
+    if (step === 1) { pa.forEach(function (c) { own[c] = A; }); s += cells(own) + line(pa.slice(0, 4), A); }
+    if (step === 2) { pa.forEach(function (c) { own[c] = A; }); pb.forEach(function (c) { own[c] = B; }); s += cells(own) + line(pa, A) + line(pb, B); }
+    if (step === 3) { pa.forEach(function (c) { own[c] = A; }); s += cells(own) + line(pa, A) + '<polyline points="' + [3, 7, 11].map(function (c) { return X(c) + ',' + Y(c); }).join(' ') + '" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 9"/>'; }
+    s += dot(pa[0], A, true) + dot(pa[4], A, true) + dot(pb[0], B, false) + dot(pb[5], B, false);
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: tArt(1) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: tArt(2) },
+    { title: C.t('tutTitle3'), text: C.t('tutText3'), art: tArt(3) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after every finished stroke and when the app goes away; the daily puzzle has its own slot
+  ctx.autosave(function () {
+    if (!S || ended) return { inProgress: false };
+    return { game: S, daily: daily };
+  });
+  var saved = ctx.loadSave();
+  if (saved && saved.game && E.valid(saved.game) && (saved.daily || null) === (dailyDate || null)) {
+    S = saved.game; daily = saved.daily || null;
+    resetView(); paint();
+  } else newGame();
+  if (dailyDate && C.stats.dailyDone('trails', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).trails;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) ctx.save(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) paint(); });
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
