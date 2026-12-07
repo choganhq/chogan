@@ -173,6 +173,10 @@ module.exports = function (T) {
     ok(/class: 'ch-fit'|class: 'ch-fit /.test(html) && /ch-split/.test(html) && /ctx\.tutorialIfNew\(TUT\)/.test(html) && !/localStorage|history\.(push|replace)State|fetch\(|XMLHttpRequest|setInterval|Date\.now|(^|[^-])aspect-ratio:/m.test(html.replace(/--fit-ar/g, '')) && !/[:\s,(](min|max|clamp)\(/.test((html.match(/<style>[\s\S]*?<\/style>/g) || []).join('')), 'core layout, a tutorial, no direct storage, history, network, timer, aspect-ratio or min/max/clamp');
     ok(/C\.daily\('trails', dailyDate\)\.seed/.test(html) && /C\.undoKey\(e\)/.test(html) && /C\.keyIs\(e, 'h'\)/.test(html) && /pointerdown/.test(html) && /touch-action: ?none/.test(html), 'daily seed from the core, keyboard shortcuts, pointer drawing');
     ok(['trl-win', 'trl-big', 'trl-pure', 'trl-daily'].every((id) => html.indexOf("'" + id + "'") > 0 && fs.readFileSync(path.join(ROOT, 'www/lib/awards.js'), 'utf8').indexOf("id: '" + id + "'") > 0 && fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8').indexOf("id: '" + id + "'") > 0) && /trl: 'trails'/.test(fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8')), 'the four awards are unlocked by the page and listed in awards.js and the core');
+    // The tutorial picture once drew its 4x30 board past a 110-tall viewBox and lost the bottom row
+    const tm = html.match(/var A = '#FF5A5F'[^;]*?n = (\d+), u = (\d+), x0 = (\d+), y0 = (\d+),[^;]*?viewBox="0 0 (\d+) (\d+)"/);
+    ok(!!tm && +tm[4] + +tm[1] * +tm[2] <= +tm[6] && +tm[3] + +tm[1] * +tm[2] <= +tm[5], 'the tutorial board fits inside its picture');
+    ok(/active >= 0 \|\| \(e\.pointerType/.test(html) && /e\.pointerId !== activeId/.test(html), 'a second finger cannot take over or end the first stroke');
     const coreCss = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.css'), 'utf8');
     const used = [...new Set([...html.matchAll(/var\((--c-[a-z0-9-]+)/g)].map((m) => m[1]))];
     const unknown = used.filter((v) => coreCss.indexOf(v + ':') < 0);
