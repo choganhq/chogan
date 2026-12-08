@@ -346,6 +346,7 @@
     motion: 'auto',  // auto | on | off: Auto follows the system, On ignores its reduce-motion flag (#881)
     sfx: true,
     music: true,
+    musicTrack: 'auto',  // 'auto' (each page's own tune) or a TRACKS id (#1526)
     haptics: true,
     keepAwake: true,     // keep the screen on while a game is open (#1137)
     seasonal: true,      // menu decorations for Christmas, Yalda, Nowruz, Chinese New Year and Diwali (#1407), Easter, Tirgan, Mid-Autumn and Halloween (#1416)
@@ -1659,15 +1660,56 @@
 
   /* --------- موسیقی پس‌زمینه: حلقه‌ی کوتاه و ملایم، هر بازی یک حال */
 
-  var MOODS = {
-    menu:        { root: 261.63, scale: [0, 2, 4, 7, 9], bpm: 68, pad: 'sine',     lead: 'triangle', chords: [0, 5, 3, 4], air: 0.22 },
-    'tower-defence': { root: 196.00, scale: [0, 2, 3, 5, 7, 10], bpm: 92, pad: 'sawtooth', lead: 'square', chords: [0, 3, 5, 3], air: 0.16 },
-    sudoku:      { root: 220.00, scale: [0, 2, 4, 7, 11], bpm: 58, pad: 'sine',     lead: 'sine',     chords: [0, 4, 5, 2], air: 0.26 },
-    minesweeper: { root: 174.61, scale: [0, 3, 5, 7, 10], bpm: 74, pad: 'triangle', lead: 'triangle', chords: [0, 5, 2, 6], air: 0.2 },
-    dots:        { root: 293.66, scale: [0, 2, 4, 7, 9], bpm: 104, pad: 'triangle', lead: 'square',   chords: [0, 3, 4, 5], air: 0.18 }
-  };
+  // Ordered as the Profile lists them. The first five were the per-page moods and keep their
+  // numbers exactly; every optional field below defaults to what those five always did (#1526).
+  var TRACKS = [
+    {
+      id: 'garden', root: 261.63, scale: [0, 2, 4, 7, 9], bpm: 68, pad: 'sine',     lead: 'triangle', chords: [0, 5, 3, 4], air: 0.22
+    },
+    {
+      id: 'calm',   root: 220.00, scale: [0, 2, 4, 7, 11], bpm: 58, pad: 'sine',     lead: 'sine',     chords: [0, 4, 5, 2], air: 0.26
+    },
+    {
+      id: 'bounce', root: 293.66, scale: [0, 2, 4, 7, 9], bpm: 104, pad: 'triangle', lead: 'square',   chords: [0, 3, 4, 5], air: 0.18
+    },
+    {
+      id: 'dusk',   root: 174.61, scale: [0, 3, 5, 7, 10], bpm: 74, pad: 'triangle', lead: 'triangle', chords: [0, 5, 2, 6], air: 0.2
+    },
+    {
+      id: 'quest',  root: 196.00, scale: [0, 2, 3, 5, 7, 10], bpm: 92, pad: 'sawtooth', lead: 'square', chords: [0, 3, 5, 3], air: 0.16
+    },
+    // plucked strings: an arpeggio with a quick repeated note on every second beat, over a low drone
+    {
+      id: 'santur', root: 293.66, scale: [0, 1.5, 3, 5, 7, 8, 10], bpm: 84, pad: null, lead: 'triangle', chords: [0, 3, 4, 0], air: 0.22,
+      drone: 0.05, style: 'tremolo', notes: [0, 2, 4, 2, 7, 4, 2, 4], leadOct: 0, leadGain: 0.05, tremGain: 0.04
+    },
+    // three beats to the bar, one short motif drawn from a fixed seed so it is the same each time
+    {
+      id: 'music-box', root: 523.25, scale: [0, 2, 4, 5, 7, 9, 11], bpm: 60, pad: null, lead: 'sine', chords: [0, 3, 4, 0], air: 0.22,
+      steps: 6, drone: 0.04, style: 'motif', seed: 1526, leadOct: 0, leadGain: 0.065
+    },
+    {
+      id: 'rain', root: 220.00, scale: [0, 2, 4, 7, 9], bpm: 52, pad: 'sine', lead: 'sine', chords: [0, 3, 0, 2], air: 0.24,
+      padGain: 0.035, density: 0.12, leadGain: 0.025, leadLen: 3, bed: { freq: 900, gain: 0.05 }
+    },
+    {
+      id: 'arcade', root: 261.63, scale: [0, 2, 4, 7, 9], bpm: 120, pad: null, lead: 'square', chords: [0, 3, 4, 2], air: 0.15,
+      style: 'arp', notes: [0, 2, 4, 5], leadGain: 0.025, bass: { gain: 0.07, walk: [0, 0, 3, 0] },
+      hit: { steps: [1, 3, 5, 7], filter: 'highpass', freq: 3500, dur: 0.04, gain: 0.03 }
+    },
+    // swung eighths, seventh chords, a walking bass and a brush on the second and fourth beats
+    {
+      id: 'cafe', root: 261.63, scale: [0, 2, 4, 5, 7, 9, 11], bpm: 80, pad: 'sine', lead: 'triangle', chords: [1, 4, 0, 5], air: 0.2,
+      swing: 0.33, padNotes: [0, 2, 4, 6], padLow: 0, padGain: 0.025, padAt: [0, 3], padLen: 3, padAttack: 0.04,
+      every: 1, density: 0.35, leadGain: 0.025, leadLen: 0.65, bass: { gain: 0.06, walk: [0, 1, 2, 4] },
+      hit: { steps: [2, 6], filter: 'bandpass', freq: 3000, dur: 0.16, gain: 0.025 }
+    }
+  ];
+  Chogan.musicTracks = TRACKS.map(function (t) { return t.id; });
+  // the tune each page's mood stands for while the choice is 'auto'
+  var MOOD_TRACK = { menu: 'garden', sudoku: 'calm', dots: 'bounce', minesweeper: 'dusk', 'tower-defence': 'quest' };
 
-  var music = { timer: null, mood: null, step: 0, next: 0, playing: false };
+  var music = { timer: null, mood: null, step: 0, next: 0, playing: false, out: null, outTrack: null, bed: null, noise: null, motif: null };
 
   function noteFreq(mood, degree, octave) {
     var sc = mood.scale;
@@ -1676,42 +1718,142 @@
     return mood.root * Math.pow(2, oct + sc[i] / 12);
   }
 
+  // one note with a quick attack and a decay to silence
+  function pluck(type, freq, t, gain, attack, len, stopAfter) {
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g); g.connect(music.out);
+    o.start(t); o.stop(t + stopAfter);
+  }
+
+  // a held note that swells in and fades by the end of its span
+  function swell(type, freq, t, gain, attack, len) {
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.linearRampToValueAtTime(0.0001, t + len);
+    o.connect(g); g.connect(music.out);
+    o.start(t); o.stop(t + len + 0.1);
+  }
+
+  // Percussion and rain have their own noise on the music bus: the sfx noise() goes quiet
+  // with the sound-effects switch, which must not take half of a tune with it.
+  function noiseSource(filter, freq) {
+    if (!music.noise) {
+      music.noise = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate);
+      var data = music.noise.getChannelData(0);
+      for (var i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    var src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+    src.buffer = music.noise;
+    f.type = filter;
+    f.frequency.setValueAtTime(freq, now());
+    src.connect(f); f.connect(g); g.connect(music.out);
+    return { src: src, gain: g.gain };
+  }
+
+  function brush(hit, t) {
+    var n = noiseSource(hit.filter, hit.freq);
+    n.gain.setValueAtTime(hit.gain, t);
+    n.gain.exponentialRampToValueAtTime(0.0001, t + hit.dur);
+    n.src.start(t); n.src.stop(t + hit.dur + 0.02);
+  }
+
+  function startBed(bed) {
+    var n = noiseSource('lowpass', bed.freq);
+    n.src.loop = true;
+    n.gain.setValueAtTime(0.0001, now());
+    n.gain.linearRampToValueAtTime(bed.gain, now() + 1);
+    n.src.start(now());
+    return n.src;
+  }
+
+  // two bars of chord-relative steps, with rests, from a small seeded generator
+  function motifOf(seed, length) {
+    var out = [], x = seed;
+    for (var i = 0; i < length; i++) {
+      x = (x * 48271) % 2147483647;
+      out.push(i === 0 ? 0 : [0, 2, 4, 7, 4, 2, null][x % 7]);
+    }
+    return out;
+  }
+
+  // the rain loops for ever, so it is the one source that has to be told to end
+  function stopBed(after) {
+    if (!music.bed) return;
+    try { music.bed.stop(now() + after + 0.02); } catch (e) { /* already gone */ }
+    music.bed = null;
+  }
+
+  // Pads and drones already scheduled run for seconds, so a different tune would start on top
+  // of them. Each tune has its own gain under the music bus, faded out and dropped here. Only
+  // for a change of tune: stopping and restarting the same one must sound as it did before
+  // there was a choice (#1526), and there the bus alone does the fading.
+  function dropOut(fade) {
+    stopBed(fade);
+    if (!music.out) return;
+    try {
+      music.out.gain.cancelScheduledValues(now());
+      music.out.gain.setValueAtTime(music.out.gain.value, now());
+      music.out.gain.linearRampToValueAtTime(0.0001, now() + fade);
+    } catch (e) { /* silence is the goal; a node that refuses is already gone */ }
+    music.out = null;
+  }
+
   function scheduleMusic() {
     if (!AC || !music.playing || !music.mood) return;
     var m = music.mood;
     var spb = 60 / m.bpm / 2;          // نیم‌ضرب
+    var steps = m.steps || 8;
     var horizon = now() + 0.6;
+    if (!music.out) { music.out = AC.createGain(); music.out.connect(musBus); music.outTrack = music.mood.id; }
+    if (m.bed && !music.bed) music.bed = startBed(m.bed);
     while (music.next < horizon) {
-      var t = music.next;
-      var bar = Math.floor(music.step / 8) % m.chords.length;
+      var bar = Math.floor(music.step / steps) % m.chords.length;
       var chord = m.chords[bar];
-      var inBar = music.step % 8;
+      var inBar = music.step % steps;
+      var t = music.next + (m.swing && inBar % 2 ? spb * m.swing : 0);
+      var leadType = m.lead;
+      var leadOct = m.leadOct === undefined ? 1 : m.leadOct;
 
-      if (inBar === 0) {
+      if (m.pad && (m.padAt ? m.padAt.indexOf(inBar) >= 0 : inBar === 0)) {
         // پد آرام
-        [0, 2, 4].forEach(function (d, i) {
-          var o = AC.createOscillator(), g = AC.createGain();
-          o.type = m.pad;
-          o.frequency.value = noteFreq(m, chord + d, i === 0 ? -1 : 0);
-          g.gain.setValueAtTime(0.0001, t);
-          g.gain.linearRampToValueAtTime(0.06, t + 0.4);
-          g.gain.linearRampToValueAtTime(0.0001, t + spb * 8);
-          o.connect(g); g.connect(musBus);
-          o.start(t); o.stop(t + spb * 8 + 0.1);
+        (m.padNotes || [0, 2, 4]).forEach(function (d, i) {
+          var low = m.padLow === undefined ? -1 : m.padLow;
+          swell(m.pad, noteFreq(m, chord + d, i === 0 ? low : 0), t, m.padGain || 0.06, m.padAttack || 0.4, spb * (m.padLen || steps));
         });
       }
-      // ملودی پراکنده
-      if (inBar % 2 === 0 && Math.random() < 0.55) {
+      if (m.drone && inBar === 0) swell('sine', noteFreq(m, chord, -1), t, m.drone, 0.4, spb * steps);
+
+      if (m.style === 'tremolo') {
+        var f = noteFreq(m, chord + m.notes[inBar % m.notes.length], leadOct);
+        if (inBar % 4 === 3) {
+          for (var k = 0; k < 4; k++) pluck(leadType, f, t + k * spb / 4, m.tremGain, 0.005, spb * 0.3, spb * 0.35);
+        } else {
+          pluck(leadType, f, t, m.leadGain, 0.005, spb * 1.4, spb * 1.5);
+        }
+      } else if (m.style === 'motif') {
+        if (!music.motif) music.motif = motifOf(m.seed, steps * 2);
+        var step = music.motif[music.step % music.motif.length];
+        if (step !== null) pluck(leadType, noteFreq(m, chord + step, leadOct), t, m.leadGain, 0.005, spb * 1.8, spb * 2);
+      } else if (m.style === 'arp') {
+        pluck(leadType, noteFreq(m, chord + m.notes[inBar % m.notes.length], leadOct), t, m.leadGain, 0.01, spb * 0.9, spb);
+      } else if (inBar % (m.every || 2) === 0 && Math.random() < (m.density || 0.55)) {
+        // ملودی پراکنده
         var deg = chord + [0, 2, 4, 6][Math.floor(Math.random() * 4)];
-        var o2 = AC.createOscillator(), g2 = AC.createGain();
-        o2.type = m.lead;
-        o2.frequency.value = noteFreq(m, deg, 1);
-        g2.gain.setValueAtTime(0.0001, t);
-        g2.gain.exponentialRampToValueAtTime(0.035, t + 0.02);
-        g2.gain.exponentialRampToValueAtTime(0.0001, t + spb * 1.6);
-        o2.connect(g2); g2.connect(musBus);
-        o2.start(t); o2.stop(t + spb * 2);
+        var len = m.leadLen || 1.6;
+        pluck(leadType, noteFreq(m, deg, leadOct), t, m.leadGain || 0.035, 0.02, spb * len, spb * (len + 0.4));
       }
+      if (m.bass && inBar % 2 === 0) {
+        pluck('triangle', noteFreq(m, chord + m.bass.walk[(inBar / 2) % m.bass.walk.length], -1), t, m.bass.gain, 0.01, spb * 1.8, spb * 1.9);
+      }
+      if (m.hit && m.hit.steps.indexOf(inBar) >= 0) brush(m.hit, t);
       music.step++;
       music.next += spb;
     }
@@ -1736,12 +1878,18 @@
     },
     music: function (moodName) {
       music.moodName = moodName;
-      music.mood = MOODS[moodName] || MOODS.menu;
+      // 'auto', or anything the table does not know, plays the page's own tune. The saved value
+      // is left alone: a newer version's track must survive a visit to an older one (#1526).
+      var find = function (id) { return TRACKS.filter(function (t) { return t.id === id; })[0]; };
+      music.mood = find(state.settings.musicTrack) ||
+        find(Object.prototype.hasOwnProperty.call(MOOD_TRACK, moodName) ? MOOD_TRACK[moodName] : MOOD_TRACK.menu);
       if (!state.settings.music || !audioReady) return;
       ensureAudio();
       if (!AC) return;
       if (AC.state === 'suspended') AC.resume();
       if (music.timer) clearInterval(music.timer);
+      if (music.outTrack !== music.mood.id) dropOut(0.12);
+      music.motif = null;
       music.playing = true;
       music.step = 0;
       music.next = now() + 0.15;
@@ -1759,6 +1907,7 @@
         musBus.gain.setValueAtTime(musBus.gain.value, now());
         musBus.gain.linearRampToValueAtTime(0.0001, now() + d);
       } catch (e) { /* بی‌خیال */ }
+      stopBed(d);
       music.playing = false;
       if (music.timer) { clearInterval(music.timer); music.timer = null; }
     },
@@ -1770,6 +1919,17 @@
       // #1140: a page that never asked for music (Piano) must stay silent; the old 'menu' fallback
       // started the menu tune under the keys when the switch was turned on.
       if (on) { if (music.moodName) audioApi.music(music.moodName); } else audioApi.stopMusic(0.25);
+    },
+    // the saved choice as it will be played: a known track id, or 'auto'
+    track: function () {
+      var id = state.settings.musicTrack;
+      return TRACKS.some(function (t) { return t.id === id; }) ? id : 'auto';
+    },
+    setTrack: function (id) {
+      state.settings.musicTrack = TRACKS.some(function (t) { return t.id === id; }) ? id : 'auto';
+      saveSettings();
+      // a page without a mood stays silent (#1140), and choosing never turns the music on
+      if (state.settings.music && music.moodName) audioApi.music(music.moodName);
     }
   };
   Chogan.audio = audioApi;

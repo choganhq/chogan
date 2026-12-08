@@ -18,7 +18,7 @@ module.exports = function (T) {
       const gain = { value: 0, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} };
       const listeners = {};
       const ctx = {
-        Chogan: {}, music, MOODS: { menu: { air: 0.1 }, calm: { air: 0.1 } },
+        Chogan: {}, music, TRACKS: [{ id: 'garden', air: 0.1 }, { id: 'calm', air: 0.1 }], MOOD_TRACK: { menu: 'garden', calm: 'calm' }, dropOut() {},
         state: { settings: { music: false } }, saveSettings() {}, SFX: {},
         AC: { state: 'running', resume() {} }, ensureAudio() { return ctx.AC; }, audioReady: true,
         now: () => 0, musBus: { gain }, scheduleMusic() {}, setInterval: () => 1, clearInterval() {},
@@ -31,7 +31,7 @@ module.exports = function (T) {
       const A = ctx.audioApi;
       const real = A.music;
       A.music = function (m) { started.push(m); return real.call(A, m); };
-      if (moodName) { music.moodName = moodName; music.mood = ctx.MOODS[moodName]; }
+      if (moodName) { music.moodName = moodName; music.mood = ctx.TRACKS.find((x) => x.id === ctx.MOOD_TRACK[moodName]); }
       return { A, ctx, listeners, started };
     };
     let r = run(null);
