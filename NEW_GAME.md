@@ -66,6 +66,7 @@ tools/browser-check.sh      # همه‌ی صفحه‌ها در کروم بدون
 | بازگشت به منو | `Chogan.back()`، دکمه‌اش خودکار در سربرگ هست |
 | چندزبانگی و رقم فارسی | `ctx.t('key')` و `C.num(n)` |
 | صدا و لرزش | `C.feedback('good')` و `C.audio.sfx` و `C.haptic` |
+| موسیقی پس‌زمینه | `mood` در `Chogan.game`: یکی از کلیدهای `MOOD_TRACK` در هسته؛ بازیکن می‌تواند آهنگ دیگری انتخاب کند و بدون `mood` بازی ساکت است |
 | سکه | `C.coins.can/spend`، درآمد از راه `ctx.finish` |
 | دستاورد | `C.achievements.unlock('id')` |
 | امتیاز لیگ و آمار | `ctx.finish({ points, coins, won, timeMs })` |
