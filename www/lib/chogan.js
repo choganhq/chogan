@@ -1709,7 +1709,7 @@
   // the tune each page's mood stands for while the choice is 'auto'
   var MOOD_TRACK = { menu: 'garden', sudoku: 'calm', dots: 'bounce', minesweeper: 'dusk', 'tower-defence': 'quest' };
 
-  var music = { timer: null, mood: null, step: 0, next: 0, playing: false, out: null, bed: null, noise: null, motif: null };
+  var music = { timer: null, mood: null, step: 0, next: 0, playing: false, out: null, outTrack: null, bed: null, noise: null, motif: null };
 
   function noteFreq(mood, degree, octave) {
     var sc = mood.scale;
@@ -1784,19 +1784,26 @@
     return out;
   }
 
-  // Pads and drones already scheduled run for seconds, so a new tune would start on top of the
-  // old one. Each run has its own gain under the music bus, faded out and dropped here.
+  // the rain loops for ever, so it is the one source that has to be told to end
+  function stopBed(after) {
+    if (!music.bed) return;
+    try { music.bed.stop(now() + after + 0.02); } catch (e) { /* already gone */ }
+    music.bed = null;
+  }
+
+  // Pads and drones already scheduled run for seconds, so a different tune would start on top
+  // of them. Each tune has its own gain under the music bus, faded out and dropped here. Only
+  // for a change of tune: stopping and restarting the same one must sound as it did before
+  // there was a choice (#1526), and there the bus alone does the fading.
   function dropOut(fade) {
+    stopBed(fade);
     if (!music.out) return;
-    var end = now() + fade;
     try {
       music.out.gain.cancelScheduledValues(now());
       music.out.gain.setValueAtTime(music.out.gain.value, now());
-      music.out.gain.linearRampToValueAtTime(0.0001, end);
-      if (music.bed) music.bed.stop(end + 0.02);
+      music.out.gain.linearRampToValueAtTime(0.0001, now() + fade);
     } catch (e) { /* silence is the goal; a node that refuses is already gone */ }
     music.out = null;
-    music.bed = null;
   }
 
   function scheduleMusic() {
@@ -1805,7 +1812,7 @@
     var spb = 60 / m.bpm / 2;          // نیم‌ضرب
     var steps = m.steps || 8;
     var horizon = now() + 0.6;
-    if (!music.out) { music.out = AC.createGain(); music.out.connect(musBus); }
+    if (!music.out) { music.out = AC.createGain(); music.out.connect(musBus); music.outTrack = music.mood.id; }
     if (m.bed && !music.bed) music.bed = startBed(m.bed);
     while (music.next < horizon) {
       var bar = Math.floor(music.step / steps) % m.chords.length;
@@ -1881,7 +1888,7 @@
       if (!AC) return;
       if (AC.state === 'suspended') AC.resume();
       if (music.timer) clearInterval(music.timer);
-      dropOut(0.12);
+      if (music.outTrack !== music.mood.id) dropOut(0.12);
       music.motif = null;
       music.playing = true;
       music.step = 0;
@@ -1900,7 +1907,7 @@
         musBus.gain.setValueAtTime(musBus.gain.value, now());
         musBus.gain.linearRampToValueAtTime(0.0001, now() + d);
       } catch (e) { /* بی‌خیال */ }
-      dropOut(d);
+      stopBed(d);
       music.playing = false;
       if (music.timer) { clearInterval(music.timer); music.timer = null; }
     },

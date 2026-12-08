@@ -195,6 +195,21 @@ module.exports = function (T) {
       ok(!!bed2 && bed2.stopAt !== null && bed2.stopAt <= p.AC.currentTime + 0.35, 'stopMusic stops the rain source');
       p.A.music('menu');
       ok(p.sources.filter((s) => s.kind === 'noise' && s.loop && s.stopAt === null).length === 1, 'starting again makes exactly one new rain bed');
+
+      // the default must sound as before: stopping or restarting the same tune leaves its notes alone
+      p = player();
+      p.A.music('menu');
+      p.run(2);
+      const run = p.sources[0].to.to;
+      p.A.stopMusic(0.25);
+      p.A.music('menu');
+      p.run(1);
+      p.A.music('menu');
+      ok(!!run && run.to === p.musBus && run.gain.events.length === 0 && p.sources[p.sources.length - 1].to.to === run,
+        'stopping and restarting the same tune adds no fade of its own');
+      p.A.stopMusic(0.25);
+      p.A.setTrack('arcade');
+      ok(!!run && run.gain.events.length > 0, 'a tune changed after stopping still fades the old notes');
     }
   }
 
