@@ -40,7 +40,7 @@ module.exports = function (T) {
     }
     ok(latinOk, 'Latin square generator produces valid grids for every size 4..9');
 
-    // DLX solver detects multiple solutions on an under-constrained 4x4 board
+    // Solver detects multiple solutions on an under-constrained 4x4 board
     const looseCages = [
       { id: 0, cells: [0, 1], op: '+', target: 3 },
       { id: 1, cells: [2, 3], op: '+', target: 7 },
@@ -51,15 +51,15 @@ module.exports = function (T) {
       { id: 6, cells: [12, 13], op: '+', target: 7 },
       { id: 7, cells: [14, 15], op: '+', target: 3 }
     ];
-    const looseRes = E.solveDLX(4, looseCages, 2, 100000);
-    ok(looseRes.count === 2, 'DLX solver detects multiple solutions on an ambiguous board');
+    const looseRes = E.solve(4, looseCages, 2, 100000);
+    ok(looseRes.count === 2, 'solver detects multiple solutions on an ambiguous board');
 
     // Generate and verify uniqueness across all sizes (4..9) and all 4 difficulties
     const badGen = [];
     for (let n = 4; n <= 9; n++) {
       for (const diff of E.DIFFS) {
         const p = E.makePuzzle(n, diff, mulberry32(n * 1009 + diff.length * 53 + 7));
-        const res = E.solveDLX(n, p.cages, 2, 200000);
+        const res = E.solve(n, p.cages, 2, 200000);
         const solved = E.isSolved(n, p.solution, p.cages);
         if (res.count !== 1 || res.gaveUp || !solved) badGen.push(n + 'x' + n + '/' + diff);
         if (res.count === 1 && res.solutions[0].join(',') !== p.solution.join(',')) badGen.push(n + 'x' + n + '/' + diff + ':mismatch');

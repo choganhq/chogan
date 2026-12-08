@@ -193,42 +193,7 @@ function MathdokuEngineFactory() {
 
   var MIN_N = 4, MAX_N = 9;
   var DIFFS = ['easy', 'medium', 'hard', 'expert'];
-  var MAX_POLY = 5;
-
-  // Precompute all fixed polyominoes up to size 5, anchored at their first cell
-  // in row-major order (dr=0, dc=0), just like CageTypeGenerator.
-  var CAGE_TYPES = (function buildCageTypes() {
-    var bySize = [[], [], [], [], []];
-    var seen = {};
-    function norm(pts) {
-      var sorted = pts.slice().sort(function (a, b) { return a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]; });
-      var r0 = sorted[0][0], c0 = sorted[0][1];
-      var rel = sorted.map(function (p) { return [p[0] - r0, p[1] - c0]; });
-      var key = rel.map(function (p) { return p[0] + ',' + p[1]; }).join(';');
-      return { rel: rel, key: key };
-    }
-    var base = norm([[0, 0]]);
-    seen[base.key] = 1;
-    bySize[0].push(base.rel);
-    var dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-    for (var s = 1; s < MAX_POLY; s++) {
-      var prev = bySize[s - 1];
-      for (var i = 0; i < prev.length; i++) {
-        var shape = prev[i];
-        var occ = {};
-        for (var j = 0; j < shape.length; j++) occ[shape[j][0] + ',' + shape[j][1]] = 1;
-        for (var j2 = 0; j2 < shape.length; j2++) {
-          for (var d = 0; d < 4; d++) {
-            var nr = shape[j2][0] + dirs[d][0], nc = shape[j2][1] + dirs[d][1];
-            if (occ[nr + ',' + nc]) continue;
-            var cand = norm(shape.concat([[nr, nc]]));
-            if (!seen[cand.key]) { seen[cand.key] = 1; bySize[s].push(cand.rel); }
-          }
-        }
-      }
-    }
-    return bySize;
-  })();
+  var MAX_CAGE = 5;
 
   // Difficulty specifications: larger cages, more complex operations, and larger
   // arithmetic targets as difficulty increases.
@@ -406,196 +371,109 @@ function MathdokuEngineFactory() {
     return out;
   }
 
-  // Exact Cover solver using Knuth's Dancing Links (Algorithm X), modeled on MathDokuDLX.
-  function solveDLX(N, cages, limit, maxNodes) {
+  // Constraint-satisfaction backtracking solver using row/column bitmasks
+  // and minimum-remaining-values (MRV) cage selection.
+  function solve(N, cages, limit, maxNodes) {
     limit = limit || 2;
     maxNodes = maxNodes || 150000;
     var nCages = cages.length;
     var NN = N * N;
-    var nCols = nCages + 2 * NN;
 
-    // Gather permutations for every cage; abort early if any cage has 0 permutations.
     var cagePerms = new Array(nCages);
-    var totalMoves = 0;
+    var cageRows = new Array(nCages);
+    var cageCols = new Array(nCages);
     for (var ci = 0; ci < nCages; ci++) {
       var cg = cages[ci];
       var perms = cg._perms || cagePermutations(N, cg.cells, cg.op, cg.target, 0);
       if (!perms.length) return { count: 0, solutions: [], gaveUp: false };
       cagePerms[ci] = perms;
-      totalMoves += perms.length;
-    }
-
-    // Header 0 is root; 1..nCols are column headers.
-    var L = [0], R = [0], U = [0], D = [0], COL = [0], ROW = [0], SZ = [0];
-    for (var col = 1; col <= nCols; col++) {
-      L.push(col - 1); R.push(col + 1); U.push(col); D.push(col); COL.push(col); ROW.push(-1); SZ.push(0);
-    }
-    R[0] = 1; L[0] = nCols; R[nCols] = 0;
-
-    var moveCage = [];
-    var moveTuple = [];
-    var moveIdx = 0;
-
-    function addRow(cols, ci, tuple) {
-      var first = -1, prev = -1;
-      for (var i = 0; i < cols.length; i++) {
-        var c = cols[i];
-        var id = L.length;
-        var up = U[c];
-        L.push(prev < 0 ? id : prev);
-        R.push(first < 0 ? id : first);
-        U.push(up);
-        D.push(c);
-        COL.push(c);
-        ROW.push(moveIdx);
-        D[up] = id;
-        U[c] = id;
-        SZ[c]++;
-        if (first < 0) first = id;
-        else { R[prev] = id; L[first] = id; }
-        prev = id;
+      var rs = [], cs = [];
+      for (var j = 0; j < cg.cells.length; j++) {
+        rs.push((cg.cells[j] / N) | 0);
+        cs.push(cg.cells[j] % N);
       }
-      moveCage.push(ci);
-      moveTuple.push(tuple);
-      moveIdx++;
+      cageRows[ci] = rs;
+      cageCols[ci] = cs;
     }
 
-    for (var k = 0; k < nCages; k++) {
-      var cells = cages[k].cells;
-      var perms2 = cagePerms[k];
-      for (var p = 0; p < perms2.length; p++) {
-        var tup = perms2[p];
-        var cs = [k + 1];
-        for (var j = 0; j < cells.length; j++) {
-          var cell = cells[j], v = tup[j];
-          var r = (cell / N) | 0, c = cell % N;
-          cs.push(nCages + r * N + v);
-          cs.push(nCages + NN + c * N + v);
-        }
-        addRow(cs, k, tup);
-      }
-    }
-
-    function cover(c) {
-      R[L[c]] = R[c]; L[R[c]] = L[c];
-      for (var i = D[c]; i !== c; i = D[i]) {
-        for (var j = R[i]; j !== i; j = R[j]) {
-          U[D[j]] = U[j]; D[U[j]] = D[j]; SZ[COL[j]]--;
-        }
-      }
-    }
-    function uncover(c) {
-      for (var i = U[c]; i !== c; i = U[i]) {
-        for (var j = L[i]; j !== i; j = L[j]) {
-          SZ[COL[j]]++; U[D[j]] = j; D[U[j]] = j;
-        }
-      }
-      R[L[c]] = c; L[R[c]] = c;
-    }
-
-    var chosen = [];
+    var rowMask = new Array(N).fill(0);
+    var colMask = new Array(N).fill(0);
+    var cageDone = new Array(nCages).fill(0);
+    var grid = new Array(NN).fill(0);
     var solutions = [];
     var steps = 0;
     var gaveUp = false;
 
-    function search() {
+    function search(assigned) {
       if (solutions.length >= limit || gaveUp) return;
       if (++steps > maxNodes) { gaveUp = true; return; }
-      if (R[0] === 0) {
-        var grid = new Array(NN).fill(0);
-        for (var i = 0; i < chosen.length; i++) {
-          var m = chosen[i];
-          var cgCells = cages[moveCage[m]].cells;
-          var tup = moveTuple[m];
-          for (var j = 0; j < cgCells.length; j++) grid[cgCells[j]] = tup[j];
-        }
-        solutions.push(grid);
+      if (assigned === nCages) {
+        solutions.push(grid.slice());
         return;
       }
-      // Choose column with smallest size (MRV)
-      var best = R[0], bestSz = SZ[best];
-      if (bestSz > 1) {
-        for (var c = R[best]; c !== 0; c = R[c]) {
-          if (SZ[c] < bestSz) {
-            best = c; bestSz = SZ[c];
-            if (bestSz <= 1) break;
+
+      var bestCi = -1;
+      var bestCount = 1e9;
+      for (var i = 0; i < nCages; i++) {
+        if (cageDone[i]) continue;
+        var perms = cagePerms[i];
+        var rs = cageRows[i], cs = cageCols[i];
+        var k = rs.length;
+        var valid = 0;
+        for (var p = 0; p < perms.length; p++) {
+          var tup = perms[p];
+          var ok = true;
+          for (var j = 0; j < k; j++) {
+            if ((rowMask[rs[j]] | colMask[cs[j]]) & (1 << tup[j])) { ok = false; break; }
+          }
+          if (ok) {
+            valid++;
+            if (valid >= bestCount) break;
           }
         }
+        if (valid === 0) return;
+        if (valid < bestCount) {
+          bestCount = valid;
+          bestCi = i;
+          if (bestCount === 1) break;
+        }
       }
-      if (bestSz === 0) return;
-      cover(best);
-      for (var r = D[best]; r !== best; r = D[r]) {
-        chosen.push(ROW[r]);
-        for (var j2 = R[r]; j2 !== r; j2 = R[j2]) cover(COL[j2]);
-        search();
-        for (var j3 = L[r]; j3 !== r; j3 = L[j3]) uncover(COL[j3]);
-        chosen.pop();
+
+      var bPerms = cagePerms[bestCi];
+      var bCells = cages[bestCi].cells;
+      var bRows = cageRows[bestCi];
+      var bCols = cageCols[bestCi];
+      var bk = bCells.length;
+      cageDone[bestCi] = 1;
+
+      for (var p2 = 0; p2 < bPerms.length; p2++) {
+        var tup2 = bPerms[p2];
+        var ok2 = true;
+        for (var j2 = 0; j2 < bk; j2++) {
+          if ((rowMask[bRows[j2]] | colMask[bCols[j2]]) & (1 << tup2[j2])) { ok2 = false; break; }
+        }
+        if (!ok2) continue;
+        for (var j3 = 0; j3 < bk; j3++) {
+          var v = tup2[j3], bit = 1 << v;
+          grid[bCells[j3]] = v;
+          rowMask[bRows[j3]] |= bit;
+          colMask[bCols[j3]] |= bit;
+        }
+        search(assigned + 1);
+        for (var j4 = 0; j4 < bk; j4++) {
+          var bit2 = 1 << tup2[j4];
+          grid[bCells[j4]] = 0;
+          rowMask[bRows[j4]] &= ~bit2;
+          colMask[bCols[j4]] &= ~bit2;
+        }
         if (solutions.length >= limit || gaveUp) break;
       }
-      uncover(best);
+
+      cageDone[bestCi] = 0;
     }
 
-    search();
+    search(0);
     return { count: solutions.length, solutions: solutions, gaveUp: gaveUp };
-  }
-
-  // Check if placing a new cage creates a deadly row/col value overlap with an existing cage
-  // (ported from GridGenerator.hasOverlappingSubsetOfValuesInColumns / Rows).
-  function hasDeadlyOverlap(N, sol, cageOf, cells) {
-    var inNew = {}, rowCnt = new Array(N).fill(0), colCnt = new Array(N).fill(0);
-    for (var i = 0; i < cells.length; i++) {
-      var idx = cells[i], r = (idx / N) | 0, c = idx % N;
-      inNew[idx] = 1; rowCnt[r]++; colCnt[c]++;
-    }
-    // Check columns with > 1 cell in new cage
-    for (var nc = 0; nc < N; nc++) {
-      if (colCnt[nc] < 2) continue;
-      for (var oc = 0; oc < N; oc++) {
-        if (oc === nc) continue;
-        var checked = {};
-        for (var r1 = 0; r1 < N; r1++) {
-          if (!inNew[r1 * N + nc]) continue;
-          var cid = cageOf[r1 * N + oc];
-          if (cid < 0 || checked[cid]) continue;
-          checked[cid] = 1;
-          var vals = new Array(N + 1).fill(0);
-          for (var r2 = r1; r2 < N; r2++) {
-            if (inNew[r2 * N + nc] && cageOf[r2 * N + oc] === cid) {
-              vals[sol[r2 * N + oc]]++;
-              vals[sol[r2 * N + nc]]++;
-            }
-          }
-          var dup = 0;
-          for (var v = 1; v <= N; v++) if (vals[v] > 1) dup++;
-          if (dup > 1) return true;
-        }
-      }
-    }
-    // Check rows with > 1 cell in new cage
-    for (var nr = 0; nr < N; nr++) {
-      if (rowCnt[nr] < 2) continue;
-      for (var or = 0; or < N; or++) {
-        if (or === nr) continue;
-        var checkedR = {};
-        for (var c1 = 0; c1 < N; c1++) {
-          if (!inNew[nr * N + c1]) continue;
-          var cidR = cageOf[or * N + c1];
-          if (cidR < 0 || checkedR[cidR]) continue;
-          checkedR[cidR] = 1;
-          var valsR = new Array(N + 1).fill(0);
-          for (var c2 = c1; c2 < N; c2++) {
-            if (inNew[nr * N + c2] && cageOf[or * N + c2] === cidR) {
-              valsR[sol[or * N + c2]]++;
-              valsR[sol[nr * N + c2]]++;
-            }
-          }
-          var dupR = 0;
-          for (var v2 = 1; v2 <= N; v2++) if (valsR[v2] > 1) dupR++;
-          if (dupR > 1) return true;
-        }
-      }
-    }
-    return false;
   }
 
   function assignArithmetic(vals, rnd, spec) {
@@ -627,61 +505,98 @@ function MathdokuEngineFactory() {
     return { op: '+', target: sum };
   }
 
+  // Partition the N x N grid into connected cages by randomized region growth.
   function buildCages(N, sol, rnd, spec) {
     var NN = N * N;
-    var maxSz = Math.min(spec.maxCage, N <= 4 ? 3 : MAX_POLY);
+    var maxSz = Math.min(spec.maxCage, N <= 4 ? 3 : MAX_CAGE);
     var maxSingles = spec.maxSingles(N);
 
-    // Pool of non-single shapes up to maxSz
-    var pool = [];
-    for (var s = 1; s < maxSz; s++) {
-      for (var i = 0; i < CAGE_TYPES[s].length; i++) pool.push(CAGE_TYPES[s][i]);
+    function neighbors(idx) {
+      var r = (idx / N) | 0, c = idx % N, out = [];
+      if (r > 0) out.push(idx - N);
+      if (r < N - 1) out.push(idx + N);
+      if (c > 0) out.push(idx - 1);
+      if (c < N - 1) out.push(idx + 1);
+      return out;
     }
 
-    for (var tries = 0; tries < 16; tries++) {
+    for (var tries = 0; tries < 24; tries++) {
       var cageOf = new Array(NN).fill(-1);
-      var cages = [];
-      var singles = 0;
-      var failed = false;
+      var groups = [];
+      var order = [];
+      for (var i = 0; i < NN; i++) order.push(i);
+      shuffle(order, rnd);
 
-      for (var idx = 0; idx < NN; idx++) {
-        if (cageOf[idx] >= 0) continue;
-        var r0 = (idx / N) | 0, c0 = idx % N;
-        var order = pool.slice();
-        shuffle(order, rnd);
-        var placed = null;
+      for (var oi = 0; oi < NN; oi++) {
+        var seed = order[oi];
+        if (cageOf[seed] >= 0) continue;
+        var gid = groups.length;
+        var targetSz = maxSz <= 2 ? 2 : (2 + Math.floor(rnd() * (maxSz - 1)));
+        var cells = [seed];
+        cageOf[seed] = gid;
 
-        for (var o = 0; o < order.length; o++) {
-          var shape = order[o];
-          var cells = [];
-          var ok = true;
-          for (var p = 0; p < shape.length; p++) {
-            var rr = r0 + shape[p][0], cc = c0 + shape[p][1];
-            if (rr < 0 || rr >= N || cc < 0 || cc >= N) { ok = false; break; }
-            var ci = rr * N + cc;
-            if (cageOf[ci] >= 0) { ok = false; break; }
-            cells.push(ci);
+        while (cells.length < targetSz) {
+          var frontier = [];
+          var seen = {};
+          for (var ci = 0; ci < cells.length; ci++) {
+            var nbs = neighbors(cells[ci]);
+            for (var ni = 0; ni < nbs.length; ni++) {
+              var nb = nbs[ni];
+              if (cageOf[nb] < 0 && !seen[nb]) { seen[nb] = 1; frontier.push(nb); }
+            }
           }
-          if (!ok) continue;
-          if (hasDeadlyOverlap(N, sol, cageOf, cells)) continue;
-          cells.sort(function (a, b) { return a - b; });
-          var vals = cells.map(function (c) { return sol[c]; });
-          var ar = assignArithmetic(vals, rnd, spec);
-          var perms = cagePermutations(N, cells, ar.op, ar.target, spec.maxPerms);
-          if (perms.length > spec.maxPerms) continue;
-          placed = { id: cages.length, cells: cells, op: ar.op, target: ar.target, _perms: perms };
-          break;
+          if (!frontier.length) break;
+          var pick = frontier[Math.floor(rnd() * frontier.length)];
+          cells.push(pick);
+          cageOf[pick] = gid;
         }
-
-        if (!placed) {
-          singles++;
-          if (singles > maxSingles) { failed = true; break; }
-          placed = { id: cages.length, cells: [idx], op: '', target: sol[idx], _perms: [[sol[idx]]] };
-        }
-        cages.push(placed);
-        for (var m = 0; m < placed.cells.length; m++) cageOf[placed.cells[m]] = placed.id;
+        groups.push(cells);
       }
 
+      // Merge excess single-cell regions into adjacent cages below maxSz.
+      var singles = 0;
+      for (var g0 = 0; g0 < groups.length; g0++) if (groups[g0].length === 1) singles++;
+      if (singles > maxSingles) {
+        for (var g1 = 0; g1 < groups.length && singles > maxSingles; g1++) {
+          if (!groups[g1] || groups[g1].length !== 1) continue;
+          var cell = groups[g1][0];
+          var nbs2 = neighbors(cell);
+          var cands = [];
+          for (var ni2 = 0; ni2 < nbs2.length; ni2++) {
+            var nbGid = cageOf[nbs2[ni2]];
+            if (nbGid !== g1 && groups[nbGid] && groups[nbGid].length < maxSz) cands.push(nbGid);
+          }
+          if (cands.length) {
+            var dest = cands[Math.floor(rnd() * cands.length)];
+            groups[dest].push(cell);
+            cageOf[cell] = dest;
+            groups[g1] = null;
+            singles--;
+          }
+        }
+      }
+      if (singles > maxSingles) continue;
+
+      var cages = [];
+      var failed = false;
+      for (var g2 = 0; g2 < groups.length; g2++) {
+        var grp = groups[g2];
+        if (!grp) continue;
+        grp.sort(function (a, b) { return a - b; });
+        var vals = grp.map(function (c) { return sol[c]; });
+        var ar = assignArithmetic(vals, rnd, spec);
+        var perms = cagePermutations(N, grp, ar.op, ar.target, spec.maxPerms);
+        if (perms.length > spec.maxPerms && grp.length >= 3 && ar.op === '+' && spec.w3.mul > 0) {
+          var prod = 1;
+          for (var pi = 0; pi < vals.length; pi++) prod *= vals[pi];
+          if (prod <= spec.maxResult) {
+            var altPerms = cagePermutations(N, grp, '*', prod, spec.maxPerms);
+            if (altPerms.length <= spec.maxPerms) { ar = { op: '*', target: prod }; perms = altPerms; }
+          }
+        }
+        if (perms.length > spec.maxPerms) { failed = true; break; }
+        cages.push({ id: cages.length, cells: grp, op: ar.op, target: ar.target, _perms: perms });
+      }
       if (!failed) return cages;
     }
     return null;
@@ -697,7 +612,7 @@ function MathdokuEngineFactory() {
       var sol = generateLatin(N, rnd);
       var cages = buildCages(N, sol, rnd, spec);
       if (!cages) continue;
-      var res = solveDLX(N, cages, 2, 120000);
+      var res = solve(N, cages, 2, 120000);
       if (res.count === 1 && !res.gaveUp) {
         return {
           n: N,
@@ -709,8 +624,8 @@ function MathdokuEngineFactory() {
         };
       }
       // If a puzzle has 2 solutions, split one cage where the two solutions differ
-      // (turning one cell into a single-cell clue) if we've tried a few times.
-      if (attempt >= 12 && res.count === 2 && !res.gaveUp) {
+      // (turning one cell into a single-cell clue) after a few direct attempts.
+      if (attempt >= 8 && res.count === 2 && !res.gaveUp) {
         var s0 = res.solutions[0], s1 = res.solutions[1];
         var fixed = refineToUnique(N, sol, cages, s0, s1, rnd);
         if (fixed) {
@@ -758,7 +673,7 @@ function MathdokuEngineFactory() {
         cur[ci] = { cells: rest, op: op, target: tgt };
         cur.push({ cells: [pick], op: '', target: sol[pick] });
       }
-      var r2 = solveDLX(N, cur, 2, 120000);
+      var r2 = solve(N, cur, 2, 120000);
       if (r2.count === 1 && !r2.gaveUp) return cur;
       if (r2.count !== 2 || r2.gaveUp) return null;
       s0 = r2.solutions[0]; s1 = r2.solutions[1];
@@ -898,9 +813,9 @@ function MathdokuEngineFactory() {
   }
 
   var api = {
-    MIN_N: MIN_N, MAX_N: MAX_N, DIFFS: DIFFS, SPECS: SPECS, CAGE_TYPES: CAGE_TYPES, OP_SYM: OP_SYM,
+    MIN_N: MIN_N, MAX_N: MAX_N, DIFFS: DIFFS, SPECS: SPECS, OP_SYM: OP_SYM,
     generateLatin: generateLatin, evalCage: evalCage, cagePermutations: cagePermutations,
-    solveDLX: solveDLX, makePuzzle: makePuzzle,
+    solve: solve, makePuzzle: makePuzzle,
     conflicts: conflicts, cageConflicts: cageConflicts, wrongCells: wrongCells,
     candidates: candidates, isSolved: isSolved, formatClue: formatClue, validSave: validSave
   };
