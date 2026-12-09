@@ -13,7 +13,8 @@ export default {
   "el": "Σουντόκου",
   "zh": "数独",
   "de": "Sudoku",
-  "es": "Sudoku"
+  "es": "Sudoku",
+  "ca": "Sudoku"
  },
  "chess": {
   "fa": "شطرنج",
@@ -28,7 +29,8 @@ export default {
   "el": "Σκάκι",
   "zh": "国际象棋",
   "de": "Schach",
-  "es": "Ajedrez"
+  "es": "Ajedrez",
+  "ca": "Escacs"
  },
  "backgammon": {
   "fa": "تخته‌نرد",
@@ -43,7 +45,8 @@ export default {
   "el": "Τάβλι",
   "zh": "双陆棋",
   "de": "Backgammon",
-  "es": "Backgammon"
+  "es": "Backgammon",
+  "ca": "Backgammon"
  },
  "hokm": {
   "fa": "حکم",
@@ -58,7 +61,8 @@ export default {
   "el": "Χοκμ",
   "zh": "霍克姆",
   "de": "Hokm",
-  "es": "Hokm"
+  "es": "Hokm",
+  "ca": "Hokm"
  },
  "pasur": {
   "fa": "پاسور",
@@ -73,7 +77,8 @@ export default {
   "el": "Πασούρ",
   "zh": "帕苏尔",
   "de": "Pasur",
-  "es": "Pasur"
+  "es": "Pasur",
+  "ca": "Pasur"
  },
  "mahjong": {
   "fa": "ماهجونگ",
@@ -88,7 +93,8 @@ export default {
   "el": "Μαχτζόνγκ",
   "zh": "麻将接龙",
   "de": "Mahjong",
-  "es": "Mahjong"
+  "es": "Mahjong",
+  "ca": "Mahjong"
  },
  "minesweeper": {
   "fa": "مین‌روب",
@@ -103,7 +109,8 @@ export default {
   "el": "Ναρκαλιευτής",
   "zh": "扫雷",
   "de": "Minesweeper",
-  "es": "Buscaminas"
+  "es": "Buscaminas",
+  "ca": "Pescamines"
  },
  "nonogram": {
   "fa": "نونوگرام",
@@ -118,7 +125,8 @@ export default {
   "el": "Νονόγραμμα",
   "zh": "数织",
   "de": "Nonogramm",
-  "es": "Nonograma"
+  "es": "Nonograma",
+  "ca": "Nonograma"
  },
  "checkers": {
   "fa": "چکرز",
@@ -133,7 +141,8 @@ export default {
   "el": "Ντάμα",
   "zh": "西洋跳棋",
   "de": "Dame",
-  "es": "Damas"
+  "es": "Damas",
+  "ca": "Dames"
  },
  "ludo": {
   "fa": "منچ",
@@ -148,7 +157,8 @@ export default {
   "el": "Γκρινιάρης",
   "zh": "飞行棋",
   "de": "Ludo",
-  "es": "Ludo"
+  "es": "Ludo",
+  "ca": "Parxís"
  },
  "eightball": {
   "fa": "بیلیارد",
@@ -163,7 +173,8 @@ export default {
   "el": "Μπάλα 8",
   "zh": "八球",
   "de": "8-Ball",
-  "es": "Bola 8"
+  "es": "Bola 8",
+  "ca": "Bola 8"
  },
  "snooker": {
   "fa": "اسنوکر",
@@ -178,7 +189,8 @@ export default {
   "el": "Σνούκερ",
   "zh": "斯诺克",
   "de": "Snooker",
-  "es": "Snooker"
+  "es": "Snooker",
+  "ca": "Snooker"
  },
  "blackjack": {
   "fa": "بیست‌ویک",
@@ -193,7 +205,8 @@ export default {
   "el": "Εικοσιένα",
   "zh": "二十一点",
   "de": "Blackjack",
-  "es": "Blackjack"
+  "es": "Blackjack",
+  "ca": "Blackjack"
  },
  "klondike": {
   "fa": "سالیتر",
@@ -208,7 +221,8 @@ export default {
   "el": "Κλοντάικ",
   "zh": "克朗代克",
   "de": "Klondike",
-  "es": "Solitario"
+  "es": "Solitario",
+  "ca": "Solitari"
  },
  "spider": {
   "fa": "عنکبوت",
@@ -223,7 +237,8 @@ export default {
   "el": "Αράχνη",
   "zh": "蜘蛛纸牌",
   "de": "Spider",
-  "es": "Spider"
+  "es": "Spider",
+  "ca": "Spider"
  },
  "tower-defence": {
   "fa": "دفاع از برج",
@@ -238,7 +253,8 @@ export default {
   "el": "Άμυνα πύργων",
   "zh": "塔防",
   "de": "Turm­verteidigung",
-  "es": "Defensa de torres"
+  "es": "Defensa de torres",
+  "ca": "Defensa de torres"
  },
  "blockdrop": {
   "fa": "بلوک‌ریز",
@@ -253,7 +269,8 @@ export default {
   "el": "Πτώση κύβων",
   "zh": "落块",
   "de": "Blocksturz",
-  "es": "Lluvia de bloques"
+  "es": "Lluvia de bloques",
+  "ca": "Pluja de blocs"
  },
  "gomoku": {
   "fa": "گوموکو",
@@ -268,7 +285,8 @@ export default {
   "el": "Γκομόκου",
   "zh": "五子棋",
   "de": "Gomoku",
-  "es": "Gomoku"
+  "es": "Gomoku",
+  "ca": "Gomoku"
  },
  "go": {
   "fa": "گو",
@@ -283,7 +301,8 @@ export default {
   "el": "Γκο",
   "zh": "围棋",
   "de": "Go",
-  "es": "Go"
+  "es": "Go",
+  "ca": "Go"
  },
  "airhockey": {
   "fa": "ایرهاکی",
@@ -298,7 +317,8 @@ export default {
   "el": "Χόκεϊ αέρα",
   "zh": "桌上冰球",
   "de": "Airhockey",
-  "es": "Air hockey"
+  "es": "Air hockey",
+  "ca": "Air hockey"
  },
  "pingpong": {
   "fa": "پینگ‌پنگ",
@@ -313,7 +333,8 @@ export default {
   "el": "Πινγκ πονγκ",
   "zh": "乒乓球",
   "de": "Pingpong",
-  "es": "Ping-pong"
+  "es": "Ping-pong",
+  "ca": "Ping-pong"
  },
  "wayout": {
   "fa": "راه دررو",
@@ -328,7 +349,8 @@ export default {
   "el": "Έξοδος",
   "zh": "出路",
   "de": "Ausweg",
-  "es": "Salida"
+  "es": "Salida",
+  "ca": "Sortida"
  },
  "jigsaw": {
   "fa": "جورچین",
@@ -343,7 +365,8 @@ export default {
   "el": "Παζλ",
   "zh": "拼图",
   "de": "Puzzle",
-  "es": "Rompecabezas"
+  "es": "Rompecabezas",
+  "ca": "Trencaclosques"
  },
  "mancala": {
   "fa": "منقله",
@@ -358,6 +381,7 @@ export default {
   "el": "Μανκάλα",
   "zh": "播棋",
   "de": "Mancala",
-  "es": "Mancala"
+  "es": "Mancala",
+  "ca": "Mancala"
  }
 };

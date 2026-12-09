@@ -89,7 +89,7 @@ module.exports = function (T) {
 
     const ach = core.split('\n').filter((l) => /^\s*\{ id: '[^']+',.*den: '/.test(l));
     ok(ach.length > 200, 'awards read (' + ach.length + ')');
-    const noIt = ach.filter((l) => !/ dpt: '[^']+', it: '[^']+', dit: '[^']+'(, el: '[^']+', del: '[^']+')? \},?$/.test(l)).map((l) => l.match(/id: '([^']+)'/)[1]);
+    const noIt = ach.filter((l) => !/ dpt: '[^']+', it: '[^']+', dit: '[^']+'(, el: '[^']+', del: '[^']+')?(, ca: '[^']+', dca: '[^']+')? \},?$/.test(l)).map((l) => l.match(/id: '([^']+)'/)[1]);
     ok(!noIt.length, 'every award has an Italian title and description' + (noIt.length ? ' (' + noIt.slice(0, 8).join(',') + ')' : ''));
     const itTitles = ach.map((l) => (l.match(/ it: '([^']+)'/) || [])[1]).filter(Boolean);
     ok(new Set(itTitles).size === itTitles.length, 'no two awards share an Italian title');

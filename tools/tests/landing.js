@@ -108,7 +108,7 @@ module.exports = function (T) {
       ok(meta(/name="twitter:title" content="([^"]+)"/) === meta(/<title>([^<]+)<\/title>/) && /twitter:card" content="summary_large_image"/.test(body), l + ': twitter title and the large card');
       ok(body.includes('og:image" content="https://playchogan.com/og/' + l + '.png"') && body.includes('twitter:image" content="https://playchogan.com/og/' + l + '.png"') && /og:image:width" content="1200"/.test(body) && /og:image:height" content="630"/.test(body) && /og:image:alt" content="[^"]+"/.test(body), l + ': a 1200x630 card with alt text');
       const alts = [...body.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => m[1] + ' ' + abs(m[2]));
-      ok(alts.length === 14 && alts.includes('x-default /') && alts.includes('en /en/') && R.CODES.every((c) => alts.includes(c + ' /' + c + '/')), l + ': the full hreflang set, reciprocal, x-default is /');
+      ok(alts.length === 15 && alts.includes('x-default /') && alts.includes('en /en/') && R.CODES.every((c) => alts.includes(c + ' /' + c + '/')), l + ': the full hreflang set, reciprocal, x-default is /');
       const ld = JSON.parse(meta(/<script type="application\/ld\+json">(.*?)<\/script>/s));
       const app = ld['@graph'].find((n) => n['@type'] === 'SoftwareApplication');
       ok(app.inLanguage === l && app.url === 'https://playchogan.com/' + l + '/' && ld['@graph'].some((n) => n['@type'] === 'Organization') && ld['@graph'].some((n) => n['@type'] === 'WebSite') && !/aggregateRating|ratingValue/.test(JSON.stringify(ld)), l + ': JSON-LD in its own language with Organization and WebSite and no invented rating');
@@ -139,15 +139,15 @@ module.exports = function (T) {
     // --- sitemap
     const sm = fs.readFileSync(path.join(pub, 'sitemap.xml'), 'utf8');
     const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    ok(locs.length === 14 && locs[0] === 'https://playchogan.com/' && R.CODES.every((c) => locs.includes('https://playchogan.com/' + c + '/')), 'the sitemap lists / and every language page');
-    ok((sm.match(/<xhtml:link /g) || []).length === 196 && !locs.some((u) => /\/(fa|es|de|pl|fr|ar|hi|zh|ru|pt|it|el)$/.test(u)), 'each sitemap entry carries all fourteen alternates in the same form as the pages');
+    ok(locs.length === 15 && locs[0] === 'https://playchogan.com/' && R.CODES.every((c) => locs.includes('https://playchogan.com/' + c + '/')), 'the sitemap lists / and every language page');
+    ok((sm.match(/<xhtml:link /g) || []).length === 225 && !locs.some((u) => /\/(fa|es|de|pl|fr|ar|hi|zh|ru|pt|it|el|ca)$/.test(u)), 'each sitemap entry carries all fifteen alternates in the same form as the pages');
 
     // --- files
     const FILES = [...fs.readFileSync(path.join(dir, 'index.js'), 'utf8').matchAll(/'(\/[^']+\.(?:png|svg|ico|woff2|txt|xml))'/g)].map((m) => m[1])
       .concat(Object.values((await load('shots-data.js')).default).flat().flatMap((s) => Object.values(s)));
     ok(FILES.length >= 20 && FILES.every((f) => fs.existsSync(path.join(pub, f))), 'every file the Worker lists exists in public/ (' + FILES.length + ')');
     ok(fs.readdirSync(path.join(pub, 'shots')).length === 48, 'public/shots holds exactly the 48 listed WebP files, no leftover PNG');
-    const refs = [...html.matchAll(/(?:src|href)="(\/[^"/][^"]*)"/g)].map((m) => m[1]).filter((f) => !/^\/(fa|en|zh|de|es|pl|fr|ar|hi|ru|pt|it|el)\/$/.test(f));
+    const refs = [...html.matchAll(/(?:src|href)="(\/[^"/][^"]*)"/g)].map((m) => m[1]).filter((f) => !/^\/(fa|en|zh|de|es|pl|fr|ar|hi|ru|pt|it|el|ca)\/$/.test(f));
     ok(refs.length > 0 && refs.every((f) => FILES.includes(f)), 'every local file the page uses is one the Worker serves');
     for (const f of R.CODES) {
       const png = fs.readFileSync(path.join(pub, 'og', f + '.png'));

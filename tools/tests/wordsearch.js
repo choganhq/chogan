@@ -62,7 +62,7 @@ module.exports = function (T) {
     // eight directions, skipping a run that lies wholly inside one placed word (GRAPE, ХЛЕБ).
     const RUDE = {
       en: 'RAPE POO TIT ASS DIE PORN', fa: 'گه کس کون کیر شاش', ar: 'زب خرا عرص كس', zh: '乌龟 屎',
-      de: 'SAU FICK', es: 'CACA TETA PENE', pt: 'CU ROLA TETA', it: 'CULO FIGA', el: 'ΚΩΛΟ ΣΚΑΤΑ', fr: 'CON CUL PINE', ru: 'ЕБ БЛЯ ХЕР ХУЙ', pl: 'DUPA CHUJ', hi: 'गधा चोद'
+      de: 'SAU FICK', es: 'CACA TETA PENE', pt: 'CU ROLA TETA', it: 'CULO FIGA', el: 'ΚΩΛΟ ΣΚΑΤΑ', ca: 'CACA MERDA PUTA', fr: 'CON CUL PINE', ru: 'ЕБ БЛЯ ХЕР ХУЙ', pl: 'DUPA CHUJ', hi: 'गधा चोद'
     };
     const ALL8 = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]];
     const rude = (l, n, grid, words) => {

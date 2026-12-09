@@ -134,7 +134,7 @@ module.exports = function (T) {
 
     // strings: board label and komi follow the size in every language
     const S = strings(html);
-    ok(LOCALE_CODES.length === 13 && LOCALE_CODES.every((l) => S[l]), 'the page has strings for all thirteen languages');
+    ok(LOCALE_CODES.length === 14 && LOCALE_CODES.every((l) => S[l]), 'the page has strings for all fourteen languages');
     for (const l of LOCALE_CODES) {
       const t = S[l] || {};
       ok(/\{n\}/.test(t.boardLabel || '') && !/9×9|۹×۹/.test(t.boardLabel || ''), l + ': the board label takes the size, not a fixed 9×9');

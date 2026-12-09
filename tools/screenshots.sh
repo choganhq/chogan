@@ -95,7 +95,7 @@ shot() {
 TODAY=$(date +%Y-%m-%d)
 # LANGS picks some languages, e.g. LANGS=pl for a new store listing without
 # re-shooting (and re-committing) every other one
-LANGS="${LANGS:-fa en zh de es pl fr ar hi ru pt it el}"
+LANGS="${LANGS:-fa en zh de es pl fr ar hi ru pt it el ca}"
 for lang in $LANGS; do
   mkdir -p "$OUT/$lang"
   # the menu, then one game of each kind (cards, table physics, a neon arcade game,
@@ -145,6 +145,7 @@ copy_to ru-RU ru
 copy_to pt-BR pt
 copy_to it-IT it
 copy_to el-GR el
+copy_to ca ca
 mkdir -p fastlane/metadata/android/en-US/images
 "$CHROME" "${QUIET[@]}" --headless --disable-gpu --no-sandbox --hide-scrollbars --virtual-time-budget=5000 \
   --window-size=1024,500 --screenshot="fastlane/metadata/android/en-US/images/featureGraphic.png" \

@@ -10,7 +10,7 @@ module.exports = function (T) {
     // stubs so old code fails each check instead of ending the group early
     const E = Object.assign({ rowsFor: () => [], layoutPref: () => '', LATIN: [] }, loadEngine('wordfall', 'WordfallEngineFactory'));
     ok(E.rowsFor('en', 'azerty').length === 3 && E.layoutPref('azerty') === 'azerty', 'the engine offers the rows of a layout');
-    const LATIN = ['en', 'pl', 'fr', 'de', 'es', 'pt', 'it'], OTHER = ['fa', 'ar', 'ru', 'el'];
+    const LATIN = ['en', 'pl', 'fr', 'de', 'es', 'pt', 'it', 'ca'], OTHER = ['fa', 'ar', 'ru', 'el'];
     const LAYOUTS = ['qwerty', 'azerty', 'qwertz'];
     ok(Array.isArray(E.LATIN) && E.LATIN.slice().sort().join() === LATIN.slice().sort().join(), 'the Latin alphabets are en pl fr de es pt it');
     let ran = 0;
@@ -29,7 +29,7 @@ module.exports = function (T) {
         if (missing.length) bad.push(a + '/' + l + ' words without a key: ' + missing.slice(0, 3));
       }
     }
-    ok(ran === 44 && !bad.length, 'every alphabet keeps all its letters, once each, under every layout (' + ran + ' combinations)' + (bad.length ? ': ' + bad.slice(0, 5).join('; ') : ''));
+    ok(ran === 48 && !bad.length, 'every alphabet keeps all its letters, once each, under every layout (' + ran + ' combinations)' + (bad.length ? ': ' + bad.slice(0, 5).join('; ') : ''));
 
     const r = (a, l) => E.rowsFor(a, l).join('|');
     ok(r('en', 'azerty') === 'azertyuiop|qsdfghjklm|wxcvbn', 'English words with AZERTY draw the French rows');
