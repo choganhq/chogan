@@ -199,6 +199,14 @@
   .md-swatch:focus-visible { outline: 3px solid var(--c-text-dim); outline-offset: 2px; }
   .md-swatch[aria-pressed="true"]:focus-visible { outline-color: var(--c-text); outline-style: double; outline-width: 4px; }
   .md-theme-name { font-size: var(--fs-sm); color: var(--c-text-dim); }
+  .md-ops { display: flex; flex-wrap: wrap; gap: 8px; }
+  .md-op {
+    min-width: 48px; min-height: 44px; padding: 0 10px; cursor: pointer; border-radius: 10px;
+    border: 2px solid var(--c-line); background: var(--c-surface); color: var(--c-text);
+    font: inherit; font-size: 20px; font-weight: 800; touch-action: manipulation;
+  }
+  .md-op[aria-pressed="true"] { background: var(--game); border-color: var(--game); color: #fff; }
+  .md-op:focus-visible { outline: 3px solid var(--c-text-dim); outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -484,6 +492,28 @@ function MathdokuEngineFactory() {
     }
   };
 
+  // The player may keep only some of the four operations (#1532). Weights of the difficulty
+  // stay; a chosen operation the difficulty never uses (Easy has no product) gets a weight
+  // of its own. Cages of three or more cells need a sum or a product, so without either the
+  // cages stay pairs. ops === undefined or a full list gives the difficulty's own spec.
+  var ALL_OPS = ['+', '-', '*', '/'];
+  function specFor(difficulty, ops) {
+    var base = SPECS[difficulty] || SPECS.medium;
+    if (!Array.isArray(ops)) return base;
+    var chosen = ALL_OPS.filter(function (o) { return ops.indexOf(o) >= 0; });
+    if (!chosen.length || chosen.length === ALL_OPS.length) return base;
+    var spec = {};
+    Object.keys(base).forEach(function (k) { spec[k] = base[k]; });
+    spec.ops = {};
+    chosen.forEach(function (o) { spec.ops[o] = base.ops[o] || 3; });
+    if (!spec.ops['+'] && !spec.ops['*']) spec.maxCage = 2;
+    // Easy has no product clues, so its limit is zero: a product-only board could not be made
+    if (spec.ops['*'] && !spec.maxProduct) spec.maxProduct = 216;
+    // few pairs divide evenly, so division alone needs many more one-cell cages
+    if (!spec.ops['+'] && !spec.ops['-'] && !spec.ops['*']) spec.singles = 0.45;
+    return spec;
+  }
+
   function assignArithmetic(vals, rnd, spec) {
     if (vals.length === 1) return { op: '', target: vals[0] };
     var legal = [], total = 0;
@@ -493,6 +523,8 @@ function MathdokuEngineFactory() {
       total += spec.ops[op];
       legal.push({ op: op, target: target, upTo: total });
     });
+    // a cage none of the chosen operations fits: the layout is thrown away and drawn again
+    if (!legal.length) return null;
     var roll = rnd() * total, i = 0;
     while (i < legal.length - 1 && roll >= legal[i].upTo) i++;
     return { op: legal[i].op, target: legal[i].target };
@@ -578,6 +610,7 @@ function MathdokuEngineFactory() {
         grp.sort(function (a, b) { return a - b; });
         var vals = grp.map(function (c) { return sol[c]; });
         var ar = assignArithmetic(vals, rnd, spec);
+        if (!ar) { failed = true; break; }
         var perms = cagePermutations(N, grp, ar.op, ar.target, spec.maxPerms);
         // a long sum fits too many fillings; the same cells as a product are often tighter
         if (perms.length > spec.maxPerms && ar.op === '+' && spec.ops['*']) {
@@ -608,8 +641,8 @@ function MathdokuEngineFactory() {
 
   // One attempt at a puzzle with a proven unique solution, or null. The page calls this once
   // per turn of the event loop, so a slow 9×9 never freezes it.
-  function tryPuzzle(N, difficulty, rnd, attempt) {
-    var spec = SPECS[difficulty] || SPECS.medium;
+  function tryPuzzle(N, difficulty, rnd, attempt, ops) {
+    var spec = specFor(difficulty, ops);
     var sol = generateLatin(N, rnd);
     var cages = buildCages(N, sol, rnd, spec);
     if (!cages) return null;
@@ -617,7 +650,8 @@ function MathdokuEngineFactory() {
     if (res.gaveUp) return null;
     if (res.count === 1) return asPuzzle(N, difficulty, sol, cages);
     // After a few fresh layouts, split a cage where two solutions differ instead.
-    if (attempt < 8 || res.count !== 2) return null;
+    // the repair writes sums, so it is not used when the player left addition out
+    if (attempt < 8 || res.count !== 2 || !spec.ops['+']) return null;
     var fixed = refineToUnique(N, sol, cages, res.solutions[0], res.solutions[1], rnd);
     return fixed ? asPuzzle(N, difficulty, sol, fixed) : null;
   }
@@ -810,7 +844,7 @@ function MathdokuEngineFactory() {
   var api = {
     MIN_N: MIN_N, MAX_N: MAX_N, DIFFS: DIFFS, SPECS: SPECS, OP_SYM: OP_SYM,
     generateLatin: generateLatin, evalCage: evalCage, cagePermutations: cagePermutations,
-    solve: solve, assignArithmetic: assignArithmetic, tryPuzzle: tryPuzzle, makePuzzle: makePuzzle, isInt: isInt,
+    solve: solve, specFor: specFor, ALL_OPS: ALL_OPS, assignArithmetic: assignArithmetic, tryPuzzle: tryPuzzle, makePuzzle: makePuzzle, isInt: isInt,
     conflicts: conflicts, cageConflicts: cageConflicts, wrongCells: wrongCells,
     candidates: candidates, isSolved: isSolved, formatClue: formatClue, validSave: validSave
   };
@@ -844,6 +878,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: 'اندازه‌ی جدول', solvedIn: 'در {t} حل شد', noMoreEmpty: 'خانه‌ی خالی نمانده',
         dailyMathdoku: 'مث‌دوکوی روزانه',
         making: 'در حال ساختن جدول…',
+        operations: 'عمل‌ها', opsHint: 'برای معمای بعدی اعمال می‌شود', opsFallback: 'با این عمل‌ها معمایی به این اندازه ساخته نشد؛ این یکی با هر چهار عمل است',
         thLabel: 'رنگ جدول', thDefault: 'پیش‌فرض', thPaper: 'کاغذی', thContrast: 'پرکنتراست', thSage: 'مریم‌گلی', thOcean: 'اقیانوس', thNight: 'شب',
         tutTitle0: 'اولین حرکت', tutText0: 'روی یک خانه‌ی خالی بزن، بعد عددی را که آنجا می‌نشیند از پایین انتخاب کن.',
         tutTitle1: 'جدول لاتین', tutText1: 'در هر سطر و هر ستون، اعداد یک تا اندازه‌ی جدول دقیقاً یک بار می‌آیند.',
@@ -857,6 +892,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: 'Board size', solvedIn: 'Solved in {t}', noMoreEmpty: 'No empty cells left',
         dailyMathdoku: 'Daily Mathdoku',
         making: 'Making a puzzle…',
+        operations: 'Operations', opsHint: 'Used from the next puzzle', opsFallback: 'These operations cannot make a board this size, so this puzzle uses all four',
         thLabel: 'Board colours', thDefault: 'Default', thPaper: 'Paper', thContrast: 'High contrast', thSage: 'Sage', thOcean: 'Ocean', thNight: 'Night',
         tutTitle0: 'Your first move', tutText0: 'Tap an empty cell, then tap the digit that belongs there on the number pad.',
         tutTitle1: 'Rows and columns', tutText1: 'Every row and column must contain each digit from one to the board size exactly once.',
@@ -870,6 +906,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: 'Rozmiar planszy', solvedIn: 'Rozwiązano w czasie: {t}', noMoreEmpty: 'Brak wolnych pól',
         dailyMathdoku: 'Codzienne Mathdoku',
         making: 'Tworzenie łamigłówki…',
+        operations: 'Działania', opsHint: 'Obowiązuje od następnej łamigłówki', opsFallback: 'Z tych działań nie da się zrobić planszy tego rozmiaru, więc ta łamigłówka używa wszystkich czterech',
         thLabel: 'Kolory planszy', thDefault: 'Domyślne', thPaper: 'Papier', thContrast: 'Wysoki kontrast', thSage: 'Szałwia', thOcean: 'Ocean', thNight: 'Noc',
         tutTitle0: 'Pierwszy ruch', tutText0: 'Dotknij pustego pola, a potem wybierz pasującą cyfrę na klawiaturze.',
         tutTitle1: 'Wiersze i kolumny', tutText1: 'Każdy wiersz i każda kolumna musi zawierać cyfry od jeden do rozmiaru planszy dokładnie raz.',
@@ -883,6 +920,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: 'Taille de la grille', solvedIn: 'Résolu en {t}', noMoreEmpty: 'Plus aucune case vide',
         dailyMathdoku: 'Mathdoku du jour',
         making: 'Création de la grille…',
+        operations: 'Opérations', opsHint: 'S’applique au prochain puzzle', opsFallback: 'Ces opérations ne permettent pas une grille de cette taille ; ce puzzle utilise les quatre',
         thLabel: 'Couleurs de la grille', thDefault: 'Par défaut', thPaper: 'Papier', thContrast: 'Contraste élevé', thSage: 'Sauge', thOcean: 'Océan', thNight: 'Nuit',
         tutTitle0: 'Ton premier coup', tutText0: 'Touche une case vide, puis choisis sur le pavé le chiffre qui va là.',
         tutTitle1: 'Lignes et colonnes', tutText1: 'Chaque ligne et chaque colonne doit contenir chaque chiffre de un à la taille de la grille une seule fois.',
@@ -896,6 +934,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: 'حجم اللوحة', solvedIn: 'حُلّ في {t}', noMoreEmpty: 'لم تبق خانات فارغة',
         dailyMathdoku: 'ماثدوكو اليوم',
         making: 'يجري إنشاء اللغز…',
+        operations: 'العمليات', opsHint: 'تُطبَّق من اللغز التالي', opsFallback: 'لا يمكن بهذه العمليات بناء لوحة بهذا الحجم، لذا يستخدم هذا اللغز العمليات الأربع',
         thLabel: 'ألوان اللوحة', thDefault: 'الافتراضي', thPaper: 'ورقي', thContrast: 'تباين عالٍ', thSage: 'ميرمية', thOcean: 'محيطي', thNight: 'ليلي',
         tutTitle0: 'حركتك الأولى', tutText0: 'المس خانة فارغة، ثم المس الرقم المناسب لها في لوحة الأرقام.',
         tutTitle1: 'الصفوف والأعمدة', tutText1: 'يجب أن يحوي كل صف وعمود الأرقام من واحد إلى حجم اللوحة مرة واحدة بالضبط.',
@@ -909,6 +948,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: 'बोर्ड का आकार', solvedIn: '{t} में हल किया', noMoreEmpty: 'कोई ख़ाली खाना नहीं बचा',
         dailyMathdoku: 'रोज़ का मैथडोकू',
         making: 'पहेली बन रही है…',
+        operations: 'संक्रियाएँ', opsHint: 'अगली पहेली से लागू होगा', opsFallback: 'इन संक्रियाओं से इस आकार का बोर्ड नहीं बन सका, इसलिए यह पहेली चारों का उपयोग करती है',
         thLabel: 'बोर्ड के रंग', thDefault: 'डिफ़ॉल्ट', thPaper: 'काग़ज़ी', thContrast: 'ज़्यादा कंट्रास्ट', thSage: 'सेज', thOcean: 'सागर', thNight: 'रात',
         tutTitle0: 'आपकी पहली चाल', tutText0: 'कोई खाली खाना छुएँ, फिर अंक-पट्टी से वहाँ आने वाला अंक चुनें।',
         tutTitle1: 'पंक्तियाँ और स्तंभ', tutText1: 'हर पंक्ति और स्तंभ में एक से बोर्ड के आकार तक हर अंक ठीक एक बार होना चाहिए।',
@@ -922,6 +962,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: 'Размер поля', solvedIn: 'Решено за {t}', noMoreEmpty: 'Пустых клеток не осталось',
         dailyMathdoku: 'Матдоку дня',
         making: 'Создаём головоломку…',
+        operations: 'Действия', opsHint: 'Применится к следующей головоломке', opsFallback: 'Из этих действий нельзя составить поле такого размера, поэтому в этой головоломке все четыре',
         thLabel: 'Цвета поля', thDefault: 'Обычные', thPaper: 'Бумага', thContrast: 'Высокий контраст', thSage: 'Шалфей', thOcean: 'Океан', thNight: 'Ночь',
         tutTitle0: 'Первый ход', tutText0: 'Коснитесь пустой клетки, затем выберите нужную цифру на панели.',
         tutTitle1: 'Ряды и столбцы', tutText1: 'В каждом ряду и столбце должны быть все цифры от единицы до размера поля ровно по одному разу.',
@@ -935,6 +976,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: 'Tamanho do tabuleiro', solvedIn: 'Resolvido em {t}', noMoreEmpty: 'Não há mais células vazias',
         dailyMathdoku: 'Mathdoku do dia',
         making: 'Criando o quebra-cabeça…',
+        operations: 'Operações', opsHint: 'Vale a partir do próximo quebra-cabeça', opsFallback: 'Estas operações não formam um tabuleiro deste tamanho; este quebra-cabeça usa as quatro',
         thLabel: 'Cores do tabuleiro', thDefault: 'Padrão', thPaper: 'Papel', thContrast: 'Alto contraste', thSage: 'Sálvia', thOcean: 'Oceano', thNight: 'Noite',
         tutTitle0: 'Sua primeira jogada', tutText0: 'Toque em uma célula vazia e depois no número que vai ali no teclado.',
         tutTitle1: 'Linhas e colunas', tutText1: 'Cada linha e coluna deve conter cada número de um até o tamanho do tabuleiro exatamente uma vez.',
@@ -948,6 +990,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: 'Dimensione griglia', solvedIn: 'Risolto in {t}', noMoreEmpty: 'Nessuna casella vuota rimasta',
         dailyMathdoku: 'Mathdoku del giorno',
         making: 'Creazione dello schema…',
+        operations: 'Operazioni', opsHint: 'Vale dal prossimo puzzle', opsFallback: 'Con queste operazioni non si può fare una griglia di questa misura: questo puzzle usa tutte e quattro',
         thLabel: 'Colori della griglia', thDefault: 'Predefinito', thPaper: 'Carta', thContrast: 'Contrasto alto', thSage: 'Salvia', thOcean: 'Oceano', thNight: 'Notte',
         tutTitle0: 'La tua prima mossa', tutText0: 'Tocca una casella vuota, poi tocca sul tastierino la cifra che ci va.',
         tutTitle1: 'Righe e colonne', tutText1: 'Ogni riga e colonna deve contenere ogni cifra da uno alla dimensione della griglia esattamente una volta.',
@@ -961,6 +1004,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: 'Μέγεθος ταμπλό', solvedIn: 'Λύθηκε σε {t}', noMoreEmpty: 'Δεν έμειναν άδεια κελιά',
         dailyMathdoku: 'Ημερήσιο Μαθντόκου',
         making: 'Δημιουργία του παζλ…',
+        operations: 'Πράξεις', opsHint: 'Ισχύει από το επόμενο παζλ', opsFallback: 'Με αυτές τις πράξεις δεν γίνεται ταμπλό αυτού του μεγέθους, οπότε αυτό το παζλ χρησιμοποιεί και τις τέσσερις',
         thLabel: 'Χρώματα ταμπλό', thDefault: 'Προεπιλογή', thPaper: 'Χαρτί', thContrast: 'Υψηλή αντίθεση', thSage: 'Φασκόμηλο', thOcean: 'Ωκεανός', thNight: 'Νύχτα',
         tutTitle0: 'Η πρώτη σου κίνηση', tutText0: 'Πάτα ένα άδειο κελί και μετά τον αριθμό που ανήκει εκεί στο πληκτρολόγιο.',
         tutTitle1: 'Γραμμές και στήλες', tutText1: 'Κάθε γραμμή και στήλη πρέπει να περιέχει κάθε αριθμό από το ένα ως το μέγεθος του ταμπλό ακριβώς μία φορά.',
@@ -974,6 +1018,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: '棋盘大小', solvedIn: '用时 {t} 解开', noMoreEmpty: '没有空格了',
         dailyMathdoku: '每日算独',
         making: '正在出题…',
+        operations: '运算', opsHint: '从下一题开始生效', opsFallback: '这些运算无法生成这个尺寸的盘面，所以这一题使用全部四种运算',
         thLabel: '盘面颜色', thDefault: '默认', thPaper: '纸张', thContrast: '高对比度', thSage: '鼠尾草', thOcean: '海洋', thNight: '夜间',
         tutTitle0: '第一步', tutText0: '点一个空格，再在数字键上点应该填在那里的数字。',
         tutTitle1: '行与列', tutText1: '每一行和每一列都必须包含从一到盘面大小的每个数字各一次。',
@@ -987,6 +1032,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: 'Brettgröße', solvedIn: 'Gelöst in {t}', noMoreEmpty: 'Keine leeren Felder mehr',
         dailyMathdoku: 'Tages-Mathdoku',
         making: 'Rätsel wird erstellt…',
+        operations: 'Rechenarten', opsHint: 'Gilt ab dem nächsten Rätsel', opsFallback: 'Mit diesen Rechenarten lässt sich kein Brett dieser Größe bilden; dieses Rätsel nutzt alle vier',
         thLabel: 'Farben des Gitters', thDefault: 'Standard', thPaper: 'Papier', thContrast: 'Hoher Kontrast', thSage: 'Salbei', thOcean: 'Ozean', thNight: 'Nacht',
         tutTitle0: 'Dein erster Zug', tutText0: 'Tippe auf ein leeres Feld und dann im Ziffernfeld auf die passende Zahl.',
         tutTitle1: 'Zeilen und Spalten', tutText1: 'Jede Zeile und jede Spalte muss jede Ziffer von eins bis zur Brettgröße genau einmal enthalten.',
@@ -1000,6 +1046,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
         boardSize: 'Tamaño del tablero', solvedIn: 'Resuelto en {t}', noMoreEmpty: 'No quedan casillas vacías',
         dailyMathdoku: 'Mathdoku diario',
         making: 'Creando el acertijo…',
+        operations: 'Operaciones', opsHint: 'Vale desde el próximo acertijo', opsFallback: 'Con estas operaciones no se puede armar un tablero de este tamaño; este acertijo usa las cuatro',
         thLabel: 'Colores del tablero', thDefault: 'Predeterminado', thPaper: 'Papel', thContrast: 'Alto contraste', thSage: 'Salvia', thOcean: 'Océano', thNight: 'Noche',
         tutTitle0: 'Tu primera jugada', tutText0: 'Toca una casilla vacía y luego, en el teclado, el número que va ahí.',
         tutTitle1: 'Filas y columnas', tutText1: 'Cada fila y cada columna debe contener cada número del uno al tamaño del tablero exactamente una vez.',
@@ -1035,6 +1082,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
     return 'default';
   }
 
+  // The operations the player keeps for new puzzles (#1532); anything unreadable means all four.
+  function opsOf(p) {
+    var got = p && Array.isArray(p.ops) ? E.ALL_OPS.filter(function (o) { return p.ops.indexOf(o) >= 0; }) : [];
+    return got.length ? got : E.ALL_OPS.slice();
+  }
+
   // Stored settings may be old or damaged; every field is read on its own.
   function cleanPrefs(p) {
     p = p && typeof p === 'object' ? p : {};
@@ -1044,6 +1097,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
       size: E.isInt(p.size, E.MIN_N, E.MAX_N) ? p.size : 6,
       highlight: p.highlight === 'digit' ? 'digit' : 'peers',
       autoNotes: p.autoNotes === true,
+      ops: opsOf(p),
       boardTheme: themeOf(p)
     };
   }
@@ -1054,19 +1108,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
   // One attempt per turn of the event loop: a large expert board can take many, and doing
   // them all at once froze the page under the player's finger. While a puzzle is being made
   // every way of starting another, or of changing the old one, is closed.
+  var FALLBACK_AFTER = 120;
   function newGame(size, difficulty, seedRng, daily, then) {
     if (making) return;
     making = true;
     var n = Math.max(E.MIN_N, Math.min(E.MAX_N, size || 6));
     var rnd = seedRng || function () { return Math.random(); };
     var attempt = 0;
+    // The daily puzzle is the same for everyone, so it always uses all four operations.
+    var ops = daily || prefs.ops.length === E.ALL_OPS.length ? null : prefs.ops;
+    var fellBack = false;
     stopTimer();
     showBusy(n, difficulty, daily || null);
     // the first wait is long enough for the busy board to be painted
     setTimeout(function step() {
-      var p = E.tryPuzzle(n, difficulty, rnd, attempt++);
+      // some choices cannot make a board of this size (division alone on 5x5): after a
+      // while the puzzle is made with all four and the player is told, instead of waiting for ever
+      if (ops && attempt === FALLBACK_AFTER) { ops = null; fellBack = true; }
+      var p = E.tryPuzzle(n, difficulty, rnd, attempt++, ops);
       if (!p) { setTimeout(step, 0); return; }
       making = false;
+      if (fellBack) C.ui.toast({ icon: 'info', title: C.t('opsFallback') });
       wrap.removeAttribute('data-busy');
       deal(p, daily || null);
       if (!document.hidden) startTimer();
@@ -1723,6 +1785,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
           hlSeg()
         ]),
         settingRow('autoNotes', 'autoNotes'),
+        opsRow(),
         clearRow(),
         themeRow()
       ])],
@@ -1749,6 +1812,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = MathdokuEn
     paint();
     save();
     return true;
+  }
+
+  function opsRow() {
+    var box = el('div', { class: 'md-ops', role: 'group', 'aria-label': C.t('operations') });
+    E.ALL_OPS.forEach(function (op) {
+      var b = el('button', { class: 'md-op', type: 'button', 'data-md-op': op, 'aria-pressed': prefs.ops.indexOf(op) >= 0 ? 'true' : 'false', text: E.OP_SYM[op] });
+      b.addEventListener('click', function () {
+        var on = prefs.ops.indexOf(op) >= 0;
+        // at least one stays: a board with no operation cannot be made
+        if (on && prefs.ops.length === 1) { C.feedback('bad'); return; }
+        prefs.ops = E.ALL_OPS.filter(function (o) { return o === op ? !on : prefs.ops.indexOf(o) >= 0; });
+        ctx.store.set('prefs', prefs);
+        b.setAttribute('aria-pressed', on ? 'false' : 'true');
+        C.feedback('select');
+      });
+      box.appendChild(b);
+    });
+    return el('div', { class: 'ch-item md-theme-item' }, [
+      el('div', { class: 'ch-item__label', text: C.t('operations') }), box,
+      el('div', { class: 'md-theme-name', text: C.t('opsHint') })
+    ]);
   }
 
   function clearRow() {

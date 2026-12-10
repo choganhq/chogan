@@ -256,6 +256,38 @@ module.exports = function (T) {
     });
   }
 
+  function testMathdokuOpsPage() {
+    head('Mathdoku: the page uses the kept operations (#1532)');
+    const withOps = (ops) => ({ prefs: { showErrors: true, difficulty: 'medium', size: 6, ops } });
+    const opsOf = (g) => [...new Set(g.state().cages.map((c) => c.op).filter(Boolean))].sort().join('');
+    check('a new puzzle uses only the kept operations', () => {
+      const g = boot({ store: withOps(['+', '*']) });
+      g.flush();
+      const used = opsOf(g);
+      return used.length > 0 && /^[*+]+$/.test(used);
+    });
+    check('unreadable or empty choices mean all four, never a board with no operation', () => {
+      return [[], 'x', null, ['?'], { 0: '+' }].every((bad) => {
+        const g = boot({ store: withOps(bad) });
+        g.flush();
+        return !!g.state() && g.state().cages.some((c) => c.op);
+      });
+    });
+    check('a choice that cannot make the board still ends with a puzzle (all four are used)', () => {
+      const g = boot({ store: { prefs: { showErrors: true, difficulty: 'medium', size: 6, ops: ['/'] } } });
+      g.flush(60000);
+      return !!g.state() && g.state().cages.some((c) => c.op && c.op !== '/');
+    });
+    check('the daily puzzle ignores the choice', () => {
+      const day = '2026-12-08';
+      const plain = boot({ store: PREFS, search: '?daily=' + day });
+      plain.flush();
+      const kept = boot({ store: { prefs: Object.assign({}, PREFS.prefs, { ops: ['+'] }) }, search: '?daily=' + day });
+      kept.flush();
+      return !!kept.state() && JSON.stringify(plain.state().cages) === JSON.stringify(kept.state().cages);
+    });
+  }
+
   function testMathdokuSaves() {
     head('Mathdoku: a broken save');
     const E = loadEngine('mathdoku', 'MathdokuEngineFactory');
@@ -429,5 +461,5 @@ module.exports = function (T) {
     ok(ms() < 6000, 'Mathdoku tests finish in under 6s (' + ms() + 'ms)');
   }
 
-  return { testMathdoku, testMathdokuOperators, testMathdokuUndo, testMathdokuGeneration, testMathdokuDaily, testMathdokuSaves };
+  return { testMathdoku, testMathdokuOperators, testMathdokuUndo, testMathdokuGeneration, testMathdokuDaily, testMathdokuOpsPage, testMathdokuSaves };
 };
