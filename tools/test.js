@@ -12857,7 +12857,7 @@ function testModalFocus() {
     line.indexOf('focusPrimary') < line.indexOf("'.ch-modal__actions button'"),
     'a dialog that asks for it focuses its primary action first');
   ok(/label: o\.againLabel \|\| Chogan\.t\('again'\), kind: 'primary'/.test(core), 'Again (or the game\'s own label for it) is the primary action of the game-over dialog');
-  ok(/actions: actions,\s*focusPrimary: true,\s*dismissable: false,\s*closeButton: true,\s*onClose: function \(via\) \{ if \(via !== 'action'\) \{ showResultBtn\(\); showAfterBar\(o\); \} \}/.test(core),
+  ok(/actions: actions,\s*settleMs: 450,\s*focusPrimary: true,\s*dismissable: false,\s*closeButton: true,\s*onClose: function \(via\) \{ if \(via !== 'action'\) \{ showResultBtn\(\); showAfterBar\(o\); \} \}/.test(core),
     'the game-over dialog asks for it');
   // #306: closing the result with X left Way Out on an empty board with no way on
   const bar = (core.match(/function showAfterBar\(o\) \{[\s\S]*?\n    \}\n/) || [''])[0];
