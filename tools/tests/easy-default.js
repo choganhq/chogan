@@ -25,6 +25,7 @@ module.exports = function (T) {
     sudoku: 'puzzle difficulty, no opponent',
     mathdoku: 'puzzle difficulty, no opponent',
     tilebox: 'puzzle difficulty, no opponent',
+    hanoi: 'puzzle size, no opponent',
     territories: 'puzzle difficulty, no opponent; newcomers start on Easy through firstLevel (#1465)',
     watersort: 'puzzle size, no opponent',
     wayout: 'countdown length (Easy/Hard/Hardest), not an opponent level (#1505)',

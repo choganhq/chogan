@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>برج هانوی — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .hn-wrap > .ch-fit { --fit-ar: 1.5; }
+  .ch-fit > .hn-box { position: relative; aspect-ratio: var(--fit-ar); }
+  /* a tap is read on pointerdown; touch-action keeps the browser from waiting for a double-tap zoom */
+  .hn-svg { width: 100%; height: 100%; display: block; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; border-radius: var(--r-lg); box-shadow: var(--sh-2); cursor: pointer; outline: none; }
+  .hn-bg { fill: var(--c-surface-2); }
+  .hn-goal { fill: var(--game-soft, var(--c-accent-soft)); }
+  .hn-peg { fill: var(--c-text); fill-opacity: .45; }
+  .hn-base { fill: var(--c-text); fill-opacity: .6; }
+  /* every disc gets an outline of the text colour, so a pale disc on a light page and a dark one on a dark page still read as discs */
+  .hn-disc { stroke: var(--c-text); stroke-opacity: .45; stroke-width: 1.5; }
+  .hn-num { font: 800 13px/1 var(--font, system-ui, sans-serif); pointer-events: none; }
+  .hn-cursor { fill: none; stroke: var(--c-text); stroke-width: 3; stroke-dasharray: 6 5; }
+  .hn-hint { fill: none; stroke: var(--c-text); stroke-width: 4; animation: hn-pulse 1.1s ease-in-out infinite; }
+  @keyframes hn-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+  .hn-win { animation: hn-pop .5s ease-out; transform-box: fill-box; transform-origin: center; }
+  @keyframes hn-pop { 40% { transform: scale(1.08); } }
+  @media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .hn-hint, :root:not([data-motion="on"]) .hn-win { animation: none; } }
+  :root[data-motion="off"] .hn-hint, :root[data-motion="off"] .hn-win { animation: none; }
+  .hn-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; min-height: 36px; }
+  .hn-goaltxt { text-align: center; font-weight: 700; color: var(--c-text-dim); }
+  .hn-info { display: flex; justify-content: center; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; font-weight: 700;
+    color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
+  /* the line under the board keeps its room, so nothing jumps when a message appears */
+  .hn-msg { display: flex; justify-content: center; align-items: center; text-align: center; min-height: 48px; font-weight: 700; color: var(--c-text-dim); }
+  .hn-msg.is-bad { color: var(--c-bad); }
+  .hn-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
+  .hn-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0;
+    border-radius: var(--r-md, 12px); background: var(--c-surface); color: var(--c-text); box-shadow: var(--sh-1); font: inherit; font-size: .78rem; cursor: pointer; }
+  .hn-tool:active { transform: scale(.94); }
+  .hn-tool svg { width: 20px; height: 20px; }
+  @container game (min-aspect-ratio: 5 / 4) {
+    .hn-wrap.ch-split > .ch-side { justify-content: safe center; gap: var(--s-2); }
+  }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+
+<script>
+/* ==== ENGINE START ==== */
+function HanoiEngineFactory() {
+  'use strict';
+  // Three pegs, 0 to 2; the tower starts on peg 0 and has to end on peg 2.
+  // A peg is an array of disc sizes from the bottom up; size 1 is the smallest disc.
+  var PEGS = 3, GOAL = 2, MIN_N = 3, MAX_N = 7, MAX_HIST = 600;
+
+  function optimal(n) { return Math.pow(2, n) - 1; }
+  function isInt(v, lo, hi) { return typeof v === 'number' && v % 1 === 0 && v >= lo && v <= hi; }
+  function topOf(S, p) { var a = S.pegs[p]; return a.length ? a[a.length - 1] : 0; }
+
+  function startPegs(n) {
+    var a = [], i;
+    for (i = n; i >= 1; i--) a.push(i);
+    return [a, [], []];
+  }
+  function newGame(n) {
+    n = isInt(n, MIN_N, MAX_N) ? n : MIN_N;
+    return { n: n, pegs: startPegs(n), moves: 0, hist: [], hints: 0, opt: optimal(n) };
+  }
+
+  // A disc may go to an empty peg or onto a larger disc, never onto a smaller one
+  function canMove(S, from, to) {
+    if (!isInt(from, 0, PEGS - 1) || !isInt(to, 0, PEGS - 1) || from === to) return false;
+    var d = topOf(S, from);
+    if (!d) return false;
+    var t = topOf(S, to);
+    return t === 0 || d < t;
+  }
+  function move(S, from, to) {
+    if (!canMove(S, from, to)) return false;
+    S.pegs[to].push(S.pegs[from].pop());
+    S.moves++;
+    S.hist.push([from, to]);
+    if (S.hist.length > MAX_HIST) S.hist.shift();
+    return true;
+  }
+  // Undo takes the last move back and does not count: a slip you undo is not a wasted move
+  function undo(S) {
+    if (!S.hist.length) return false;
+    var m = S.hist.pop();
+    S.pegs[m[0]].push(S.pegs[m[1]].pop());
+    S.moves = Math.max(0, S.moves - 1);
+    return true;
+  }
+  function restart(S) {
+    if (!S.moves && !S.hist.length) return false;
+    S.pegs = startPegs(S.n); S.moves = 0; S.hist = []; S.hints = 0;
+    return true;
+  }
+  function solved(S) { return S.pegs[GOAL].length === S.n; }
+
+  // The shortest way to the goal peg from any legal position: the biggest disc that is
+  // not yet home waits for everything smaller to clear to the spare peg, then it moves.
+  function plan(pegs, n) {
+    var p = pegs.map(function (a) { return a.slice(); }), out = [];
+    function where(k) { for (var i = 0; i < PEGS; i++) if (p[i].indexOf(k) >= 0) return i; return -1; }
+    function go(k, to) {
+      if (k < 1) return;
+      var f = where(k);
+      if (f === to) { go(k - 1, to); return; }
+      var spare = 3 - f - to; // pegs 0, 1, 2 sum to 3
+      go(k - 1, spare);
+      p[to].push(p[f].pop());
+      out.push([f, to]);
+      go(k - 1, to);
+    }
+    go(n, GOAL);
+    return out;
+  }
+  function hint(S) {
+    if (solved(S)) return null;
+    var pl = plan(S.pegs, S.n);
+    return pl.length ? { from: pl[0][0], to: pl[0][1], left: pl.length } : null;
+  }
+  // Three stars for the fewest possible moves, two for up to half as many again
+  function stars(S) { return S.moves <= S.opt ? 3 : S.moves <= Math.ceil(S.opt * 1.5) ? 2 : 1; }
+
+  // A save is trusted only when it is a real position: sizes 1..n each once, every peg
+  // strictly smaller upwards. Anything else (an old shape, hand-edited data) starts a new game.
+  function valid(S) {
+    if (!S || typeof S !== 'object' || !isInt(S.n, MIN_N, MAX_N) || S.opt !== optimal(S.n)) return false;
+    if (!Array.isArray(S.pegs) || S.pegs.length !== PEGS || !isInt(S.moves, 0, 1e7) || !isInt(S.hints, 0, 1e7)) return false;
+    if (!Array.isArray(S.hist) || S.hist.length > MAX_HIST || S.hist.length > S.moves) return false;
+    var seen = {}, count = 0, i, j;
+    for (i = 0; i < PEGS; i++) {
+      var a = S.pegs[i];
+      if (!Array.isArray(a)) return false;
+      for (j = 0; j < a.length; j++) {
+        if (!isInt(a[j], 1, S.n) || seen[a[j]]) return false;
+        if (j && a[j] >= a[j - 1]) return false;
+        seen[a[j]] = 1; count++;
+      }
+    }
+    if (count !== S.n) return false;
+    for (i = 0; i < S.hist.length; i++) {
+      var m = S.hist[i];
+      if (!Array.isArray(m) || m.length !== 2 || !isInt(m[0], 0, PEGS - 1) || !isInt(m[1], 0, PEGS - 1) || m[0] === m[1]) return false;
+    }
+    // undo walks the history backwards, so the last move must have ended on a peg that holds a disc
+    return !S.hist.length || S.pegs[S.hist[S.hist.length - 1][1]].length > 0;
+  }
+
+  var api = { PEGS: PEGS, GOAL: GOAL, MIN_N: MIN_N, MAX_N: MAX_N, optimal: optimal, newGame: newGame, canMove: canMove, move: move,
+    undo: undo, restart: restart, solved: solved, plan: plan, hint: hint, stars: stars, valid: valid };
+  if (typeof self !== 'undefined') self.HanoiEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = HanoiEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = HanoiEngineFactory();
+  var ACCENT = '#514503';
+  C.boot({});
+  var ctx = C.game({
+    id: 'hanoi',
+    name: { fa: 'برج هانوی', en: 'Tower of Hanoi', zh: '汉诺塔', de: 'Türme von Hanoi', es: 'Torres de Hanói', pl: 'Wieża Hanoi', fr: 'Tours de Hanoï', ar: 'برج هانوي', hi: 'हनोई की मीनार', ru: 'Ханойская башня', pt: 'Torre de Hanói', it: 'Torre di Hanoi', el: 'Πύργοι του Ανόι', ca: 'Torres de Hanoi' },
+    accent: ACCENT,
+    mood: 'menu',
+    strings: {
+      fa: {
+        hnBoard: 'سه میله',
+        hnPeg: 'میله‌ی {n}',
+        hnMoves: 'حرکت',
+        hnFewest: 'کمترین حرکت ممکن',
+        hnDiscs: 'تعداد دیسک',
+        hnWon: 'برج جابه‌جا شد!',
+        hnHinted: 'دیسک بالای میله‌ی {a} را به میله‌ی {b} ببر (دست‌کم {n} حرکت مانده)',
+        hnTooBig: 'دیسک بزرگ‌تر روی کوچک‌تر نمی‌نشیند',
+        hnLifted: 'حالا روی میله‌ای بزن که می‌خواهی دیسک را رویش بگذاری',
+        hnGoalTxt: 'کل برج را به میله‌ی سمت راست ببر',
+        hnHintsLbl: 'راهنمایی‌ها',
+        hnRules: 'همه‌ی دیسک‌ها را یکی‌یکی از میله‌ی چپ به میله‌ی راست ببر. روی یک میله بزن تا دیسک بالایش بلند شود، بعد روی میله‌ی دیگر بزن تا بگذاری‌اش. دیسک بزرگ‌تر هرگز نباید روی دیسک کوچک‌تر بنشیند. با n دیسک، کمترین تعداد حرکت ممکن ۲ⁿ − ۱ است.',
+        hnMovePeg: 'انتخاب میله',
+        hnPickKey: 'برداشتن / گذاشتن',
+        hnJumpKey: 'رفتن به میله‌ی ۱، ۲ یا ۳',
+        tutTitle1: 'برج را جابه‌جا کن',
+        tutText1: 'روی یک میله بزن تا دیسک بالایش بلند شود، بعد روی میله‌ی دیگر بزن تا بگذاری‌اش. کل برج باید روی میله‌ی راست تمام شود.',
+        tutTitle2: 'فقط یک قانون',
+        tutText2: 'دیسک بزرگ‌تر هرگز روی کوچک‌تر نمی‌نشیند. با n دیسک، کمترین حرکت ممکن ۲ⁿ − ۱ است.'
+      },
+      en: {
+        hnBoard: 'The three pegs',
+        hnPeg: 'Peg {n}',
+        hnMoves: 'Moves',
+        hnFewest: 'Fewest possible',
+        hnDiscs: 'Discs',
+        hnWon: 'Tower moved!',
+        hnHinted: 'Move the top disc from peg {a} to peg {b} ({n} moves left at least)',
+        hnTooBig: 'A bigger disc can’t go on a smaller one',
+        hnLifted: 'Now tap the peg to put it down on',
+        hnGoalTxt: 'Move the whole tower to the right peg',
+        hnHintsLbl: 'Hints',
+        hnRules: 'Move all the discs one at a time from the left peg to the right peg. Tap a peg to lift its top disc, then tap another peg to put it down. A bigger disc may never lie on a smaller one. With n discs the fewest possible number of moves is 2ⁿ − 1.',
+        hnMovePeg: 'Choose a peg',
+        hnPickKey: 'Lift / put down',
+        hnJumpKey: 'Go to peg 1, 2 or 3',
+        tutTitle1: 'Move the tower',
+        tutText1: 'Tap a peg to lift its top disc, then tap another peg to put it down. The whole stack has to end up on the right peg.',
+        tutTitle2: 'One rule',
+        tutText2: 'A bigger disc may never sit on a smaller one. With n discs the fewest possible number of moves is 2ⁿ − 1.'
+      },
+      zh: {
+        hnBoard: '三根柱子',
+        hnPeg: '第 {n} 根柱子',
+        hnMoves: '步数',
+        hnFewest: '最少步数',
+        hnDiscs: '圆盘数',
+        hnWon: '塔移好了！',
+        hnHinted: '把第 {a} 根柱子顶上的圆盘移到第 {b} 根（至少还要 {n} 步）',
+        hnTooBig: '大圆盘不能放在小圆盘上',
+        hnLifted: '现在点一根柱子把圆盘放下',
+        hnGoalTxt: '把整座塔移到右边的柱子上',
+        hnHintsLbl: '提示',
+        hnRules: '把所有圆盘一个一个从左柱移到右柱。点一根柱子拿起它最上面的圆盘，再点另一根柱子放下。大圆盘不能压在小圆盘上。n 个圆盘最少需要 2ⁿ − 1 步。',
+        hnMovePeg: '选择柱子',
+        hnPickKey: '拿起 / 放下',
+        hnJumpKey: '跳到第 1、2、3 根',
+        tutTitle1: '移动这座塔',
+        tutText1: '点一根柱子拿起最上面的圆盘，再点另一根柱子放下。整叠圆盘最后要都在右边的柱子上。',
+        tutTitle2: '只有一条规则',
+        tutText2: '大圆盘不能放在小圆盘上。n 个圆盘最少需要 2ⁿ − 1 步。'
+      },
+      de: {
+        hnBoard: 'Die drei Stäbe',
+        hnPeg: 'Stab {n}',
+        hnMoves: 'Züge',
+        hnFewest: 'Wenigstmögliche',
+        hnDiscs: 'Scheiben',
+        hnWon: 'Turm umgezogen!',
+        hnHinted: 'Setze die oberste Scheibe von Stab {a} auf Stab {b} (noch mindestens {n} Züge)',
+        hnTooBig: 'Eine größere Scheibe darf nicht auf eine kleinere',
+        hnLifted: 'Tippe jetzt den Stab, auf den sie soll',
+        hnGoalTxt: 'Bring den ganzen Turm auf den rechten Stab',
+        hnHintsLbl: 'Tipps',
+        hnRules: 'Bringe alle Scheiben einzeln vom linken auf den rechten Stab. Tippe einen Stab, um seine oberste Scheibe zu heben, und einen anderen, um sie abzulegen. Eine größere Scheibe darf nie auf einer kleineren liegen. Mit n Scheiben sind mindestens 2ⁿ − 1 Züge nötig.',
+        hnMovePeg: 'Stab wählen',
+        hnPickKey: 'Heben / Ablegen',
+        hnJumpKey: 'Zu Stab 1, 2 oder 3',
+        tutTitle1: 'Versetze den Turm',
+        tutText1: 'Tippe einen Stab, um die oberste Scheibe zu heben, dann einen anderen, um sie abzulegen. Der ganze Stapel muss auf dem rechten Stab landen.',
+        tutTitle2: 'Eine Regel',
+        tutText2: 'Eine größere Scheibe darf nie auf einer kleineren liegen. Mit n Scheiben sind mindestens 2ⁿ − 1 Züge nötig.'
+      },
+      es: {
+        hnBoard: 'Las tres varillas',
+        hnPeg: 'Varilla {n}',
+        hnMoves: 'Movimientos',
+        hnFewest: 'Mínimo posible',
+        hnDiscs: 'Discos',
+        hnWon: '¡Torre movida!',
+        hnHinted: 'Mueve el disco de arriba de la varilla {a} a la {b} (faltan al menos {n} movimientos)',
+        hnTooBig: 'Un disco grande no puede ir sobre uno pequeño',
+        hnLifted: 'Ahora toca la varilla donde lo dejarás',
+        hnGoalTxt: 'Lleva toda la torre a la varilla de la derecha',
+        hnHintsLbl: 'Pistas',
+        hnRules: 'Lleva todos los discos, de uno en uno, de la varilla izquierda a la derecha. Toca una varilla para levantar su disco de arriba y otra para dejarlo. Un disco grande nunca puede ir sobre uno pequeño. Con n discos, el mínimo posible es de 2ⁿ − 1 movimientos.',
+        hnMovePeg: 'Elegir varilla',
+        hnPickKey: 'Levantar / dejar',
+        hnJumpKey: 'Ir a la varilla 1, 2 o 3',
+        tutTitle1: 'Mueve la torre',
+        tutText1: 'Toca una varilla para levantar su disco de arriba y otra para dejarlo. Toda la pila debe acabar en la varilla de la derecha.',
+        tutTitle2: 'Una sola regla',
+        tutText2: 'Un disco grande nunca puede ir sobre uno pequeño. Con n discos, el mínimo es de 2ⁿ − 1 movimientos.'
+      },
+      pl: {
+        hnBoard: 'Trzy paliki',
+        hnPeg: 'Palik {n}',
+        hnMoves: 'Ruchy',
+        hnFewest: 'Najmniej możliwych',
+        hnDiscs: 'Krążki',
+        hnWon: 'Wieża przeniesiona!',
+        hnHinted: 'Przenieś górny krążek z palika {a} na palik {b} (zostało co najmniej {n} ruchów)',
+        hnTooBig: 'Większy krążek nie może leżeć na mniejszym',
+        hnLifted: 'Teraz dotknij palika, na którym go położysz',
+        hnGoalTxt: 'Przenieś całą wieżę na prawy palik',
+        hnHintsLbl: 'Podpowiedzi',
+        hnRules: 'Przenieś wszystkie krążki, po jednym, z lewego palika na prawy. Dotknij palika, by podnieść jego górny krążek, i innego, by go odłożyć. Większy krążek nigdy nie może leżeć na mniejszym. Przy n krążkach najmniejsza liczba ruchów to 2ⁿ − 1.',
+        hnMovePeg: 'Wybierz palik',
+        hnPickKey: 'Podnieś / odłóż',
+        hnJumpKey: 'Idź do palika 1, 2 lub 3',
+        tutTitle1: 'Przenieś wieżę',
+        tutText1: 'Dotknij palika, by podnieść górny krążek, potem innego, by go odłożyć. Cały stos musi wylądować na prawym paliku.',
+        tutTitle2: 'Jedna zasada',
+        tutText2: 'Większy krążek nigdy nie leży na mniejszym. Przy n krążkach najmniej ruchów to 2ⁿ − 1.'
+      },
+      fr: {
+        hnBoard: 'Les trois tiges',
+        hnPeg: 'Tige {n}',
+        hnMoves: 'Coups',
+        hnFewest: 'Minimum possible',
+        hnDiscs: 'Disques',
+        hnWon: 'Tour déplacée !',
+        hnHinted: 'Déplace le disque du dessus de la tige {a} vers la tige {b} (encore {n} coups au moins)',
+        hnTooBig: 'Un grand disque ne va pas sur un plus petit',
+        hnLifted: 'Touche maintenant la tige où le poser',
+        hnGoalTxt: 'Amène toute la tour sur la tige de droite',
+        hnHintsLbl: 'Indices',
+        hnRules: 'Amène tous les disques, un par un, de la tige de gauche à celle de droite. Touche une tige pour soulever son disque du dessus, puis une autre pour le poser. Un grand disque ne doit jamais reposer sur un plus petit. Avec n disques, le minimum est de 2ⁿ − 1 coups.',
+        hnMovePeg: 'Choisir une tige',
+        hnPickKey: 'Soulever / poser',
+        hnJumpKey: 'Aller à la tige 1, 2 ou 3',
+        tutTitle1: 'Déplace la tour',
+        tutText1: 'Touche une tige pour soulever le disque du dessus, puis une autre pour le poser. Toute la pile doit finir sur la tige de droite.',
+        tutTitle2: 'Une seule règle',
+        tutText2: 'Un grand disque ne repose jamais sur un plus petit. Avec n disques, le minimum est de 2ⁿ − 1 coups.'
+      },
+      ar: {
+        hnBoard: 'الأعمدة الثلاثة',
+        hnPeg: 'العمود {n}',
+        hnMoves: 'الحركات',
+        hnFewest: 'أقل عدد ممكن',
+        hnDiscs: 'الأقراص',
+        hnWon: 'انتقل البرج!',
+        hnHinted: 'انقل القرص العلوي من العمود {a} إلى العمود {b} (بقي {n} حركات على الأقل)',
+        hnTooBig: 'لا يوضع قرص أكبر فوق قرص أصغر',
+        hnLifted: 'اضغط الآن على العمود الذي تضع القرص عليه',
+        hnGoalTxt: 'انقل البرج كله إلى العمود الأيمن',
+        hnHintsLbl: 'التلميحات',
+        hnRules: 'انقل الأقراص كلها واحدًا واحدًا من العمود الأيسر إلى العمود الأيمن. اضغط على عمود لرفع قرصه العلوي ثم على عمود آخر لوضعه. لا يجوز أبدًا وضع قرص أكبر فوق قرص أصغر. مع n من الأقراص يكون أقل عدد ممكن من الحركات 2ⁿ − 1.',
+        hnMovePeg: 'اختيار عمود',
+        hnPickKey: 'رفع / وضع',
+        hnJumpKey: 'الانتقال إلى العمود 1 أو 2 أو 3',
+        tutTitle1: 'انقل البرج',
+        tutText1: 'اضغط على عمود لرفع قرصه العلوي ثم على عمود آخر لوضعه. يجب أن تنتهي الأقراص كلها على العمود الأيمن.',
+        tutTitle2: 'قاعدة واحدة',
+        tutText2: 'لا يوضع قرص أكبر فوق قرص أصغر. مع n من الأقراص يكون أقل عدد ممكن من الحركات 2ⁿ − 1.'
+      },
+      hi: {
+        hnBoard: 'तीन खूँटियाँ',
+        hnPeg: 'खूँटी {n}',
+        hnMoves: 'चालें',
+        hnFewest: 'कम से कम संभव',
+        hnDiscs: 'डिस्क',
+        hnWon: 'मीनार पहुँच गई!',
+        hnHinted: 'खूँटी {a} की ऊपरी डिस्क को खूँटी {b} पर रखें (कम से कम {n} चालें बाकी)',
+        hnTooBig: 'बड़ी डिस्क छोटी पर नहीं रखी जा सकती',
+        hnLifted: 'अब उस खूँटी को छुएँ जिस पर डिस्क रखनी है',
+        hnGoalTxt: 'पूरी मीनार को दाईं खूँटी पर ले जाएँ',
+        hnHintsLbl: 'संकेत',
+        hnRules: 'सभी डिस्क को एक-एक करके बाईं खूँटी से दाईं खूँटी पर ले जाएँ। किसी खूँटी को छूकर उसकी ऊपरी डिस्क उठाएँ, फिर दूसरी खूँटी को छूकर उसे रखें। बड़ी डिस्क कभी छोटी डिस्क पर नहीं रखी जा सकती। n डिस्क के लिए कम से कम 2ⁿ − 1 चालें लगती हैं।',
+        hnMovePeg: 'खूँटी चुनें',
+        hnPickKey: 'उठाएँ / रखें',
+        hnJumpKey: 'खूँटी 1, 2 या 3 पर जाएँ',
+        tutTitle1: 'मीनार को ले जाएँ',
+        tutText1: 'किसी खूँटी को छूकर उसकी ऊपरी डिस्क उठाएँ, फिर दूसरी खूँटी को छूकर रखें। पूरा ढेर दाईं खूँटी पर पहुँचना चाहिए।',
+        tutTitle2: 'बस एक नियम',
+        tutText2: 'बड़ी डिस्क कभी छोटी पर नहीं रखी जा सकती। n डिस्क के लिए कम से कम 2ⁿ − 1 चालें लगती हैं।'
+      },
+      ru: {
+        hnBoard: 'Три стержня',
+        hnPeg: 'Стержень {n}',
+        hnMoves: 'Ходы',
+        hnFewest: 'Минимум возможных',
+        hnDiscs: 'Диски',
+        hnWon: 'Башня перенесена!',
+        hnHinted: 'Перенеси верхний диск со стержня {a} на стержень {b} (осталось минимум {n} ходов)',
+        hnTooBig: 'Больший диск нельзя класть на меньший',
+        hnLifted: 'Теперь коснись стержня, куда его положить',
+        hnGoalTxt: 'Перенеси всю башню на правый стержень',
+        hnHintsLbl: 'Подсказки',
+        hnRules: 'Перенеси все диски по одному с левого стержня на правый. Коснись стержня, чтобы поднять его верхний диск, затем другого — чтобы положить. Больший диск нельзя класть на меньший. Для n дисков минимум составляет 2ⁿ − 1 ходов.',
+        hnMovePeg: 'Выбрать стержень',
+        hnPickKey: 'Поднять / положить',
+        hnJumpKey: 'К стержню 1, 2 или 3',
+        tutTitle1: 'Перенеси башню',
+        tutText1: 'Коснись стержня, чтобы поднять верхний диск, затем другого — чтобы положить. Вся стопка должна оказаться на правом стержне.',
+        tutTitle2: 'Одно правило',
+        tutText2: 'Больший диск нельзя класть на меньший. Для n дисков минимум составляет 2ⁿ − 1 ходов.'
+      },
+      pt: {
+        hnBoard: 'As três hastes',
+        hnPeg: 'Haste {n}',
+        hnMoves: 'Jogadas',
+        hnFewest: 'Mínimo possível',
+        hnDiscs: 'Discos',
+        hnWon: 'Torre movida!',
+        hnHinted: 'Mova o disco de cima da haste {a} para a haste {b} (faltam pelo menos {n} jogadas)',
+        hnTooBig: 'Um disco maior não pode ficar sobre um menor',
+        hnLifted: 'Agora toque na haste onde vai soltá-lo',
+        hnGoalTxt: 'Leve a torre inteira para a haste da direita',
+        hnHintsLbl: 'Dicas',
+        hnRules: 'Leve todos os discos, um por vez, da haste da esquerda para a da direita. Toque em uma haste para levantar o disco de cima e em outra para soltá-lo. Um disco maior nunca pode ficar sobre um menor. Com n discos, o mínimo possível é 2ⁿ − 1 jogadas.',
+        hnMovePeg: 'Escolher haste',
+        hnPickKey: 'Levantar / soltar',
+        hnJumpKey: 'Ir para a haste 1, 2 ou 3',
+        tutTitle1: 'Mova a torre',
+        tutText1: 'Toque em uma haste para levantar o disco de cima e em outra para soltá-lo. A pilha toda precisa terminar na haste da direita.',
+        tutTitle2: 'Uma só regra',
+        tutText2: 'Um disco maior nunca pode ficar sobre um menor. Com n discos, o mínimo é 2ⁿ − 1 jogadas.'
+      },
+      it: {
+        hnBoard: 'I tre pioli',
+        hnPeg: 'Piolo {n}',
+        hnMoves: 'Mosse',
+        hnFewest: 'Minimo possibile',
+        hnDiscs: 'Dischi',
+        hnWon: 'Torre spostata!',
+        hnHinted: 'Sposta il disco in cima dal piolo {a} al piolo {b} (ancora almeno {n} mosse)',
+        hnTooBig: 'Un disco grande non va su uno più piccolo',
+        hnLifted: 'Ora tocca il piolo su cui appoggiarlo',
+        hnGoalTxt: 'Porta l’intera torre sul piolo di destra',
+        hnHintsLbl: 'Suggerimenti',
+        hnRules: 'Porta tutti i dischi, uno alla volta, dal piolo di sinistra a quello di destra. Tocca un piolo per sollevare il disco in cima e un altro per appoggiarlo. Un disco più grande non può mai stare sopra uno più piccolo. Con n dischi il minimo possibile è 2ⁿ − 1 mosse.',
+        hnMovePeg: 'Scegli un piolo',
+        hnPickKey: 'Solleva / appoggia',
+        hnJumpKey: 'Vai al piolo 1, 2 o 3',
+        tutTitle1: 'Sposta la torre',
+        tutText1: 'Tocca un piolo per sollevare il disco in cima e un altro per appoggiarlo. Tutta la pila deve finire sul piolo di destra.',
+        tutTitle2: 'Una sola regola',
+        tutText2: 'Un disco più grande non può mai stare sopra uno più piccolo. Con n dischi il minimo è 2ⁿ − 1 mosse.'
+      },
+      el: {
+        hnBoard: 'Οι τρεις ράβδοι',
+        hnPeg: 'Ράβδος {n}',
+        hnMoves: 'Κινήσεις',
+        hnFewest: 'Ελάχιστες δυνατές',
+        hnDiscs: 'Δίσκοι',
+        hnWon: 'Ο πύργος μετακινήθηκε!',
+        hnHinted: 'Μετακίνησε τον πάνω δίσκο από τη ράβδο {a} στη ράβδο {b} (απομένουν τουλάχιστον {n} κινήσεις)',
+        hnTooBig: 'Ένας μεγαλύτερος δίσκος δεν μπαίνει πάνω σε μικρότερο',
+        hnLifted: 'Τώρα πάτησε τη ράβδο όπου θα τον αφήσεις',
+        hnGoalTxt: 'Πήγαινε ολόκληρο τον πύργο στη δεξιά ράβδο',
+        hnHintsLbl: 'Υποδείξεις',
+        hnRules: 'Μετακίνησε όλους τους δίσκους, έναν έναν, από την αριστερή ράβδο στη δεξιά. Πάτησε μια ράβδο για να σηκώσεις τον πάνω δίσκο της και μια άλλη για να τον αφήσεις. Ένας μεγαλύτερος δίσκος δεν επιτρέπεται ποτέ πάνω σε μικρότερο. Με n δίσκους, οι ελάχιστες δυνατές κινήσεις είναι 2ⁿ − 1.',
+        hnMovePeg: 'Επιλογή ράβδου',
+        hnPickKey: 'Σήκωμα / άφημα',
+        hnJumpKey: 'Μετάβαση στη ράβδο 1, 2 ή 3',
+        tutTitle1: 'Μετακίνησε τον πύργο',
+        tutText1: 'Πάτησε μια ράβδο για να σηκώσεις τον πάνω δίσκο και μια άλλη για να τον αφήσεις. Ολόκληρη η στοίβα πρέπει να καταλήξει στη δεξιά ράβδο.',
+        tutTitle2: 'Ένας μόνο κανόνας',
+        tutText2: 'Ένας μεγαλύτερος δίσκος δεν μπαίνει ποτέ πάνω σε μικρότερο. Με n δίσκους, οι ελάχιστες κινήσεις είναι 2ⁿ − 1.'
+      },
+      ca: {
+        hnBoard: 'Les tres varetes',
+        hnPeg: 'Vareta {n}',
+        hnMoves: 'Moviments',
+        hnFewest: 'Mínim possible',
+        hnDiscs: 'Discos',
+        hnWon: 'Torre moguda!',
+        hnHinted: 'Mou el disc de dalt de la vareta {a} a la vareta {b} (en falten com a mínim {n})',
+        hnTooBig: 'Un disc gran no pot anar sobre un de més petit',
+        hnLifted: 'Ara toca la vareta on el deixaràs',
+        hnGoalTxt: 'Porta tota la torre a la vareta de la dreta',
+        hnHintsLbl: 'Pistes',
+        hnRules: 'Porta tots els discos, d’un en un, de la vareta de l’esquerra a la de la dreta. Toca una vareta per aixecar el seu disc de dalt i una altra per deixar-lo. Un disc gran mai no pot anar sobre un de més petit. Amb n discos, el mínim possible és de 2ⁿ − 1 moviments.',
+        hnMovePeg: 'Tria una vareta',
+        hnPickKey: 'Aixecar / deixar',
+        hnJumpKey: 'Anar a la vareta 1, 2 o 3',
+        tutTitle1: 'Mou la torre',
+        tutText1: 'Toca una vareta per aixecar el disc de dalt i una altra per deixar-lo. Tota la pila ha d’acabar a la vareta de la dreta.',
+        tutTitle2: 'Una sola regla',
+        tutText2: 'Un disc gran mai no pot anar sobre un de més petit. Amb n discos, el mínim és de 2ⁿ − 1 moviments.'
+      }
+    }
+  });
+
+  var NS = 'http://www.w3.org/2000/svg';
+  // Board picture, in its own units: three pegs 120 apart, discs 22 high
+  var VW = 360, VH = 240, PEG_X = [60, 180, 300], BASE_Y = 216, DISC_H = 22, DISC_GAP = 2, LIFT_Y = 22;
+  // Seven fills that stay apart on a light and on a dark page; width and number tell the discs apart as well
+  var FILL = ['#2F6FE2', '#2E9E50', '#F2C12E', '#F08A26', '#D83A32', '#8B52D8', '#F27FB5'];
+  var DARK_INK = [false, false, true, true, false, false, true];
+
+  // The last level played is kept; a damaged value falls back to three discs
+  function cleanLevel(v) { return typeof v === 'number' && v % 1 === 0 && v >= E.MIN_N && v <= E.MAX_N ? v : E.MIN_N; }
+  var level = cleanLevel(ctx.store.get('level', E.MIN_N));
+
+  var S = null, sel = -1, cur = 0, kbShow = false, ended = false, celebrate = false, hintMove = null, hintTimer = 0, msgText = '', msgBad = false, msgTimer = 0;
+
+  var topRow = el('div', { class: 'hn-top ch-above' });
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'hn-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', C.t('hnBoard'));
+  svg.setAttribute('tabindex', '0');
+  svg.setAttribute('dir', 'ltr');
+  svg.setAttribute('viewBox', '0 0 ' + VW + ' ' + VH);
+  var box = el('div', { class: 'hn-box' }, [svg]);
+  var goalTxt = el('div', { class: 'hn-goaltxt', text: C.t('hnGoalTxt') });
+  var info = el('div', { class: 'hn-info' });
+  var msg = el('div', { class: 'hn-msg', role: 'status', 'aria-live': 'polite' });
+  var tools = el('div', { class: 'hn-tools' });
+  [['undo', 'undo', function () { undo(); }], ['bulb', 'hint', function () { showHint(); }], ['refresh', 'restart', function () { restart(); }]].forEach(function (t) {
+    var b = el('button', { class: 'hn-tool', type: 'button', 'aria-label': C.t(t[1]) }, [C.icon(t[0], 20), el('span', { text: C.t(t[1]) })]);
+    b.addEventListener('click', t[2]);
+    tools.appendChild(b);
+  });
+  var wrap = el('div', { class: 'hn-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [topRow, goalTxt, info, msg, tools])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* --------------------------------------------------------------- game */
+
+  function newGame() {
+    S = E.newGame(level);
+    resetView();
+    renderTop(); paint(); ctx.save();
+  }
+  function resetView() {
+    ended = false; celebrate = false; sel = -1; clearHint(); say('', false);
+  }
+  function clearHint() { hintMove = null; if (hintTimer) { clearTimeout(hintTimer); hintTimer = 0; } }
+  // A short line under the board; it clears itself so an old complaint never sits there
+  function say(text, bad, ms) {
+    if (msgTimer) { clearTimeout(msgTimer); msgTimer = 0; }
+    msgText = text; msgBad = !!bad;
+    if (text && ms) msgTimer = setTimeout(function () { msgTimer = 0; msgText = ''; msgBad = false; paintInfo(); }, ms);
+  }
+
+  // One tap on a peg: first lifts its top disc, the next one puts it down
+  function tap(p) {
+    if (!S || ended) return;
+    clearHint();
+    if (sel < 0) {
+      if (!S.pegs[p].length) { C.feedback('bad'); return; }
+      sel = p; C.feedback('select'); say(C.t('hnLifted'), false);
+      paint();
+      return;
+    }
+    if (sel === p) { sel = -1; C.feedback('tap'); say('', false); paint(); return; }
+    var from = sel;
+    sel = -1;
+    if (E.move(S, from, p)) {
+      C.feedback('tap'); say('', false); paint(); ctx.save();
+      if (E.solved(S)) win();
+    } else {
+      C.feedback('bad'); say(C.t('hnTooBig'), true, 2500);
+      paint();
+    }
+  }
+  function undo() {
+    if (!S || ended) return;
+    clearHint(); sel = -1;
+    if (E.undo(S)) { C.feedback('tap'); say('', false); paint(); ctx.save(); }
+  }
+  function restart() {
+    if (!S || ended) return;
+    clearHint(); sel = -1;
+    if (E.restart(S)) { C.feedback('tap'); say('', false); paint(); ctx.save(); }
+  }
+  function showHint() {
+    if (!S || ended) return;
+    var h = E.hint(S);
+    if (!h) return;
+    sel = -1; S.hints++;
+    hintMove = h;
+    if (hintTimer) clearTimeout(hintTimer);
+    hintTimer = setTimeout(function () { hintTimer = 0; hintMove = null; paint(); }, 4000);
+    C.ui.toast({ icon: 'bulb', title: C.t('hnHinted', { a: C.num(h.from + 1), b: C.num(h.to + 1), n: C.num(h.left) }), ms: 3000 });
+    paint(); ctx.save();
+  }
+
+  function win() {
+    ended = true; celebrate = true; clearHint();
+    var st = E.stars(S);
+    ctx.clearSave();
+    C.feedback('good');
+    paint();
+    setTimeout(function () { finish(st); }, C.ui.reduceMotion() ? 0 : 600);
+  }
+  function finish(st) {
+    var li = S.n - E.MIN_N;
+    var coins = 1 + li + st, points = 10 * (li + 1) + st * 5;
+    C.achievements.unlock('hn-win');
+    if (S.n === E.MAX_N) C.achievements.unlock('hn-big');
+    if (st === 3 && S.hints === 0 && S.n >= 5) C.achievements.unlock('hn-pure');
+    var o = {
+      won: true, title: C.t('hnWon'), stars: st, coins: coins, points: points,
+      lines: [
+        { label: C.t('hnDiscs'), value: C.num(S.n) },
+        { label: C.t('hnMoves'), value: C.num(S.moves) },
+        { label: C.t('hnFewest'), value: C.num(S.opt) },
+        { label: C.t('hnHintsLbl'), value: C.num(S.hints) }
+      ],
+      shareText: C.shareHead(null, C.num(S.n) + ' ' + C.t('hnDiscs')) + ' ' + C.num(S.moves) + '/' + C.num(S.opt) + ' ' + new Array(st + 1).join('⭐'),
+      againLabel: C.t('restart'), onAgain: function () { newGame(); }
+    };
+    ctx.finish(o);
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  function discW(size) { return 36 + size * (68 / S.n); }
+  function paint() {
+    var s = '<rect class="hn-bg" width="' + VW + '" height="' + VH + '"/>', p, i;
+    // the goal peg sits on a tinted panel, so "the right peg" is something you see, not only read
+    s += '<rect class="hn-goal" x="' + (PEG_X[E.GOAL] - 58) + '" y="8" width="116" height="' + (BASE_Y + 8) + '" rx="10"/>';
+    s += '<rect class="hn-base" x="8" y="' + BASE_Y + '" width="' + (VW - 16) + '" height="12" rx="6"/>';
+    for (p = 0; p < E.PEGS; p++) {
+      s += '<rect class="hn-peg" x="' + (PEG_X[p] - 4) + '" y="30" width="8" height="' + (BASE_Y - 30) + '" rx="4"/>';
+      var a = S.pegs[p];
+      for (i = 0; i < a.length; i++) {
+        var size = a[i], lifted = sel === p && i === a.length - 1, w = discW(size);
+        var y = lifted ? LIFT_Y : BASE_Y - (i + 1) * (DISC_H + DISC_GAP) + DISC_GAP;
+        var k = (size - 1) % FILL.length, win = celebrate && p === E.GOAL;
+        s += '<g' + (win ? ' class="hn-win"' : '') + '><rect class="hn-disc" x="' + (PEG_X[p] - w / 2) + '" y="' + y + '" width="' + w + '" height="' + DISC_H + '" rx="8" fill="' + FILL[k] + '"/>'
+          + '<text class="hn-num" x="' + PEG_X[p] + '" y="' + (y + DISC_H / 2 + 4.5) + '" text-anchor="middle" fill="' + (DARK_INK[k] ? '#10141F' : '#FFFFFF') + '">' + C.num(size) + '</text></g>';
+      }
+    }
+    if (hintMove) {
+      [hintMove.from, hintMove.to].forEach(function (q) {
+        s += '<rect class="hn-hint" pointer-events="none" x="' + (PEG_X[q] - 56) + '" y="10" width="112" height="' + (BASE_Y + 4) + '" rx="10"/>';
+      });
+    }
+    if (kbShow && !ended) s += '<rect class="hn-cursor" pointer-events="none" x="' + (PEG_X[cur] - 56) + '" y="10" width="112" height="' + (BASE_Y + 4) + '" rx="10"/>';
+    svg.innerHTML = s;
+    var names = [];
+    for (p = 0; p < E.PEGS; p++) names.push(C.t('hnPeg', { n: C.num(p + 1) }) + ': ' + S.pegs[p].map(C.num).join(' '));
+    svg.setAttribute('aria-label', C.t('hnBoard') + '. ' + names.join('. '));
+    paintInfo();
+  }
+  function paintInfo() {
+    info.textContent = '';
+    info.appendChild(el('span', { text: C.t('hnMoves') + ': ' + C.num(S.moves) }));
+    info.appendChild(el('span', { class: 'ch-badge', text: C.t('hnFewest') + ': ' + C.num(S.opt) }));
+    if (msg.textContent !== msgText) msg.textContent = msgText;
+    msg.classList.toggle('is-bad', msgBad);
+  }
+  function renderTop() {
+    topRow.textContent = '';
+    topRow.appendChild(el('span', { class: 'ch-dim', text: C.t('hnDiscs') }));
+    var opts = [];
+    for (var n = E.MIN_N; n <= E.MAX_N; n++) opts.push({ value: n, label: C.num(n) });
+    topRow.appendChild(C.ui.segmented(opts, level, function (v) {
+      level = v; ctx.store.set('level', level); newGame();
+    }));
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  // The board is a picture drawn left to right, so a tap's column decides the peg
+  function pegAt(e) {
+    var m = svg.getScreenCTM();
+    if (!m || !svg.createSVGPoint) return -1;
+    var pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    var x = pt.matrixTransform(m.inverse()).x;
+    return Math.max(0, Math.min(E.PEGS - 1, Math.floor(x / (VW / E.PEGS))));
+  }
+  svg.addEventListener('pointerdown', function (e) {
+    if (!S || ended || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    kbShow = false;
+    var p = pegAt(e);
+    if (p >= 0) { cur = p; tap(p); }
+  });
+  svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // Keyboard: arrows move between pegs (the board is a picture, so left is left in Persian too); Enter or Space lifts and puts down; 1 to 3 jump
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !S) return;
+    var ae = document.activeElement;
+    if (ae && ae.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (ended) return;
+    var key = e.key;
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      e.preventDefault(); kbShow = true;
+      cur = Math.max(0, Math.min(E.PEGS - 1, cur + (key === 'ArrowRight' ? 1 : -1)));
+      paint();
+      return;
+    }
+    if (key === '1' || key === '2' || key === '3') { e.preventDefault(); kbShow = true; cur = Number(key) - 1; tap(cur); return; }
+    if (key === ' ' || key === 'Enter') { e.preventDefault(); kbShow = true; tap(cur); return; }
+    if (C.keyIs(e, 'h')) { e.preventDefault(); showHint(); return; }
+    if (C.keyIs(e, 'r')) { e.preventDefault(); restart(); }
+  });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('hnRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← →', C.t('hnMovePeg')), kb('1 2 3', C.t('hnJumpKey')), kb('Enter / Space', C.t('hnPickKey')), kb('U / Ctrl+Z', C.t('undo')), kb('H', C.t('hint')), kb('R', C.t('restart'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // Tutorial pictures: a tower of three discs and the arrow to the right peg
+  function tArt(step) {
+    var s = '<svg viewBox="0 0 200 110" width="100%" aria-hidden="true"><rect x="10" y="2" width="180" height="106" rx="10" fill="#E4EEF0"/>';
+    s += '<rect x="20" y="92" width="160" height="7" rx="3.5" fill="#10141F" fill-opacity=".55"/>';
+    [40, 100, 160].forEach(function (x) { s += '<rect x="' + (x - 2.5) + '" y="26" width="5" height="68" rx="2.5" fill="#10141F" fill-opacity=".4"/>'; });
+    function disc(x, y, w, k) { return '<rect x="' + (x - w / 2) + '" y="' + y + '" width="' + w + '" height="12" rx="5" fill="' + FILL[k] + '" stroke="#10141F" stroke-opacity=".4"/>'; }
+    if (step === 1) {
+      s += disc(40, 80, 48, 2) + disc(40, 67, 36, 1) + disc(40, 54, 24, 0);
+      s += '<path d="M62 40H138M128 32L138 40L128 48" fill="none" stroke="#514503" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>';
+    } else {
+      s += disc(40, 80, 48, 2) + disc(100, 80, 36, 1) + disc(160, 80, 24, 0);
+      // the small disc hovers over the medium one that is already down: fine; a big one would not be
+      s += disc(100, 66, 24, 0);
+      s += '<path d="M150 62L170 82M170 62L150 82" fill="none" stroke="#D83A32" stroke-width="5" stroke-linecap="round"/>';
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: tArt(1) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: tArt(2) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after every move and when the app goes away
+  ctx.autosave(function () {
+    if (!S || ended) return { inProgress: false };
+    return { game: S };
+  });
+  var saved = ctx.loadSave();
+  if (saved && saved.game && E.valid(saved.game)) {
+    S = saved.game; level = S.n;
+    resetView(); renderTop(); paint();
+  } else newGame();
+  document.addEventListener('visibilitychange', function () { if (document.hidden) ctx.save(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S) paint(); });
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
