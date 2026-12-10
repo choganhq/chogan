@@ -40,7 +40,7 @@ module.exports = function (T) {
       ok(re.test(page(g)), g + ': the result window drops seat one\'s own counters on a shared phone');
     }
     const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
-    ok((core.match(/\n\s+seatOne: '[^']+',/g) || []).length === 13, 'the core names player one in all 13 languages');
+    ok((core.match(/\n\s+seatOne: '[^']+',/g) || []).length === 14, 'the core names player one in all 14 languages');
   }
   return { testSeatOne };
 };

@@ -1,7 +1,7 @@
 'use strict';
 module.exports = function (T) {
   const { ok, head, fs, path, ROOT } = T;
-  const CODES = ['fa', 'en', 'zh', 'de', 'es', 'pl', 'fr', 'ar', 'hi', 'ru', 'pt', 'it', 'el'];
+  const CODES = ['fa', 'en', 'zh', 'de', 'es', 'pl', 'fr', 'ar', 'hi', 'ru', 'pt', 'it', 'el', 'ca'];
 
   // #1060: Go's tutorial began with liberties and captures and never said how a stone is
   // placed, which is what a first-time player was stuck on. It now opens with that step.
@@ -162,7 +162,7 @@ module.exports = function (T) {
     const html = fs.readFileSync(path.join(ROOT, 'www/games/koikoi/index.html'), 'utf8');
     const cards = [...html.matchAll(/tutText0: '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);
     ok(cards.length === CODES.length, 'a first card in every language');
-    const deck = ['دسته', 'deck', 'talii', 'pioche', 'الرزمة', 'गड्डी', 'колоды', 'monte', 'mazzo', 'τράπουλας', '牌堆', 'Stapels', 'mazo'];
+    const deck = ['دسته', 'deck', 'talii', 'pioche', 'الرزمة', 'गड्डी', 'колоды', 'monte', 'mazzo', 'τράπουλας', 'baralla', '牌堆', 'Stapels', 'mazo'];
     ok(cards.length > 0 && cards.every((c, i) => c.includes(deck[i])), 'each says the deck card turns up');
   }
   // The #1060 close check: a just-placed ship is no longer the selected one, so the first
@@ -173,7 +173,7 @@ module.exports = function (T) {
     const cards = [...html.matchAll(/tutText0: '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);
     ok(cards.length === CODES.length, 'a first card in every language');
     // the words for "to pick it", in the order the game file lists its languages
-    const pick = ['انتخاب شود', 'pick it', 'zaznaczyć', 'choisir', 'لتحديدها', 'चुनें', 'выбрать', 'escolher', 'selezionarla', 'επιλέξεις', '选中', 'Auswählen', 'elegirlo'];
+    const pick = ['انتخاب شود', 'pick it', 'zaznaczyć', 'choisir', 'لتحديدها', 'चुनें', 'выбрать', 'escolher', 'selezionarla', 'επιλέξεις', 'agafar-lo', '选中', 'Auswählen', 'elegirlo'];
     ok(cards.length > 0 && cards.every((c, i) => c.includes(pick[i])), 'each names the picking tap');
   }
   return { testBattleshipTurnTutorial, testKoikoiDrawHalfTutorial, testFirstMoveTutorialsRound15, testFirstMoveTutorialsRound14, testFirstMoveTutorialsRound13,testFirstMoveTutorialsRound12, testFirstMoveTutorialsRound11, testFirstMoveTutorialsRound10, testFirstMoveTutorialsRound9, testFirstMoveTutorialsRound8, testFirstMoveTutorialsRound7, testFirstMoveTutorialsRound6, testFirstMoveTutorialsRound5, testGoTutorialStart, testFirstMoveTutorials, testFirstMoveTutorialsRound3, testFirstMoveTutorialsRound4 };

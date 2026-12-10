@@ -26,7 +26,7 @@ const CACHE_HOST = 'https://issues-cache.invalid/';
 export const LANGS = [
   ['fa', 'فارسی', 'rtl', 'fa-IR'], ['en', 'English', 'ltr', 'en-GB'], ['zh', '中文', 'ltr', 'zh-Hans'],
   ['de', 'Deutsch', 'ltr', 'de-DE'], ['es', 'Español', 'ltr', 'es-ES'], ['pl', 'Polski', 'ltr', 'pl-PL'],
-  ['fr', 'Français', 'ltr', 'fr-FR'], ['ar', 'العربية', 'rtl', 'ar-u-nu-latn'], ['hi', 'हिन्दी', 'ltr', 'hi-IN'], ['ru', 'Русский', 'ltr', 'ru-RU'], ['pt', 'Português', 'ltr', 'pt-BR'], ['it', 'Italiano', 'ltr', 'it-IT'], ['el', 'Ελληνικά', 'ltr', 'el-GR'],
+  ['fr', 'Français', 'ltr', 'fr-FR'], ['ar', 'العربية', 'rtl', 'ar-u-nu-latn'], ['hi', 'हिन्दी', 'ltr', 'hi-IN'], ['ru', 'Русский', 'ltr', 'ru-RU'], ['pt', 'Português', 'ltr', 'pt-BR'], ['it', 'Italiano', 'ltr', 'it-IT'], ['el', 'Ελληνικά', 'ltr', 'el-GR'], ['ca', 'Català', 'ltr', 'ca-ES'],
 ];
 
 export const S = {
@@ -185,6 +185,18 @@ export const S = {
     refresh: 'Η λίστα ανανεώνεται κάθε πέντε λεπτά. Το κείμενο των αναφορών εμφανίζεται όπως γράφτηκε.',
     theme: 'Θέμα (αυτόματο, φωτεινό, σκοτεινό)', langGo: 'Μετάβαση', back: 'Πίσω στο Chogan', page: 'Σελίδα {n}',
     filter: 'Κατάσταση', labels: 'Ετικέτες',
+  },
+  ca: {
+    title: 'Incidències de Chogan', lead: 'Una còpia de només lectura de les incidències i suggeriments públics de Chogan.',
+    report: 'Informa d’un problema o idea', all: 'Totes', open: 'Obertes', closed: 'Tancades',
+    stOpen: 'Oberta', stDone: 'Feta', stNotPlanned: 'No prevista',
+    opened: 'Oberta: {d}', closedOn: 'Tancada: {d}', noBody: '(sense descripció)',
+    allOnGithub: 'Totes les incidències a GitHub', newer: 'Més noves', older: 'Més antigues', empty: 'Cap incidència.',
+    error: 'No s’ha pogut carregar la llista des de GitHub. Torna-ho a provar d’aquí a uns minuts.',
+    stale: 'GitHub no ha respost; aquesta és l’última còpia desada.',
+    refresh: 'La llista s’actualitza cada cinc minuts. El text de les incidències es mostra tal com es va escriure.',
+    theme: 'Tema (automàtic, clar, fosc)', langGo: 'Vés-hi', back: 'Torna a Chogan', page: 'Pàgina {n}',
+    filter: 'Estat', labels: 'Etiquetes',
   },
 };
 
