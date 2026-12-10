@@ -4255,6 +4255,16 @@
         if (e.target === scrim) close('backdrop');
       });
     }
+    // #1551: a puzzle that ends on a touch (Nonogram's last cell) opens this window under the
+    // finger, and the click that finishes the same touch landed on whichever button sat
+    // there: New puzzle or Menu fired before the player saw the result. settleMs swallows
+    // clicks for that long; the capture phase keeps them from every button inside.
+    if (o.settleMs) {
+      var settleUntil = Date.now() + o.settleMs;
+      scrim.addEventListener('click', function (e) {
+        if (Date.now() < settleUntil) { e.stopPropagation(); e.preventDefault(); }
+      }, true);
+    }
     scrim.appendChild(box);
     document.body.appendChild(scrim);
     backStack.push(entry);
@@ -5635,6 +5645,7 @@
             title: o.title || (o.won ? Chogan.t('won') : Chogan.t('finished')),
             body: body,
             actions: actions,
+            settleMs: 450,
             focusPrimary: true,
             dismissable: false,
             closeButton: true,
