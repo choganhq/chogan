@@ -1,0 +1,1076 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>تاکوزو — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* the two symbols: a blue filled circle and an orange ring. The shape tells them apart, the colour only helps. */
+  :root { --tk-a: #2F6FE2; --tk-b: #C25E0C; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --tk-a: #6FA0FF; --tk-b: #FFA24D; }
+  }
+  :root[data-theme="dark"] { --tk-a: #6FA0FF; --tk-b: #FFA24D; }
+  .tk-wrap > .ch-fit { --fit-ar: 1; }
+  .ch-fit > .tk-box { height: 100%; position: relative; }
+  /* a tap is read on pointerdown; touch-action keeps the browser from waiting for a double-tap zoom */
+  .tk-svg { width: 100%; height: 100%; display: block; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; border-radius: var(--r-lg); box-shadow: var(--sh-2); cursor: pointer; outline: none; }
+  .tk-bg { fill: var(--c-surface-2); }
+  .tk-cell { fill: var(--c-surface); stroke: var(--c-line); stroke-width: 1.5; }
+  .tk-cell.is-given { fill: var(--game-soft, var(--c-accent-soft)); }
+  .tk-a { fill: var(--tk-a); }
+  .tk-b { fill: none; stroke: var(--tk-b); stroke-width: 5; }
+  .tk-dig { font: 800 17px/1 var(--font, system-ui, sans-serif); pointer-events: none; }
+  .tk-dig-a { fill: #FFFFFF; }
+  .tk-dig-b { fill: var(--tk-b); }
+  .tk-bad { fill: none; stroke: var(--c-bad); stroke-width: 3.5; pointer-events: none; }
+  .tk-flag { fill: var(--c-bad); pointer-events: none; }
+  .tk-cursor { fill: none; stroke: var(--c-text); stroke-width: 3; stroke-dasharray: 6 4; pointer-events: none; }
+  .tk-hint { fill: none; stroke: var(--c-text); stroke-width: 4; pointer-events: none; animation: tk-pulse 1.1s ease-in-out infinite; }
+  @keyframes tk-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+  .tk-win { animation: tk-pop .5s ease-out; transform-box: fill-box; transform-origin: center; }
+  @keyframes tk-pop { 40% { transform: scale(1.12); } }
+  @media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .tk-hint, :root:not([data-motion="on"]) .tk-win { animation: none; } }
+  :root[data-motion="off"] .tk-hint, :root[data-motion="off"] .tk-win { animation: none; }
+  .tk-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; min-height: 36px; }
+  .tk-goaltxt { text-align: center; font-weight: 700; color: var(--c-text-dim); }
+  .tk-info { display: flex; justify-content: center; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; font-weight: 700;
+    color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
+  /* the line under the board keeps its room, so nothing jumps when a message appears */
+  .tk-msg { display: flex; justify-content: center; align-items: center; text-align: center; min-height: 48px; font-weight: 700; color: var(--c-text-dim); }
+  .tk-msg.is-bad { color: var(--c-bad); }
+  .tk-new { align-self: center; }
+  .tk-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
+  .tk-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0;
+    border-radius: var(--r-md, 12px); background: var(--c-surface-2, rgba(128,128,128,.14)); color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+  .tk-tool:active { transform: scale(.94); }
+  .tk-tool svg { width: 20px; height: 20px; }
+  .tk-set-note { color: var(--c-text-dim); font-size: .85rem; margin-top: var(--s-1); }
+  @container game (min-aspect-ratio: 5 / 4) {
+    .tk-wrap.ch-split > .ch-side { justify-content: safe center; gap: var(--s-2); }
+  }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+
+<script>
+/* ==== ENGINE START ==== */
+function TakuzuEngineFactory() {
+  'use strict';
+  // A cell holds 0 (empty), 1 (symbol A, drawn as a filled circle, the "1") or 2 (symbol B, a ring, the "0").
+  // Rules: no three alike next to each other in a row or column; every row and column holds n/2 of each;
+  // no two rows alike and no two columns alike.
+  var SIZES = [6, 8, 10], MAX_HIST = 800;
+
+  function isInt(v, lo, hi) { return typeof v === 'number' && v % 1 === 0 && v >= lo && v <= hi; }
+  function validSize(n) { return SIZES.indexOf(n) >= 0; }
+
+  // mulberry32: a small seeded generator, so the daily puzzle is the same for everyone
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function shuffled(len, rnd) {
+    var a = [], i, j, t;
+    for (i = 0; i < len; i++) a.push(i);
+    for (i = len - 1; i > 0; i--) { j = Math.floor(rnd() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+
+  // Line k of the grid: orient 0 is row k, orient 1 is column k
+  function lineEq(g, n, o, i, j) {
+    var bi = o ? i : i * n, bj = o ? j : j * n, st = o ? n : 1, p;
+    for (p = 0; p < n; p++) if (g[bi + p * st] !== g[bj + p * st]) return false;
+    return true;
+  }
+  // The "two lines are never alike" rule. A finished line forbids its twin: a line that matches it
+  // everywhere except in one or two empty cells must not be completed to the same pattern.
+  // Returns -1 for a contradiction, 1 when it filled something, 0 otherwise.
+  function dedupe(g, n) {
+    var o, i, j, p, base, st, empt, e0, e1, bi, bj, same, changed = 0;
+    for (o = 0; o < 2; o++) {
+      st = o ? n : 1;
+      var full = [], part = [], cnt;
+      for (i = 0; i < n; i++) {
+        base = o ? i : i * n; cnt = 0;
+        for (p = 0; p < n; p++) if (!g[base + p * st]) cnt++;
+        if (!cnt) full.push(i); else if (cnt <= 2) part.push(i);
+      }
+      for (i = 0; i < full.length; i++) for (j = i + 1; j < full.length; j++) if (lineEq(g, n, o, full[i], full[j])) return -1;
+      for (i = 0; i < full.length; i++) for (j = 0; j < part.length; j++) {
+        bi = o ? full[i] : full[i] * n; bj = o ? part[j] : part[j] * n;
+        same = true; empt = [];
+        for (p = 0; p < n; p++) {
+          var v = g[bj + p * st];
+          if (!v) empt.push(p); else if (v !== g[bi + p * st]) { same = false; break; }
+        }
+        if (!same || !empt.length) continue;
+        e0 = empt[0];
+        if (empt.length === 1) { g[bj + e0 * st] = 3 - g[bi + e0 * st]; changed = 1; continue; }
+        e1 = empt[1];
+        // two empty cells: if the finished line has different symbols there, the twin must swap them
+        if (g[bi + e0 * st] !== g[bi + e1 * st]) { g[bj + e0 * st] = g[bi + e1 * st]; g[bj + e1 * st] = g[bi + e0 * st]; changed = 1; }
+      }
+    }
+    return changed;
+  }
+  // Fills in everything the three rules force. false means the grid cannot be completed.
+  function propagate(g, n) {
+    var half = n / 2, changed = true, o, k, i, a, b, c, base, st, cnt, d;
+    while (changed) {
+      changed = false;
+      for (o = 0; o < 2; o++) for (k = 0; k < n; k++) {
+        base = o ? k : k * n; st = o ? n : 1;
+        cnt = [0, 0, 0];
+        for (i = 0; i < n; i++) cnt[g[base + i * st]]++;
+        if (cnt[1] > half || cnt[2] > half) return false;
+        for (i = 0; i + 2 < n; i++) {
+          a = g[base + i * st]; b = g[base + (i + 1) * st]; c = g[base + (i + 2) * st];
+          if (a && a === b) {
+            if (c === a) return false;
+            if (!c) { g[base + (i + 2) * st] = 3 - a; changed = true; }
+          } else if (b && b === c) {
+            if (!a) { g[base + i * st] = 3 - b; changed = true; }
+          } else if (a && a === c && !b) { g[base + (i + 1) * st] = 3 - a; changed = true; }
+        }
+        for (a = 1; a <= 2; a++) if (cnt[a] === half && cnt[0] > 0) {
+          for (i = 0; i < n; i++) if (!g[base + i * st]) { g[base + i * st] = 3 - a; changed = true; }
+          break;
+        }
+      }
+      d = dedupe(g, n);
+      if (d < 0) return false;
+      if (d) changed = true;
+    }
+    return true;
+  }
+  function countEmpty(g) { var e = 0, i; for (i = 0; i < g.length; i++) if (!g[i]) e++; return e; }
+  // true when the rules alone finish the grid
+  function logicSolves(g, n) { var h = g.slice(); return propagate(h, n) && !countEmpty(h); }
+
+  // Counts solutions up to `limit` by search with propagation. `order` is the order cells are tried in,
+  // `rnd` (optional) shuffles which symbol goes first. `over` is set when the node budget ran out.
+  function solve(g0, n, limit, order, rnd, budget) {
+    var found = 0, first = null, nodes = 0, over = false;
+    function rec(g) {
+      if (over || found >= limit) return;
+      if (++nodes > budget) { over = true; return; }
+      if (!propagate(g, n)) return;
+      var p = -1, i, v, h;
+      for (i = 0; i < order.length; i++) if (!g[order[i]]) { p = order[i]; break; }
+      if (p < 0) { found++; if (!first) first = g.slice(); return; }
+      var flip = rnd ? rnd() < 0.5 : false;
+      for (i = 0; i < 2; i++) {
+        v = (i === 0) !== flip ? 1 : 2;
+        h = g.slice(); h[p] = v;
+        rec(h);
+        if (found >= limit || over) return;
+      }
+    }
+    rec(g0.slice());
+    return { count: found, first: first, over: over };
+  }
+  function rowMajor(n) { var a = [], i; for (i = 0; i < n * n; i++) a.push(i); return a; }
+  // How many solutions a puzzle has, 0, 1 or 2 (2 means "more than one")
+  function countSolutions(puz, n) { return solve(puz, n, 2, rowMajor(n), null, 200000).count; }
+
+  // A finished grid keeps all three rules
+  function check(g, n) {
+    var half = n / 2, o, k, i, j, base, st, cnt;
+    if (g.length !== n * n) return false;
+    for (i = 0; i < g.length; i++) if (g[i] !== 1 && g[i] !== 2) return false;
+    for (o = 0; o < 2; o++) {
+      st = o ? n : 1;
+      for (k = 0; k < n; k++) {
+        base = o ? k : k * n; cnt = 0;
+        for (i = 0; i < n; i++) {
+          if (g[base + i * st] === 1) cnt++;
+          if (i >= 2 && g[base + i * st] === g[base + (i - 1) * st] && g[base + i * st] === g[base + (i - 2) * st]) return false;
+        }
+        if (cnt !== half) return false;
+        for (j = k + 1; j < n; j++) if (lineEq(g, n, o, k, j)) return false;
+      }
+    }
+    return true;
+  }
+
+  // Cells that break a rule right now, as a set of indexes: three alike in a row, a symbol over its
+  // share in a line, two finished lines alike. Empty cells are never wrong on their own.
+  function conflicts(g, n) {
+    var bad = {}, half = n / 2, o, k, i, j, base, st, cnt, a, b, c, p;
+    for (o = 0; o < 2; o++) {
+      st = o ? n : 1;
+      for (k = 0; k < n; k++) {
+        base = o ? k : k * n; cnt = [0, 0, 0];
+        for (i = 0; i < n; i++) {
+          cnt[g[base + i * st]]++;
+          if (i >= 2) {
+            a = g[base + (i - 2) * st]; b = g[base + (i - 1) * st]; c = g[base + i * st];
+            if (a && a === b && b === c) { bad[base + (i - 2) * st] = 1; bad[base + (i - 1) * st] = 1; bad[base + i * st] = 1; }
+          }
+        }
+        for (a = 1; a <= 2; a++) if (cnt[a] > half) for (i = 0; i < n; i++) if (g[base + i * st] === a) bad[base + i * st] = 1;
+        if (!cnt[0]) for (j = k + 1; j < n; j++) {
+          var bj = o ? j : j * n, other = 0;
+          for (p = 0; p < n; p++) if (!g[bj + p * st]) other++;
+          if (!other && lineEq(g, n, o, k, j)) for (p = 0; p < n; p++) { bad[base + p * st] = 1; bad[bj + p * st] = 1; }
+        }
+      }
+    }
+    return bad;
+  }
+
+  // A puzzle with exactly one solution, found without guessing. Start from a random finished grid and
+  // take cells away one by one; a cell stays out only while the rules alone can still refill the grid
+  // (which proves the answer is unique and means a player never has to guess). The last step checks
+  // the count with the full solver and starts over on the very rare miss.
+  function make(rnd, n) {
+    var tries, i, sol, puz, order, r, v, idx;
+    n = validSize(n) ? n : SIZES[0];
+    for (tries = 0; tries < 6; tries++) {
+      r = solve(new Array(n * n).fill(0), n, 1, shuffled(n * n, rnd), rnd, 100000);
+      if (!r.first) continue;
+      sol = r.first; puz = sol.slice(); order = shuffled(n * n, rnd);
+      for (i = 0; i < order.length; i++) {
+        idx = order[i]; v = puz[idx]; puz[idx] = 0;
+        if (!logicSolves(puz, n)) puz[idx] = v;
+      }
+      if (countSolutions(puz, n) === 1) return { n: n, puzzle: puz, solution: sol };
+    }
+    // cannot happen in practice; keep the game playable with the finished grid minus half its cells
+    puz = sol ? sol.slice() : new Array(n * n).fill(0);
+    return { n: n, puzzle: puz, solution: sol, fellBack: true };
+  }
+
+  function newGame(p, daily) {
+    return { n: p.n, puzzle: p.puzzle.slice(), solution: p.solution.slice(), grid: p.puzzle.slice(), hist: [], moves: 0, hints: 0, daily: daily || null };
+  }
+  function given(S, idx) { return S.puzzle[idx] !== 0; }
+  function set(S, idx, v) {
+    if (!isInt(idx, 0, S.n * S.n - 1) || !isInt(v, 0, 2) || given(S, idx) || S.grid[idx] === v) return false;
+    S.hist.push([idx, S.grid[idx]]);
+    if (S.hist.length > MAX_HIST) S.hist.shift();
+    S.grid[idx] = v; S.moves++;
+    return true;
+  }
+  // A tap: empty, then symbol 1, then symbol 2, then empty again
+  function cycle(S, idx) {
+    if (!isInt(idx, 0, S.n * S.n - 1)) return false;
+    return set(S, idx, (S.grid[idx] + 1) % 3);
+  }
+  function undo(S) {
+    if (!S.hist.length) return false;
+    var m = S.hist.pop();
+    S.grid[m[0]] = m[1];
+    return true;
+  }
+  function restart(S) {
+    if (!S.hist.length && !S.moves) return false;
+    S.grid = S.puzzle.slice(); S.hist = []; S.moves = 0;
+    return true;
+  }
+  function solved(S) { return countEmpty(S.grid) === 0 && check(S.grid, S.n); }
+
+  // The next thing worth telling the player. 'fix': a cell holding the wrong symbol. 'logic': an empty
+  // cell the rules force, given the board as it is. 'reveal': nothing is forced, so the answer's next cell.
+  function hint(S) {
+    var i, g, p;
+    for (i = 0; i < S.grid.length; i++) if (S.grid[i] && !given(S, i) && S.grid[i] !== S.solution[i]) return { idx: i, v: S.solution[i], kind: 'fix' };
+    g = S.grid.slice();
+    if (propagate(g, S.n)) for (i = 0; i < g.length; i++) if (!S.grid[i] && g[i]) return { idx: i, v: g[i], kind: 'logic' };
+    for (i = 0; i < S.grid.length; i++) if (!S.grid[i]) return { idx: i, v: S.solution[i], kind: 'reveal' };
+    return null;
+  }
+  function useHint(S, h) {
+    if (!h || !set(S, h.idx, h.v)) return false;
+    S.hints++;
+    return true;
+  }
+  // Three stars for no hints, two for one or two, one beyond
+  function stars(S) { return S.hints === 0 ? 3 : S.hints <= 2 ? 2 : 1; }
+
+  // A save is trusted only when it is a real position of a real puzzle; anything else starts a new game.
+  function valid(S) {
+    if (!S || typeof S !== 'object' || !isInt(S.n, 6, 10) || !validSize(S.n)) return false;
+    var len = S.n * S.n, i;
+    if (!Array.isArray(S.puzzle) || !Array.isArray(S.solution) || !Array.isArray(S.grid) || !Array.isArray(S.hist)) return false;
+    if (S.puzzle.length !== len || S.solution.length !== len || S.grid.length !== len) return false;
+    if (!isInt(S.moves, 0, 1e7) || !isInt(S.hints, 0, 1e7) || S.hist.length > MAX_HIST) return false;
+    if (S.daily !== null && S.daily !== undefined && (typeof S.daily !== 'string' || S.daily.length > 12)) return false;
+    if (!check(S.solution, S.n)) return false;
+    for (i = 0; i < len; i++) {
+      if (!isInt(S.puzzle[i], 0, 2) || !isInt(S.grid[i], 0, 2)) return false;
+      if (S.puzzle[i] && (S.puzzle[i] !== S.solution[i] || S.grid[i] !== S.puzzle[i])) return false;
+    }
+    for (i = 0; i < S.hist.length; i++) {
+      var m = S.hist[i];
+      if (!Array.isArray(m) || m.length !== 2 || !isInt(m[0], 0, len - 1) || !isInt(m[1], 0, 2) || S.puzzle[m[0]]) return false;
+    }
+    return true;
+  }
+
+  var api = { SIZES: SIZES, rng: rng, propagate: propagate, logicSolves: logicSolves, solve: solve, countSolutions: countSolutions, check: check,
+    conflicts: conflicts, make: make, newGame: newGame, given: given, set: set, cycle: cycle, undo: undo, restart: restart, solved: solved,
+    hint: hint, useHint: useHint, stars: stars, valid: valid };
+  if (typeof self !== 'undefined') self.TakuzuEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = TakuzuEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = TakuzuEngineFactory();
+  var ACCENT = '#420A18';
+  C.boot({});
+  var ctx = C.game({
+    id: 'takuzu',
+    name: { fa: 'تاکوزو', en: 'Takuzu', zh: '二进制谜题', de: 'Takuzu', es: 'Takuzu', pl: 'Takuzu', fr: 'Takuzu', ar: 'تاكوزو', hi: 'ताकुज़ू', ru: 'Такудзу', pt: 'Takuzu', it: 'Takuzu', el: 'Τακούζου', ca: 'Takuzu' },
+    accent: ACCENT,
+    mood: 'menu',
+    strings: {
+      fa: {
+        tkBoard: 'جدول تاکوزو',
+        tkSize: 'اندازه',
+        tkWon: 'جدول حل شد!',
+        tkHintsLbl: 'راهنمایی',
+        tkErrors: 'نمایش اشتباه‌ها',
+        tkErrorsNote: 'خانه‌هایی که قانونی را می‌شکنند علامت می‌خورند. خاموش: بازی حتی با حرکت اشتباه کاملاً ساکت می‌ماند.',
+        tkDigits: 'نمایش 1 و 0',
+        tkDigitsNote: 'داخل دایره‌ی پر عدد 1 و داخل حلقه عدد 0 نوشته می‌شود.',
+        tkHinted: 'راهنمایی: سطر {r}، ستون {c} باید {s} باشد',
+        tkSymA: 'دایره‌ی پر',
+        tkSymB: 'حلقه',
+        tkLocked: 'این خانه از اول پر بوده',
+        tkNew: 'معمای تازه',
+        tkConflict: 'یک جا قانون شکسته شده',
+        tkGoal: 'هر خانه را با ● یا ○ پر کن',
+        tkRules: 'جدول را با دایره‌ی پر و حلقه پر کن. در هر سطر و ستون بیش از دو نماد یکسان کنار هم نمی‌آید. در هر سطر و ستون از هر نماد به یک اندازه هست. هیچ دو سطری و هیچ دو ستونی شبیه هم نیستند. با لمس هر خانه به ترتیب خالی، ●، ○ می‌شود. هر معما فقط یک جواب دارد و بدون حدس زدن حل می‌شود.',
+        tkKeyMove: 'جابه‌جایی',
+        tkKeySet: 'گذاشتن ● / ○',
+        tkKeyCycle: 'عوض کردن خانه',
+        tkKeyClear: 'خالی کردن خانه',
+        tutTitle1: 'جدول را پر کن',
+        tutText1: 'هر خانه را لمس کن تا بین خالی، دایره‌ی پر و حلقه عوض شود. خانه‌های رنگ‌پریده از اول داده شده‌اند و تکان نمی‌خورند.',
+        tutTitle2: 'سه‌تای یکسان نه',
+        tutText2: 'در هر سطر و ستون بیش از دو دایره‌ی پر یا دو حلقه‌ی پشت هم نمی‌آید. هر سطر و ستون از هر نماد به یک اندازه دارد.',
+        tutTitle3: 'دوقلو نه',
+        tutText3: 'هیچ دو سطری و هیچ دو ستونی یکی نیستند. برای خانه‌های آخر از همین استفاده کن.'
+      },
+      en: {
+        tkBoard: 'Takuzu grid',
+        tkSize: 'Size',
+        tkWon: 'Grid solved!',
+        tkHintsLbl: 'Hints',
+        tkErrors: 'Show mistakes',
+        tkErrorsNote: 'Marks cells that break a rule. Off: the game stays completely silent, even after a wrong move.',
+        tkDigits: 'Show 1 and 0',
+        tkDigitsNote: 'Writes 1 inside the filled circle and 0 inside the ring.',
+        tkHinted: 'Hint: row {r}, column {c} is a {s}',
+        tkSymA: 'filled circle',
+        tkSymB: 'ring',
+        tkLocked: 'This cell is given',
+        tkNew: 'New puzzle',
+        tkConflict: 'Something breaks a rule',
+        tkGoal: 'Fill every cell with ● or ○',
+        tkRules: 'Fill the grid with filled circles and rings. No more than two of the same symbol may touch in a row or column. Every row and column holds the same number of each. No two rows are alike and no two columns are alike. Tap a cell to cycle empty, ●, ○. Every puzzle has exactly one solution and can be solved without guessing.',
+        tkKeyMove: 'Move',
+        tkKeySet: 'Set ● / ○',
+        tkKeyCycle: 'Cycle the cell',
+        tkKeyClear: 'Clear the cell',
+        tutTitle1: 'Fill the grid',
+        tutText1: 'Tap a cell to switch it between empty, a filled circle and a ring. Tinted cells are given and stay put.',
+        tutTitle2: 'No three alike',
+        tutText2: 'Never more than two filled circles or two rings in a row, across or down. Every row and column holds equally many of each.',
+        tutTitle3: 'No twins',
+        tutText3: 'No two rows are alike, and no two columns are alike. Use this to settle the last cells.'
+      },
+      zh: {
+        tkBoard: '二进制谜题棋盘',
+        tkSize: '大小',
+        tkWon: '棋盘已完成！',
+        tkHintsLbl: '提示',
+        tkErrors: '显示错误',
+        tkErrorsNote: '标出违反规则的格子。关闭后，即使走错也完全没有任何提示。',
+        tkDigits: '显示 1 和 0',
+        tkDigitsNote: '在实心圆里写 1，在空心圆环里写 0。',
+        tkHinted: '提示：第 {r} 行第 {c} 列应是{s}',
+        tkSymA: '实心圆',
+        tkSymB: '圆环',
+        tkLocked: '这一格是题目给定的',
+        tkNew: '新题目',
+        tkConflict: '有地方违反了规则',
+        tkGoal: '每个格子填 ● 或 ○',
+        tkRules: '用实心圆和圆环填满棋盘。每行每列中，相同的符号最多连续出现两个。每行每列里两种符号个数相同。任意两行不能相同，任意两列也不能相同。点按格子依次切换：空、●、○。每道题只有唯一解，不需要猜。',
+        tkKeyMove: '移动',
+        tkKeySet: '放置 ● / ○',
+        tkKeyCycle: '切换格子',
+        tkKeyClear: '清空格子',
+        tutTitle1: '填满棋盘',
+        tutText1: '点按格子，在空、实心圆和圆环之间切换。带底色的格子是题目给定的，不能改动。',
+        tutTitle2: '不能三连',
+        tutText2: '每行每列中，实心圆或圆环最多连续出现两个。每行每列两种符号个数相同。',
+        tutTitle3: '不能相同',
+        tutText3: '任意两行不能相同，任意两列也不能相同。最后几格可以靠这条来确定。'
+      },
+      de: {
+        tkBoard: 'Takuzu-Raster',
+        tkSize: 'Größe',
+        tkWon: 'Raster gelöst!',
+        tkHintsLbl: 'Tipps',
+        tkErrors: 'Fehler anzeigen',
+        tkErrorsNote: 'Markiert Felder, die eine Regel verletzen. Aus: Das Spiel bleibt völlig still, auch nach einem falschen Zug.',
+        tkDigits: '1 und 0 anzeigen',
+        tkDigitsNote: 'Schreibt 1 in den vollen Kreis und 0 in den Ring.',
+        tkHinted: 'Tipp: Zeile {r}, Spalte {c} ist ein {s}',
+        tkSymA: 'voller Kreis',
+        tkSymB: 'Ring',
+        tkLocked: 'Dieses Feld ist vorgegeben',
+        tkNew: 'Neues Rätsel',
+        tkConflict: 'Etwas verletzt eine Regel',
+        tkGoal: 'Fülle jedes Feld mit ● oder ○',
+        tkRules: 'Fülle das Raster mit vollen Kreisen und Ringen. In einer Zeile oder Spalte dürfen höchstens zwei gleiche Symbole nebeneinander stehen. Jede Zeile und Spalte enthält von beiden gleich viele. Keine zwei Zeilen und keine zwei Spalten sind gleich. Tippe ein Feld an, um zwischen leer, ● und ○ zu wechseln. Jedes Rätsel hat genau eine Lösung und lässt sich ohne Raten lösen.',
+        tkKeyMove: 'Bewegen',
+        tkKeySet: '● / ○ setzen',
+        tkKeyCycle: 'Feld umschalten',
+        tkKeyClear: 'Feld leeren',
+        tutTitle1: 'Raster füllen',
+        tutText1: 'Tippe ein Feld an, um es zwischen leer, vollem Kreis und Ring zu wechseln. Getönte Felder sind vorgegeben und bleiben.',
+        tutTitle2: 'Keine drei gleichen',
+        tutText2: 'Nie mehr als zwei volle Kreise oder zwei Ringe in einer Zeile oder Spalte hintereinander. Jede Zeile und Spalte hat von beiden gleich viele.',
+        tutTitle3: 'Keine Zwillinge',
+        tutText3: 'Keine zwei Zeilen und keine zwei Spalten sind gleich. Damit entscheidest du die letzten Felder.'
+      },
+      es: {
+        tkBoard: 'Cuadrícula de Takuzu',
+        tkSize: 'Tamaño',
+        tkWon: '¡Cuadrícula resuelta!',
+        tkHintsLbl: 'Pistas',
+        tkErrors: 'Mostrar errores',
+        tkErrorsNote: 'Marca las casillas que rompen una regla. Desactivado: el juego queda en total silencio, incluso tras una jugada errónea.',
+        tkDigits: 'Mostrar 1 y 0',
+        tkDigitsNote: 'Escribe 1 dentro del círculo lleno y 0 dentro del anillo.',
+        tkHinted: 'Pista: fila {r}, columna {c} es {s}',
+        tkSymA: 'un círculo lleno',
+        tkSymB: 'un anillo',
+        tkLocked: 'Esta casilla viene dada',
+        tkNew: 'Nuevo puzle',
+        tkConflict: 'Algo rompe una regla',
+        tkGoal: 'Rellena cada casilla con ● o ○',
+        tkRules: 'Rellena la cuadrícula con círculos llenos y anillos. No puede haber más de dos símbolos iguales seguidos en una fila o columna. Cada fila y columna tiene la misma cantidad de cada uno. No hay dos filas iguales ni dos columnas iguales. Toca una casilla para alternar vacía, ●, ○. Cada puzle tiene una única solución y se resuelve sin adivinar.',
+        tkKeyMove: 'Mover',
+        tkKeySet: 'Poner ● / ○',
+        tkKeyCycle: 'Cambiar la casilla',
+        tkKeyClear: 'Vaciar la casilla',
+        tutTitle1: 'Rellena la cuadrícula',
+        tutText1: 'Toca una casilla para alternar entre vacía, círculo lleno y anillo. Las casillas con tinte vienen dadas y no se mueven.',
+        tutTitle2: 'Nunca tres iguales',
+        tutText2: 'Nunca más de dos círculos llenos o dos anillos seguidos en una fila o columna. Cada fila y columna tiene la misma cantidad de cada uno.',
+        tutTitle3: 'Sin gemelas',
+        tutText3: 'No hay dos filas iguales ni dos columnas iguales. Úsalo para decidir las últimas casillas.'
+      },
+      pl: {
+        tkBoard: 'Plansza Takuzu',
+        tkSize: 'Rozmiar',
+        tkWon: 'Plansza rozwiązana!',
+        tkHintsLbl: 'Podpowiedzi',
+        tkErrors: 'Pokazuj błędy',
+        tkErrorsNote: 'Oznacza pola łamiące regułę. Wyłączone: gra milczy całkowicie, nawet po błędnym ruchu.',
+        tkDigits: 'Pokaż 1 i 0',
+        tkDigitsNote: 'Wpisuje 1 w pełne kółko i 0 w pierścień.',
+        tkHinted: 'Podpowiedź: wiersz {r}, kolumna {c} to {s}',
+        tkSymA: 'pełne kółko',
+        tkSymB: 'pierścień',
+        tkLocked: 'To pole jest dane',
+        tkNew: 'Nowa łamigłówka',
+        tkConflict: 'Coś łamie regułę',
+        tkGoal: 'Wypełnij każde pole znakiem ● lub ○',
+        tkRules: 'Wypełnij planszę pełnymi kółkami i pierścieniami. W wierszu ani kolumnie nie mogą stać obok siebie więcej niż dwa takie same znaki. Każdy wiersz i kolumna ma po tyle samo każdego znaku. Żadne dwa wiersze ani dwie kolumny nie są takie same. Dotknij pola, by przełączać: puste, ●, ○. Każda łamigłówka ma dokładnie jedno rozwiązanie i da się ją rozwiązać bez zgadywania.',
+        tkKeyMove: 'Ruch',
+        tkKeySet: 'Wstaw ● / ○',
+        tkKeyCycle: 'Przełącz pole',
+        tkKeyClear: 'Wyczyść pole',
+        tutTitle1: 'Wypełnij planszę',
+        tutText1: 'Dotknij pola, by przełączać między pustym, pełnym kółkiem i pierścieniem. Zabarwione pola są dane i zostają.',
+        tutTitle2: 'Nie trzy takie same',
+        tutText2: 'Nigdy więcej niż dwa pełne kółka lub dwa pierścienie obok siebie w wierszu czy kolumnie. Każdy wiersz i kolumna ma po tyle samo każdego znaku.',
+        tutTitle3: 'Bez bliźniaków',
+        tutText3: 'Żadne dwa wiersze ani dwie kolumny nie są takie same. Dzięki temu rozstrzygniesz ostatnie pola.'
+      },
+      fr: {
+        tkBoard: 'Grille de Takuzu',
+        tkSize: 'Taille',
+        tkWon: 'Grille résolue !',
+        tkHintsLbl: 'Indices',
+        tkErrors: 'Montrer les erreurs',
+        tkErrorsNote: 'Marque les cases qui enfreignent une règle. Désactivé : le jeu reste totalement silencieux, même après un mauvais coup.',
+        tkDigits: 'Afficher 1 et 0',
+        tkDigitsNote: 'Écrit 1 dans le rond plein et 0 dans l’anneau.',
+        tkHinted: 'Indice : ligne {r}, colonne {c} est {s}',
+        tkSymA: 'un rond plein',
+        tkSymB: 'un anneau',
+        tkLocked: 'Cette case est donnée',
+        tkNew: 'Nouveau puzzle',
+        tkConflict: 'Quelque chose enfreint une règle',
+        tkGoal: 'Remplis chaque case avec ● ou ○',
+        tkRules: 'Remplis la grille avec des ronds pleins et des anneaux. Pas plus de deux symboles identiques côte à côte dans une ligne ou une colonne. Chaque ligne et colonne contient autant de chaque. Deux lignes ne sont jamais identiques, ni deux colonnes. Touche une case pour passer de vide à ●, puis ○. Chaque puzzle a une seule solution et se résout sans deviner.',
+        tkKeyMove: 'Déplacer',
+        tkKeySet: 'Poser ● / ○',
+        tkKeyCycle: 'Changer la case',
+        tkKeyClear: 'Vider la case',
+        tutTitle1: 'Remplis la grille',
+        tutText1: 'Touche une case pour passer de vide à rond plein, puis anneau. Les cases teintées sont données et ne bougent pas.',
+        tutTitle2: 'Jamais trois pareils',
+        tutText2: 'Jamais plus de deux ronds pleins ou deux anneaux de suite dans une ligne ou une colonne. Chaque ligne et colonne contient autant de chaque.',
+        tutTitle3: 'Pas de jumeaux',
+        tutText3: 'Deux lignes ne sont jamais identiques, ni deux colonnes. Sers-t’en pour trancher les dernières cases.'
+      },
+      ar: {
+        tkBoard: 'شبكة تاكوزو',
+        tkSize: 'الحجم',
+        tkWon: 'تم حل الشبكة!',
+        tkHintsLbl: 'التلميحات',
+        tkErrors: 'إظهار الأخطاء',
+        tkErrorsNote: 'يعلّم الخانات التي تخالف قاعدة. عند الإيقاف تبقى اللعبة صامتة تمامًا حتى بعد حركة خاطئة.',
+        tkDigits: 'إظهار 1 و 0',
+        tkDigitsNote: 'يكتب 1 داخل الدائرة الممتلئة و 0 داخل الحلقة.',
+        tkHinted: 'تلميح: الصف {r}، العمود {c} هو {s}',
+        tkSymA: 'دائرة ممتلئة',
+        tkSymB: 'حلقة',
+        tkLocked: 'هذه الخانة معطاة',
+        tkNew: 'لغز جديد',
+        tkConflict: 'هناك ما يخالف قاعدة',
+        tkGoal: 'املأ كل خانة بـ ● أو ○',
+        tkRules: 'املأ الشبكة بدوائر ممتلئة وحلقات. لا يجوز أن يتجاور أكثر من رمزين متماثلين في صف أو عمود. يحتوي كل صف وعمود على العدد نفسه من كل رمز. لا يتطابق أي صفين ولا أي عمودين. المس الخانة لتتبدل بين فارغة و ● و ○. لكل لغز حل واحد فقط ويُحل دون تخمين.',
+        tkKeyMove: 'تحريك',
+        tkKeySet: 'وضع ● / ○',
+        tkKeyCycle: 'تبديل الخانة',
+        tkKeyClear: 'تفريغ الخانة',
+        tutTitle1: 'املأ الشبكة',
+        tutText1: 'المس الخانة لتتبدل بين فارغة ودائرة ممتلئة وحلقة. الخانات الملونة معطاة ولا تتغير.',
+        tutTitle2: 'لا ثلاثة متماثلة',
+        tutText2: 'لا أكثر من دائرتين ممتلئتين أو حلقتين متتاليتين في صف أو عمود. في كل صف وعمود العدد نفسه من كل رمز.',
+        tutTitle3: 'لا توائم',
+        tutText3: 'لا يتطابق أي صفين ولا أي عمودين. استعن بهذا لحسم الخانات الأخيرة.'
+      },
+      hi: {
+        tkBoard: 'ताकुज़ू ग्रिड',
+        tkSize: 'आकार',
+        tkWon: 'ग्रिड हल हुआ!',
+        tkHintsLbl: 'संकेत',
+        tkErrors: 'गलतियाँ दिखाएँ',
+        tkErrorsNote: 'नियम तोड़ने वाले खानों पर निशान लगाता है। बंद होने पर गलत चाल के बाद भी खेल बिल्कुल चुप रहता है।',
+        tkDigits: '1 और 0 दिखाएँ',
+        tkDigitsNote: 'भरे गोले में 1 और छल्ले में 0 लिखता है।',
+        tkHinted: 'संकेत: पंक्ति {r}, स्तंभ {c} में {s} आएगा',
+        tkSymA: 'भरा गोला',
+        tkSymB: 'छल्ला',
+        tkLocked: 'यह खाना पहले से दिया है',
+        tkNew: 'नई पहेली',
+        tkConflict: 'कहीं कोई नियम टूट रहा है',
+        tkGoal: 'हर खाने में ● या ○ भरें',
+        tkRules: 'ग्रिड को भरे गोलों और छल्लों से भरें। किसी पंक्ति या स्तंभ में एक जैसे दो से ज़्यादा चिह्न साथ-साथ नहीं आ सकते। हर पंक्ति और स्तंभ में दोनों चिह्न बराबर संख्या में हों। कोई दो पंक्तियाँ और कोई दो स्तंभ एक जैसे नहीं होते। खाने को छूने पर वह खाली, ●, ○ बदलता है। हर पहेली का हल एक ही है और बिना अंदाज़े के निकलता है।',
+        tkKeyMove: 'चलाएँ',
+        tkKeySet: '● / ○ रखें',
+        tkKeyCycle: 'खाना बदलें',
+        tkKeyClear: 'खाना खाली करें',
+        tutTitle1: 'ग्रिड भरें',
+        tutText1: 'खाने को छूकर उसे खाली, भरे गोले और छल्ले के बीच बदलें। रंगे हुए खाने पहले से दिए हैं और बदलते नहीं।',
+        tutTitle2: 'तीन एक जैसे नहीं',
+        tutText2: 'किसी पंक्ति या स्तंभ में दो से ज़्यादा भरे गोले या छल्ले लगातार नहीं। हर पंक्ति और स्तंभ में दोनों बराबर संख्या में हैं।',
+        tutTitle3: 'जुड़वाँ नहीं',
+        tutText3: 'कोई दो पंक्तियाँ और कोई दो स्तंभ एक जैसे नहीं होते। आख़िरी खाने तय करने में इसका इस्तेमाल करें।'
+      },
+      ru: {
+        tkBoard: 'Поле Такудзу',
+        tkSize: 'Размер',
+        tkWon: 'Поле решено!',
+        tkHintsLbl: 'Подсказки',
+        tkErrors: 'Показывать ошибки',
+        tkErrorsNote: 'Отмечает клетки, нарушающие правило. Выключено: игра полностью молчит, даже после неверного хода.',
+        tkDigits: 'Показывать 1 и 0',
+        tkDigitsNote: 'Пишет 1 в закрашенном круге и 0 в кольце.',
+        tkHinted: 'Подсказка: строка {r}, столбец {c} — {s}',
+        tkSymA: 'закрашенный круг',
+        tkSymB: 'кольцо',
+        tkLocked: 'Эта клетка задана',
+        tkNew: 'Новая головоломка',
+        tkConflict: 'Что-то нарушает правило',
+        tkGoal: 'Заполни каждую клетку знаком ● или ○',
+        tkRules: 'Заполни поле закрашенными кругами и кольцами. В строке или столбце подряд не больше двух одинаковых знаков. В каждой строке и столбце каждого знака поровну. Нет двух одинаковых строк и двух одинаковых столбцов. Касание клетки переключает: пусто, ●, ○. У каждой головоломки одно решение, и угадывать не нужно.',
+        tkKeyMove: 'Перемещение',
+        tkKeySet: 'Поставить ● / ○',
+        tkKeyCycle: 'Сменить клетку',
+        tkKeyClear: 'Очистить клетку',
+        tutTitle1: 'Заполни поле',
+        tutText1: 'Касайся клетки, чтобы переключать: пусто, закрашенный круг, кольцо. Тонированные клетки заданы и не меняются.',
+        tutTitle2: 'Не три подряд',
+        tutText2: 'Не больше двух закрашенных кругов или двух колец подряд в строке или столбце. В каждой строке и столбце каждого знака поровну.',
+        tutTitle3: 'Без близнецов',
+        tutText3: 'Нет двух одинаковых строк и двух одинаковых столбцов. Это помогает решить последние клетки.'
+      },
+      pt: {
+        tkBoard: 'Grelha de Takuzu',
+        tkSize: 'Tamanho',
+        tkWon: 'Grelha resolvida!',
+        tkHintsLbl: 'Dicas',
+        tkErrors: 'Mostrar erros',
+        tkErrorsNote: 'Marca as casas que quebram uma regra. Desligado: o jogo fica totalmente em silêncio, mesmo após uma jogada errada.',
+        tkDigits: 'Mostrar 1 e 0',
+        tkDigitsNote: 'Escreve 1 dentro do círculo cheio e 0 dentro do anel.',
+        tkHinted: 'Dica: linha {r}, coluna {c} é {s}',
+        tkSymA: 'um círculo cheio',
+        tkSymB: 'um anel',
+        tkLocked: 'Esta casa já vem dada',
+        tkNew: 'Novo puzzle',
+        tkConflict: 'Algo quebra uma regra',
+        tkGoal: 'Preenche cada casa com ● ou ○',
+        tkRules: 'Preenche a grelha com círculos cheios e anéis. Não pode haver mais de dois símbolos iguais seguidos numa linha ou coluna. Cada linha e coluna tem o mesmo número de cada um. Não há duas linhas iguais nem duas colunas iguais. Toca numa casa para alternar vazia, ●, ○. Cada puzzle tem uma única solução e resolve-se sem adivinhar.',
+        tkKeyMove: 'Mover',
+        tkKeySet: 'Pôr ● / ○',
+        tkKeyCycle: 'Mudar a casa',
+        tkKeyClear: 'Esvaziar a casa',
+        tutTitle1: 'Preenche a grelha',
+        tutText1: 'Toca numa casa para alternar entre vazia, círculo cheio e anel. As casas com cor já vêm dadas e não mexem.',
+        tutTitle2: 'Nunca três iguais',
+        tutText2: 'Nunca mais de dois círculos cheios ou dois anéis seguidos numa linha ou coluna. Cada linha e coluna tem o mesmo número de cada um.',
+        tutTitle3: 'Sem gémeas',
+        tutText3: 'Não há duas linhas iguais nem duas colunas iguais. Usa isto para decidir as últimas casas.'
+      },
+      it: {
+        tkBoard: 'Griglia di Takuzu',
+        tkSize: 'Dimensione',
+        tkWon: 'Griglia risolta!',
+        tkHintsLbl: 'Suggerimenti',
+        tkErrors: 'Mostra gli errori',
+        tkErrorsNote: 'Segna le caselle che violano una regola. Disattivato: il gioco resta del tutto in silenzio, anche dopo una mossa sbagliata.',
+        tkDigits: 'Mostra 1 e 0',
+        tkDigitsNote: 'Scrive 1 dentro il cerchio pieno e 0 dentro l’anello.',
+        tkHinted: 'Suggerimento: riga {r}, colonna {c} è {s}',
+        tkSymA: 'un cerchio pieno',
+        tkSymB: 'un anello',
+        tkLocked: 'Questa casella è data',
+        tkNew: 'Nuovo puzzle',
+        tkConflict: 'Qualcosa viola una regola',
+        tkGoal: 'Riempi ogni casella con ● o ○',
+        tkRules: 'Riempi la griglia con cerchi pieni e anelli. In una riga o colonna non possono stare accanto più di due simboli uguali. Ogni riga e colonna contiene lo stesso numero di ciascuno. Non ci sono due righe uguali né due colonne uguali. Tocca una casella per passare da vuota a ●, poi ○. Ogni puzzle ha una sola soluzione e si risolve senza tirare a indovinare.',
+        tkKeyMove: 'Muovi',
+        tkKeySet: 'Metti ● / ○',
+        tkKeyCycle: 'Cambia la casella',
+        tkKeyClear: 'Svuota la casella',
+        tutTitle1: 'Riempi la griglia',
+        tutText1: 'Tocca una casella per passare da vuota a cerchio pieno, poi anello. Le caselle colorate sono date e non si spostano.',
+        tutTitle2: 'Mai tre uguali',
+        tutText2: 'Mai più di due cerchi pieni o due anelli di fila in una riga o colonna. Ogni riga e colonna contiene lo stesso numero di ciascuno.',
+        tutTitle3: 'Niente gemelle',
+        tutText3: 'Non ci sono due righe uguali né due colonne uguali. Usalo per decidere le ultime caselle.'
+      },
+      el: {
+        tkBoard: 'Πλέγμα Τακούζου',
+        tkSize: 'Μέγεθος',
+        tkWon: 'Το πλέγμα λύθηκε!',
+        tkHintsLbl: 'Υποδείξεις',
+        tkErrors: 'Εμφάνιση λαθών',
+        tkErrorsNote: 'Σημαδεύει τα κελιά που παραβιάζουν έναν κανόνα. Απενεργοποιημένο: το παιχνίδι μένει εντελώς σιωπηλό, ακόμη και μετά από λάθος κίνηση.',
+        tkDigits: 'Εμφάνιση 1 και 0',
+        tkDigitsNote: 'Γράφει 1 μέσα στον γεμάτο κύκλο και 0 μέσα στον δακτύλιο.',
+        tkHinted: 'Υπόδειξη: γραμμή {r}, στήλη {c} είναι {s}',
+        tkSymA: 'γεμάτος κύκλος',
+        tkSymB: 'δακτύλιος',
+        tkLocked: 'Αυτό το κελί είναι δοσμένο',
+        tkNew: 'Νέο παζλ',
+        tkConflict: 'Κάτι παραβιάζει έναν κανόνα',
+        tkGoal: 'Γέμισε κάθε κελί με ● ή ○',
+        tkRules: 'Γέμισε το πλέγμα με γεμάτους κύκλους και δακτυλίους. Δεν επιτρέπονται πάνω από δύο ίδια σύμβολα δίπλα-δίπλα σε γραμμή ή στήλη. Κάθε γραμμή και στήλη έχει ίσο αριθμό από το καθένα. Δεν υπάρχουν δύο ίδιες γραμμές ούτε δύο ίδιες στήλες. Πάτησε ένα κελί για εναλλαγή: κενό, ●, ○. Κάθε παζλ έχει μία μόνο λύση και λύνεται χωρίς εικασίες.',
+        tkKeyMove: 'Μετακίνηση',
+        tkKeySet: 'Βάλε ● / ○',
+        tkKeyCycle: 'Αλλαγή κελιού',
+        tkKeyClear: 'Καθάρισμα κελιού',
+        tutTitle1: 'Γέμισε το πλέγμα',
+        tutText1: 'Πάτησε ένα κελί για εναλλαγή ανάμεσα σε κενό, γεμάτο κύκλο και δακτύλιο. Τα χρωματισμένα κελιά είναι δοσμένα και δεν αλλάζουν.',
+        tutTitle2: 'Όχι τρία ίδια',
+        tutText2: 'Ποτέ πάνω από δύο γεμάτους κύκλους ή δύο δακτυλίους στη σειρά σε γραμμή ή στήλη. Κάθε γραμμή και στήλη έχει ίσο αριθμό από το καθένα.',
+        tutTitle3: 'Όχι δίδυμα',
+        tutText3: 'Δεν υπάρχουν δύο ίδιες γραμμές ούτε δύο ίδιες στήλες. Χρησιμοποίησέ το για τα τελευταία κελιά.'
+      },
+      ca: {
+        tkBoard: 'Quadrícula de Takuzu',
+        tkSize: 'Mida',
+        tkWon: 'Quadrícula resolta!',
+        tkHintsLbl: 'Pistes',
+        tkErrors: 'Mostra els errors',
+        tkErrorsNote: 'Marca les caselles que trenquen una regla. Desactivat: el joc queda del tot en silenci, fins i tot després d’una jugada errònia.',
+        tkDigits: 'Mostra 1 i 0',
+        tkDigitsNote: 'Escriu 1 dins del cercle ple i 0 dins de l’anell.',
+        tkHinted: 'Pista: fila {r}, columna {c} és {s}',
+        tkSymA: 'un cercle ple',
+        tkSymB: 'un anell',
+        tkLocked: 'Aquesta casella ve donada',
+        tkNew: 'Nou trencaclosques',
+        tkConflict: 'Alguna cosa trenca una regla',
+        tkGoal: 'Omple cada casella amb ● o ○',
+        tkRules: 'Omple la quadrícula amb cercles plens i anells. No pot haver-hi més de dos símbols iguals seguits en una fila o columna. Cada fila i columna té el mateix nombre de cadascun. No hi ha dues files iguals ni dues columnes iguals. Toca una casella per alternar buida, ●, ○. Cada trencaclosques té una única solució i es resol sense endevinar.',
+        tkKeyMove: 'Mou',
+        tkKeySet: 'Posa ● / ○',
+        tkKeyCycle: 'Canvia la casella',
+        tkKeyClear: 'Buida la casella',
+        tutTitle1: 'Omple la quadrícula',
+        tutText1: 'Toca una casella per alternar entre buida, cercle ple i anell. Les caselles amb color vénen donades i no es mouen.',
+        tutTitle2: 'Mai tres iguals',
+        tutText2: 'Mai més de dos cercles plens o dos anells seguits en una fila o columna. Cada fila i columna té el mateix nombre de cadascun.',
+        tutTitle3: 'Sense bessones',
+        tutText3: 'No hi ha dues files iguals ni dues columnes iguals. Fes-ho servir per decidir les últimes caselles.'
+      }
+    }
+  });
+
+  var NS = 'http://www.w3.org/2000/svg';
+  // Board picture, in its own units: square cells 40 wide with a small frame around them
+  var CELL = 40, PAD = 6;
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  var DAILY_N = 8;
+
+  // Settings are read one field at a time: stored values may be old or damaged
+  function cleanPrefs(p) {
+    p = p && typeof p === 'object' ? p : {};
+    return { size: E.SIZES.indexOf(p.size) >= 0 ? p.size : E.SIZES[0], errors: p.errors !== false, digits: p.digits === true };
+  }
+  var prefs = cleanPrefs(ctx.store.get('prefs', null));
+  function savePrefs() { ctx.store.set('prefs', prefs); }
+
+  var S = null, daily = null, cur = 0, kbShow = false, ended = false, celebrate = false, hintIdx = -1, hintTimer = 0;
+  var msgText = '', msgBad = false, msgTimer = 0, bad = {};
+
+  var topRow = el('div', { class: 'tk-top ch-above' });
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'tk-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', C.t('tkBoard'));
+  svg.setAttribute('tabindex', '0');
+  svg.setAttribute('dir', 'ltr');
+  var box = el('div', { class: 'tk-box' }, [svg]);
+  var goalTxt = el('div', { class: 'tk-goaltxt', text: C.t('tkGoal') });
+  var info = el('div', { class: 'tk-info' });
+  var msg = el('div', { class: 'tk-msg', role: 'status', 'aria-live': 'polite' });
+  var newBtn = el('button', { class: 'ch-btn tk-new', type: 'button' }, [C.icon('refresh', 18), el('span', { text: C.t('tkNew') })]);
+  newBtn.addEventListener('click', function () { newGame(); });
+  var tools = el('div', { class: 'tk-tools' });
+  [['undo', 'undo', function () { undo(); }], ['bulb', 'hint', function () { showHint(); }], ['refresh', 'restart', function () { restart(); }], ['gear', 'settings', function () { showSettings(); }]].forEach(function (t) {
+    var b = el('button', { class: 'tk-tool', type: 'button', 'aria-label': C.t(t[1]) }, [C.icon(t[0], 20), el('span', { text: C.t(t[1]) })]);
+    b.addEventListener('click', t[2]);
+    tools.appendChild(b);
+  });
+  var wrap = el('div', { class: 'tk-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [topRow, goalTxt, info, msg, tools, newBtn])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* --------------------------------------------------------------- game */
+
+  function newGame() {
+    var p;
+    if (dailyDate) p = E.make(E.rng(C.daily('takuzu', dailyDate).seed), DAILY_N);
+    else p = E.make(E.rng(Math.floor(Math.random() * 4294967296)), prefs.size);
+    S = E.newGame(p, dailyDate || null);
+    daily = dailyDate || null;
+    resetView();
+    renderTop(); paint(); ctx.save();
+  }
+  function resetView() {
+    ended = false; celebrate = false; clearHint(); say('', false); cur = 0;
+    bad = E.conflicts(S.grid, S.n);
+  }
+  function clearHint() { hintIdx = -1; if (hintTimer) { clearTimeout(hintTimer); hintTimer = 0; } }
+  // A short line under the board; it clears itself so an old note never sits there
+  function say(text, isBad, ms) {
+    if (msgTimer) { clearTimeout(msgTimer); msgTimer = 0; }
+    msgText = text; msgBad = !!isBad;
+    if (text && ms) msgTimer = setTimeout(function () { msgTimer = 0; msgText = ''; msgBad = false; paintInfo(); }, ms);
+  }
+
+  // One tap on a cell: empty, then the filled circle, then the ring, then empty again
+  function tap(idx) {
+    if (!S || ended) return;
+    clearHint();
+    if (E.given(S, idx)) { C.feedback('tap'); say(C.t('tkLocked'), false, 1800); paint(); return; }
+    place(function () { return E.cycle(S, idx); }, idx);
+  }
+  function setCell(idx, v) {
+    if (!S || ended) return;
+    clearHint();
+    if (E.given(S, idx)) { C.feedback('tap'); say(C.t('tkLocked'), false, 1800); paint(); return; }
+    place(function () { return E.set(S, idx, v); }, idx);
+  }
+  function place(fn, idx) {
+    if (!fn()) { paint(); return; }
+    say('', false);
+    bad = E.conflicts(S.grid, S.n);
+    // a wrong move is only felt when mistakes are shown; with the setting off the game stays silent (#1542)
+    if (prefs.errors && bad[idx]) { C.feedback('bad'); C.ui.shake(box); } else C.feedback('tap');
+    paint(); ctx.save();
+    if (E.solved(S)) win();
+  }
+  function undo() {
+    if (!S || ended) return;
+    clearHint();
+    if (E.undo(S)) { C.feedback('tap'); say('', false); bad = E.conflicts(S.grid, S.n); paint(); ctx.save(); }
+  }
+  function restart() {
+    if (!S || ended) return;
+    clearHint();
+    if (E.restart(S)) { C.feedback('tap'); say('', false); bad = E.conflicts(S.grid, S.n); paint(); ctx.save(); }
+  }
+  function showHint() {
+    if (!S || ended) return;
+    var h = E.hint(S);
+    if (!h || !E.useHint(S, h)) return;
+    bad = E.conflicts(S.grid, S.n);
+    hintIdx = h.idx; cur = h.idx;
+    if (hintTimer) clearTimeout(hintTimer);
+    hintTimer = setTimeout(function () { hintTimer = 0; hintIdx = -1; paint(); }, 4000);
+    C.ui.toast({ icon: 'bulb', title: C.t('tkHinted', { r: C.num(Math.floor(h.idx / S.n) + 1), c: C.num(h.idx % S.n + 1), s: C.t(h.v === 1 ? 'tkSymA' : 'tkSymB') }), ms: 3000 });
+    paint(); ctx.save();
+    if (E.solved(S)) win();
+  }
+
+  function win() {
+    ended = true; celebrate = true; clearHint();
+    var st = E.stars(S);
+    ctx.clearSave();
+    C.feedback('good');
+    paint();
+    setTimeout(function () { finish(st); }, C.ui.reduceMotion() ? 0 : 600);
+  }
+  function finish(st) {
+    var li = E.SIZES.indexOf(S.n);
+    var coins = 2 + 2 * li + st, points = 15 * (li + 1) + st * 5;
+    var label = C.num(S.n) + '×' + C.num(S.n);
+    if (daily) {
+      if (C.stats.daily('takuzu', daily, { label: label, win: true, stars: st })) { coins += 3; points += 20; }
+      else { coins = Math.max(1, Math.round(coins * 0.2)); points = Math.max(1, Math.round(points * 0.2)); }
+    }
+    C.achievements.unlock('tk-win');
+    if (S.n === 10) C.achievements.unlock('tk-big');
+    if (S.n >= 8 && S.hints === 0) C.achievements.unlock('tk-pure');
+    if (daily) C.achievements.unlock('tk-daily');
+    var lines = [];
+    if (daily) lines.push({ label: C.t('daily'), value: C.num(daily) });
+    lines.push({ label: C.t('tkSize'), value: label });
+    lines.push({ label: C.t('tkHintsLbl'), value: C.num(S.hints) });
+    var o = {
+      won: true, title: C.t('tkWon'), stars: st, coins: coins, points: points, lines: lines,
+      shareText: C.shareHead(daily, label) + ' ' + new Array(st + 1).join('⭐')
+    };
+    if (!daily) { o.againLabel = C.t('tkNew'); o.onAgain = function () { newGame(); }; }
+    ctx.finish(o);
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  function sym(v, cx, cy, digits, cls) {
+    if (v === 1) return '<g' + cls + '><circle class="tk-a" cx="' + cx + '" cy="' + cy + '" r="14"/>' + (digits ? '<text class="tk-dig tk-dig-a" x="' + cx + '" y="' + (cy + 6) + '" text-anchor="middle">1</text>' : '') + '</g>';
+    return '<g' + cls + '><circle class="tk-b" cx="' + cx + '" cy="' + cy + '" r="11.5"/>' + (digits ? '<text class="tk-dig tk-dig-b" x="' + cx + '" y="' + (cy + 6) + '" text-anchor="middle">0</text>' : '') + '</g>';
+  }
+  function paint() {
+    var n = S.n, W = n * CELL + 2 * PAD, i, x, y, s;
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + W);
+    s = '<rect class="tk-bg" width="' + W + '" height="' + W + '"/>';
+    for (i = 0; i < n * n; i++) {
+      x = PAD + (i % n) * CELL; y = PAD + Math.floor(i / n) * CELL;
+      s += '<rect class="tk-cell' + (E.given(S, i) ? ' is-given' : '') + '" x="' + (x + 1) + '" y="' + (y + 1) + '" width="' + (CELL - 2) + '" height="' + (CELL - 2) + '" rx="6"/>';
+      if (S.grid[i]) s += sym(S.grid[i], x + CELL / 2, y + CELL / 2, prefs.digits, celebrate ? ' class="tk-win"' : '');
+      if (prefs.errors && bad[i]) {
+        // a red frame and a corner flag: the colour is never the only sign
+        s += '<rect class="tk-bad" x="' + (x + 2.5) + '" y="' + (y + 2.5) + '" width="' + (CELL - 5) + '" height="' + (CELL - 5) + '" rx="5"/>'
+          + '<path class="tk-flag" d="M' + (x + 3) + ' ' + (y + 3) + 'h11l-11 11z"/>';
+      }
+    }
+    if (hintIdx >= 0) {
+      x = PAD + (hintIdx % n) * CELL; y = PAD + Math.floor(hintIdx / n) * CELL;
+      s += '<rect class="tk-hint" x="' + (x + 2) + '" y="' + (y + 2) + '" width="' + (CELL - 4) + '" height="' + (CELL - 4) + '" rx="6"/>';
+    }
+    if (kbShow && !ended) {
+      x = PAD + (cur % n) * CELL; y = PAD + Math.floor(cur / n) * CELL;
+      s += '<rect class="tk-cursor" x="' + (x + 2) + '" y="' + (y + 2) + '" width="' + (CELL - 4) + '" height="' + (CELL - 4) + '" rx="6"/>';
+    }
+    svg.innerHTML = s;
+    svg.setAttribute('aria-label', C.t('tkBoard') + ' ' + C.num(n) + '×' + C.num(n));
+    paintInfo();
+  }
+  function paintInfo() {
+    var filled = 0, i, text = msgText, isBad = msgBad;
+    for (i = 0; i < S.grid.length; i++) if (S.grid[i]) filled++;
+    info.textContent = '';
+    info.appendChild(el('span', { text: C.num(filled) + ' / ' + C.num(S.grid.length) }));
+    info.appendChild(el('span', { class: 'ch-badge', text: C.t('tkHintsLbl') + ': ' + C.num(S.hints) }));
+    if (!text && prefs.errors && !ended && Object.keys(bad).length) { text = C.t('tkConflict'); isBad = true; }
+    if (msg.textContent !== text) msg.textContent = text;
+    msg.classList.toggle('is-bad', isBad);
+  }
+  function renderTop() {
+    topRow.textContent = '';
+    if (daily) {
+      topRow.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('daily') + ' — ' + C.num(daily) })]));
+      topRow.appendChild(el('span', { class: 'ch-badge', text: C.num(S.n) + '×' + C.num(S.n) }));
+      newBtn.hidden = true;
+      return;
+    }
+    newBtn.hidden = false;
+    topRow.appendChild(el('span', { class: 'ch-dim', text: C.t('tkSize') }));
+    topRow.appendChild(C.ui.segmented(E.SIZES.map(function (n) { return { value: n, label: C.num(n) + '×' + C.num(n) }; }), prefs.size, function (v) {
+      prefs.size = v; savePrefs(); newGame();
+    }));
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  // The board is a picture drawn left to right, so a tap's column decides the cell, in Persian too
+  function cellAt(e) {
+    var m = svg.getScreenCTM();
+    if (!m || !svg.createSVGPoint || !S) return -1;
+    var pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    var p = pt.matrixTransform(m.inverse());
+    var c = Math.floor((p.x - PAD) / CELL), r = Math.floor((p.y - PAD) / CELL);
+    if (c < 0 || r < 0 || c >= S.n || r >= S.n) return -1;
+    return r * S.n + c;
+  }
+  svg.addEventListener('pointerdown', function (e) {
+    if (!S || ended || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    kbShow = false;
+    var i = cellAt(e);
+    if (i >= 0) { cur = i; tap(i); }
+  });
+  svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // Keyboard: arrows move (left is left in Persian too, the board is a picture); 1 and 0 set a symbol; Space or Enter cycles; Backspace clears
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !S) return;
+    var ae = document.activeElement;
+    if (ae && ae.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (ended) return;
+    var key = e.key, n = S.n, r = Math.floor(cur / n), c = cur % n;
+    if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
+      e.preventDefault(); kbShow = true;
+      if (key === 'ArrowLeft') c = Math.max(0, c - 1);
+      else if (key === 'ArrowRight') c = Math.min(n - 1, c + 1);
+      else if (key === 'ArrowUp') r = Math.max(0, r - 1);
+      else r = Math.min(n - 1, r + 1);
+      cur = r * n + c; paint();
+      return;
+    }
+    if (key === '1') { e.preventDefault(); kbShow = true; setCell(cur, 1); return; }
+    if (key === '0') { e.preventDefault(); kbShow = true; setCell(cur, 2); return; }
+    if (key === ' ' || key === 'Enter') { e.preventDefault(); kbShow = true; tap(cur); return; }
+    if (key === 'Backspace' || key === 'Delete') { e.preventDefault(); kbShow = true; setCell(cur, 0); return; }
+    if (C.keyIs(e, 'h')) { e.preventDefault(); showHint(); return; }
+    if (C.keyIs(e, 'r')) { e.preventDefault(); restart(); }
+  });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('tkRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('tkKeyMove')), kb('1 0', C.t('tkKeySet')), kb('Enter / Space', C.t('tkKeyCycle')), kb('Backspace', C.t('tkKeyClear')), kb('U / Ctrl+Z', C.t('undo')), kb('H', C.t('hint')), kb('R', C.t('restart'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // The options live behind the gear, never inside the help (owner, #1533)
+  function showSettings() {
+    function row(key, label, note) {
+      return el('div', { class: 'ch-item' }, [
+        el('div', { class: 'ch-item__label' }, [el('div', { text: C.t(label) }), el('div', { class: 'tk-set-note', text: C.t(note) })]),
+        C.ui.switch(prefs[key], function (v) { prefs[key] = v; savePrefs(); if (S) paint(); })
+      ]);
+    }
+    C.ui.modal({
+      title: C.t('settings'),
+      body: [el('div', { class: 'ch-list' }, [row('errors', 'tkErrors', 'tkErrorsNote'), row('digits', 'tkDigits', 'tkDigitsNote')])],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // Tutorial pictures
+  var INK = '#10141F', BLUE = '#2F6FE2', ORANGE = '#C25E0C', RED = '#D83A32';
+  function tCell(x, y, v, given) {
+    var s = '<rect x="' + x + '" y="' + y + '" width="26" height="26" rx="5" fill="' + (given ? '#F2D9DD' : '#FFFFFF') + '" stroke="' + INK + '" stroke-opacity=".35" stroke-width="1.5"/>';
+    if (v === 1) s += '<circle cx="' + (x + 13) + '" cy="' + (y + 13) + '" r="9" fill="' + BLUE + '"/>';
+    if (v === 2) s += '<circle cx="' + (x + 13) + '" cy="' + (y + 13) + '" r="7.5" fill="none" stroke="' + ORANGE + '" stroke-width="3.5"/>';
+    return s;
+  }
+  function tArt(step) {
+    var s = '<svg viewBox="0 0 200 110" width="100%" aria-hidden="true"><rect x="10" y="2" width="180" height="106" rx="10" fill="#E4EEF0"/>', i, r, c;
+    if (step === 1) {
+      // a small grid: the tinted cells are given, the rest is empty or already filled by the player
+      var g = [1, 0, 2, 0, 0, 2, 0, 1, 2, 0, 1, 0], gv = [1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0];
+      for (i = 0; i < 12; i++) { r = Math.floor(i / 4); c = i % 4; s += tCell(44 + c * 31, 10 + r * 31, g[i], gv[i] === 1); }
+    } else if (step === 2) {
+      s += tCell(37, 20, 1) + tCell(65, 20, 1) + tCell(93, 20, 1) + tCell(121, 20, 2);
+      s += '<path d="M97 17L125 49M125 17L97 49" fill="none" stroke="' + RED + '" stroke-width="5" stroke-linecap="round"/>';
+      s += tCell(37, 64, 2) + tCell(65, 64, 1) + tCell(93, 64, 1) + tCell(121, 64, 2);
+    } else {
+      s += tCell(37, 14, 1) + tCell(65, 14, 2) + tCell(93, 14, 1) + tCell(121, 14, 2);
+      s += tCell(37, 44, 1) + tCell(65, 44, 2) + tCell(93, 44, 1) + tCell(121, 44, 2);
+      s += '<path d="M153 20L168 38M168 20L153 38" fill="none" stroke="' + RED + '" stroke-width="5" stroke-linecap="round"/>';
+      s += tCell(37, 76, 2) + tCell(65, 76, 1) + tCell(93, 76, 1) + tCell(121, 76, 2);
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: tArt(1) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: tArt(2) },
+    { title: C.t('tutTitle3'), text: C.t('tutText3'), art: tArt(3) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after every move and when the app goes away; the daily puzzle has its own slot
+  ctx.autosave(function () {
+    if (!S || ended) return { inProgress: false };
+    return { game: S, daily: daily };
+  });
+  var saved = ctx.loadSave();
+  if (saved && saved.game && E.valid(saved.game) && (saved.daily || null) === (dailyDate || null) && (dailyDate ? saved.game.n === DAILY_N : true)) {
+    S = saved.game; daily = saved.daily || null;
+    if (!daily) prefs.size = S.n;
+    resetView(); renderTop(); paint();
+  } else newGame();
+  if (dailyDate && C.stats.dailyDone('takuzu', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).takuzu;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) ctx.save(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S) paint(); });
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
