@@ -1,0 +1,1445 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>جعبه‌ی کاشی — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .tb-wrap > .ch-fit { --fit-ar: 1; }
+  .ch-fit > .tb-box { height: 100%; position: relative; }
+  /* a tap is read on pointerdown; touch-action keeps the browser from waiting for a double-tap zoom */
+  .tb-svg { width: 100%; height: 100%; display: block; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; border-radius: var(--r-lg); box-shadow: var(--sh-2); cursor: pointer; outline: none; }
+  .tb-bg { fill: var(--c-surface-2); }
+  /* every tile gets an outline of the text colour, so a black tile on a dark page and a white one on a light page still read as tiles */
+  .tb-tile { stroke: var(--c-text); stroke-opacity: .4; stroke-width: 3; }
+  .tb-cursor { fill: none; stroke: var(--c-text); stroke-width: 6; }
+  .tb-hint { animation: tb-pulse 1.1s ease-in-out infinite; }
+  @keyframes tb-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+  .tb-win { animation: tb-pop .5s ease-out; transform-box: fill-box; transform-origin: center; }
+  @keyframes tb-pop { 40% { transform: scale(1.1); } }
+  @media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .tb-hint, :root:not([data-motion="on"]) .tb-win { animation: none; } }
+  :root[data-motion="off"] .tb-hint, :root[data-motion="off"] .tb-win { animation: none; }
+  .tb-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; min-height: 36px; }
+  .tb-goal { display: flex; align-items: center; justify-content: center; gap: var(--s-3); font-weight: 700; color: var(--c-text-dim); }
+  .tb-goal svg { width: 84px; height: 84px; flex: none; }
+  .tb-goal span { max-width: 14em; text-align: start; }
+  .tb-info { display: flex; justify-content: center; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; font-weight: 700;
+    color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
+  /* the line under the board keeps its room, so nothing jumps when "stuck" appears */
+  .tb-msg { display: flex; justify-content: center; align-items: center; text-align: center; min-height: 48px; font-weight: 700; color: var(--c-text-dim); }
+  .tb-msg.is-bad { color: var(--c-bad); }
+  .tb-new { align-self: center; }
+  /* four tools live in a row under the board: five round buttons in the game bar cut the title to "T." on a phone */
+  .tb-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
+  .tb-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0; border-radius: var(--r-md, 12px); background: var(--c-surface-2, rgba(128,128,128,.14)); color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+  .tb-tool:active { transform: scale(.94); }
+  .tb-tool svg { width: 20px; height: 20px; }
+  .tb-pool { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); width: 100%; margin-top: var(--s-2); }
+  .tb-pc { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: var(--s-2) 2px; min-height: 64px; border-radius: var(--r-md);
+    border: 2px solid var(--c-line); background: var(--c-surface); color: var(--c-text); font: inherit; font-size: .72rem; line-height: 1.15; cursor: pointer; }
+  .tb-pc svg { width: 30px; height: 30px; flex: none; }
+  .tb-pc[aria-pressed="true"] { border-color: var(--c-accent); background: var(--c-accent-soft); }
+  .tb-pc[aria-pressed="false"] { opacity: .5; }
+  .tb-pc span { overflow-wrap: anywhere; text-align: center; }
+  .tb-set-note { color: var(--c-text-dim); font-size: .85rem; margin-top: var(--s-1); }
+  .tb-set-item { flex-direction: column; align-items: stretch; }
+  .tb-rule { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-2) 0; }
+  .tb-rule svg { width: 36px; height: 36px; flex: none; }
+  .tb-rule b { display: block; }
+  @container game (min-aspect-ratio: 5 / 4) {
+    .tb-wrap > .ch-fit { --fit-ar: 1; }
+    .tb-wrap.ch-split > .ch-side { justify-content: safe center; gap: var(--s-2); }
+  }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function TileBoxEngineFactory() {
+  'use strict';
+  // Colour ids. The order is the order of the settings list and of the help.
+  var GREY = 0, BLACK = 1, GREEN = 2, PINK = 3, YELLOW = 4, VIOLET = 5, WHITE = 6, RED = 7, ORANGE = 8, BLUE = 9;
+  var NCOL = 10, CELLS = 9, CORNERS = [0, 2, 6, 8], MIN_POOL = 3, MAX_HIST = 200;
+  var LEVELS = ['easy', 'medium', 'hard'];
+  // Shortest solution length wanted, by level
+  var BAND = { easy: [2, 4], medium: [5, 7], hard: [8, 10] };
+  var SOLVE_CAP = 250000;
+  // The eight neighbours in clockwise order from north, as [row, column] steps
+  var RING = [[-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1]];
+  var ORTHO = [[-1, 0], [0, 1], [1, 0], [0, -1]];
+
+  // Integer-only generator: the same seed gives the same puzzle on every engine and phone.
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function isInt(v, lo, hi) { return typeof v === 'number' && v % 1 === 0 && v >= lo && v <= hi; }
+
+  // Each tile of `ring` that lies on the board, as indices, for the tile at index i
+  function around(i, steps) {
+    var r = (i / 3) | 0, c = i % 3, out = [];
+    for (var k = 0; k < steps.length; k++) {
+      var rr = r + steps[k][0], cc = c + steps[k][1];
+      if (rr >= 0 && rr < 3 && cc >= 0 && cc < 3) out.push(rr * 3 + cc);
+    }
+    return out;
+  }
+
+  // What pressing a tile does, written once for each colour. `b` is a fresh copy that is
+  // changed in place; `i` is the pressed tile; `col` is the rule being applied (the tile's own
+  // colour, or for blue the centre's).
+  function rule(col, b, i) {
+    var r = (i / 3) | 0, c = i % 3, k, j;
+    if (col === BLACK) {
+      // the whole row moves one tile to the right, the last one wrapping to the first
+      var row = [b[r * 3], b[r * 3 + 1], b[r * 3 + 2]];
+      for (k = 0; k < 3; k++) b[r * 3 + (k + 1) % 3] = row[k];
+    } else if (col === GREEN) {
+      // swaps with the tile on the opposite side of the centre; the centre has none
+      if (i !== 4) { var t = b[i]; b[i] = b[8 - i]; b[8 - i] = t; }
+    } else if (col === PINK) {
+      // the tiles around it, diagonals too, step one place clockwise round it; an edge or
+      // corner tile turns only the neighbours it has
+      var ring = around(i, RING), old = ring.map(function (x) { return b[x]; });
+      for (k = 0; k < ring.length; k++) b[ring[(k + 1) % ring.length]] = old[k];
+    } else if (col === YELLOW) {
+      if (r > 0) { var u = b[i]; b[i] = b[i - 3]; b[i - 3] = u; }
+    } else if (col === VIOLET) {
+      if (r < 2) { var d = b[i]; b[i] = b[i + 3]; b[i + 3] = d; }
+    } else if (col === WHITE) {
+      // grey and white next to it (not diagonal) swap; the pressed tile turns grey itself, as in
+      // Lights Out, so white can be made to vanish but is never made out of nothing by its own press
+      var ns = around(i, ORTHO);
+      for (k = 0; k < ns.length; k++) {
+        j = ns[k];
+        if (b[j] === GREY) b[j] = WHITE; else if (b[j] === WHITE) b[j] = GREY;
+      }
+      b[i] = GREY;
+    } else if (col === RED) {
+      // every white tile on the board turns black and every black one red, all at once
+      for (k = 0; k < CELLS; k++) {
+        if (b[k] === WHITE) b[k] = BLACK; else if (b[k] === BLACK) b[k] = RED;
+      }
+    } else if (col === ORANGE) {
+      // takes the colour that more than half of its orthogonal neighbours share; a tie, or no
+      // such colour, changes nothing
+      var on = around(i, ORTHO), cnt = {}, best = -1;
+      for (k = 0; k < on.length; k++) cnt[b[on[k]]] = (cnt[b[on[k]]] || 0) + 1;
+      for (k = 0; k < NCOL; k++) if (cnt[k] && cnt[k] * 2 > on.length) best = k;
+      if (best >= 0) b[i] = best;
+    }
+    // grey, and blue itself (see press), do nothing here
+  }
+
+  // The board after pressing tile i, as a new array (the same values when nothing changes)
+  function press(board, i) {
+    var b = board.slice(), col = b[i];
+    if (col === BLUE) {
+      // blue behaves as the centre tile does, from its own place; a blue centre does nothing
+      var cc = board[4];
+      if (cc !== BLUE) rule(cc, b, i);
+    } else rule(col, b, i);
+    return b;
+  }
+
+  function same(a, b) {
+    for (var i = 0; i < CELLS; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  function isGoal(board, goal) {
+    for (var k = 0; k < 4; k++) if (board[CORNERS[k]] !== goal[k]) return false;
+    return true;
+  }
+
+  function encode(b) {
+    var n = 0;
+    for (var i = 0; i < CELLS; i++) n = n * 10 + b[i];
+    return n;
+  }
+  function decode(n) {
+    var b = new Array(CELLS);
+    for (var i = CELLS - 1; i >= 0; i--) { b[i] = n % 10; n = (n - b[i]) / 10; }
+    return b;
+  }
+
+  // Breadth-first search from `board` for the fewest presses that put the goal in the corners.
+  //   path     tile indices, in order ([] when the board is already there), or null
+  //   complete true when no board that could still lead to a shorter or any solution was left
+  //            unexamined: with path === null it proves there is none within maxDepth
+  function solve(board, goal, maxDepth, cap) {
+    cap = cap || SOLVE_CAP;
+    if (isGoal(board, goal)) return { path: [], complete: true, nodes: 1 };
+    var start = encode(board), seen = {}, frontier = [start], depth = 0, nodes = 1;
+    seen[start] = -1;
+    var from = {}, by = {};
+    while (frontier.length && depth < maxDepth) {
+      var next = [];
+      for (var f = 0; f < frontier.length; f++) {
+        var cur = frontier[f], cb = decode(cur);
+        for (var i = 0; i < CELLS; i++) {
+          var nb = press(cb, i);
+          if (same(nb, cb)) continue;
+          var key = encode(nb);
+          if (seen[key] !== undefined) continue;
+          seen[key] = cur; by[key] = i; nodes++;
+          if (isGoal(nb, goal)) {
+            var path = [], k = key;
+            while (k !== start) { path.push(by[k]); k = seen[k]; }
+            return { path: path.reverse(), complete: true, nodes: nodes };
+          }
+          if (nodes >= cap) return { path: null, complete: false, nodes: nodes };
+          next.push(key);
+        }
+      }
+      frontier = next; depth++;
+    }
+    // ran out of boards (a proof there is none) or of depth (a proof only up to maxDepth)
+    return { path: null, complete: frontier.length === 0, nodes: nodes };
+  }
+
+  function poolOf(pool) {
+    var out = [], seen = {};
+    if (Array.isArray(pool)) for (var i = 0; i < pool.length; i++) {
+      if (isInt(pool[i], 0, NCOL - 1) && !seen[pool[i]]) { seen[pool[i]] = 1; out.push(pool[i]); }
+    }
+    out.sort(function (a, b) { return a - b; });
+    return out.length >= MIN_POOL ? out : null;
+  }
+  function allColours() { var a = []; for (var i = 0; i < NCOL; i++) a.push(i); return a; }
+
+  // One puzzle. The goal is made by playing: a random board, a few random presses, and the
+  // corners that come out are the goal, so the puzzle can be solved. A search from the start
+  // then finds the real fewest presses, and the puzzle is kept only when that lies in the
+  // level's band. `pool` is the colours the board starts with (null: all ten).
+  function make(rnd, level, pool) {
+    var band = BAND[level] || BAND.medium, want = poolOf(pool), fellBack = false, attempt = 0;
+    var cols = want || allColours();
+    var out = null;
+    // after this many tries with the chosen colours the puzzle is made from all ten
+    var LIMIT = 400;
+    while (!out) {
+      attempt++;
+      if (attempt === LIMIT + 1) { cols = allColours(); fellBack = !!want && want.length < NCOL; }
+      if (attempt > LIMIT * 20) { out = null; break; }
+      var b0 = [], i, k;
+      for (i = 0; i < CELLS; i++) b0.push(cols[Math.floor(rnd() * cols.length)]);
+      var len = band[0] + Math.floor(rnd() * (band[1] - band[0] + 1)), b = b0, moved = 0, tries = 0;
+      while (moved < len && tries < len * 4) {
+        tries++;
+        var nb = press(b, Math.floor(rnd() * CELLS));
+        if (!same(nb, b)) { b = nb; moved++; }
+      }
+      if (moved < len) continue;
+      var goal = [b[0], b[2], b[6], b[8]];
+      // mostly one colour in all four corners; now and then a mixed goal
+      var uniform = goal[0] === goal[1] && goal[1] === goal[2] && goal[2] === goal[3];
+      if (!uniform && attempt % 5 !== 0) continue;
+      if (isGoal(b0, goal)) continue;
+      var res = solve(b0, goal, band[1], 60000);
+      if (!res.path || res.path.length < band[0] || res.path.length > band[1]) continue;
+      out = { board: b0, goal: goal, opt: res.path.length, fellBack: fellBack };
+    }
+    if (!out) {
+      // cannot happen with ten colours in practice; a plain puzzle rather than none
+      var b1 = [4, 4, 0, 2, 0, 0, 0, 0, 0], g1 = [0, 0, 0, 0];
+      var r1 = solve(b1, g1, 12, 60000);
+      out = { board: b1, goal: g1, opt: r1.path ? r1.path.length : 0, fellBack: true };
+    }
+    return out;
+  }
+
+  function newGame(p, level, daily) {
+    return {
+      v: 1, level: level, start: p.board.slice(), board: p.board.slice(), goal: p.goal.slice(),
+      opt: p.opt, moves: 0, hints: 0, hist: [], fellBack: !!p.fellBack, daily: daily || null
+    };
+  }
+
+  function validBoard(b) {
+    if (!Array.isArray(b) || b.length !== CELLS) return false;
+    for (var i = 0; i < CELLS; i++) if (!isInt(b[i], 0, NCOL - 1)) return false;
+    return true;
+  }
+
+  // A play: returns false when the press changes nothing
+  function play(S, i) {
+    if (!isInt(i, 0, CELLS - 1)) return false;
+    var nb = press(S.board, i);
+    if (same(nb, S.board)) return false;
+    S.hist.push(S.board);
+    if (S.hist.length > MAX_HIST) S.hist.shift();
+    S.board = nb; S.moves++;
+    return true;
+  }
+  function undo(S) {
+    if (!S.hist.length) return false;
+    S.board = S.hist.pop(); S.moves = Math.max(0, S.moves - 1);
+    return true;
+  }
+  function restart(S) {
+    if (same(S.board, S.start) && !S.hist.length) return false;
+    S.hist.push(S.board);
+    if (S.hist.length > MAX_HIST) S.hist.shift();
+    S.board = S.start.slice(); S.moves++;
+    return true;
+  }
+
+  function solved(S) { return isGoal(S.board, S.goal); }
+
+  // The next press on a shortest way from the board as it is now.
+  //   { tile, left }  press this tile; `left` presses remain at best
+  //   { stuck: true } no way to the goal from here
+  //   { unknown: true } the search ran out of room before it knew
+  function hint(S) {
+    var r = solve(S.board, S.goal, 14, SOLVE_CAP);
+    if (r.path && r.path.length) return { tile: r.path[0], left: r.path.length };
+    if (r.path) return null;
+    return r.complete ? { stuck: true } : { unknown: true };
+  }
+
+  // True when no press sequence from this board reaches the goal. Only a finished search says
+  // so: one that ran out of room (`complete` false) is never reported as stuck.
+  function stuck(S) {
+    if (solved(S)) return false;
+    var r = solve(S.board, S.goal, 60, 40000);
+    return !r.path && r.complete;
+  }
+
+  // Stars: three for the fewest presses, two for up to two extra, then one
+  function stars(S) {
+    var extra = S.moves - S.opt;
+    return extra <= 0 ? 3 : extra <= 2 ? 2 : 1;
+  }
+
+  function valid(S) {
+    if (!S || typeof S !== 'object') return false;
+    if (!validBoard(S.start) || !validBoard(S.board) || !Array.isArray(S.goal) || S.goal.length !== 4) return false;
+    for (var k = 0; k < 4; k++) if (!isInt(S.goal[k], 0, NCOL - 1)) return false;
+    if (LEVELS.indexOf(S.level) < 0 || !isInt(S.opt, 0, 40) || !isInt(S.moves, 0, 100000) || !isInt(S.hints, 0, 100000)) return false;
+    if (S.daily !== null && S.daily !== undefined && (typeof S.daily !== 'string' || S.daily.length > 12)) return false;
+    if (!Array.isArray(S.hist) || S.hist.length > MAX_HIST) return false;
+    for (var i = 0; i < S.hist.length; i++) if (!validBoard(S.hist[i])) return false;
+    return true;
+  }
+
+  var api = {
+    GREY: GREY, BLACK: BLACK, GREEN: GREEN, PINK: PINK, YELLOW: YELLOW, VIOLET: VIOLET, WHITE: WHITE,
+    RED: RED, ORANGE: ORANGE, BLUE: BLUE, NCOL: NCOL, CORNERS: CORNERS, MIN_POOL: MIN_POOL,
+    LEVELS: LEVELS, BAND: BAND, rng: rng, press: press, same: same, isGoal: isGoal, solve: solve,
+    make: make, newGame: newGame, play: play, undo: undo, restart: restart, solved: solved,
+    hint: hint, stuck: stuck, stars: stars, valid: valid, poolOf: poolOf, allColours: allColours
+  };
+  return api;
+}
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = TileBoxEngineFactory();
+  var ACCENT = '#D8009C';
+  C.boot({});
+  var ctx = C.game({
+    id: 'tilebox',
+    name: { fa: 'جعبه‌ی کاشی', en: 'Tile Box', pl: 'Pudełko kafelków', fr: 'Boîte à tuiles', ar: 'صندوق البلاط', hi: 'टाइल बॉक्स', ru: 'Ящик с плитками', pt: 'Caixa de peças', it: 'Scatola di tessere', el: 'Κουτί με πλακίδια', zh: '方块盒', de: 'Kachelbox', es: 'Caja de baldosas', ca: 'Caixa de rajoles' },
+    accent: ACCENT,
+    mood: 'menu',
+    strings: {
+      fa: {
+        tbBoard: 'صفحه‌ی کاشی‌ها',
+        tbGoal: 'هدف',
+        tbGoalText: 'چهار گوشه را مثل این کن',
+        tbMoves: 'حرکت',
+        tbWon: 'حل شد!',
+        tbNew: 'معمای تازه',
+        tbStuck: 'از اینجا راهی به هدف نیست. برگردان یا از اول شروع کن.',
+        tbHinted: 'روی کاشی نشان‌شده بزن (دست‌کم {n} حرکت مانده)',
+        tbUnknown: 'این بار راهنمایی پیدا نشد',
+        tbFewest: 'کمترین حرکت ممکن',
+        tbColours: 'رنگ‌ها در معمای تازه',
+        tbColoursNote: 'از معمای بعدی اعمال می‌شود. دست‌کم سه رنگ روشن می‌ماند.',
+        tbFallback: 'با این رنگ‌ها معمایی در این سطح ساخته نشد؛ این یکی با هر ده رنگ است',
+        tbMarks: 'نشان رنگ‌ها',
+        tbMarksNote: 'روی هر رنگ یک شکل جدا',
+        tbArrows: 'نمایش کار هر کاشی',
+        tbArrowsNote: 'یک نشان کوچک روی هر کاشی، حرکتش را یادآوری می‌کند',
+        tbMoveKey: 'جابه‌جایی نشانگر',
+        tbPressKey: 'زدن کاشی',
+        tbHintsLbl: 'راهنمایی‌ها',
+        tbRules: 'روی کاشی‌ها بزن تا چهار گوشه مثل هدف شود. هر رنگ به شیوه‌ی خودش کار می‌کند (فهرستش پایین است). زدنی که چیزی را عوض نکند حرکت حساب نمی‌شود. برگردان یک حرکت را پس می‌گیرد و شروع دوباره به آغاز می‌برد.',
+        tbCgrey: 'خاکستری',
+        tbRgrey: 'کاری نمی‌کند.',
+        tbCblack: 'سیاه',
+        tbRblack: 'کل ردیف خودش را یک خانه به راست می‌برد؛ آخری به اول می‌رسد.',
+        tbCgreen: 'سبز',
+        tbRgreen: 'با کاشی روبه‌رویش در آن سوی صفحه جا عوض می‌کند. وسط روبه‌رو ندارد و کاری نمی‌کند.',
+        tbCpink: 'صورتی',
+        tbRpink: 'کاشی‌های اطرافش، قطری‌ها هم، هر کدام یک جا در جهت عقربه‌های ساعت دورش می‌چرخند. صورتی سر جایش می‌ماند. در کنار و گوشه فقط همسایه‌هایی که دارد می‌چرخند.',
+        tbCyellow: 'زرد',
+        tbRyellow: 'با کاشی بالای خودش جا عوض می‌کند. در ردیف بالا کاری نمی‌کند.',
+        tbCviolet: 'بنفش',
+        tbRviolet: 'با کاشی پایین خودش جا عوض می‌کند. در ردیف پایین کاری نمی‌کند.',
+        tbCwhite: 'سفید',
+        tbRwhite: 'هر کاشی خاکستری یا سفیدِ چسبیده به آن (نه قطری) به دیگری برمی‌گردد و خود سفید خاکستری می‌شود.',
+        tbCred: 'قرمز',
+        tbRred: 'همه‌ی کاشی‌های سفید صفحه سیاه می‌شوند و همه‌ی کاشی‌های سیاه قرمز.',
+        tbCorange: 'نارنجی',
+        tbRorange: 'اگر بیش از نیمی از کاشی‌های چسبیده به آن (نه قطری) هم‌رنگ باشند، همان رنگ را می‌گیرد؛ وگرنه عوض نمی‌شود.',
+        tbCblue: 'آبی',
+        tbRblue: 'همان کاری را می‌کند که کاشی وسط، اگر همین‌جا زده می‌شد. اگر وسط آبی باشد کاری نمی‌کند.',
+        tutTitle1: 'گوشه‌ها را مثل هدف کن',
+        tutText1: 'هدف کنار صفحه نشان داده شده. با زدن کاشی‌ها چهار گوشه را به همان رنگ‌ها برسان.',
+        tutTitle2: 'هر رنگ کار خودش را دارد',
+        tutText2: 'زرد بالا می‌رود، بنفش پایین، سیاه ردیف را می‌چرخاند. فهرست همه در راهنما هست و با «نمایش کار هر کاشی» روی خود کاشی‌ها هم می‌بینی.',
+        tutTitle3: 'گیر کردی؟',
+        tutText3: 'راهنمایی کاشی بعدی را نشان می‌دهد. برگردان آخرین حرکت را پس می‌گیرد؛ بعضی حرکت‌ها راه را می‌بندند.'
+      },
+      en: {
+        tbBoard: 'Tile board',
+        tbGoal: 'Goal',
+        tbGoalText: 'Make the four corners look like this',
+        tbMoves: 'Moves',
+        tbWon: 'Solved!',
+        tbNew: 'New puzzle',
+        tbStuck: 'There is no way to the goal from here. Undo, or start again.',
+        tbHinted: 'Press the marked tile ({n} left at best)',
+        tbUnknown: 'No hint found this time',
+        tbFewest: 'Fewest possible',
+        tbColours: 'Colours in new puzzles',
+        tbColoursNote: 'Used from the next puzzle. At least three stay on.',
+        tbFallback: 'These colours cannot make a puzzle of this level, so this one uses all ten',
+        tbMarks: 'Colour marks',
+        tbMarksNote: 'A different shape on every colour',
+        tbArrows: 'Show what tiles do',
+        tbArrowsNote: 'A small sign on each tile reminds you of its move',
+        tbMoveKey: 'Move the cursor',
+        tbPressKey: 'Press the tile',
+        tbHintsLbl: 'Hints used',
+        tbRules: 'Press tiles until the four corners match the goal. Each colour acts in its own way (listed below). A press that changes nothing is not counted. Undo takes back a move; Restart goes back to the beginning.',
+        tbCgrey: 'Grey',
+        tbRgrey: 'Does nothing.',
+        tbCblack: 'Black',
+        tbRblack: 'Moves its whole row one tile to the right; the last tile wraps round to the first.',
+        tbCgreen: 'Green',
+        tbRgreen: 'Swaps with the tile on the opposite side of the board. The centre has no opposite and does nothing.',
+        tbCpink: 'Pink',
+        tbRpink: 'The tiles around it, diagonals too, each move one place clockwise around it. Pink stays put. On an edge or corner only the neighbours it has turn.',
+        tbCyellow: 'Yellow',
+        tbRyellow: 'Swaps with the tile above it. Does nothing in the top row.',
+        tbCviolet: 'Violet',
+        tbRviolet: 'Swaps with the tile below it. Does nothing in the bottom row.',
+        tbCwhite: 'White',
+        tbRwhite: 'Each grey or white tile touching it (not diagonally) flips to the other, and white itself turns grey.',
+        tbCred: 'Red',
+        tbRred: 'Every white tile on the board turns black, and every black tile turns red.',
+        tbCorange: 'Orange',
+        tbRorange: 'Takes the colour that more than half of the tiles touching it (not diagonally) share. If there is no such colour it stays.',
+        tbCblue: 'Blue',
+        tbRblue: 'Does what the centre tile would do if it were pressed here. A blue centre does nothing.',
+        tutTitle1: 'Match the corners',
+        tutText1: 'The goal is shown beside the board. Press tiles until the four corners show those colours.',
+        tutTitle2: 'Every colour moves things its own way',
+        tutText2: 'Yellow goes up, violet goes down, black turns a row. All ten are in the help, and "Show what tiles do" puts a sign on each tile.',
+        tutTitle3: 'Stuck?',
+        tutText3: 'A hint points at the next tile to press. Undo takes back your last move; some moves close a way off.'
+      },
+      pl: {
+        tbBoard: 'Plansza z kafelkami',
+        tbGoal: 'Cel',
+        tbGoalText: 'Ułóż cztery rogi tak jak tutaj',
+        tbMoves: 'Ruchy',
+        tbWon: 'Rozwiązane!',
+        tbNew: 'Nowa łamigłówka',
+        tbStuck: 'Stąd nie ma drogi do celu. Cofnij ruch albo zacznij od nowa.',
+        tbHinted: 'Naciśnij zaznaczony kafelek (najwyżej {n} ruchów do końca)',
+        tbUnknown: 'Tym razem nie znaleziono podpowiedzi',
+        tbFewest: 'Najmniej możliwych',
+        tbColours: 'Kolory w nowych łamigłówkach',
+        tbColoursNote: 'Obowiązuje od następnej łamigłówki. Co najmniej trzy zostają włączone.',
+        tbFallback: 'Z tych kolorów nie da się zrobić łamigłówki na tym poziomie, więc ta używa wszystkich dziesięciu',
+        tbMarks: 'Znaczki kolorów',
+        tbMarksNote: 'Inny kształt na każdym kolorze',
+        tbArrows: 'Pokaż działanie kafelków',
+        tbArrowsNote: 'Mały znak na kafelku przypomina jego ruch',
+        tbMoveKey: 'Przesuń kursor',
+        tbPressKey: 'Naciśnij kafelek',
+        tbHintsLbl: 'Użyte podpowiedzi',
+        tbRules: 'Naciskaj kafelki, aż cztery rogi będą jak cel. Każdy kolor działa po swojemu (lista niżej). Naciśnięcie, które nic nie zmienia, nie liczy się jako ruch. Cofnij wycofuje ruch, Od nowa wraca do początku.',
+        tbCgrey: 'Szary',
+        tbRgrey: 'Nie robi nic.',
+        tbCblack: 'Czarny',
+        tbRblack: 'Przesuwa cały swój rząd o jedno pole w prawo; ostatni kafelek trafia na początek.',
+        tbCgreen: 'Zielony',
+        tbRgreen: 'Zamienia się z kafelkiem po przeciwnej stronie planszy. Środek nie ma przeciwnego i nic nie robi.',
+        tbCpink: 'Różowy',
+        tbRpink: 'Kafelki wokół niego, także po przekątnej, przesuwają się o jedno miejsce zgodnie z ruchem wskazówek zegara. Różowy zostaje na miejscu. Na brzegu i w rogu obracają się tylko istniejący sąsiedzi.',
+        tbCyellow: 'Żółty',
+        tbRyellow: 'Zamienia się z kafelkiem nad sobą. W górnym rzędzie nic nie robi.',
+        tbCviolet: 'Fioletowy',
+        tbRviolet: 'Zamienia się z kafelkiem pod sobą. W dolnym rzędzie nic nie robi.',
+        tbCwhite: 'Biały',
+        tbRwhite: 'Każdy szary lub biały kafelek obok (nie po przekątnej) zmienia się na ten drugi kolor, a sam biały robi się szary.',
+        tbCred: 'Czerwony',
+        tbRred: 'Wszystkie białe kafelki na planszy stają się czarne, a wszystkie czarne czerwone.',
+        tbCorange: 'Pomarańczowy',
+        tbRorange: 'Przyjmuje kolor, który ma ponad połowa sąsiadów (bez przekątnych). Jeśli takiego koloru nie ma, zostaje bez zmian.',
+        tbCblue: 'Niebieski',
+        tbRblue: 'Robi to, co zrobiłby środkowy kafelek, gdyby go tu nacisnąć. Niebieski środek nic nie robi.',
+        tutTitle1: 'Dopasuj rogi',
+        tutText1: 'Cel widać obok planszy. Naciskaj kafelki, aż w czterech rogach pojawią się te kolory.',
+        tutTitle2: 'Każdy kolor działa po swojemu',
+        tutText2: 'Żółty idzie w górę, fioletowy w dół, czarny obraca rząd. Wszystkie dziesięć są w pomocy, a „Pokaż działanie kafelków” kładzie znak na każdym.',
+        tutTitle3: 'Utknąłeś?',
+        tutText3: 'Podpowiedź wskazuje następny kafelek do naciśnięcia. Cofnij wycofuje ostatni ruch; niektóre ruchy zamykają drogę.'
+      },
+      fr: {
+        tbBoard: 'Plateau de tuiles',
+        tbGoal: 'But',
+        tbGoalText: 'Mets les quatre coins comme ceci',
+        tbMoves: 'Coups',
+        tbWon: 'Résolu !',
+        tbNew: 'Nouveau casse-tête',
+        tbStuck: 'Plus aucun chemin vers le but d’ici. Annule ou recommence.',
+        tbHinted: 'Appuie sur la tuile marquée ({n} coups restants au mieux)',
+        tbUnknown: 'Aucun indice trouvé cette fois',
+        tbFewest: 'Minimum possible',
+        tbColours: 'Couleurs des nouveaux casse-tête',
+        tbColoursNote: 'S’applique dès le prochain casse-tête. Trois au moins restent actives.',
+        tbFallback: 'Ces couleurs ne permettent pas un casse-tête de ce niveau ; celui-ci utilise les dix',
+        tbMarks: 'Repères de couleur',
+        tbMarksNote: 'Une forme différente sur chaque couleur',
+        tbArrows: 'Montrer l’effet des tuiles',
+        tbArrowsNote: 'Un petit signe sur chaque tuile rappelle son effet',
+        tbMoveKey: 'Déplacer le curseur',
+        tbPressKey: 'Appuyer sur la tuile',
+        tbHintsLbl: 'Indices utilisés',
+        tbRules: 'Appuie sur les tuiles jusqu’à ce que les quatre coins correspondent au but. Chaque couleur agit à sa façon (liste ci-dessous). Un appui qui ne change rien ne compte pas. Annuler reprend un coup ; Recommencer revient au début.',
+        tbCgrey: 'Gris',
+        tbRgrey: 'Ne fait rien.',
+        tbCblack: 'Noir',
+        tbRblack: 'Décale toute sa ligne d’une case vers la droite ; la dernière tuile repasse en première.',
+        tbCgreen: 'Vert',
+        tbRgreen: 'Échange sa place avec la tuile du côté opposé du plateau. Le centre n’a pas d’opposé et ne fait rien.',
+        tbCpink: 'Rose',
+        tbRpink: 'Les tuiles autour d’elle, en diagonale aussi, avancent d’une place dans le sens horaire autour d’elle. La rose reste en place. Sur un bord ou un coin, seules les voisines existantes tournent.',
+        tbCyellow: 'Jaune',
+        tbRyellow: 'Échange sa place avec la tuile au-dessus. Ne fait rien sur la ligne du haut.',
+        tbCviolet: 'Violet',
+        tbRviolet: 'Échange sa place avec la tuile en dessous. Ne fait rien sur la ligne du bas.',
+        tbCwhite: 'Blanc',
+        tbRwhite: 'Chaque tuile grise ou blanche contre elle (pas en diagonale) devient l’autre, et la blanche elle-même devient grise.',
+        tbCred: 'Rouge',
+        tbRred: 'Toutes les tuiles blanches du plateau deviennent noires, et toutes les noires rouges.',
+        tbCorange: 'Orange',
+        tbRorange: 'Prend la couleur que plus de la moitié des tuiles contre elle (pas en diagonale) ont en commun. Sinon, elle ne change pas.',
+        tbCblue: 'Bleu',
+        tbRblue: 'Fait ce que ferait la tuile du centre si on appuyait ici. Un centre bleu ne fait rien.',
+        tutTitle1: 'Assortis les coins',
+        tutText1: 'Le but est montré à côté du plateau. Appuie sur les tuiles jusqu’à ce que les quatre coins aient ces couleurs.',
+        tutTitle2: 'Chaque couleur agit à sa façon',
+        tutText2: 'Le jaune monte, le violet descend, le noir fait glisser une ligne. Les dix sont dans l’aide, et « Montrer l’effet des tuiles » met un signe sur chacune.',
+        tutTitle3: 'Bloqué ?',
+        tutText3: 'Un indice montre la prochaine tuile à presser. Annuler reprend le dernier coup ; certains coups ferment une voie.'
+      },
+      ar: {
+        tbBoard: 'لوحة البلاط',
+        tbGoal: 'الهدف',
+        tbGoalText: 'اجعل الزوايا الأربع هكذا',
+        tbMoves: 'حركات',
+        tbWon: 'تم الحل!',
+        tbNew: 'لغز جديد',
+        tbStuck: 'لا طريق إلى الهدف من هنا. تراجع أو ابدأ من جديد.',
+        tbHinted: 'اضغط على البلاطة المعلَّمة (يتبقى {n} حركات على الأقل)',
+        tbUnknown: 'لم يُعثر على تلميح هذه المرة',
+        tbFewest: 'أقل عدد ممكن',
+        tbColours: 'ألوان الألغاز الجديدة',
+        tbColoursNote: 'يسري من اللغز التالي. يبقى ثلاثة ألوان على الأقل.',
+        tbFallback: 'لا يمكن بهذه الألوان صنع لغز بهذا المستوى، لذا يستخدم هذا اللغز الألوان العشرة كلها',
+        tbMarks: 'علامات الألوان',
+        tbMarksNote: 'شكل مختلف على كل لون',
+        tbArrows: 'إظهار عمل كل بلاطة',
+        tbArrowsNote: 'إشارة صغيرة على كل بلاطة تذكّرك بحركتها',
+        tbMoveKey: 'تحريك المؤشر',
+        tbPressKey: 'الضغط على البلاطة',
+        tbHintsLbl: 'التلميحات المستخدمة',
+        tbRules: 'اضغط على البلاطات حتى تطابق الزوايا الأربع الهدف. لكل لون طريقته (القائمة أدناه). الضغطة التي لا تغيّر شيئًا لا تُحسب حركة. التراجع يلغي حركة، وإعادة البدء تعود إلى البداية.',
+        tbCgrey: 'رمادي',
+        tbRgrey: 'لا تفعل شيئًا.',
+        tbCblack: 'أسود',
+        tbRblack: 'تُزيح صفّها كله خانة واحدة إلى اليمين، وتعود الأخيرة إلى أول الصف.',
+        tbCgreen: 'أخضر',
+        tbRgreen: 'تتبادل المكان مع البلاطة المقابلة لها في الجهة الأخرى من اللوحة. الوسط لا مقابل له ولا يفعل شيئًا.',
+        tbCpink: 'وردي',
+        tbRpink: 'البلاطات المحيطة بها، بما فيها القطرية، تتحرك كل واحدة مكانًا واحدًا باتجاه عقارب الساعة حولها. الوردية تبقى مكانها. عند الحافة أو الزاوية تدور الجارات الموجودة فقط.',
+        tbCyellow: 'أصفر',
+        tbRyellow: 'تتبادل المكان مع البلاطة التي فوقها. لا تفعل شيئًا في الصف العلوي.',
+        tbCviolet: 'بنفسجي',
+        tbRviolet: 'تتبادل المكان مع البلاطة التي تحتها. لا تفعل شيئًا في الصف السفلي.',
+        tbCwhite: 'أبيض',
+        tbRwhite: 'كل بلاطة رمادية أو بيضاء تلاصقها (ليس قطريًا) تنقلب إلى الأخرى، وتصير البيضاء نفسها رمادية.',
+        tbCred: 'أحمر',
+        tbRred: 'كل البلاطات البيضاء في اللوحة تصير سوداء، وكل السوداء تصير حمراء.',
+        tbCorange: 'برتقالي',
+        tbRorange: 'تأخذ اللون الذي تشترك فيه أكثر من نصف البلاطات الملاصقة لها (ليس قطريًا). إن لم يوجد لون كهذا تبقى كما هي.',
+        tbCblue: 'أزرق',
+        tbRblue: 'تفعل ما كانت ستفعله بلاطة الوسط لو ضُغط عليها هنا. الوسط الأزرق لا يفعل شيئًا.',
+        tutTitle1: 'طابق الزوايا',
+        tutText1: 'الهدف معروض بجانب اللوحة. اضغط على البلاطات حتى تظهر هذه الألوان في الزوايا الأربع.',
+        tutTitle2: 'لكل لون طريقته',
+        tutText2: 'الأصفر يصعد والبنفسجي ينزل والأسود يدير الصف. الألوان العشرة كلها في المساعدة، و«إظهار عمل كل بلاطة» يضع إشارة على كل واحدة.',
+        tutTitle3: 'عالق؟',
+        tutText3: 'التلميح يشير إلى البلاطة التالية. التراجع يلغي آخر حركة؛ بعض الحركات تغلق طريقًا.'
+      },
+      hi: {
+        tbBoard: 'टाइल बोर्ड',
+        tbGoal: 'लक्ष्य',
+        tbGoalText: 'चारों कोनों को ऐसा बनाओ',
+        tbMoves: 'चालें',
+        tbWon: 'हल हो गया!',
+        tbNew: 'नई पहेली',
+        tbStuck: 'यहाँ से लक्ष्य तक कोई रास्ता नहीं। पीछे जाओ या फिर से शुरू करो।',
+        tbHinted: 'चिह्नित टाइल दबाओ (ज़्यादा से ज़्यादा {n} चालें बाकी)',
+        tbUnknown: 'इस बार संकेत नहीं मिला',
+        tbFewest: 'कम से कम संभव',
+        tbColours: 'नई पहेलियों के रंग',
+        tbColoursNote: 'अगली पहेली से लागू होगा। कम से कम तीन रंग चालू रहते हैं।',
+        tbFallback: 'इन रंगों से इस स्तर की पहेली नहीं बन सकती, इसलिए यह पहेली सभी दस रंगों से बनी है',
+        tbMarks: 'रंग के निशान',
+        tbMarksNote: 'हर रंग पर अलग आकार',
+        tbArrows: 'टाइलों का काम दिखाओ',
+        tbArrowsNote: 'हर टाइल पर छोटा निशान उसकी चाल याद दिलाता है',
+        tbMoveKey: 'कर्सर हिलाएँ',
+        tbPressKey: 'टाइल दबाएँ',
+        tbHintsLbl: 'इस्तेमाल हुए संकेत',
+        tbRules: 'टाइलें दबाओ जब तक चारों कोने लक्ष्य से न मिल जाएँ। हर रंग अपने ढंग से काम करता है (सूची नीचे है)। जो दबाव कुछ नहीं बदलता, उसे चाल नहीं गिना जाता। पीछे जाओ एक चाल वापस लेता है; फिर से शुरू करो शुरुआत पर ले जाता है।',
+        tbCgrey: 'स्लेटी',
+        tbRgrey: 'कुछ नहीं करता।',
+        tbCblack: 'काला',
+        tbRblack: 'अपनी पूरी पंक्ति को एक खाना दाईं ओर खिसकाता है; आख़िरी टाइल घूमकर पहले खाने में आ जाती है।',
+        tbCgreen: 'हरा',
+        tbRgreen: 'बोर्ड के दूसरे छोर पर सामने वाली टाइल से जगह बदलता है। बीच वाली का सामने कोई नहीं होता, इसलिए वह कुछ नहीं करता।',
+        tbCpink: 'गुलाबी',
+        tbRpink: 'इसके आसपास की टाइलें, तिरछी भी, घड़ी की दिशा में एक जगह खिसकती हैं। गुलाबी अपनी जगह रहता है। किनारे या कोने पर केवल मौजूद पड़ोसी घूमते हैं।',
+        tbCyellow: 'पीला',
+        tbRyellow: 'अपने ऊपर वाली टाइल से जगह बदलता है। सबसे ऊपरी पंक्ति में कुछ नहीं करता।',
+        tbCviolet: 'बैंगनी',
+        tbRviolet: 'अपने नीचे वाली टाइल से जगह बदलता है। सबसे निचली पंक्ति में कुछ नहीं करता।',
+        tbCwhite: 'सफ़ेद',
+        tbRwhite: 'इससे सटी (तिरछी नहीं) हर स्लेटी या सफ़ेद टाइल दूसरे रंग में पलट जाती है, और सफ़ेद खुद स्लेटी हो जाता है।',
+        tbCred: 'लाल',
+        tbRred: 'बोर्ड की सारी सफ़ेद टाइलें काली हो जाती हैं और सारी काली टाइलें लाल।',
+        tbCorange: 'नारंगी',
+        tbRorange: 'इससे सटी (तिरछी नहीं) आधे से ज़्यादा टाइलों का जो रंग एक है, वही ले लेता है। ऐसा रंग न हो तो वैसा ही रहता है।',
+        tbCblue: 'नीला',
+        tbRblue: 'वही करता है जो बीच की टाइल यहाँ दबने पर करती। बीच में नीला हो तो कुछ नहीं करता।',
+        tutTitle1: 'कोनों को मिलाओ',
+        tutText1: 'लक्ष्य बोर्ड के पास दिखता है। टाइलें दबाओ जब तक चारों कोनों में वही रंग न आ जाएँ।',
+        tutTitle2: 'हर रंग की अपनी चाल',
+        tutText2: 'पीला ऊपर जाता है, बैंगनी नीचे, काला पंक्ति घुमाता है। सभी दस मदद में हैं, और «टाइलों का काम दिखाओ» हर टाइल पर निशान लगा देता है।',
+        tutTitle3: 'अटक गए?',
+        tutText3: 'संकेत अगली दबाने वाली टाइल दिखाता है। पीछे जाओ आख़िरी चाल वापस लेता है; कुछ चालें रास्ता बंद कर देती हैं।'
+      },
+      ru: {
+        tbBoard: 'Поле с плитками',
+        tbGoal: 'Цель',
+        tbGoalText: 'Сделай четыре угла такими',
+        tbMoves: 'Ходы',
+        tbWon: 'Решено!',
+        tbNew: 'Новая головоломка',
+        tbStuck: 'Отсюда к цели пути нет. Отмени ход или начни заново.',
+        tbHinted: 'Нажми на отмеченную плитку (осталось не меньше {n} ходов)',
+        tbUnknown: 'В этот раз подсказки нет',
+        tbFewest: 'Минимум возможных',
+        tbColours: 'Цвета в новых головоломках',
+        tbColoursNote: 'Действует со следующей головоломки. Не меньше трёх остаются включёнными.',
+        tbFallback: 'Из этих цветов нельзя собрать головоломку такого уровня, поэтому эта использует все десять',
+        tbMarks: 'Метки цветов',
+        tbMarksNote: 'У каждого цвета своя форма',
+        tbArrows: 'Показывать действие плиток',
+        tbArrowsNote: 'Маленький знак на плитке напоминает о её ходе',
+        tbMoveKey: 'Двигать курсор',
+        tbPressKey: 'Нажать плитку',
+        tbHintsLbl: 'Использовано подсказок',
+        tbRules: 'Нажимай плитки, пока четыре угла не совпадут с целью. Каждый цвет действует по-своему (список ниже). Нажатие, которое ничего не меняет, не считается ходом. Отмена возвращает ход, «Заново» возвращает к началу.',
+        tbCgrey: 'Серая',
+        tbRgrey: 'Ничего не делает.',
+        tbCblack: 'Чёрная',
+        tbRblack: 'Сдвигает всю свою строку на одну клетку вправо; последняя плитка переходит на первое место.',
+        tbCgreen: 'Зелёная',
+        tbRgreen: 'Меняется местами с плиткой на противоположной стороне поля. У центра противоположной нет, он ничего не делает.',
+        tbCpink: 'Розовая',
+        tbRpink: 'Плитки вокруг неё, в том числе по диагонали, сдвигаются на одно место по часовой стрелке вокруг неё. Розовая остаётся на месте. На краю и в углу поворачиваются только существующие соседи.',
+        tbCyellow: 'Жёлтая',
+        tbRyellow: 'Меняется местами с плиткой над ней. В верхней строке ничего не делает.',
+        tbCviolet: 'Фиолетовая',
+        tbRviolet: 'Меняется местами с плиткой под ней. В нижней строке ничего не делает.',
+        tbCwhite: 'Белая',
+        tbRwhite: 'Каждая серая или белая плитка рядом (не по диагонали) становится другой из двух, а сама белая становится серой.',
+        tbCred: 'Красная',
+        tbRred: 'Все белые плитки на поле становятся чёрными, а все чёрные красными.',
+        tbCorange: 'Оранжевая',
+        tbRorange: 'Принимает цвет, общий больше чем у половины соседей (без диагоналей). Если такого цвета нет, остаётся как есть.',
+        tbCblue: 'Синяя',
+        tbRblue: 'Делает то, что сделала бы центральная плитка, если бы нажали здесь. Синий центр ничего не делает.',
+        tutTitle1: 'Собери углы',
+        tutText1: 'Цель показана рядом с полем. Нажимай плитки, пока в четырёх углах не появятся эти цвета.',
+        tutTitle2: 'У каждого цвета свой ход',
+        tutText2: 'Жёлтая идёт вверх, фиолетовая вниз, чёрная сдвигает строку. Все десять описаны в помощи, а «Показывать действие плиток» ставит знак на каждую.',
+        tutTitle3: 'Застрял?',
+        tutText3: 'Подсказка указывает следующую плитку. Отмена возвращает последний ход; некоторые ходы закрывают путь.'
+      },
+      pt: {
+        tbBoard: 'Tabuleiro de peças',
+        tbGoal: 'Objetivo',
+        tbGoalText: 'Deixe os quatro cantos assim',
+        tbMoves: 'Jogadas',
+        tbWon: 'Resolvido!',
+        tbNew: 'Novo quebra-cabeça',
+        tbStuck: 'Daqui não há caminho até o objetivo. Desfaça ou recomece.',
+        tbHinted: 'Toque na peça marcada (faltam {n} jogadas, no mínimo)',
+        tbUnknown: 'Nenhuma dica desta vez',
+        tbFewest: 'O mínimo possível',
+        tbColours: 'Cores nos novos quebra-cabeças',
+        tbColoursNote: 'Vale a partir do próximo quebra-cabeça. Pelo menos três ficam ativas.',
+        tbFallback: 'Estas cores não formam um quebra-cabeça deste nível, então este usa as dez',
+        tbMarks: 'Marcas de cor',
+        tbMarksNote: 'Uma forma diferente em cada cor',
+        tbArrows: 'Mostrar o que cada peça faz',
+        tbArrowsNote: 'Um sinal pequeno em cada peça lembra o movimento dela',
+        tbMoveKey: 'Mover o cursor',
+        tbPressKey: 'Tocar na peça',
+        tbHintsLbl: 'Dicas usadas',
+        tbRules: 'Toque nas peças até os quatro cantos combinarem com o objetivo. Cada cor age do seu jeito (lista abaixo). Um toque que não muda nada não conta como jogada. Desfazer volta uma jogada; Recomeçar volta ao início.',
+        tbCgrey: 'Cinza',
+        tbRgrey: 'Não faz nada.',
+        tbCblack: 'Preta',
+        tbRblack: 'Desloca a linha inteira uma casa para a direita; a última peça volta ao início.',
+        tbCgreen: 'Verde',
+        tbRgreen: 'Troca de lugar com a peça do lado oposto do tabuleiro. O centro não tem oposto e não faz nada.',
+        tbCpink: 'Rosa',
+        tbRpink: 'As peças ao redor dela, inclusive nas diagonais, avançam um lugar no sentido horário em volta dela. A rosa fica parada. Na borda ou no canto giram só os vizinhos que existem.',
+        tbCyellow: 'Amarela',
+        tbRyellow: 'Troca de lugar com a peça de cima. Na linha de cima não faz nada.',
+        tbCviolet: 'Violeta',
+        tbRviolet: 'Troca de lugar com a peça de baixo. Na linha de baixo não faz nada.',
+        tbCwhite: 'Branca',
+        tbRwhite: 'Cada peça cinza ou branca encostada nela (sem diagonais) vira a outra, e a própria branca fica cinza.',
+        tbCred: 'Vermelha',
+        tbRred: 'Todas as peças brancas do tabuleiro ficam pretas, e todas as pretas ficam vermelhas.',
+        tbCorange: 'Laranja',
+        tbRorange: 'Assume a cor que mais da metade das peças encostadas nela (sem diagonais) têm em comum. Se não houver, continua como está.',
+        tbCblue: 'Azul',
+        tbRblue: 'Faz o que a peça do centro faria se fosse tocada aqui. Um centro azul não faz nada.',
+        tutTitle1: 'Combine os cantos',
+        tutText1: 'O objetivo aparece ao lado do tabuleiro. Toque nas peças até os quatro cantos mostrarem essas cores.',
+        tutTitle2: 'Cada cor se move do seu jeito',
+        tutText2: 'A amarela sobe, a violeta desce, a preta gira uma linha. As dez estão na ajuda, e “Mostrar o que cada peça faz” põe um sinal em cada uma.',
+        tutTitle3: 'Travou?',
+        tutText3: 'A dica aponta a próxima peça a tocar. Desfazer volta a última jogada; algumas jogadas fecham um caminho.'
+      },
+      it: {
+        tbBoard: 'Tavola di tessere',
+        tbGoal: 'Obiettivo',
+        tbGoalText: 'Fai i quattro angoli così',
+        tbMoves: 'Mosse',
+        tbWon: 'Risolto!',
+        tbNew: 'Nuovo rompicapo',
+        tbStuck: 'Da qui non c’è strada verso l’obiettivo. Annulla o ricomincia.',
+        tbHinted: 'Tocca la tessera segnata (almeno {n} mosse ancora)',
+        tbUnknown: 'Stavolta nessun suggerimento',
+        tbFewest: 'Il minimo possibile',
+        tbColours: 'Colori nei nuovi rompicapo',
+        tbColoursNote: 'Vale dal prossimo rompicapo. Almeno tre restano attivi.',
+        tbFallback: 'Con questi colori non si può fare un rompicapo di questo livello, quindi questo usa tutti e dieci',
+        tbMarks: 'Segni dei colori',
+        tbMarksNote: 'Una forma diversa su ogni colore',
+        tbArrows: 'Mostra cosa fa ogni tessera',
+        tbArrowsNote: 'Un piccolo segno su ogni tessera ricorda la sua mossa',
+        tbMoveKey: 'Muovi il cursore',
+        tbPressKey: 'Premi la tessera',
+        tbHintsLbl: 'Suggerimenti usati',
+        tbRules: 'Premi le tessere finché i quattro angoli non coincidono con l’obiettivo. Ogni colore agisce a modo suo (elenco sotto). Una pressione che non cambia nulla non conta come mossa. Annulla riprende una mossa; Ricomincia torna all’inizio.',
+        tbCgrey: 'Grigia',
+        tbRgrey: 'Non fa niente.',
+        tbCblack: 'Nera',
+        tbRblack: 'Sposta tutta la sua riga di una casella a destra; l’ultima tessera torna in prima posizione.',
+        tbCgreen: 'Verde',
+        tbRgreen: 'Si scambia con la tessera dal lato opposto della tavola. Il centro non ha un opposto e non fa niente.',
+        tbCpink: 'Rosa',
+        tbRpink: 'Le tessere intorno, anche in diagonale, avanzano di un posto in senso orario intorno a lei. La rosa resta ferma. Su un bordo o un angolo ruotano solo i vicini che ci sono.',
+        tbCyellow: 'Gialla',
+        tbRyellow: 'Si scambia con la tessera sopra. Nella riga in alto non fa niente.',
+        tbCviolet: 'Viola',
+        tbRviolet: 'Si scambia con la tessera sotto. Nella riga in basso non fa niente.',
+        tbCwhite: 'Bianca',
+        tbRwhite: 'Ogni tessera grigia o bianca accanto (non in diagonale) diventa l’altra, e la bianca stessa diventa grigia.',
+        tbCred: 'Rossa',
+        tbRred: 'Tutte le tessere bianche della tavola diventano nere e tutte le nere diventano rosse.',
+        tbCorange: 'Arancione',
+        tbRorange: 'Prende il colore condiviso da più della metà delle tessere accanto (non in diagonale). Se non c’è, resta com’è.',
+        tbCblue: 'Blu',
+        tbRblue: 'Fa ciò che farebbe la tessera centrale se fosse premuta qui. Un centro blu non fa niente.',
+        tutTitle1: 'Abbina gli angoli',
+        tutText1: 'L’obiettivo è mostrato accanto alla tavola. Premi le tessere finché i quattro angoli non hanno quei colori.',
+        tutTitle2: 'Ogni colore muove a modo suo',
+        tutText2: 'La gialla sale, la viola scende, la nera fa scorrere una riga. Tutte e dieci sono nell’aiuto, e «Mostra cosa fa ogni tessera» mette un segno su ognuna.',
+        tutTitle3: 'Bloccato?',
+        tutText3: 'Un suggerimento indica la prossima tessera da premere. Annulla riprende l’ultima mossa; alcune mosse chiudono una strada.'
+      },
+      el: {
+        tbBoard: 'Ταμπλό με πλακίδια',
+        tbGoal: 'Στόχος',
+        tbGoalText: 'Κάνε τις τέσσερις γωνίες έτσι',
+        tbMoves: 'Κινήσεις',
+        tbWon: 'Λύθηκε!',
+        tbNew: 'Νέο παζλ',
+        tbStuck: 'Από εδώ δεν υπάρχει δρόμος προς τον στόχο. Αναίρεσε ή ξεκίνα ξανά.',
+        tbHinted: 'Πάτα το σημαδεμένο πλακίδιο (το πολύ {n} κινήσεις ακόμη)',
+        tbUnknown: 'Αυτή τη φορά δεν βρέθηκε υπόδειξη',
+        tbFewest: 'Το ελάχιστο δυνατό',
+        tbColours: 'Χρώματα στα νέα παζλ',
+        tbColoursNote: 'Ισχύει από το επόμενο παζλ. Τουλάχιστον τρία μένουν ενεργά.',
+        tbFallback: 'Με αυτά τα χρώματα δεν γίνεται παζλ αυτού του επιπέδου, οπότε αυτό χρησιμοποιεί και τα δέκα',
+        tbMarks: 'Σήματα χρωμάτων',
+        tbMarksNote: 'Διαφορετικό σχήμα σε κάθε χρώμα',
+        tbArrows: 'Εμφάνιση της δράσης κάθε πλακιδίου',
+        tbArrowsNote: 'Ένα μικρό σημάδι σε κάθε πλακίδιο θυμίζει την κίνησή του',
+        tbMoveKey: 'Μετακίνηση δρομέα',
+        tbPressKey: 'Πάτημα πλακιδίου',
+        tbHintsLbl: 'Υποδείξεις που χρησιμοποιήθηκαν',
+        tbRules: 'Πάτα πλακίδια ώσπου οι τέσσερις γωνίες να ταιριάζουν με τον στόχο. Κάθε χρώμα δρα με τον δικό του τρόπο (λίστα παρακάτω). Πάτημα που δεν αλλάζει τίποτα δεν μετράει ως κίνηση. Η αναίρεση παίρνει πίσω μια κίνηση· η επανεκκίνηση γυρίζει στην αρχή.',
+        tbCgrey: 'Γκρι',
+        tbRgrey: 'Δεν κάνει τίποτα.',
+        tbCblack: 'Μαύρο',
+        tbRblack: 'Μετακινεί ολόκληρη τη σειρά του μία θέση δεξιά· το τελευταίο πλακίδιο πάει πρώτο.',
+        tbCgreen: 'Πράσινο',
+        tbRgreen: 'Ανταλλάσσει θέση με το πλακίδιο στην αντίθετη πλευρά του ταμπλό. Το κέντρο δεν έχει αντίθετο και δεν κάνει τίποτα.',
+        tbCpink: 'Ροζ',
+        tbRpink: 'Τα πλακίδια γύρω του, και τα διαγώνια, προχωρούν μία θέση δεξιόστροφα γύρω του. Το ροζ μένει στη θέση του. Σε άκρη ή γωνία γυρίζουν μόνο οι γείτονες που υπάρχουν.',
+        tbCyellow: 'Κίτρινο',
+        tbRyellow: 'Ανταλλάσσει θέση με το πλακίδιο από πάνω. Στην πάνω σειρά δεν κάνει τίποτα.',
+        tbCviolet: 'Βιολετί',
+        tbRviolet: 'Ανταλλάσσει θέση με το πλακίδιο από κάτω. Στην κάτω σειρά δεν κάνει τίποτα.',
+        tbCwhite: 'Λευκό',
+        tbRwhite: 'Κάθε γκρι ή λευκό πλακίδιο δίπλα του (όχι διαγώνια) γίνεται το άλλο, και το ίδιο το λευκό γίνεται γκρι.',
+        tbCred: 'Κόκκινο',
+        tbRred: 'Όλα τα λευκά πλακίδια του ταμπλό γίνονται μαύρα και όλα τα μαύρα κόκκινα.',
+        tbCorange: 'Πορτοκαλί',
+        tbRorange: 'Παίρνει το χρώμα που έχουν κοινό περισσότερα από τα μισά πλακίδια δίπλα του (όχι διαγώνια). Αν δεν υπάρχει τέτοιο χρώμα, μένει ως έχει.',
+        tbCblue: 'Μπλε',
+        tbRblue: 'Κάνει ό,τι θα έκανε το κεντρικό πλακίδιο αν πατιόταν εδώ. Ένα μπλε κέντρο δεν κάνει τίποτα.',
+        tutTitle1: 'Ταίριαξε τις γωνίες',
+        tutText1: 'Ο στόχος φαίνεται δίπλα στο ταμπλό. Πάτα πλακίδια ώσπου οι τέσσερις γωνίες να έχουν αυτά τα χρώματα.',
+        tutTitle2: 'Κάθε χρώμα κινείται με τον τρόπο του',
+        tutText2: 'Το κίτρινο ανεβαίνει, το βιολετί κατεβαίνει, το μαύρο γυρίζει τη σειρά. Και τα δέκα είναι στη βοήθεια, και το «Εμφάνιση της δράσης κάθε πλακιδίου» βάζει σημάδι σε καθένα.',
+        tutTitle3: 'Κόλλησες;',
+        tutText3: 'Η υπόδειξη δείχνει το επόμενο πλακίδιο. Η αναίρεση παίρνει πίσω την τελευταία κίνηση· κάποιες κινήσεις κλείνουν έναν δρόμο.'
+      },
+      zh: {
+        tbBoard: '方块盘',
+        tbGoal: '目标',
+        tbGoalText: '把四个角变成这样',
+        tbMoves: '步数',
+        tbWon: '解开了！',
+        tbNew: '新谜题',
+        tbStuck: '从这里无法到达目标。请撤销或重新开始。',
+        tbHinted: '点按标记的方块（最少还要 {n} 步）',
+        tbUnknown: '这次没有找到提示',
+        tbFewest: '最少步数',
+        tbColours: '新谜题使用的颜色',
+        tbColoursNote: '从下一个谜题起生效。至少保留三种颜色。',
+        tbFallback: '这些颜色做不出这个难度的谜题，所以本题使用全部十种颜色',
+        tbMarks: '颜色标记',
+        tbMarksNote: '每种颜色一个不同的图形',
+        tbArrows: '显示方块的作用',
+        tbArrowsNote: '每个方块上的小符号提醒它的动作',
+        tbMoveKey: '移动光标',
+        tbPressKey: '点按方块',
+        tbHintsLbl: '已用提示',
+        tbRules: '点按方块，直到四个角与目标一致。每种颜色各有自己的动作（见下方列表）。没有任何变化的点按不算一步。撤销收回一步，重新开始回到最初。',
+        tbCgrey: '灰色',
+        tbRgrey: '什么也不做。',
+        tbCblack: '黑色',
+        tbRblack: '把它所在的整行向右移一格，最后一个方块绕到最前面。',
+        tbCgreen: '绿色',
+        tbRgreen: '与棋盘另一侧正对面的方块交换位置。中心没有对面，什么也不做。',
+        tbCpink: '粉色',
+        tbRpink: '周围的方块（含斜角）各自绕它顺时针移动一格。粉色本身不动。在边或角上，只有存在的邻居转动。',
+        tbCyellow: '黄色',
+        tbRyellow: '与上方的方块交换位置。在最上一行什么也不做。',
+        tbCviolet: '紫色',
+        tbRviolet: '与下方的方块交换位置。在最下一行什么也不做。',
+        tbCwhite: '白色',
+        tbRwhite: '与它上下左右相邻（不含斜角）的灰色或白色方块变成对方的颜色，白色自己变成灰色。',
+        tbCred: '红色',
+        tbRred: '棋盘上所有白色方块变成黑色，所有黑色方块变成红色。',
+        tbCorange: '橙色',
+        tbRorange: '变成相邻（不含斜角）方块中超过一半共有的颜色。没有这样的颜色就保持不变。',
+        tbCblue: '蓝色',
+        tbRblue: '做中心方块在这里被点按时会做的事。中心是蓝色则什么也不做。',
+        tutTitle1: '对上四个角',
+        tutText1: '目标显示在棋盘旁边。点按方块，直到四个角变成这些颜色。',
+        tutTitle2: '每种颜色各有各的动作',
+        tutText2: '黄色向上，紫色向下，黑色让一行滑动。十种颜色都在帮助里，“显示方块的作用”会在每个方块上放一个符号。',
+        tutTitle3: '卡住了？',
+        tutText3: '提示会指出下一个要点的方块。撤销可收回上一步；有些步会堵住去路。'
+      },
+      de: {
+        tbBoard: 'Kachelfeld',
+        tbGoal: 'Ziel',
+        tbGoalText: 'Bring die vier Ecken in diese Form',
+        tbMoves: 'Züge',
+        tbWon: 'Gelöst!',
+        tbNew: 'Neues Rätsel',
+        tbStuck: 'Von hier führt kein Weg zum Ziel. Mach einen Zug rückgängig oder fang neu an.',
+        tbHinted: 'Drück die markierte Kachel (höchstens noch {n} Züge)',
+        tbUnknown: 'Diesmal kein Tipp gefunden',
+        tbFewest: 'Mindestens nötig',
+        tbColours: 'Farben in neuen Rätseln',
+        tbColoursNote: 'Gilt ab dem nächsten Rätsel. Mindestens drei bleiben an.',
+        tbFallback: 'Mit diesen Farben lässt sich kein Rätsel dieser Stufe bauen, darum nutzt dieses alle zehn',
+        tbMarks: 'Farbzeichen',
+        tbMarksNote: 'Jede Farbe bekommt eine eigene Form',
+        tbArrows: 'Wirkung der Kacheln zeigen',
+        tbArrowsNote: 'Ein kleines Zeichen auf jeder Kachel erinnert an ihren Zug',
+        tbMoveKey: 'Cursor bewegen',
+        tbPressKey: 'Kachel drücken',
+        tbHintsLbl: 'Genutzte Tipps',
+        tbRules: 'Drück Kacheln, bis die vier Ecken zum Ziel passen. Jede Farbe wirkt auf ihre Art (Liste unten). Ein Druck, der nichts ändert, zählt nicht als Zug. Rückgängig nimmt einen Zug zurück, Neu starten geht an den Anfang.',
+        tbCgrey: 'Grau',
+        tbRgrey: 'Tut nichts.',
+        tbCblack: 'Schwarz',
+        tbRblack: 'Schiebt ihre ganze Reihe um ein Feld nach rechts; die letzte Kachel wandert nach vorn.',
+        tbCgreen: 'Grün',
+        tbRgreen: 'Tauscht mit der Kachel auf der gegenüberliegenden Seite. Die Mitte hat kein Gegenüber und tut nichts.',
+        tbCpink: 'Rosa',
+        tbRpink: 'Die Kacheln ringsum, auch diagonal, rücken je einen Platz im Uhrzeigersinn um sie herum. Rosa bleibt stehen. Am Rand oder in der Ecke drehen sich nur die vorhandenen Nachbarn.',
+        tbCyellow: 'Gelb',
+        tbRyellow: 'Tauscht mit der Kachel darüber. In der obersten Reihe tut sie nichts.',
+        tbCviolet: 'Violett',
+        tbRviolet: 'Tauscht mit der Kachel darunter. In der untersten Reihe tut sie nichts.',
+        tbCwhite: 'Weiß',
+        tbRwhite: 'Jede angrenzende graue oder weiße Kachel (nicht diagonal) wird zur anderen, und die weiße selbst wird grau.',
+        tbCred: 'Rot',
+        tbRred: 'Alle weißen Kacheln des Felds werden schwarz und alle schwarzen rot.',
+        tbCorange: 'Orange',
+        tbRorange: 'Nimmt die Farbe an, die mehr als die Hälfte der angrenzenden Kacheln (nicht diagonal) gemeinsam hat. Gibt es keine, bleibt sie.',
+        tbCblue: 'Blau',
+        tbRblue: 'Tut, was die mittlere Kachel täte, wenn man hier drückte. Eine blaue Mitte tut nichts.',
+        tutTitle1: 'Ecken angleichen',
+        tutText1: 'Das Ziel steht neben dem Feld. Drück Kacheln, bis die vier Ecken diese Farben zeigen.',
+        tutTitle2: 'Jede Farbe zieht anders',
+        tutText2: 'Gelb geht nach oben, Violett nach unten, Schwarz schiebt eine Reihe. Alle zehn stehen in der Hilfe, und „Wirkung der Kacheln zeigen“ setzt ein Zeichen auf jede.',
+        tutTitle3: 'Festgefahren?',
+        tutText3: 'Ein Tipp zeigt die nächste Kachel. Rückgängig nimmt den letzten Zug zurück; manche Züge versperren einen Weg.'
+      },
+      es: {
+        tbBoard: 'Tablero de baldosas',
+        tbGoal: 'Objetivo',
+        tbGoalText: 'Deja las cuatro esquinas así',
+        tbMoves: 'Jugadas',
+        tbWon: '¡Resuelto!',
+        tbNew: 'Nuevo acertijo',
+        tbStuck: 'Desde aquí no hay camino al objetivo. Deshaz o empieza de nuevo.',
+        tbHinted: 'Toca la baldosa marcada (quedan {n} jugadas como mínimo)',
+        tbUnknown: 'Esta vez no hay pista',
+        tbFewest: 'Lo mínimo posible',
+        tbColours: 'Colores de los acertijos nuevos',
+        tbColoursNote: 'Vale desde el próximo acertijo. Al menos tres quedan activos.',
+        tbFallback: 'Con estos colores no se puede armar un acertijo de este nivel, así que este usa los diez',
+        tbMarks: 'Marcas de color',
+        tbMarksNote: 'Una forma distinta en cada color',
+        tbArrows: 'Mostrar qué hace cada baldosa',
+        tbArrowsNote: 'Un signo pequeño en cada baldosa recuerda su movimiento',
+        tbMoveKey: 'Mover el cursor',
+        tbPressKey: 'Tocar la baldosa',
+        tbHintsLbl: 'Pistas usadas',
+        tbRules: 'Toca baldosas hasta que las cuatro esquinas coincidan con el objetivo. Cada color actúa a su manera (lista abajo). Un toque que no cambia nada no cuenta como jugada. Deshacer recupera una jugada; Reiniciar vuelve al principio.',
+        tbCgrey: 'Gris',
+        tbRgrey: 'No hace nada.',
+        tbCblack: 'Negra',
+        tbRblack: 'Mueve toda su fila una casilla a la derecha; la última baldosa pasa al principio.',
+        tbCgreen: 'Verde',
+        tbRgreen: 'Se intercambia con la baldosa del lado opuesto del tablero. El centro no tiene opuesta y no hace nada.',
+        tbCpink: 'Rosa',
+        tbRpink: 'Las baldosas a su alrededor, también en diagonal, avanzan un lugar en sentido horario a su alrededor. La rosa se queda quieta. En un borde o una esquina solo giran los vecinos que hay.',
+        tbCyellow: 'Amarilla',
+        tbRyellow: 'Se intercambia con la baldosa de arriba. En la fila superior no hace nada.',
+        tbCviolet: 'Violeta',
+        tbRviolet: 'Se intercambia con la baldosa de abajo. En la fila inferior no hace nada.',
+        tbCwhite: 'Blanca',
+        tbRwhite: 'Cada baldosa gris o blanca junto a ella (no en diagonal) pasa a la otra, y la blanca misma se vuelve gris.',
+        tbCred: 'Roja',
+        tbRred: 'Todas las baldosas blancas del tablero pasan a negras y todas las negras a rojas.',
+        tbCorange: 'Naranja',
+        tbRorange: 'Toma el color que comparten más de la mitad de las baldosas junto a ella (no en diagonal). Si no hay ninguno, se queda igual.',
+        tbCblue: 'Azul',
+        tbRblue: 'Hace lo que haría la baldosa del centro si se tocara aquí. Un centro azul no hace nada.',
+        tutTitle1: 'Iguala las esquinas',
+        tutText1: 'El objetivo se ve junto al tablero. Toca baldosas hasta que las cuatro esquinas tengan esos colores.',
+        tutTitle2: 'Cada color se mueve a su manera',
+        tutText2: 'La amarilla sube, la violeta baja, la negra desplaza una fila. Las diez están en la ayuda, y «Mostrar qué hace cada baldosa» pone un signo en cada una.',
+        tutTitle3: '¿Atascado?',
+        tutText3: 'Una pista señala la próxima baldosa. Deshacer recupera la última jugada; algunas jugadas cierran un camino.'
+      },
+      ca: {
+        tbBoard: 'Tauler de rajoles',
+        tbGoal: 'Objectiu',
+        tbGoalText: 'Deixa les quatre cantonades així',
+        tbMoves: 'Moviments',
+        tbWon: 'Resolt!',
+        tbNew: 'Nou enigma',
+        tbStuck: 'Des d’aquí no hi ha camí cap a l’objectiu. Desfés o comença de nou.',
+        tbHinted: 'Toca la rajola marcada (queden {n} moviments com a mínim)',
+        tbUnknown: 'Aquesta vegada no hi ha pista',
+        tbFewest: 'El mínim possible',
+        tbColours: 'Colors dels enigmes nous',
+        tbColoursNote: 'Val des del proper enigma. Almenys tres es queden actius.',
+        tbFallback: 'Amb aquests colors no es pot fer un enigma d’aquest nivell, així que aquest en fa servir els deu',
+        tbMarks: 'Marques de color',
+        tbMarksNote: 'Una forma diferent a cada color',
+        tbArrows: 'Mostra què fa cada rajola',
+        tbArrowsNote: 'Un petit signe a cada rajola recorda el seu moviment',
+        tbMoveKey: 'Mou el cursor',
+        tbPressKey: 'Toca la rajola',
+        tbHintsLbl: 'Pistes usades',
+        tbRules: 'Toca rajoles fins que les quatre cantonades coincideixin amb l’objectiu. Cada color actua a la seva manera (llista a sota). Un toc que no canvia res no compta com a moviment. Desfer recupera un moviment; Reinicia torna al principi.',
+        tbCgrey: 'Gris',
+        tbRgrey: 'No fa res.',
+        tbCblack: 'Negra',
+        tbRblack: 'Mou tota la seva fila una casella cap a la dreta; l’última rajola passa al principi.',
+        tbCgreen: 'Verda',
+        tbRgreen: 'Es canvia amb la rajola del costat oposat del tauler. El centre no en té d’oposada i no fa res.',
+        tbCpink: 'Rosa',
+        tbRpink: 'Les rajoles al seu voltant, també en diagonal, avancen un lloc en sentit horari al seu voltant. La rosa es queda quieta. En una vora o cantonada només giren els veïns que hi ha.',
+        tbCyellow: 'Groga',
+        tbRyellow: 'Es canvia amb la rajola de dalt. A la fila de dalt no fa res.',
+        tbCviolet: 'Violeta',
+        tbRviolet: 'Es canvia amb la rajola de baix. A la fila de baix no fa res.',
+        tbCwhite: 'Blanca',
+        tbRwhite: 'Cada rajola grisa o blanca al costat (no en diagonal) passa a l’altra, i la blanca mateixa es torna grisa.',
+        tbCred: 'Vermella',
+        tbRred: 'Totes les rajoles blanques del tauler passen a negres i totes les negres a vermelles.',
+        tbCorange: 'Taronja',
+        tbRorange: 'Pren el color que comparteixen més de la meitat de les rajoles al costat (no en diagonal). Si no n’hi ha cap, es queda igual.',
+        tbCblue: 'Blava',
+        tbRblue: 'Fa el que faria la rajola del centre si es toqués aquí. Un centre blau no fa res.',
+        tutTitle1: 'Iguala les cantonades',
+        tutText1: 'L’objectiu es veu al costat del tauler. Toca rajoles fins que les quatre cantonades tinguin aquests colors.',
+        tutTitle2: 'Cada color es mou a la seva manera',
+        tutText2: 'La groga puja, la violeta baixa, la negra desplaça una fila. Els deu són a l’ajuda, i «Mostra què fa cada rajola» posa un signe a cadascuna.',
+        tutTitle3: 'Encallat?',
+        tutText3: 'Una pista assenyala la propera rajola. Desfer recupera l’últim moviment; alguns moviments tanquen un camí.'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  var NS = 'http://www.w3.org/2000/svg';
+  var LEVELS = E.LEVELS;
+  var CNAME = ['grey', 'black', 'green', 'pink', 'yellow', 'violet', 'white', 'red', 'orange', 'blue'];
+  // Ten fills that stay apart on a light and on a dark page; each tile also has an outline (CSS)
+  var FILL = ['#8D939C', '#1D1F26', '#2E9E50', '#F27FB5', '#F2C12E', '#8B52D8', '#F5F4EE', '#D83A32', '#F08A26', '#2F6FE2'];
+  var LIGHT = [false, false, false, true, true, false, true, false, true, false];
+  var UNIT = 100, PAD = 6, TILE = 96, GAP = 4, W = 2 * PAD + 3 * TILE + 2 * GAP;
+
+  // Settings are read one field at a time: stored values may be old or damaged
+  function cleanPrefs(p) {
+    p = p && typeof p === 'object' ? p : {};
+    var pool = E.poolOf(p.pool);
+    return {
+      level: LEVELS.indexOf(p.level) >= 0 ? p.level : 'easy',
+      pool: pool || E.allColours(),
+      marks: p.marks === true,
+      arrows: p.arrows === true
+    };
+  }
+  var prefs = cleanPrefs(ctx.store.get('prefs', null));
+  function savePrefs() { ctx.store.set('prefs', prefs); }
+
+  var S = null, daily = null, ended = false, hintTile = -1, hintTimer = 0, stuckNow = false, celebrate = false, kbCur = 4, kbShow = false, stuckTimer = 0;
+
+  var topRow = el('div', { class: 'tb-top ch-above' });
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'tb-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', C.t('tbBoard'));
+  svg.setAttribute('tabindex', '0');
+  svg.setAttribute('dir', 'ltr');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + W);
+  var box = el('div', { class: 'tb-box' }, [svg]);
+  var goalSvg = document.createElementNS(NS, 'svg');
+  goalSvg.setAttribute('viewBox', '0 0 90 90');
+  goalSvg.setAttribute('role', 'img');
+  goalSvg.setAttribute('dir', 'ltr');
+  var goalBox = el('div', { class: 'tb-goal' }, [goalSvg, el('span', { text: C.t('tbGoalText') })]);
+  var info = el('div', { class: 'tb-info' });
+  var msg = el('div', { class: 'tb-msg', role: 'status', 'aria-live': 'polite' });
+  var newBtn = el('button', { class: 'ch-btn tb-new', type: 'button' }, [C.icon('refresh', 18), el('span', { text: C.t('tbNew') })]);
+  newBtn.addEventListener('click', function () { newGame(); });
+  var tools = el('div', { class: 'tb-tools' });
+  [['undo', 'undo', function () { undo(); }], ['bulb', 'hint', function () { showHint(); }], ['refresh', 'restart', function () { restart(); }], ['gear', 'settings', function () { showSettings(); }]].forEach(function (t) {
+    var b = el('button', { class: 'tb-tool', type: 'button', 'aria-label': C.t(t[1]) }, [C.icon(t[0], 20), el('span', { text: C.t(t[1]) })]);
+    b.addEventListener('click', t[2]);
+    tools.appendChild(b);
+  });
+  var wrap = el('div', { class: 'tb-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [topRow, goalBox, info, msg, tools, newBtn])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* --------------------------------------------------------------- game */
+
+  function newGame() {
+    var p;
+    if (dailyDate) p = E.make(E.rng(C.daily('tilebox', dailyDate).seed), 'medium', null);
+    else p = E.make(E.rng(Math.floor(Math.random() * 4294967296)), prefs.level, prefs.pool);
+    S = E.newGame(p, dailyDate ? 'medium' : prefs.level, dailyDate || null);
+    daily = dailyDate || null;
+    resetView();
+    renderTop(); paint(); ctx.save();
+    if (S.fellBack) C.ui.toast({ icon: 'info', title: C.t('tbFallback'), ms: 3500 });
+  }
+  function resetView() {
+    ended = false; celebrate = false; stuckNow = false; clearHint();
+    if (stuckTimer) { clearTimeout(stuckTimer); stuckTimer = 0; }
+  }
+  function clearHint() { hintTile = -1; if (hintTimer) { clearTimeout(hintTimer); hintTimer = 0; } }
+
+  // The search for "no way left" runs after the press has been drawn, so a tap never waits for it
+  function checkStuck() {
+    if (stuckTimer) clearTimeout(stuckTimer);
+    stuckTimer = setTimeout(function () {
+      stuckTimer = 0;
+      if (!S || ended) return;
+      var st = E.stuck(S);
+      if (st !== stuckNow) { stuckNow = st; paint(); }
+    }, 0);
+  }
+
+  function tap(i) {
+    if (!S || ended) return;
+    if (E.play(S, i)) {
+      C.feedback('tap'); clearHint(); stuckNow = false; paint(); ctx.save();
+      if (E.solved(S)) win(); else checkStuck();
+    } else C.feedback('bad');
+  }
+  function undo() {
+    if (!S || ended) return;
+    if (E.undo(S)) { C.feedback('tap'); clearHint(); stuckNow = false; paint(); ctx.save(); checkStuck(); }
+  }
+  function restart() {
+    if (!S || ended) return;
+    if (E.restart(S)) { C.feedback('tap'); clearHint(); stuckNow = false; paint(); ctx.save(); checkStuck(); }
+  }
+  function showHint() {
+    if (!S || ended) return;
+    var h = E.hint(S);
+    if (!h || h.stuck) { C.ui.toast({ icon: 'bulb', title: C.t('tbStuck'), ms: 2500 }); return; }
+    if (h.unknown) { C.ui.toast({ icon: 'bulb', title: C.t('tbUnknown'), ms: 2000 }); return; }
+    S.hints++;
+    hintTile = h.tile;
+    if (hintTimer) clearTimeout(hintTimer);
+    hintTimer = setTimeout(function () { hintTimer = 0; hintTile = -1; paint(); }, 4000);
+    C.ui.toast({ icon: 'bulb', title: C.t('tbHinted', { n: C.num(h.left) }), ms: 2200 });
+    paint(); ctx.save();
+  }
+
+  function win() {
+    ended = true; celebrate = true; clearHint();
+    var st = E.stars(S);
+    ctx.clearSave();
+    C.feedback('good');
+    paint();
+    setTimeout(function () { finish(st); }, C.ui.reduceMotion() ? 0 : 600);
+  }
+  function finish(st) {
+    var li = LEVELS.indexOf(S.level);
+    var coins = 2 + st + li, points = 10 * (li + 1) + st * 5;
+    if (daily && !C.stats.daily('tilebox', daily, { label: C.t(S.level), win: true, stars: st })) {
+      coins = Math.max(1, Math.round(coins * 0.2)); points = Math.max(1, Math.round(points * 0.2));
+    }
+    C.achievements.unlock('tb-win');
+    if (S.level === 'hard') C.achievements.unlock('tb-hard');
+    if (st === 3 && S.hints === 0 && li >= 1) C.achievements.unlock('tb-pure');
+    if (daily) C.achievements.unlock('tb-daily');
+    var lines = [];
+    if (daily) lines.push({ label: C.t('daily'), value: C.num(daily) });
+    else lines.push({ label: C.t('difficulty'), value: C.t(S.level) });
+    lines.push({ label: C.t('tbMoves'), value: C.num(S.moves) });
+    lines.push({ label: C.t('tbFewest'), value: C.num(S.opt) });
+    lines.push({ label: C.t('tbHintsLbl'), value: C.num(S.hints) });
+    var o = {
+      won: true, title: C.t('tbWon'), stars: st, coins: coins, points: points, lines: lines,
+      shareText: C.shareHead(daily, daily ? '' : C.t(S.level)) + ' ' + C.num(S.moves) + ' ' + new Array(st + 1).join('⭐')
+    };
+    if (!daily) { o.againLabel = C.t('tbNew'); o.onAgain = function () { newGame(); }; }
+    ctx.finish(o);
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  // Marks: one shape per colour, drawn in the ink that reads on that tile. `s` is the half-size.
+  function markSvg(k, x, y, s, ink) {
+    var f = ' fill="' + ink + '"', st = ' fill="none" stroke="' + ink + '" stroke-width="' + (s * .34) + '" stroke-linecap="round" stroke-linejoin="round"';
+    switch (k) {
+      case 0: return '<rect x="' + (x - s) + '" y="' + (y - s * .22) + '" width="' + (2 * s) + '" height="' + (s * .44) + '"' + f + '/>';
+      case 1: return '<rect x="' + (x - s * .8) + '" y="' + (y - s * .8) + '" width="' + (s * 1.6) + '" height="' + (s * 1.6) + '"' + f + '/>';
+      case 2: return '<polygon points="' + x + ',' + (y - s) + ' ' + (x + s) + ',' + (y + s * .8) + ' ' + (x - s) + ',' + (y + s * .8) + '"' + f + '/>';
+      case 3: return '<polygon points="' + x + ',' + (y - s) + ' ' + (x + s) + ',' + y + ' ' + x + ',' + (y + s) + ' ' + (x - s) + ',' + y + '"' + f + '/>';
+      case 4: return '<circle cx="' + x + '" cy="' + y + '" r="' + (s * .85) + '"' + f + '/>';
+      case 5: return '<path d="M' + (x - s) + ' ' + y + 'H' + (x + s) + 'M' + x + ' ' + (y - s) + 'V' + (y + s) + '"' + st + '/>';
+      case 6: return '<circle cx="' + x + '" cy="' + y + '" r="' + (s * .8) + '"' + st + '/>';
+      case 7: return '<path d="M' + (x - s * .8) + ' ' + (y - s * .8) + 'L' + (x + s * .8) + ' ' + (y + s * .8) + 'M' + (x + s * .8) + ' ' + (y - s * .8) + 'L' + (x - s * .8) + ' ' + (y + s * .8) + '"' + st + '/>';
+      case 8: return '<polygon points="' + x + ',' + (y + s) + ' ' + (x + s) + ',' + (y - s * .8) + ' ' + (x - s) + ',' + (y - s * .8) + '"' + f + '/>';
+      default: return '<path d="M' + (x - s) + ' ' + y + 'Q' + (x - s / 2) + ' ' + (y - s) + ' ' + x + ' ' + y + 'T' + (x + s) + ' ' + y + '"' + st + '/>';
+    }
+  }
+  // Behaviour signs: what pressing that colour does, as a small picture
+  function signSvg(k, x, y, s, ink) {
+    var f = ' fill="' + ink + '"', st = ' fill="none" stroke="' + ink + '" stroke-width="' + (s * .28) + '" stroke-linecap="round" stroke-linejoin="round"';
+    var h = s * .5;
+    switch (k) {
+      case 1: return '<path d="M' + (x - s) + ' ' + y + 'H' + (x + s * .7) + 'M' + (x + s * .1) + ' ' + (y - h) + 'L' + (x + s) + ' ' + y + 'L' + (x + s * .1) + ' ' + (y + h) + '"' + st + '/>';
+      case 2: return '<path d="M' + (x - s * .8) + ' ' + (y + s * .8) + 'L' + (x + s * .8) + ' ' + (y - s * .8) + '"' + st + '/><circle cx="' + (x - s * .8) + '" cy="' + (y + s * .8) + '" r="' + (s * .3) + '"' + f + '/><circle cx="' + (x + s * .8) + '" cy="' + (y - s * .8) + '" r="' + (s * .3) + '"' + f + '/>';
+      case 3: return '<path d="M' + (x + s) + ' ' + y + 'A' + s + ' ' + s + ' 0 1 1 ' + x + ' ' + (y - s) + '"' + st + '/><polygon points="' + (x - s * .15) + ',' + (y - s * 1.45) + ' ' + (x + s * .55) + ',' + (y - s) + ' ' + (x - s * .15) + ',' + (y - s * .55) + '"' + f + '/>';
+      case 4: return '<path d="M' + x + ' ' + (y + s) + 'V' + (y - s * .7) + 'M' + (x - h) + ' ' + (y - s * .1) + 'L' + x + ' ' + (y - s) + 'L' + (x + h) + ' ' + (y - s * .1) + '"' + st + '/>';
+      case 5: return '<path d="M' + x + ' ' + (y - s) + 'V' + (y + s * .7) + 'M' + (x - h) + ' ' + (y + s * .1) + 'L' + x + ' ' + (y + s) + 'L' + (x + h) + ' ' + (y + s * .1) + '"' + st + '/>';
+      case 6: return '<circle cx="' + x + '" cy="' + y + '" r="' + (s * .85) + '"' + st + '/><path d="M' + x + ' ' + (y - s * .85) + 'A' + (s * .85) + ' ' + (s * .85) + ' 0 0 0 ' + x + ' ' + (y + s * .85) + 'Z"' + f + '/>';
+      case 7: return '<path d="M' + (x - s) + ' ' + (y - h) + 'L' + (x - s * .3) + ' ' + y + 'L' + (x - s) + ' ' + (y + h) + 'M' + (x + s * .1) + ' ' + (y - h) + 'L' + (x + s * .8) + ' ' + y + 'L' + (x + s * .1) + ' ' + (y + h) + '"' + st + '/>';
+      case 8: return '<circle cx="' + (x - s * .75) + '" cy="' + y + '" r="' + (s * .26) + '"' + f + '/><circle cx="' + x + '" cy="' + y + '" r="' + (s * .26) + '"' + f + '/><circle cx="' + (x + s * .75) + '" cy="' + y + '" r="' + (s * .26) + '"' + f + '/>';
+      case 9: return '<rect x="' + (x - s * .85) + '" y="' + (y - s * .85) + '" width="' + (s * 1.7) + '" height="' + (s * 1.7) + '" rx="' + (s * .2) + '"' + st + '/><circle cx="' + x + '" cy="' + y + '" r="' + (s * .3) + '"' + f + '/>';
+      default: return '';
+    }
+  }
+  function ink(k) { return LIGHT[k] ? '#10141F' : '#FFFFFF'; }
+  // One tile's decoration for the current settings, centred on (x, y) with a tile half-width `u`
+  function decor(k, x, y, u) {
+    var s = '';
+    if (prefs.marks && prefs.arrows) {
+      s += markSvg(k, x - u * .5, y - u * .5, u * .17, ink(k));
+      s += signSvg(k, x + u * .1, y + u * .1, u * .36, ink(k));
+    } else if (prefs.marks) s += markSvg(k, x, y, u * .36, ink(k));
+    else if (prefs.arrows) s += signSvg(k, x, y, u * .4, ink(k));
+    return s;
+  }
+  function tx(i) { return PAD + (i % 3) * (TILE + GAP); }
+  function ty(i) { return PAD + Math.floor(i / 3) * (TILE + GAP); }
+
+  function paint() {
+    var s = '<rect class="tb-bg" width="' + W + '" height="' + W + '"/>', i;
+    for (i = 0; i < 9; i++) {
+      var k = S.board[i], x = tx(i), y = ty(i);
+      var corner = i === 0 || i === 2 || i === 6 || i === 8;
+      s += '<g' + (celebrate && corner ? ' class="tb-win"' : '') + '><rect class="tb-tile" x="' + x + '" y="' + y + '" width="' + TILE + '" height="' + TILE + '" rx="12" fill="' + FILL[k] + '"/>'
+        + decor(k, x + TILE / 2, y + TILE / 2, TILE / 2) + '</g>';
+    }
+    if (hintTile >= 0) {
+      s += '<rect class="tb-hint" pointer-events="none" x="' + (tx(hintTile) - 1) + '" y="' + (ty(hintTile) - 1) + '" width="' + (TILE + 2) + '" height="' + (TILE + 2) + '" rx="13" fill="none" stroke="' + ink(S.board[hintTile]) + '" stroke-width="8" stroke-dasharray="14 10"/>';
+    }
+    if (kbShow && !ended) s += '<rect class="tb-cursor" pointer-events="none" x="' + (tx(kbCur) + 3) + '" y="' + (ty(kbCur) + 3) + '" width="' + (TILE - 6) + '" height="' + (TILE - 6) + '" rx="10"/>';
+    svg.innerHTML = s;
+    svg.setAttribute('aria-label', C.t('tbBoard') + ': ' + S.board.map(function (k) { return C.t('tbC' + CNAME[k]); }).join(', '));
+    paintGoal(); paintInfo();
+  }
+  function paintGoal() {
+    var s = '', i, names = [], cs = E.CORNERS;
+    for (i = 0; i < 9; i++) {
+      var x = (i % 3) * 30 + 2, y = Math.floor(i / 3) * 30 + 2, ci = cs.indexOf(i);
+      if (ci >= 0) {
+        var k = S.goal[ci];
+        names.push(C.t('tbC' + CNAME[k]));
+        s += '<rect class="tb-tile" x="' + x + '" y="' + y + '" width="26" height="26" rx="5" fill="' + FILL[k] + '"/>' + decor(k, x + 13, y + 13, 13);
+      } else s += '<rect x="' + x + '" y="' + y + '" width="26" height="26" rx="5" fill="none" stroke="var(--c-line)" stroke-width="2" stroke-dasharray="3 3"/>';
+    }
+    goalSvg.innerHTML = s;
+    goalSvg.setAttribute('aria-label', C.t('tbGoal') + ': ' + names.join(', '));
+  }
+  function paintInfo() {
+    info.textContent = '';
+    info.appendChild(el('span', { text: C.t('tbMoves') + ': ' + C.num(S.moves) }));
+    info.appendChild(el('span', { class: 'ch-badge', text: C.t('tbFewest') + ': ' + C.num(S.opt) }));
+    var t = stuckNow ? C.t('tbStuck') : '';
+    if (msg.textContent !== t) msg.textContent = t;
+    msg.classList.toggle('is-bad', stuckNow);
+  }
+  function renderTop() {
+    topRow.textContent = '';
+    if (daily) {
+      topRow.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('daily') + ' — ' + C.num(daily) })]));
+      return;
+    }
+    topRow.appendChild(C.ui.segmented(LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), S.level, function (v) {
+      prefs.level = v; savePrefs(); newGame();
+    }));
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  function cellAt(e) {
+    var m = svg.getScreenCTM();
+    if (!m || !svg.createSVGPoint) return -1;
+    var pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    var p = pt.matrixTransform(m.inverse()), c = Math.floor((p.x - PAD / 2) / (TILE + GAP)), r = Math.floor((p.y - PAD / 2) / (TILE + GAP));
+    if (c < 0 || r < 0 || c > 2 || r > 2) return -1;
+    return r * 3 + c;
+  }
+  svg.addEventListener('pointerdown', function (e) {
+    if (!S || ended || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    kbShow = false;
+    var cell = cellAt(e);
+    if (cell >= 0) tap(cell);
+  });
+  svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // Keyboard: arrows move the cursor (the board is a picture, so left is left in Persian too); Enter or Space presses
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !S) return;
+    var ae = document.activeElement;
+    if (ae && ae.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (ended) return;
+    var key = e.key, d = key === 'ArrowUp' ? 0 : key === 'ArrowRight' ? 1 : key === 'ArrowDown' ? 2 : key === 'ArrowLeft' ? 3 : -1;
+    if (d >= 0) {
+      e.preventDefault(); kbShow = true;
+      var r = Math.floor(kbCur / 3) + (d === 0 ? -1 : d === 2 ? 1 : 0), c = kbCur % 3 + (d === 1 ? 1 : d === 3 ? -1 : 0);
+      if (r >= 0 && c >= 0 && r < 3 && c < 3) kbCur = r * 3 + c;
+      paint();
+      return;
+    }
+    if (key === ' ' || key === 'Enter') { e.preventDefault(); kbShow = true; tap(kbCur); return; }
+    if (C.keyIs(e, 'h')) { e.preventDefault(); showHint(); return; }
+    if (C.keyIs(e, 'r')) { e.preventDefault(); restart(); }
+  });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function swatch(k) {
+    var s = '<svg viewBox="0 0 36 36" aria-hidden="true"><rect class="tb-tile" x="2" y="2" width="32" height="32" rx="7" fill="' + FILL[k] + '"/>';
+    s += markSvg(k, 18, 18, 8, ink(k)) + '</svg>';
+    return s;
+  }
+  function svgBox(html, cls) { var d = el('span', { class: cls || '' }); d.innerHTML = html; return d.firstChild; }
+
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    var rules = el('div', { class: 'tb-rules' });
+    for (var k = 0; k < 10; k++) {
+      var sw = el('span', { class: 'tb-sw' });
+      sw.innerHTML = '<svg viewBox="0 0 36 36" aria-hidden="true"><rect class="tb-tile" x="2" y="2" width="32" height="32" rx="7" fill="' + FILL[k] + '"/>' + signSvg(k, 18, 18, 11, ink(k)) + '</svg>';
+      rules.appendChild(el('div', { class: 'tb-rule' }, [sw.firstChild, el('div', {}, [el('b', { text: C.t('tbC' + CNAME[k]) }), el('span', { class: 'ch-dim', text: C.t('tbR' + CNAME[k]) })])]));
+    }
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('tbRules') }),
+        rules,
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ ↓ →', C.t('tbMoveKey')), kb('Enter / Space', C.t('tbPressKey')), kb('U / Ctrl+Z', C.t('undo')), kb('H', C.t('hint')), kb('R', C.t('restart'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // The settings live behind the gear, never inside the help (owner, #1533)
+  function showSettings() {
+    var poolBox = el('div', { class: 'tb-pool', role: 'group', 'aria-label': C.t('tbColours') });
+    for (var k = 0; k < 10; k++) (function (k) {
+      var b = el('button', { class: 'tb-pc', type: 'button', 'data-tb-colour': String(k), 'aria-pressed': prefs.pool.indexOf(k) >= 0 ? 'true' : 'false' });
+      b.innerHTML = swatch(k);
+      b.appendChild(el('span', { text: C.t('tbC' + CNAME[k]) }));
+      b.addEventListener('click', function () {
+        var on = prefs.pool.indexOf(k) >= 0;
+        // at least three stay on: with fewer there is nothing to play
+        if (on && prefs.pool.length <= E.MIN_POOL) { C.feedback('bad'); return; }
+        prefs.pool = E.allColours().filter(function (c) { return c === k ? !on : prefs.pool.indexOf(c) >= 0; });
+        savePrefs();
+        b.setAttribute('aria-pressed', on ? 'false' : 'true');
+        C.feedback('select');
+      });
+      poolBox.appendChild(b);
+    })(k);
+    function row(key, label, note) {
+      return el('div', { class: 'ch-item' }, [
+        el('div', { class: 'ch-item__label' }, [el('div', { text: C.t(label) }), el('div', { class: 'tb-set-note', text: C.t(note) })]),
+        C.ui.switch(prefs[key], function (v) { prefs[key] = v; savePrefs(); if (S) paint(); })
+      ]);
+    }
+    C.ui.modal({
+      title: C.t('settings'),
+      body: [el('div', { class: 'ch-list' }, [
+        el('div', { class: 'ch-item tb-set-item' }, [el('div', { class: 'ch-item__label', text: C.t('tbColours') }), poolBox, el('div', { class: 'tb-set-note', text: C.t('tbColoursNote') })]),
+        row('marks', 'tbMarks', 'tbMarksNote'),
+        row('arrows', 'tbArrows', 'tbArrowsNote')
+      ])],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // Tutorial pictures
+  function tArt(step) {
+    var s = '<svg viewBox="0 0 200 130" width="100%" aria-hidden="true"><rect x="10" y="2" width="180" height="126" rx="10" fill="#E4EEF0"/>';
+    function tile(x, y, k, mk) { return '<rect x="' + x + '" y="' + y + '" width="30" height="30" rx="6" fill="' + FILL[k] + '" stroke="#10141F" stroke-opacity=".4" stroke-width="1.5"/>' + (mk ? mk(x + 15, y + 15, k) : ''); }
+    var b = [9, 4, 2, 7, 4, 1, 3, 0, 5], i;
+    if (step === 1) {
+      for (i = 0; i < 9; i++) s += tile(30 + (i % 3) * 33, 14 + Math.floor(i / 3) * 33, b[i]);
+      s += '<text x="150" y="30" text-anchor="middle" font-size="11" fill="#10141F">→</text>';
+      for (i = 0; i < 9; i++) if (i % 2 === 0 && i !== 4) s += '<rect x="' + (128 + (i % 3) * 18) + '" y="' + (40 + Math.floor(i / 3) * 18) + '" width="15" height="15" rx="3" fill="' + FILL[7] + '"/>';
+    } else if (step === 2) {
+      for (i = 0; i < 9; i++) s += tile(30 + (i % 3) * 33, 14 + Math.floor(i / 3) * 33, b[i], function (x, y, k) { return signSvg(k, x, y, 8, ink(k)); });
+    } else {
+      for (i = 0; i < 9; i++) s += tile(30 + (i % 3) * 33, 14 + Math.floor(i / 3) * 33, b[i]);
+      s += '<rect x="63" y="47" width="30" height="30" rx="6" fill="none" stroke="#10141F" stroke-width="3" stroke-dasharray="5 4"/>';
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: tArt(1) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: tArt(2) },
+    { title: C.t('tutTitle3'), text: C.t('tutText3'), art: tArt(3) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after every press and when the app goes away; the daily puzzle has its own slot
+  ctx.autosave(function () {
+    if (!S || ended) return { inProgress: false };
+    return { game: S, daily: daily };
+  });
+  var saved = ctx.loadSave();
+  if (saved && saved.game && E.valid(saved.game) && (saved.daily || null) === (dailyDate || null)) {
+    S = saved.game; daily = saved.daily || null;
+    resetView(); renderTop(); paint(); checkStuck();
+  } else newGame();
+  if (dailyDate && C.stats.dailyDone('tilebox', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).tilebox;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) ctx.save(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S) paint(); });
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>

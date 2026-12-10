@@ -26,7 +26,7 @@ module.exports = function (T) {
 
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'www', 'games', 'wayout', 'index.html'), 'utf8');
     const keys = ['tmTitle', 'tmOff', 'tmHardest', 'tmUp', 'tmUpSub', 'tmNote'];
-    for (const k of keys) ok((src.match(new RegExp('\\b' + k + ':', 'g')) || []).length === 13, 'every language has ' + k);
+    for (const k of keys) ok((src.match(new RegExp('\\b' + k + ':', 'g')) || []).length === 14, 'every language has ' + k);
     ok(/TIMERS = \{ off: 0, easy: 60, hard: 45, hardest: 30 \}/.test(src), 'the three limits are 1:00, 0:45 and 0:30');
     ok(/icon\('gear'/.test(src) && /showSettings/.test(src), 'the setting lives behind a gear');
     ok(/if \(!S \|\| !S\.over \|\| outAsked\) return;/.test(src), 'a restored expired board asks once (render ticks the clock too; two windows stacked)');

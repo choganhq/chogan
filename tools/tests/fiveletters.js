@@ -95,7 +95,7 @@ module.exports = function (T) {
     // other language has its own set of keys
     const kb = (a) => E.rows(a).flat().join('');
     const own = ['en', 'fa', 'ar', 'ru', 'el', 'hi', 'de', 'es', 'pt', 'fr'];
-    ok(new Set(own.map(kb)).size === own.length && kb('pl') === kb('en') && kb('it') === kb('en') && kb('zh') === kb('en'), 'the keyboard follows the word language: ten different key sets, and plain a to z for English, Polish, Italian and Chinese');
+    ok(new Set(own.map(kb)).size === own.length && kb('pl') === kb('en') && kb('it') === kb('en') && kb('zh') === kb('en') && kb('ca') === kb('pt'), 'the keyboard follows the word language: ten different key sets, Catalan shares Portuguese, and plain a to z for English, Polish, Italian and Chinese');
 
     // the daily: deterministic, and apart for each word language
     const ids = langs.map((a) => E.dailyId(a));

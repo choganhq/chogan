@@ -11,7 +11,7 @@ module.exports = function (T) {
     ok(typeof E.paint === 'function' && E.paint(g, 0) === true && g[0] === E.CROSS, 'a drag crosses an empty cell');
     ok(typeof E.paint === 'function' && !E.paint(g, 1) && !E.paint(g, 2) && g[1] === E.CROSS && g[2] === E.ANIMAL, 'and leaves a cross or an animal as it is');
     ok(/if \(!stroke\.stored\) \{ S\.stack\.push\(\[-1, before\]\); stroke\.stored = true; \}/.test(html), 'the grid is stored once per stroke, so one undo takes it all back');
-    ok((html.match(/dragRule: '[^']+'/g) || []).length === 13, 'the help says so in every language');
+    ok((html.match(/dragRule: '[^']+'/g) || []).length === 14, 'the help says so in every language');
   }
 
   function trEngine(html) {
@@ -119,8 +119,8 @@ module.exports = function (T) {
     const keys = ['stGiven', 'hintRule', 'givenRule', 'patterns', 'patNote', 'hWrongA', 'hWrongX', 'hSees', 'hRow', 'hCol', 'hReg',
       'fRegRow', 'fRegCol', 'fRowReg', 'fColReg', 'fRegsRows', 'fRegsCols', 'fRowsRegs', 'fColsRegs', 'fRowsCols', 'fColsRows',
       'roomRow', 'roomCol', 'roomReg', 'hGive'];
-    const missing = keys.filter(k => (html.match(new RegExp('\\b' + k + ": '[^']+'", 'g')) || []).length !== 13);
-    ok(missing.length === 0, 'every new string is in all 13 languages' + (missing.length ? ' (missing: ' + missing.join(', ') + ')' : ''));
+    const missing = keys.filter(k => (html.match(new RegExp('\\b' + k + ": '[^']+'", 'g')) || []).length !== 14);
+    ok(missing.length === 0, 'every new string is in all 14 languages' + (missing.length ? ' (missing: ' + missing.join(', ') + ')' : ''));
   }
 
   return { testTerritoriesDrag, testTerritoriesLevels, testTerritoriesHint, testTerritoriesTiles };

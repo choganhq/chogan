@@ -89,7 +89,7 @@ module.exports = function (T) {
 
     const ach = core.split('\n').filter((l) => /^\s*\{ id: '[^']+',.*den: '/.test(l));
     ok(ach.length > 200, 'awards read (' + ach.length + ')');
-    const noPt = ach.filter((l) => !/ pt: '[^']+', dpt: '[^']+'(, it: '[^']+', dit: '[^']+')?(, el: '[^']+', del: '[^']+')? \},?$/.test(l)).map((l) => l.match(/id: '([^']+)'/)[1]);
+    const noPt = ach.filter((l) => !/ pt: '[^']+', dpt: '[^']+'(, it: '[^']+', dit: '[^']+')?(, el: '[^']+', del: '[^']+')?(, ca: '[^']+', dca: '[^']+')? \},?$/.test(l)).map((l) => l.match(/id: '([^']+)'/)[1]);
     ok(!noPt.length, 'every award has a Portuguese title and description' + (noPt.length ? ' (' + noPt.slice(0, 8).join(',') + ')' : ''));
 
     // Store listing, Play's locale pt-BR

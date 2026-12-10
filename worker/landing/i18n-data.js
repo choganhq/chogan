@@ -187,5 +187,22 @@ el: {
 'Dozens of games in one app: puzzles, board games, card games and games of skill. Sudoku, nonograms, chess, backgammon, Hokm, Pasur and many more. A session lasts five to fifteen minutes, so you feel you finished something. There is a new daily challenge every day, and new games keep arriving. The interface is in Persian, English and several other languages.': 'Δεκάδες παιχνίδια σε μία εφαρμογή: γρίφοι, επιτραπέζια, παιχνίδια με τράπουλα και δεξιότητας. Sudoku, νονογράμματα, σκάκι, τάβλι, Hokm, Pasur και πολλά ακόμα. Μια παρτίδα κρατά πέντε με δεκαπέντε λεπτά, για να νιώθεις ότι τελείωσες κάτι. Κάθε μέρα υπάρχει νέα ημερήσια πρόκληση και συνεχώς έρχονται νέα παιχνίδια. Η εφαρμογή είναι στα περσικά, στα αγγλικά και σε αρκετές άλλες γλώσσες.',
 'X (Twitter)': 'X (Twitter)', 'Bluesky': 'Bluesky', 'Mastodon': 'Mastodon', 'More places': 'Περισσότερα μέρη', 'News channel': 'Κανάλι νέων', 'Report a bug or idea': 'Ανάφερε ένα πρόβλημα ή μια ιδέα', 'Privacy': 'Απόρρητο',
 'Chogan is built by Hossein as a hobby. Nothing is sent to a server.': 'Το Chogan το φτιάχνει ο Hossein για χόμπι. Τίποτα δεν στέλνεται σε διακομιστή.'
+},
+ca: {
+'Light': 'Clar', 'Dark': 'Fosc',
+'The Chogan menu': 'El menú de Chogan', 'Screenshots': 'Captures', 'Language': 'Idioma', 'Some of the games': 'Alguns dels jocs',
+'Small games you can finish. No nonsense.': 'Jocs petits que pots acabar. Sense tonteries.',
+'Play in the browser': 'Juga al navegador',
+'GET IT ON': 'DISPONIBLE A', 'OPEN IN': 'OBRE A', 'DIRECT DOWNLOAD': 'BAIXADA DIRECTA',
+'Telegram Mini App': 'Mini App de Telegram', 'APK file': 'Fitxer APK',
+'The web version installs from your browser. It also opens inside Telegram.': 'La versió web s’instal·la des del navegador. També s’obre dins Telegram.',
+'Free, no ads': 'Gratuït, sense anuncis', 'No in-app purchases, no analytics, no trackers.': 'Sense compres dins l’app, sense analítiques ni rastrejadors.',
+'Offline': 'Sense connexió', 'Every game works without a connection.': 'Tots els jocs funcionen sense connexió.',
+'Open source': 'Codi obert', 'All code is on GitHub under the MIT licence.': 'Tot el codi és a GitHub sota llicència MIT.',
+'Your progress is yours': 'El teu progrés és teu', 'Saved on your device. No account.': 'Es desa al teu dispositiu. Sense compte.',
+'What is inside?': 'Què hi ha dins?',
+'Dozens of games in one app: puzzles, board games, card games and games of skill. Sudoku, nonograms, chess, backgammon, Hokm, Pasur and many more. A session lasts five to fifteen minutes, so you feel you finished something. There is a new daily challenge every day, and new games keep arriving. The interface is in Persian, English and several other languages.': 'Desenes de jocs en una sola app: trencaclosques, jocs de tauler, de cartes i d’habilitat. Sudoku, nonogrames, escacs, backgammon, Hokm, Pasur i molts més. Una partida dura de cinc a quinze minuts, perquè sentis que has acabat alguna cosa. Cada dia hi ha un repte nou i continuen arribant jocs nous. La interfície és en persa, anglès i diversos altres idiomes.',
+'X (Twitter)': 'X (Twitter)', 'Bluesky': 'Bluesky', 'Mastodon': 'Mastodon', 'More places': 'Més llocs', 'News channel': 'Canal de novetats', 'Report a bug or idea': 'Informa d’un problema o idea', 'Privacy': 'Privacitat',
+'Chogan is built by Hossein as a hobby. Nothing is sent to a server.': 'Chogan el fa en Hossein per afició. Res no s’envia a cap servidor.'
 }
 };

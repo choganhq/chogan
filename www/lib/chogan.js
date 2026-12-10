@@ -336,6 +336,7 @@
       if (/^pt\b|^pt-/.test(l)) return 'pt';
       if (/^it\b|^it-/.test(l)) return 'it';
       if (/^el\b|^el-/.test(l)) return 'el';
+      if (/^ca\b|^ca-/.test(l)) return 'ca';
       return 'en';
     } catch (e) { return 'fa'; }
   }
@@ -493,7 +494,9 @@
     // Italian (#1406), Latin script like Portuguese
     { code: 'it', label: 'Italiano',  dir: 'ltr', tag: 'it',      date: 'it-IT' },
     // Greek (#1429): Nunito has no Greek, so it is drawn from the bundled Noto Sans Greek face
-    { code: 'el', label: 'Ελληνικά',  dir: 'ltr', tag: 'el',      date: 'el-GR' }
+    { code: 'el', label: 'Ελληνικά',  dir: 'ltr', tag: 'el',      date: 'el-GR' },
+    // Catalan, Latin script like Italian and Portuguese
+    { code: 'ca', label: 'Català',    dir: 'ltr', tag: 'ca',      date: 'ca-ES' }
   ];
   function localeOf(code) {
     for (var i = 0; i < LOCALES.length; i++) if (LOCALES[i].code === code) return LOCALES[i];
@@ -1179,6 +1182,58 @@
       sun: 'D', mon: 'L', tue: 'M', wed: 'X', thu: 'J', fri: 'V', sat: 'S',
       unlocks: 'Temas y personajes', unlockCost: 'Desbloquear', owned: 'Desbloqueado', apply: 'Elegir',
       tutorial: 'Cómo se juega', gotIt: 'Entendido', stars: 'estrellas'
+    },
+    ca: {
+      pnSeat: 'Jugador {n}', pnRename: 'Nom del jugador {n}', pnShared: 'Aquest nom es desa per a aquest lloc a tots els jocs.',
+      appName: 'Chogan', home: 'Inici', daily: 'Diari', league: 'Lliga',
+      achievements: 'Assoliments', profile: 'Perfil', settings: 'Ajustos',
+      play: 'Juga', resume: 'Continua', newGame: 'Partida nova', again: 'Una altra vegada',
+      cardBack: 'Revers', backCarpet: 'Catifa', backTermeh: 'Termeh', cardSpeed: 'Velocitat', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Ràpida',
+      seatOne: 'Jugador 1',
+      menu: 'Menú', back: 'Enrere', undo: 'Desfés', close: 'Tanca', cancel: 'Cancel·la', result: 'Resultat', seeBoard: 'Mostra el tauler',
+      saveImage: 'Desa la imatge', copyText: 'Copia el text',
+      updateReady: 'Hi ha una versió nova', updateNow: 'Actualitza',
+      updRow: 'Actualitzacions', updCheck: 'Cerca actualitzacions', updChecking: 'Comprovant…', updLatest: 'Tens la versió més recent.', updNew: 'Hi ha una versió nova disponible.', updFailed: 'No s’ha pogut comprovar si hi ha actualitzacions. Torna-ho a provar.', updDownloading: 'La versió nova encara s’està baixant. Torna-ho a provar d’aquí a un minut.',
+      updStore: 'Obre la pàgina de la botiga', updStoreNote: 'Aquesta és la versió que tens instal·lada. Obre la pàgina de l’app per veure si n’hi ha una de més recent.',
+      installReady: 'Instal·la Chogan com una app', installNow: 'Instal·la',
+      confirm: 'Confirma', done: 'D’acord', next: 'Següent', skip: 'Omet',
+      start: 'Comença', pause: 'Pausa', resumeGame: 'Continua', restart: 'Reinicia',
+      quit: 'Surt al menú', help: 'Ajuda', share: 'Comparteix', copied: 'Copiat al porta-retalls', imageSaved: 'Desada a la galeria',
+      best: 'Rècord', score: 'Punts', time: 'Temps', coins: 'Monedes',
+      newBadge: 'Nou', continueBadge: 'Continua', todayChallenge: 'Repte diari',
+      todayChallengeSub: 'Un trencaclosques nou cada dia, el mateix per a tothom',
+      won: 'Has guanyat', lost: 'Has perdut', finished: 'Acabat',
+      earned: 'Has guanyat', weeklyPoints: 'Punts de la setmana', tier: 'Divisió',
+      promoted: 'Has pujat', demoted: 'Has baixat', stayed: 'Et mantens a la divisió',
+      bronze: 'Bronze', silver: 'Plata', gold: 'Or', diamond: 'Diamant', legend: 'Llegenda',
+      seasonEnds: 'La temporada acaba d’aquí a', days: 'd', hours: 'h', minutes: 'min',
+      rank: 'Posició', points: 'Punts', you: 'Tu',
+      playIn: 'Play Jocs: {name}', playOut: 'Play Jocs: sense sessió', playSignIn: 'Inicia sessió',
+      offlineRivals: 'Rivals sense connexió, creats en aquest dispositiu',
+      playBoard: 'Classificació setmanal', playBoardIn: 'Jugadors reals a Google Play Jocs. Els teus punts d’aquesta setmana s’hi envien.', playBoardOut: 'Inicia sessió a Play Jocs per veure jugadors reals.', playSeeAll: 'Mostra’ls tots a Play Jocs', playBoardEmpty: 'Encara no hi ha punts aquesta setmana.',
+      streak: 'Ratxa', dayStreak: 'dies seguits', locked: 'Bloquejat',
+      unlockedAt: 'Desbloquejat', totalPlays: 'Partides', playTime: 'Temps de joc', thisWeek: 'Aquesta setmana', lastWeek: 'Setmana passada', weekMinutes: 'Temps de joc (min)', weekWins: 'Victòries', weekDays: 'Dies jugats', weekGames: 'Jocs diferents',
+      language: 'Idioma', theme: 'Tema', themeAuto: 'Auto', themeLight: 'Clar', themeDark: 'Fosc', motion: 'Animacions', motionAuto: 'Auto', motionOn: 'Activades', motionOff: 'Desactivades',
+      colors: 'Colors', colorsDefault: 'Per defecte', colorsPaper: 'Paper càlid', colorsSlate: 'Pissarra freda', colorsForest: 'Bosc', colorsRose: 'Rosa', colorsContrast: 'Contrast alt',
+      pattern: 'Fons del menú', patternNone: 'Llis', patternDots: 'Punts', patternStripes: 'Ratlles', patternLattice: 'Gelosia', patternGrid: 'Quadrícula', patternWaves: 'Ones', patternRings: 'Anells',
+      sfx: 'Efectes de so', music: 'Música', haptics: 'Vibració', keepAwake: 'Mantén la pantalla encesa',
+      resetGame: 'Esborra les dades del joc', resetAsk: 'Vols esborrar totes les dades d’aquest joc?',
+      resetWarn: 'No es pot desfer.', resetDone: 'Esborrat',
+      about: 'Quant a', version: 'Versió', commitHash: 'commit', source: 'Codi font', license: 'Llicència',
+      issuesList: 'Incidències i suggeriments', reportForm: 'Informa d’un problema o idea', reportNote: 'El nostre formulari s’obre al navegador i ens envia el teu informe o idea.',
+      aboutText: 'Gratuït, de codi obert, sense anuncis, sense rastrejadors, totalment sense connexió.',
+      appNamePlus: 'Chogan Plus', aboutTextPlus: 'Gratuït, sense anuncis, sense compres dins l’app. Tots els jocs funcionen també sense connexió.',
+      name: 'Nom', country: 'País', optional: 'opcional',
+      hint: 'Pista', hints: 'Pistes', notEnoughCoins: 'No tens prou monedes', hintUsed: 'Pista usada',
+      coinsEarned: 'monedes guanyades', playToEarn: 'Juga una partida per guanyar monedes',
+      keyboard: 'Teclat', difficulty: 'Dificultat',
+      fullscreen: 'Pantalla completa', exitFullscreen: 'Surt de pantalla completa',
+      easy: 'Fàcil', medium: 'Mitjana', hard: 'Difícil', expert: 'Expert',
+      today: 'Avui', dailyDone: 'Fet avui', dailyOpen: 'Encara sense jugar',
+      emptyDaily: 'No hi ha res desat per a aquest dia', noAchievements: 'Encara no tens assoliments',
+      sun: 'Dg', mon: 'Dl', tue: 'Dt', wed: 'Dc', thu: 'Dj', fri: 'Dv', sat: 'Ds',
+      unlocks: 'Temes i personatges', unlockCost: 'Desbloqueja', owned: 'Desbloquejat', apply: 'Tria',
+      tutorial: 'Com s’hi juga', gotIt: 'Entesos', stars: 'estrelles'
     }
   };
   var localStrings = (function () { var o = {}; for (var i = 0; i < LOCALES.length; i++) o[LOCALES[i].code] = {}; return o; })();
@@ -2491,7 +2546,11 @@
     { id: 'md-win', icon: 'grid' },
     { id: 'md-expert', icon: 'brain' },
     { id: 'md-clean', icon: 'sparkle' },
-    { id: 'md-large', icon: 'crown' }
+    { id: 'md-large', icon: 'crown' },
+    { id: 'tb-win', icon: 'grid' },
+    { id: 'tb-hard', icon: 'brain' },
+    { id: 'tb-pure', icon: 'star' },
+    { id: 'tb-daily', icon: 'calendar' }
   ];
 
   // The game an award belongs to, by its id's prefix; null is an award for the whole
@@ -2510,7 +2569,7 @@
     tw: 'towerup', dom: 'dominoes', ws: 'watersort', fb: 'football', wg: 'wrigglers', tri: 'trio',
     fr: 'fourrow', pk: 'peak', tr: 'territories', pw: 'pipes', db: 'doubles', sk: 'storekeeper',
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
-    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku',
+    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };

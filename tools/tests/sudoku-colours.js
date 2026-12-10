@@ -102,7 +102,7 @@ module.exports = function (T) {
     // the gear row and the strings
     ok(/C\.t\('colourDigits'\)[\s\S]{0,200}coloursOn\(prefs\)/.test(html), 'the gear has a switch for it');
     const missing = LOCALE_CODES.filter((l) => !new RegExp('\\n      ' + l + ": \\{[\\s\\S]*?colourDigits: '[^']{3,}'").test(html));
-    ok(LOCALE_CODES.length === 13 && !missing.length, 'the option is labelled in all 13 languages' + (missing.length ? ' (missing ' + missing.join(', ') + ')' : ''));
+    ok(LOCALE_CODES.length === 14 && !missing.length, 'the option is labelled in all 14 languages' + (missing.length ? ' (missing ' + missing.join(', ') + ')' : ''));
   }
   return { testSudokuColours };
 };
