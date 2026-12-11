@@ -121,7 +121,7 @@ module.exports = function (T) {
     ok(fsLate && fsLate.dead.join() === String(3 * 19 + 4), '19×19: the final count of a long game still removes the dead stone (' + (fsLate ? fsLate.dead.length : '?') + ' dead)');
 
     // the page: a gear for the size, the size in prefs and saves, old saves are 9×9, daily is 9×9
-    ok(/ctx\.button\(\{ icon: 'gear', label: C\.t\('settings'\), onClick: showSettings \}\)/.test(html) && /if \(!dailyDate\) ctx\.button\(\{ icon: 'gear'/.test(html),
+    ok(/class: 'ch-iconbtn go-gear', type: 'button', 'aria-label': C\.t\('settings'\)/.test(html) && /gear\.addEventListener\('click', showSettings\);/.test(html) && /top\.appendChild\(gear\);/.test(html) && !/gear/.test(html.slice(html.indexOf('function drawTop'), html.indexOf('return;', html.indexOf('function drawTop')))),
       'the board size sits behind a gear, which the daily game does not show');
     ok(!/function showHelp\(\)[\s\S]*?boardSize[\s\S]*?function /.test(html.slice(html.indexOf('function showHelp()'), html.indexOf('function showHelp()') + 1500)),
       'the size is not offered inside the help window');

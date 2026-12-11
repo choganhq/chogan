@@ -8692,9 +8692,9 @@ function testSudokuAutoNotes() {
   ok(/\} else if \(notesOf\(c\)\.length\) \{/.test(page), 'the board draws notes through notesOf');
   const help = page.slice(page.indexOf('  function showHelp() {'), page.indexOf('  function showSettings() {'));
   const sets = page.slice(page.indexOf('  function showSettings() {'), page.indexOf('  function kbRow('));
-  ok(/tool\('gear', 'settings', function \(\) \{ showSettings\(\); \}\);/.test(page) && /\.sd-tools \{ display: grid; grid-template-columns: repeat\(5, 1fr\);/.test(page) && !/icon: 'gear'|C\.icon\('gear'/.test(page) && help.length > 0 && !/settingRow|hlSeg/.test(help) &&
+  ok(/class: 'ch-iconbtn sd-gear', type: 'button', 'aria-label': C\.t\('settings'\)/.test(page) && !/tool\('gear'/.test(page) && /\.sd-tools \{ display: grid; grid-template-columns: repeat\(4, 1fr\);/.test(page) && !/icon: 'gear'/.test(page) && help.length > 0 && !/settingRow|hlSeg/.test(help) &&
     ['showErrors', 'autoNotes'].every((k) => sets.indexOf("settingRow('" + k + "', '" + k + "')") > 0) && /hlSeg\(\)/.test(sets),
-    'the options have their own gear tool beside hint, out of the help sheet, the crowded game bar and a row of their own (#413)');
+    'the options have their own gear at the end of the top row (#1558), out of the help sheet and the crowded game bar (#413)');
 }
 
 function testPasurMotion() {
@@ -9992,7 +9992,7 @@ function testCueFineAim() {
     ok(ticks === 60 && worst < 1e-12, g + ': a press and 60 repeats (3.6 s held) each turn the cue by exactly the fine step (' + ticks + ' repeats, worst off by ' + worst.toExponential(1) + ')');
     handlers.pointerup();
     ok(tickFn === null, g + ': letting go stops the repeat');
-    ok(/\[gear, powerBar, fineL, fineR\]\)/.test(html), g + ': the two fine-aim buttons sit side by side at the end of the row, the gear away from them');
+    ok(/\[powerBar, fineL, fineR\]\)/.test(html), g + ': the two fine-aim buttons sit side by side at the end of the row; the gear moved to the players row (#1558)');
   }
 }
 

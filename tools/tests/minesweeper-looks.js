@@ -14,7 +14,7 @@ module.exports = function (T) {
     const html = fs.readFileSync(path.join(ROOT, 'www/games/minesweeper/index.html'), 'utf8');
     ok(/var look = ctx\.store\.get\('look', 'classic'\);/.test(html), 'the classic look is the default and the choice is read back');
     ok(/ctx\.store\.set\('look', v\);/.test(html), 'the choice is saved');
-    ok(/var gearBtn = tool\('gear', 'settings', function \(\) \{ showSettings\(\); \}\);/.test(html), 'the looks are chosen behind a gear among the tools, a named tile as in Sudoku');
+    ok(/class: 'ch-iconbtn ms-gear', type: 'button', 'aria-label': C\.t\('settings'\)/.test(html) && /top\.appendChild\(gear\);/.test(html) && !/tool\('gear'/.test(html), 'the looks are chosen behind a gear at the end of the top row, as in every game (#1558)');
     ok(!/ctx\.button\(\{ icon: 'gear'/.test(html), 'not in the game bar, where it cut the name on a phone');
     ['garden', 'sea', 'neon', 'retro'].forEach((name) => {
       const body = (html.match(new RegExp('\\[data-skin="' + name + '"\\] \\.ms-board, \\[data-skin="' + name + '"\\] \\.ms-swatch \\{([^}]*)\\}')) || [])[1];

@@ -211,7 +211,7 @@ module.exports = function (T) {
       const sv = { n: 5, base: P.base, rot: P.rot, locked: P.base.map(() => false), moves: 0, par: P.par, wrap: true };
       ok(E.valid(sv) && !E.valid(Object.assign({}, sv, { wrap: false })) && !E.valid(Object.assign({}, sv, { wrap: 'yes' })) && E.valid(Object.assign({}, sv, { base: P5.base, rot: P5.rot, wrap: undefined })),
         'a wrapping save is checked with its own rules; an old save without the mode is an ordinary board');
-      ok(/wrap = !dailyDate && prefs\.wrap;/.test(html) && /prefs\.wrap = prefs\.wrap === true;/.test(html) && /if \(!dailyDate\) ctx\.button\(\{ icon: 'gear'/.test(html)
+      ok(/wrap = !dailyDate && prefs\.wrap;/.test(html) && /prefs\.wrap = prefs\.wrap === true;/.test(html) && /if \(!dailyDate\) top\.appendChild\(gear\);/.test(html)
         && /C\.ui\.switch\(prefs\.wrap, function \(v\) \{ m\.close\(\); setWrap\(v\); \}\)/.test(html), 'wrapping is a switch behind the gear, off by default, and the daily never wraps');
       ok(/wrap: S\.wrap, last: S\.last, elapsed/.test(html) && /wrap: !!saved\.wrap \}/.test(html) && /!\(saved\.daily && saved\.wrap\)/.test(html) && /E\.won\(saved\.n, saved\.base, saved\.rot, !!saved\.wrap\)/.test(html),
         'a saved game keeps its own mode through a reload');

@@ -197,7 +197,7 @@ module.exports = function (T) {
     const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
     ok(['mu-clear', 'mu-hard', 'mu-feast', 'mu-daily'].every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0), 'the four awards are in the core and unlocked by the game');
     ok(/C\.daily\('muncher', dailyDate\)\.rng\(\)/.test(html) && /C\.stats\.best\('muncher', 'score_' \+ lv/.test(html), 'the daily run is seeded by the day, and the best score is kept per level');
-    ok(/ctx\.button\(\{ icon: 'gear', label: C\.t\('settings'\)/.test(html) && /title: C\.t\('settings'\), closeButton: true/.test(html) && /value: 'pad', label: C\.t\('ctrlPad'\)/.test(html) && !/ctrlPad/.test(html.slice(html.indexOf('function showHelp'), html.indexOf('function svgMe'))), 'level and arrow buttons sit behind a gear, not in help');
+    ok(/class: 'ch-iconbtn mu-gear', type: 'button', 'aria-label': C\.t\('settings'\)/.test(html) && /title: C\.t\('settings'\), closeButton: true/.test(html) && /value: 'pad', label: C\.t\('ctrlPad'\)/.test(html) && !/ctrlPad/.test(html.slice(html.indexOf('function showHelp'), html.indexOf('function svgMe'))), 'level and arrow buttons sit behind a gear, not in help');
     ok(/C\.keyIs\(e, 'w'\)/.test(html) && /C\.keyIs\(e, 'a'\)/.test(html) && /ArrowUp: 'up'/.test(html), 'arrows and WASD turn, through C.keyIs');
     ok(/ctx\.tutorialIfNew\(TUT\)/.test(html) && !/history\.(push|replace)State|localStorage/.test(html), 'a tutorial, no history or direct storage');
     ok(!/pac|ghost|blinky|pinky|inky|clyde/i.test(html.replace(/pacing|space|capacity|opacity|ghostly/gi, '')) && !/pac|ghost/i.test(JSON.stringify(gm)), 'no trademarked name or character appears');
