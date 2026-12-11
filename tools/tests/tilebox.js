@@ -121,7 +121,7 @@ module.exports = function (T) {
     ok(!/localStorage|history\.(push|replace)State|fetch\(|XMLHttpRequest|setInterval|Date\.now/.test(html), 'no direct storage, history, network, interval or wall clock');
     ok(/ctx\.tutorialIfNew/.test(html) && /ctx\.autosave/.test(html) && /C\.daily\('tilebox'/.test(html), 'a tutorial, autosave and the daily seed');
     // options behind the gear, not in the help
-    ok(/\['gear', 'settings', function \(\) \{ showSettings\(\); \}\]/.test(html) && !/ctx\.button\(\{ icon: '(gear|undo|bulb)'/.test(html) && /ctx\.button\(\{ icon: 'refresh'/.test(html) && /data-tb-colour/.test(html) && /tbMarks/.test(html) && /tbArrows/.test(html), 'the colour pool, colourblind marks and behaviour arrows are settings behind the gear, and the game bar holds help and restart only (#1558)');
+    ok(/class: 'ch-iconbtn tb-gear'/.test(html) && /topRow\.appendChild\(gear\);/.test(html) && !/\['gear',/.test(html) && !/ctx\.button\(\{ icon: '(gear|undo|bulb)'/.test(html) && /ctx\.button\(\{ icon: 'refresh'/.test(html) && /data-tb-colour/.test(html) && /tbMarks/.test(html) && /tbArrows/.test(html), 'the colour pool, colourblind marks and behaviour arrows are settings behind the gear at the end of the top row, and the game bar holds help and restart only (#1558)');
     // every string in every language
     const keys = [...new Set((html.match(/\n {8}(tb[A-Za-z0-9]+|tut[A-Za-z0-9]+): /g) || []).map((s) => s.trim().replace(/:$/, '')))];
     ok(keys.length >= 40, 'the page has its strings (' + keys.length + ')');

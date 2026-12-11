@@ -299,7 +299,7 @@ module.exports = function (T) {
     ok(mine.length === 4 && mine.every((m) => titles.filter((o) => o[2] === m[2] || o[3] === m[3]).length === 1), 'their titles are used by no other award (' + mine.map((m) => m[3]).join(', ') + ')');
     ok(/C\.daily\('flood', run\.daily\)\.rng/.test(html) && /C\.stats\.daily\('flood', run\.daily/.test(html) && /speed: dailyDate \? 'normal'/.test(html), 'the daily run is seeded by the day at normal speed, and recorded');
     ok(/ctx\.tutorialIfNew\(TUT\)/.test(html) && !/history\.(push|replace)State|localStorage/.test(html), 'a tutorial, no history or direct storage');
-    ok(/ctx\.button\(\{ icon: 'gear', label: C\.t\('settings'\)/.test(html) && !/function showHelp\(\) \{[\s\S]{0,700}segmented/.test(html), 'the water speed sits behind a gear, not in the help window');
+    ok(/class: 'ch-iconbtn fl-gear', type: 'button', 'aria-label': C\.t\('settings'\)/.test(html) && !/function showHelp\(\) \{[\s\S]{0,700}segmented/.test(html), 'the water speed sits behind a gear, not in the help window');
     ok(/C\.keyIs\(e, 'f'\)/.test(html) && /C\.keyIs\(e, 'n'\)/.test(html) && /ArrowUp: \[0, -1\]/.test(html) && /svg\.addEventListener\('pointerdown'/.test(html), 'arrows move a cursor, Space or Enter lays, F and N work on any keyboard layout, and a tap acts on press');
     ok(!/\binset\s*:/.test(html), 'no inset shorthand');
     // "Pipe Mania" and "Pipe Dream" are another product's names
