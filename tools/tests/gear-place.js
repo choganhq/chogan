@@ -55,6 +55,12 @@ module.exports = function (T) {
       const draw = h.slice(h.indexOf('function drawPlayers'), h.indexOf('function drawPlayers') + 3000);
       ok(/\[powerBar, fineL, fineR\]/.test(h) && (draw.match(/playersRow\.appendChild\(gear\)/g) || []).length === 2, g + ': the gear ends the players row in a daily and a normal game');
     });
+    // Xiangqi and Shogi: their row with the gear sat in the side column, below the board on a phone;
+    // ch-above puts it under the game bar like in every other game
+    ['xiangqi', 'shogi'].forEach((g) => {
+      const h = (games.find(([x]) => x === g) || [])[1] || '';
+      ok(/var topRow = el\('div', \{ class: '(xq|sg)-top ch-above' \}\)/.test(h), g + ': the row with the gear is above the board (ch-above)');
+    });
   }
   return { testGearPlace };
 };
