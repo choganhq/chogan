@@ -168,7 +168,7 @@ module.exports = function (T) {
     ok(/pf: 'pegfall'/.test(core), 'the award prefix pf belongs to Pegfall');
     ok(/\bpeg: function/.test(core) && /C\.audio\.sfx\('peg'\)/.test(html) && !/\.(mp3|ogg|wav)\b/.test(html), 'the peg tick is synthesized in the core, no audio files');
     ok(/C\.ui\.burst\(/.test(html) && /C\.ui\.reduceMotion\(\)/.test(html) && /document\.fonts\.ready/.test(html) && /drawn = V/.test(html), 'a burst on landing, reduced motion honoured, a redraw when fonts arrive, and touches read against the view last drawn');
-    ok(/ctx\.button\(\{ icon: 'gear', label: C\.t\('settings'\)/.test(html) && /title: C\.t\('settings'\), closeButton: true/.test(html) && !/pfPath/.test(html.slice(html.indexOf('function showHelp'), html.indexOf('function tArt'))), 'the path option sits behind a gear, not in help');
+    ok(/class: 'ch-iconbtn pf-gear', type: 'button', 'aria-label': C\.t\('settings'\)/.test(html) && /title: C\.t\('settings'\), closeButton: true/.test(html) && !/pfPath/.test(html.slice(html.indexOf('function showHelp'), html.indexOf('function tArt'))), 'the path option sits behind a gear, not in help');
     ok(/C\.keyIs\(e, 'a'\)/.test(html) && /C\.keyIs\(e, 'd'\)/.test(html) && /k === ' ' \|\| k === 'Enter'/.test(html) && !/dir === 'rtl'|isRtl|C\.rtl/.test(html), 'arrows, A/D and Space/Enter play it, never flipped in RTL');
     ok(/\.pf-canvas \{[^}]*direction: ltr/.test(html) && /cv\.width !== Math\.round\(Z\.w \* dpr\) \|\| cv\.height !== Math\.round\(Z\.h \* dpr\)/.test(html), 'the canvas is drawn left to right and resized on both sides');
     ok(/ctx\.tutorialIfNew\(TUT\)/.test(html) && !/history\.(push|replace)State|localStorage/.test(html), 'a tutorial, no history or direct storage');

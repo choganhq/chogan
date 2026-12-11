@@ -135,7 +135,7 @@ module.exports = function (T) {
     ok(!/retro ?racing/i.test(html) && !/retro ?racing/i.test(JSON.stringify(gm)), 'the product name "Retro Racing" appears nowhere');
     // #764: the track and difficulty were reachable only through the new-race button, and the first
     // open had no gear; options live behind a gear, and New race restarts with the saved choice
-    ok(/ctx\.button\(\{ icon: 'gear', label: C\.t\('settings'\), onClick: function \(\) \{ settings\(\); \} \}\)/.test(html) && /title: C\.t\('settings'\), closeButton: true/.test(html), 'the track and difficulty sit behind a gear whose window is titled Settings');
+    ok(/class: 'ch-iconbtn ci-gear', type: 'button', 'aria-label': C\.t\('settings'\)/.test(html) && /gear\.addEventListener\('click', function \(\) \{ settings\(\); \}\);/.test(html) && /title: C\.t\('settings'\), closeButton: true/.test(html), 'the track and difficulty sit behind a gear whose window is titled Settings');
     ok(/function askNew\(\) \{\s*var again = R && R\.daily/.test(html) && !/if \(!R \|\| !R\.daily\) \{ settings\(\); return; \}/.test(html), 'New race restarts with the chosen track and level instead of opening the choice');
     // #764: a bot that has finished its laps stops at the side of the road instead of driving on
     {

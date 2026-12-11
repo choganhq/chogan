@@ -68,7 +68,7 @@ module.exports = function (T) {
 
     // the page: behind the gear, off in the daily song, and nothing recorded
     ok(/still: !!prefs\.still, forgive: prefs\.forgive !== false \}\);/.test(html) && /S = daily \? E\.newGame\(\{ song: dailySong\(daily\), speed: 'normal' \}\) :/.test(html), 'the daily song never takes the still mode');
-    ok(/C\.t\('ttStill'\)/.test(html) && /prefs\.still = v; ctx\.store\.set\('prefs', prefs\);/.test(html) && /if \(!dailyDate\) ctx\.button\(\{ icon: 'gear'/.test(html), 'the switch is behind the gear, which the daily song does not have');
+    ok(/C\.t\('ttStill'\)/.test(html) && /prefs\.still = v; ctx\.store\.set\('prefs', prefs\);/.test(html) && /dailyDate \? \[tBadge, tNotes, tSlips\] : \[tBadge, tNotes, tSlips, gear\]/.test(html), 'the switch is behind the gear, which the daily song does not have');
     // the still sheet leaves headers out, and ui.modal throws on a null in its body: the gear would not open again
     ok(/list\n      \]\.filter\(Boolean\)/.test(html), 'the entries left out of the still sheet are dropped before the dialog is built');
     const a = html.indexOf('function finishStill('), b = html.indexOf('function finishEndless(');
