@@ -23,6 +23,8 @@ module.exports = function (T) {
     while (E.undo(S));
     ok(eq(S.pegs, [[3, 2, 1], [], []]) && S.moves === 0 && !E.undo(S), 'undo runs back to the start and then does nothing');
     E.move(S, 0, 2);
+    { const html = fs.readFileSync(path.join(ROOT, 'www/games/hanoi/index.html'), 'utf8');
+      ok(/ctx\.button\(\{ icon: 'refresh', label: C\.t\('restart'\)/.test(html) && !/\['refresh', 'restart'/.test(html), 'restart is a game bar button, not a tool under the board (#1558)'); }
     ok(E.restart(S) && eq(S.pegs, [[3, 2, 1], [], []]) && S.moves === 0 && S.hist.length === 0 && !E.restart(S), 'restart sets the tower back; restarting an untouched game does nothing');
     // solved means all discs on the right peg, not on the middle one
     const M = E.newGame(3);
