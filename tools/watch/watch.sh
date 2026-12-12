@@ -59,10 +59,23 @@ if [ "$branch" != "main" ] || [ -n "$(git -C "$REPO" status --porcelain)" ]; the
   echo "- $(date '+%F %H:%M') skipped: working tree busy (branch $branch)" >>"$HERE/runs.md"
   exit 0
 fi
-worktrees=$(git -C "$REPO" worktree list --porcelain | grep -c '^worktree ')
-if [ "$worktrees" -gt 1 ]; then
-  log "skipped: $((worktrees - 1)) extra worktree(s) in use"
-  echo "- $(date '+%F %H:%M') skipped: $((worktrees - 1)) extra worktree(s) in use" >>"$HERE/runs.md"
+# An extra worktree no longer blocks the watcher by itself: from 2026-12-11 one forgotten worktree
+# (chogan-1543, merged long before) made every hourly run skip for a day. The watcher works in the
+# main checkout, on its own branch, so a worktree cannot collide with it; "do NOT run" lines in
+# approved.md and the open-PR and recent-push checks below already cover a session on the same issue.
+# Only a worktree touched in the last 30 minutes (index or HEAD log) counts as a live session.
+live=0
+while IFS= read -r wt; do
+  [ "$wt" = "$REPO" ] && continue
+  gd=$(git -C "$wt" rev-parse --git-dir 2>/dev/null) || continue
+  case "$gd" in /*) ;; *) gd="$wt/$gd" ;; esac
+  for f in "$gd/index" "$gd/HEAD" "$gd/logs/HEAD"; do
+    if [ -e "$f" ] && [ -n "$(find "$f" -mmin -30 2>/dev/null)" ]; then live=$((live + 1)); break; fi
+  done
+done < <(git -C "$REPO" worktree list --porcelain | sed -n 's/^worktree //p')
+if [ "$live" -gt 0 ]; then
+  log "skipped: $live worktree(s) touched in the last 30 minutes"
+  echo "- $(date '+%F %H:%M') skipped: $live worktree(s) touched in the last 30 minutes" >>"$HERE/runs.md"
   exit 0
 fi
 open_prs=$(gh pr list -R "$GH_REPO" --state open --json number,headRefName \
