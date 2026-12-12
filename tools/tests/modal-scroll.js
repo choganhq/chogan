@@ -51,6 +51,7 @@ module.exports = function (T) {
     ok(w.length >= 1 && w.every((v) => !NEW_FN.test(v) && !NEW_UNIT.test(v)) && prop('max-width').indexOf('420px') >= 0,
       'its width needs no min(), so old engines keep the 420px cap (' + w.join(' | ') + ')');
     ok(prop('overflow-y').indexOf('auto') >= 0, 'the dialog scrolls its own content (overflow-y: auto)');
+    ok(prop('touch-action').indexOf('pan-y') >= 0, 'the dialog allows vertical touch panning although the page body sets touch-action: none');
 
     // 2. dvh and friends only where @supports says the engine knows them
     const dyn = all.filter((d) => NEW_UNIT.test(d.decl));
