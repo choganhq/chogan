@@ -14,9 +14,12 @@ module.exports = function (T) {
       sh('git worktree add -q ../old -b old', repo);
       // a run past the gate stops at the missing remote or the GitHub checks (the script resets PATH, so the real gh may answer)
       fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      let runs = 0;
       const run = () => {
+        // a state folder per run: the script holds a lock in it, and a slow first run on CI left it held
+        const st = path.join(tmp, 'state' + (++runs)); fs.mkdirSync(path.join(st, 'logs'), { recursive: true });
         const r = cp.spawnSync('bash', [path.join(ROOT, 'tools/watch/watch.sh')], { encoding: 'utf8',
-          env: Object.assign({}, process.env, { FORCE: '1', GH_RETRY_WAIT: '0', WATCH_REPO: repo, WATCH_STATE: state, PATH: bin + ':' + process.env.PATH }) });
+          env: Object.assign({}, process.env, { FORCE: '1', GH_RETRY_WAIT: '0', WATCH_REPO: repo, WATCH_STATE: st, PATH: bin + ':' + process.env.PATH }) });
         return (r.stdout || '') + (r.stderr || '');
       };
       try {
