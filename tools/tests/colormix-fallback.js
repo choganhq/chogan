@@ -104,7 +104,8 @@ module.exports = function (T) {
         checkedRules++;
         const seen = {};
         rules[key].forEach((q) => {
-          if (seen[q.prop] && /var\(/.test(q.val) && NEW_FN.test(q.val) && !/^@supports[^»]*(color-mix|min|max|clamp)\(/.test(key)) traps.push(d + ': ' + key + ' { ' + q.prop + ' }');
+          // color-mix only: a game's min()/clamp() after a plain line (petals) works from the WebView floor 79
+          if (seen[q.prop] && /var\(/.test(q.val) && /color-mix\(/.test(q.val) && !/^@supports[^»]*color-mix\(/.test(key)) traps.push(d + ': ' + key + ' { ' + q.prop + ' }');
           seen[q.prop] = true;
         });
       });
