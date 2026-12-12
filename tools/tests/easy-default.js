@@ -16,7 +16,7 @@ module.exports = function (T) {
     'eightball', 'football', 'fourfold', 'fourrow', 'ginrummy', 'go', 'gomoku', 'gorillas', 'hex',
     'hillrider', 'hillside', 'hokm', 'hues', 'koikoi', 'latrunculi', 'linkup', 'ludo', 'mancala', 'morris', 'motorush',
     'muncher', 'nainjaune', 'pasur', 'peak', 'pingpong', 'pushout', 'reversi', 'senet', 'shelem',
-    'snooker', 'speed', 'tanks', 'wrigglers'];
+    'snooker', 'speed', 'tanks', 'ur', 'wrigglers'];
   const NUMERIC = ['liarsdice', 'passit', 'shogi', 'xiangqi'];
   // games that name easy/medium/hard but are not an opponent level, or already start on Easy
   const LEFT = {

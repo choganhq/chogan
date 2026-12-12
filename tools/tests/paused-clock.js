@@ -41,7 +41,7 @@ module.exports = function (T) {
       fourrow: 2, freecell: 6, ginrummy: 7, gridlock: 10, hillside: 2, hop: 2, hues: 7, jigsaw: 6,
       klondike: 6, koikoi: 6, maze: 2, minesweeper: 7, motorush: 5, muncher: 1, nainjaune: 7,
       nonogram: 2, numberdrop: 2, pairs: 7, peak: 6, petals: 5, piano: 6, pipes: 2, quilt: 3, senet: 2,
-      shogi: 8, sliding: 7, speed: 6, spider: 6, sudoku: 4, mathdoku: 3, tanks: 1, wayout: 14, wordfall: 3,
+      shogi: 8, sliding: 7, speed: 6, spider: 6, sudoku: 4, mathdoku: 3, tanks: 1, ur: 2, wayout: 14, wordfall: 3,
       xiangqi: 6
     };
     const games = T.games();
