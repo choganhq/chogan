@@ -112,7 +112,7 @@ module.exports = function (T) {
       }
     }
     ok(boards === 7 && worst >= 25, 'touching regions differ by ΔE ≥ 25 in both themes (worst ' + worst.toFixed(1) + ')');
-    ok(!/--tr-r\d/.test(html) && !/function edges\(/.test(html), 'no dark region borders are left');
+    ok(!/--tr-r\d/.test(html), 'the old per-region border colours are gone (#1563 walls replace them)');
     ok(/\.tr-board--pat \.tr-cell\[data-c="0"\]/.test(css) && /classList\.toggle\('tr-board--pat', prefs\.pat\)/.test(html), 'a pattern mode exists');
     ok(/C\.ui\.switch\(prefs\.auto[\s\S]{0,400}C\.ui\.switch\(prefs\.pat/.test(html), 'its switch is behind the gear, after auto-cross');
     ok(/prefers-reduced-motion[^{]*\{[^}]*\.tr-pop[^}]*\.tr-draw path[^}]*animation: none/.test(css), 'the pop and the draw honour reduced motion');
@@ -123,5 +123,65 @@ module.exports = function (T) {
     ok(missing.length === 0, 'every new string is in all 14 languages' + (missing.length ? ' (missing: ' + missing.join(', ') + ')' : ''));
   }
 
-  return { testTerritoriesDrag, testTerritoriesLevels, testTerritoriesHint, testTerritoriesTiles };
+  // #1563: a player with low vision could not see where one region ends and the next
+  // begins, and auto-crosses at 30% vanished into the patterns. Regions get thick walls in
+  // the theme's strongest ink, and crosses keep their contrast and a halo.
+  function testTerritoriesWalls() {
+    head('Territories: region walls and readable crosses (#1563)');
+    const html = fs.readFileSync(path.join(ROOT, 'www/games/territories/index.html'), 'utf8');
+    const E = trEngine(html);
+    const css = html.split('<style>')[1].split('</style>')[0];
+    ok(typeof E.walls === 'function', 'the engine lists the walls');
+    // every unit side the walls cover must be exactly the sides between two regions, plus the frame
+    let boards = 0, exact = 0, units = 0;
+    for (const [n, s] of [[6, 1], [6, 2], [7, 3]]) {
+      boards++;
+      const P = E.generate(n, trRng(300 + s), 'easy');
+      const want = new Set();
+      for (let r = 0; r <= n; r++) for (let c = 0; c < n; c++) if (r === 0 || r === n || P.reg[(r - 1) * n + c] !== P.reg[r * n + c]) want.add('h' + r + ',' + c);
+      for (let c = 0; c <= n; c++) for (let r = 0; r < n; r++) if (c === 0 || c === n || P.reg[r * n + c - 1] !== P.reg[r * n + c]) want.add('v' + c + ',' + r);
+      const got = new Set();
+      let dup = false;
+      for (const w of typeof E.walls === 'function' ? E.walls(n, P.reg) : []) {
+        const [x1, y1, x2, y2] = w;
+        if (y1 === y2) for (let c = x1; c < x2; c++) { const k = 'h' + y1 + ',' + c; if (got.has(k)) dup = true; got.add(k); }
+        else if (x1 === x2) for (let r = y1; r < y2; r++) { const k = 'v' + x1 + ',' + r; if (got.has(k)) dup = true; got.add(k); }
+        else dup = true;
+      }
+      units += got.size;
+      if (want.size > 4 * n && !dup && got.size === want.size && [...want].every(k => got.has(k))) exact++;
+    }
+    ok(boards === 3 && units > 0 && exact === boards, 'walls cover every side between regions and the frame, nothing else (' + exact + '/' + boards + ')');
+    ok(/walls\.innerHTML = '<path d="' \+ E\.walls\(S\.n, S\.reg\)/.test(html) && /board\.appendChild\(walls\);/.test(html), 'the board draws them over the tiles');
+    ok(/E\.walls\(4, T_REG\)/.test(html), 'and so does the tutorial picture');
+    const rule = (css.match(/\.tr-walls path \{([^}]*)\}/) || [, ''])[1];
+    const minW = Math.min(...(rule.match(/stroke-width: (?:var\(--tr-ww, )?(\d+)px/g) || ['0px']).map(x => +x.match(/(\d+)px/)[1]));
+    ok(/stroke: var\(--tr-wall\)/.test(rule) && minW >= 4 && /vector-effect: non-scaling-stroke/.test(rule), 'a wall is at least 4px wide on screen (' + minW + 'px)');
+    ok(/Math\.max\(4, Math\.min\(9, Math\.round\(cell \* 0\.09\)\)\)/.test(html) && /new ResizeObserver\(wallWidth\)\.observe\(board\)/.test(html), 'and grows with the cell');
+    // contrast, read from the three theme rules
+    const lum = h => { const v = [1, 3, 5].map(k => { const c = parseInt(h.substr(k, 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const full = h => h.length === 4 ? '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3] : h;
+    const cr = (a, b) => { const x = lum(full(a)), y = lum(full(b)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const rules = [css.match(/:root \{([^}]*)\}/), css.match(/:root:not\(\[data-theme="light"\]\) \{([^}]*)\}/), css.match(/:root\[data-theme="dark"\] \{([^}]*)\}/)].map(m => m ? m[1] : '');
+    const sets = [E.LIGHT, E.DARK, E.DARK];
+    let checked = 0;
+    const worst = { wall: 99, cross: 99, auto: 99 };
+    rules.forEach((r, i) => {
+      for (const k of Object.keys(worst)) {
+        const m = r.match(new RegExp('--tr-' + k + ': (#[0-9A-Fa-f]{3,6});'));
+        if (!m) { worst[k] = 0; continue; }
+        for (const t of sets[i]) { worst[k] = Math.min(worst[k], cr(m[1], t)); checked++; }
+      }
+    });
+    ok(checked === 3 * 3 * 8, 'every ink is checked against all eight colours in light and both dark rules (' + checked + '/72)');
+    ok(worst.wall >= 4.5, 'walls keep 4.5:1 against every region colour (worst ' + worst.wall.toFixed(2) + ')');
+    ok(worst.cross >= 4.5, 'crosses keep 4.5:1 (worst ' + worst.cross.toFixed(2) + ')');
+    ok(worst.auto >= 3, 'auto-crosses keep 3:1 instead of fading to 30% (worst ' + worst.auto.toFixed(2) + ')');
+    ok(!/\.tr-cell--auto \.tr-x \{[^}]*opacity/.test(css) && /\.tr-cell--auto \.tr-x \{ color: var\(--tr-auto\); \}/.test(css), 'an auto-cross is told apart by its ink, not by fading out');
+    const halo = (html.match(/<path class="tr-xh[^"]*" ' \+ X[12] \+ ' stroke-width="([\d.]+)"/g) || []).map(x => +x.match(/stroke-width="([\d.]+)"/)[1]);
+    const core = (html.match(/<path (?:class="tr-x2" )?' \+ X[12] \+ ' stroke="currentColor" stroke-width="([\d.]+)"/g) || []).map(x => +x.match(/stroke-width="([\d.]+)"/)[1]);
+    ok(halo.length === 2 && core.length === 2 && Math.min(...halo) >= Math.max(...core) + 3 && /\.tr-x \.tr-xh \{ stroke: var\(--tr-halo\); \}/.test(css), 'every cross sits on a wider halo, so a pattern cannot swallow it');
+  }
+
+  return { testTerritoriesDrag, testTerritoriesLevels, testTerritoriesHint, testTerritoriesTiles, testTerritoriesWalls };
 };
