@@ -251,8 +251,8 @@ module.exports = function (T) {
     ok(/C\.daily\('takuzu'/.test(html) && /C\.stats\.daily\('takuzu'/.test(html) && /dailyDone\('takuzu'/.test(html), 'the daily puzzle is seeded by the day, recorded and checked for a repeat');
     ok(!/color-mix|:has\(|@layer/.test(html), 'no CSS the oldest supported WebView cannot read');
     ok(!/document\.|window\./.test(html.slice(html.indexOf('ENGINE START'), html.indexOf('ENGINE END'))), 'the engine block does not touch the page');
-    // mistakes are felt only when the setting is on (#1542): the feedback sits behind prefs.errors
-    ok(/prefs\.errors && bad\[idx\]\) \{ C\.feedback\('bad'\)/.test(html) && !/C\.feedback\('bad'\)/.test(html.replace(/prefs\.errors && bad\[idx\]\) \{ C\.feedback\('bad'\)/, '')), 'the "bad" sound and haptic can only fire when mistakes are shown');
+    // a mistake is shown (shake and marks, only when the setting is on) but never sounded (#1565, #1542)
+    ok(!/C\.feedback\('bad'\)/.test(html) && /if \(prefs\.errors && bad\[idx\]\) C\.ui\.shake\(box\)/.test(html), 'a tap never plays the "bad" sound, and the shake only fires when mistakes are shown');
     ok(/prefs\.errors && bad\[i\]/.test(html) && /prefs\.errors && !ended && Object\.keys\(bad\)/.test(html), 'marks and the mistake line both depend on the setting');
     // the two symbols differ by shape and the digits option exists
     ok(/class="tk-a"/.test(html) && /class="tk-b"/.test(html) && /prefs\.digits/.test(html), 'a filled circle and a ring, with an option for 1 and 0');
