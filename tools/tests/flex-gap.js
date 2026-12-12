@@ -138,8 +138,10 @@ module.exports = function (T) {
     const bare = (menu.match(/\.matches\(\s*['"]:focus-visible['"]\s*\)/g) || []).length;
     const guarded = /function focusVisible\(n\) \{ try \{ return n\.matches\(':focus-visible'\); \} catch \(e\) \{ return true; \} \}/.test(menu);
     ok(guarded && bare === 1 && /focusVisible\(cur\)/.test(menu), 'the menu asks for :focus-visible only inside a try (' + bare + ' call, guarded ' + guarded + ')');
-    // the tab bar's selected tab had no fill without color-mix (Chrome 111)
-    ok(/\.ch-nav__item\[aria-selected="true"\] \{[^}]*background: var\(--c-surface-2\); background: color-mix/.test(css),
+    // the tab bar's selected tab had no fill without color-mix (Chrome 111); the tint is behind
+    // @supports, since a color-mix holding var() after the plain fill still won over it (#1566)
+    ok(/\.ch-nav__item\[aria-selected="true"\] \{[^}]*background: var\(--c-surface-2\); \}/.test(css) &&
+      /@supports \(background: color-mix[^{]*\{[^@]*\.ch-nav__item\[aria-selected="true"\] \{ background: color-mix/.test(css),
       'the selected tab keeps a plain fill where color-mix is not understood');
   }
 
