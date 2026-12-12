@@ -53,7 +53,7 @@ module.exports = function (T) {
     const rule = /\.ch-btn--soft \{ background: color-mix\(in srgb, var\(--game, var\(--c-accent\)\) (\d+)%, transparent\); \}/g;
     const both = [...css.matchAll(rule)];
     ok(both.length === 2, 'the tint is set for the system dark theme and the chosen one (' + both.length + ' rules)');
-    ok(/@media \(prefers-color-scheme: dark\) \{\n  :root:not\(\[data-theme="light"\]\) \.ch-btn--soft \{ background: color-mix/.test(css) && /\n:root\[data-theme="dark"\] \.ch-btn--soft \{ background: color-mix/.test(css), 'one rule is under the system dark query, the other under data-theme="dark"');
+    ok(/@media \(prefers-color-scheme: dark\) \{\n    :root:not\(\[data-theme="light"\]\) \.ch-btn--soft \{ background: color-mix/.test(css) && /\n  :root\[data-theme="dark"\] \.ch-btn--soft \{ background: color-mix/.test(css), 'one rule is under the system dark query, the other under data-theme="dark"');
     // with no tint rule the button keeps the game's opaque `soft`, as before #1076
     const pct = both.length ? Number(both[0][1]) / 100 : null;
     const src = read('www/lib/chogan.js');
