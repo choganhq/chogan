@@ -71,5 +71,48 @@ module.exports = function (T) {
       'newer engines still get the see-through bar and tab tint, written after the plain rules so they win');
   }
 
-  return { testColorMixBehindSupports };
+  // #1575: the games wrote color-mix() bare in their own <style>, so the same Chrome 66 engines
+  // lost the ghost cells, selected slot, last-move ring and hover tints the core had already fixed.
+  function testGameColorMixBehindSupports() {
+    head('color-mix in game pages only behind @supports (#1575)');
+    const gamesDir = path.join(ROOT, 'www/games');
+    const dirs = fs.readdirSync(gamesDir).filter((d) => fs.existsSync(path.join(gamesDir, d, 'index.html')));
+    ok(dirs.length > 50, 'game pages were found (' + dirs.length + ')');
+    let mixes = 0;
+    let checkedRules = 0;
+    const bare = [];
+    const traps = [];
+    dirs.forEach((d) => {
+      const html = fs.readFileSync(path.join(gamesDir, d, 'index.html'), 'utf8');
+      const css = (html.match(/<style[^>]*>[\s\S]*?<\/style>/g) || []).map((b) => b.replace(/<\/?style[^>]*>/g, '')).join('\n')
+        .replace(/\/\*[\s\S]*?\*\//g, '');
+      const decls = blocks(css);
+      decls.forEach((x) => {
+        if (/color-mix\(/.test(x.decl) && !/^@supports/.test(x.decl)) {
+          mixes++;
+          if (!guarded(x.stack)) bare.push(d + ': ' + (x.stack[x.stack.length - 1] || '') + ' { ' + x.decl.slice(0, 60) + ' }');
+        }
+      });
+      const rules = {};
+      decls.forEach((x) => {
+        const m = x.decl.match(/^(-?[a-z-]+)\s*:\s*([\s\S]+)$/);
+        if (!m || m[1].startsWith('--')) return;
+        const key = x.stack.join(' » ');
+        (rules[key] = rules[key] || []).push({ prop: m[1], val: m[2] });
+      });
+      Object.keys(rules).forEach((key) => {
+        checkedRules++;
+        const seen = {};
+        rules[key].forEach((q) => {
+          if (seen[q.prop] && /var\(/.test(q.val) && NEW_FN.test(q.val) && !/^@supports[^»]*(color-mix|min|max|clamp)\(/.test(key)) traps.push(d + ': ' + key + ' { ' + q.prop + ' }');
+          seen[q.prop] = true;
+        });
+      });
+    });
+    ok(mixes >= 8, 'the games still use color-mix in declarations, so this scan sees them (' + mixes + ')');
+    ok(!bare.length, 'every color-mix declaration in a game sits inside @supports (… color-mix …)' + (bare.length ? '; outside: ' + bare.join(' | ') : ''));
+    ok(checkedRules > 1000 && !traps.length, 'no game rule gives a plain value and then a var() value an old engine drops at use (' + checkedRules + ' rules' + (traps.length ? '; traps: ' + traps.join(' | ') : '') + ')');
+  }
+
+  return { testColorMixBehindSupports, testGameColorMixBehindSupports };
 };
