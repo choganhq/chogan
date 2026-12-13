@@ -49,12 +49,15 @@ fetch('/games.json').then(function (r) { return r.json(); }).then(function (d) {
     const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'tvboard-'));
     const child = require('child_process').spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + prof,
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--disable-background-networking', '--disable-component-update',
-      '--window-size=1280,720', '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
+      '--window-size=1280,720', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let errText = '';
+    child.stderr.on('data', (d) => { errText = (errText + d).slice(-400); });
     let ws = null;
     try {
       const portFile = path.join(prof, 'DevToolsActivePort');
-      for (let i = 0; i < 100 && !fs.existsSync(portFile); i++) await sleep(100);
-      if (!fs.existsSync(portFile)) return { error: 'Chrome did not open its debugging port' };
+      // a cold Chrome on a fresh CI runner needed more than the old 10 s on two pushes to main (#1594)
+      for (let i = 0; i < 600 && !fs.existsSync(portFile); i++) await sleep(100);
+      if (!fs.existsSync(portFile)) return { error: 'Chrome did not open its debugging port (stderr: ' + errText.replace(/\s+/g, ' ') + ')' };
       const dport = fs.readFileSync(portFile, 'utf8').split('\n')[0];
       const list = await (await fetch('http://127.0.0.1:' + dport + '/json/list')).json();
       ws = new WebSocket(list.find((t) => t.type === 'page').webSocketDebuggerUrl);
