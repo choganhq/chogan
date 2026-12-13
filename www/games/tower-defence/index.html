@@ -20,6 +20,7 @@
   /* the map's slot: all the room the rows leave, and on a wide screen the rows stand
      beside it, so a laptop no longer shows the tall map in 60% of its height (#359) */
   .td-canvasbox { --fit-ar: calc(10 / 15); display: flex; align-items: center; justify-content: center; }
+  canvas:focus { outline: none; }  /* the cursor frame marks the focus (#1594) */
   canvas { border-radius: var(--r-md); box-shadow: var(--sh-2); touch-action: manipulation; display: block; }
   .td-bottom { width: 100%; max-width: 520px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); container-type: inline-size; }
   .td-auto--on { background: var(--game); color: #fff; }
@@ -806,7 +807,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TdEngineFa
   var S = null, mapId = null, raf = null, lastT = 0, selected = null, buildCell = null;
   var panel = null;   // the tower whose panel is shown in the deck (#1301)
   function closePanel() { selected = null; syncPanel(); }
-  var canvas = el('canvas');
+  // #1594 (Android TV): a remote has no pointer, so the board takes focus and a cursor walks
+  // its cells (see "keys" below). tabindex 0 also lets the core's arrows come back to it from
+  // the buttons beside it.
+  var canvas = el('canvas', { tabindex: '0', role: 'application' });
+  var titleNode = ctx.bar.querySelector('.ch-gamebar__title');
+  if (titleNode) canvas.setAttribute('aria-label', titleNode.textContent);
 
   /* ------------------------------------------------- تخته روی کارت نتیجه */
   // بوم بازی همین حالا درست همان چیزی است که باید روی کارت بنشیند، پس
@@ -1224,6 +1230,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TdEngineFa
       g.lineWidth = 3;
       g.strokeRect(buildCell.c * cs + 2, buildCell.r * cs + 2, cs - 4, cs - 4);
     }
+    // the keyboard cursor; with a tower in hand the preview above already frames its cell
+    if (kcShown() && !pv) {
+      g.strokeStyle = CO.text;
+      g.lineWidth = 3;
+      g.strokeRect(kc.c * cs + 2, kc.r * cs + 2, cs - 4, cs - 4);
+    }
 
     // Shots fly (#245): a tester could not see what towers did when each shot was a
     // one-frame line. Projectiles are drawn from the shots the engine reports; damage
@@ -1546,6 +1558,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TdEngineFa
     var c = Math.floor((ev.clientX - rect.left) / cs);
     var r = Math.floor((ev.clientY - rect.top) / cs);
     if (r < 0 || c < 0 || r >= E.GH || c >= E.GW) return;
+    tapCell(r, c);
+  });
+
+  // What a tap, or Enter on the cursor, does to one cell
+  function tapCell(r, c) {
 
     var t = E.towerAt(S, r, c);
     if (t) { arm(null); selected = t; buildCell = null; towerPanel(t); return; }
@@ -1574,7 +1591,49 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TdEngineFa
     } else {
       notEnough(E.TOWERS[armed].cost);
     }
-  });
+  }
+
+  // Keys (#1594): the arrows walk a cursor over the cells while nothing else has the focus; at
+  // the board's edge an arrow is left to the core, which moves on to the buttons beside it, and
+  // from those the core's arrows lead back here. Enter does what a tap does. A mouse or touch
+  // hides the cursor, so a phone sees no change.
+  var kc = null, kcActive = false;
+  function kcShown() { return kcActive && !!kc && document.activeElement === canvas; }
+  function kcSync() {
+    showRange(kcShown() ? kc : null);
+    draw();
+  }
+  canvas.addEventListener('focus', kcSync);
+  canvas.addEventListener('blur', kcSync);
+  canvas.addEventListener('pointerdown', function () { if (kcActive) { kcActive = false; kcSync(); } });
+  window.addEventListener('keydown', function (e) {
+    if (!S || S.over || document.querySelector('.ch-scrim')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    var at = document.activeElement, onBoard = at === canvas;
+    if (e.key === 'Enter' && onBoard && kcShown()) { e.preventDefault(); tapCell(kc.r, kc.c); return; }
+    var d = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
+    if (!d) return;
+    // a button has the arrows: the core's own walk moves between them
+    if (at && at !== document.body && !onBoard) return;
+    if (!kc) kc = { r: Math.floor(E.GH / 2), c: Math.floor(E.GW / 2) };
+    if (!kcShown()) {
+      // the first arrow only shows the cursor, where it was. Moving the focus here, in a key the
+      // game took, is what tells the core this board walks its own focus (it stays ours then)
+      e.preventDefault();
+      kcActive = true;
+      if (onBoard) e.stopPropagation(); else canvas.focus({ preventScroll: true });
+      kcSync();
+      return;
+    }
+    var r = kc.r + d[0], c = kc.c + d[1];
+    if (r < 0 || c < 0 || r >= E.GH || c >= E.GW) return;
+    // the core carries on from a board key that moved no focus once a board has walked it
+    // (#1592): it must not take the cursor's steps for the board's edge
+    e.preventDefault();
+    e.stopPropagation();
+    kc = { r: r, c: c };
+    kcSync();
+  }, true);
 
   // Built once per tapped tower; fillPanel() then rewrites only its text, because gold changes
   // many times a second in a wave and a button rebuilt between press and release gets no
