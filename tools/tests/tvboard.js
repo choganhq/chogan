@@ -121,6 +121,7 @@ fetch('/games.json').then(function (r) { return r.json(); }).then(function (d) {
       await g.until('ArrowRight', async () => /Start wave/.test(await who()), 40);
     if (out.onStart) await g.key('Enter');
     await g.sleep(400);
+    out.focusAfterStart = await g.ev(`!!document.activeElement&&document.activeElement.tagName==='BUTTON'&&!document.activeElement.disabled`);
     out.waveRunning = !!(await g.ev(`[].some.call(document.querySelectorAll('button'),function(b){return /^Wave \\d/.test(b.textContent)&&b.disabled})`));
     return out;
   }
@@ -134,6 +135,7 @@ fetch('/games.json').then(function (r) { return r.json(); }).then(function (d) {
     for (let i = 0; i < 80 && (await g.ev(`${SPIN}.disabled`)); i++) await g.sleep(200);
     out.stopped = !(await g.ev(`${SPIN}.disabled`));
     out.focusAfter = await spinOn();
+    out.ringAfter = await g.ev(`${SPIN}.classList.contains('ch-kbfocus')`);
     // a second spin by Enter alone, no arrow in between
     await g.key('Enter');
     out.spinAgain = !!(await g.ev(`${SPIN}.disabled`));
@@ -160,6 +162,7 @@ fetch('/games.json').then(function (r) { return r.json(); }).then(function (d) {
         ok(td.backOnBoard === true, 'arrows lead back to the board');
         ok(td.before === 0 && td.after === 1, 'Enter on a board cell builds the armed tower (towers ' + td.before + ' -> ' + td.after + ')');
         ok(td.onStart === true && td.waveRunning === true, 'arrows and Enter start the wave');
+        ok(td.focusAfterStart === true, 'the focus stays on a live button after Start wave');
 
         const sp = await withGame(chrome, port, 'spinner', playSpinner);
         if (process.env.TVDBG) console.log(JSON.stringify(sp));
@@ -167,6 +170,7 @@ fetch('/games.json').then(function (r) { return r.json(); }).then(function (d) {
         ok(sp.onSpin === true && sp.spinning === true, 'Enter on Spin starts the wheel');
         ok(sp.stopped === true, 'the wheel stops');
         ok(sp.focusAfter === true, 'Spin keeps the focus after the wheel stops');
+        ok(sp.ringAfter === true, 'Spin keeps its focus ring after the wheel stops');
         ok(sp.spinAgain === true, 'a second Enter spins again without another arrow');
       } finally {
         srv.close();
