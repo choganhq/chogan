@@ -183,5 +183,17 @@ module.exports = function (T) {
     ok(halo.length === 2 && core.length === 2 && Math.min(...halo) >= Math.max(...core) + 3 && /\.tr-x \.tr-xh \{ stroke: var\(--tr-halo\); \}/.test(css), 'every cross sits on a wider halo, so a pattern cannot swallow it');
   }
 
-  return { testTerritoriesDrag, testTerritoriesLevels, testTerritoriesHint, testTerritoriesTiles, testTerritoriesWalls };
+  // #1601: a player who was fast without the walls turns them off; they stay on by default
+  // because the walls were added for a low-vision player (#1563).
+  function testTerritoriesWallsSetting() {
+    head('Territories: the walls can be turned off in the gear (#1601)');
+    const html = fs.readFileSync(path.join(ROOT, 'www/games/territories/index.html'), 'utf8');
+    ok(/prefs\.walls = prefs\.walls !== false;/.test(html), 'a saved game without the setting keeps the walls on');
+    ok(/\.tr-board--nowalls \.tr-walls \{ display: none; \}/.test(html), 'the off state hides the wall layer');
+    ok(/board\.classList\.toggle\('tr-board--nowalls', !prefs\.walls\)/.test(html), 'every render applies the saved state');
+    ok(/C\.ui\.switch\(prefs\.walls, function \(v\) \{ prefs\.walls = v; ctx\.store\.set\('prefs', prefs\)/.test(html), 'the gear switch saves it');
+    ok((html.match(/ walls: '[^']+'/g) || []).length === 14, 'the label exists in every language');
+  }
+
+  return { testTerritoriesWallsSetting, testTerritoriesDrag, testTerritoriesLevels, testTerritoriesHint, testTerritoriesTiles, testTerritoriesWalls };
 };
