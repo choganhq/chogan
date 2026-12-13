@@ -73,11 +73,16 @@ module.exports = function (T) {
     ok(E.restore(bad) === null, 'a save with a colour the course could not give is refused');
     bad.colour = M.colour; bad.passed = 99;
     ok(E.restore(bad) === null, 'a save past the last gate is refused');
-    // the hue check in test.js leaves this game out, so its accent keeps at least the contrast rule
+    // test.js's 15-degree hue check leaves this game out (its plum sits 0.5 degrees from Chain Reaction's, which is excluded too),
+    // so the accent is held to the catalogue rule here instead: CIE76 distance 15 within the category, 8 against the rest (#1586)
     const g0 = T.games().find((x) => x.id === 'beadgate');
     ok(!!g0, 'beadgate is in the catalogue');
     const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
     ok(!!g0 && 1.05 / (lum(g0.color) + 0.05) >= 4.5, 'white text on the accent keeps 4.5:1');
+    const lab = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); const x = (0.4124 * c[0] + 0.3576 * c[1] + 0.1805 * c[2]) / 0.95047, y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], z = (0.0193 * c[0] + 0.1192 * c[1] + 0.9505 * c[2]) / 1.08883, f = (t) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116; return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))]; };
+    const others = T.games().filter((x) => x.id !== 'beadgate');
+    const de = (x) => Math.hypot(...lab(x.color).map((v, i) => v - lab(g0.color)[i]));
+    ok(others.length > 10 && others.every((x) => de(x) >= (x.cat === g0.cat ? 15 : 8)), 'the accent is at least 15 (same category) or 8 (others) CIE76 away from every other game');
     ok(snap.won === true || snap.over === true, 'a finished run keeps its end state in the snapshot');
   }
   return { testBeadGate };
