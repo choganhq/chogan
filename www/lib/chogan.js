@@ -4245,9 +4245,11 @@
   // #1596 (Android TV): about half the games (Reversi, Go, Sudoku, Chess, Shogi, Maze, Darts…)
   // move their own cursor with every arrow, so the arrows never reached the bar and a remote
   // could not open the gear or the help. The remote's Menu key (key 'ContextMenu') takes the
-  // focus to the bar; until Menu, Back or a Down past the last control gives it back, the
-  // arrows walk the bar and the game's buttons and the game's cursor stays where it was.
-  var menuOn = false, menuFrom = null;
+  // focus to the bar, and so does a Back the game had nothing to close (the owner, 2026-12-13:
+  // most remotes have no Menu key). Until Menu, a Down past the last control or a touch gives it
+  // back, the arrows walk the bar and the game's buttons and the game's cursor stays where it
+  // was; Back on the bar leaves the game.
+  var menuOn = false, menuFrom = null, gameBack = null, touchLast = null;
   function menuLive() {
     var at = document.activeElement;
     if (!menuOn || !at || document.querySelector('.ch-scrim')) return false;
@@ -4260,24 +4262,46 @@
     if (back && back !== at && document.documentElement.contains(back) && back.focus) back.focus();
     else if (at && at.blur) at.blur();
   }
+  function menuEnter(to) {
+    var at = document.activeElement;
+    menuFrom = at && at !== document.body && !(at.closest && at.closest('.ch-gamebar')) ? at : null;
+    menuOn = true;
+    kbFocus(to);
+    return true;
+  }
   ui.menuKey = function () {
     if (document.querySelector('.ch-scrim')) return false;
     if (menuLive()) { menuLeave(); return true; }
     var page = ui.gameControls(kbRoots());
     var bar = page.filter(function (n) { return !!n.closest('.ch-gamebar'); });
     var to = bar[0] || page[0];
-    if (!to) return false;
-    var at = document.activeElement;
-    menuFrom = at && at !== document.body && !(at.closest && at.closest('.ch-gamebar')) ? at : null;
-    menuOn = true;
-    kbFocus(to);
+    return to ? menuEnter(to) : false;
+  };
+  // A Back the game did not keep, with no kept Back just before it, goes to the bar's own Back
+  // button first. One that is not on screen (a shortcut's game has none) leaves as before, so
+  // two presses always leave.
+  function backToBar() {
+    if (!gameBack || menuLive() || document.querySelector('.ch-scrim')) return false;
+    if (ui.gameControls(kbRoots()).indexOf(gameBack) < 0) return false;
+    return menuEnter(gameBack);
+  }
+  ui.backToBar = function (kept, now) {
+    if (kept || (backKeptAt && now - backKeptAt <= BACK_AGAIN_MS)) return false;
+    if (!backToBar()) return false;
+    backKeptAt = 0;
     return true;
   };
-  // Android's hardware Back asks Chogan.dismissTop first: on the bar it returns to the game
+  // On a phone the system Back leaves at once, as before: a ring on the bar after a swipe would
+  // only cost a second swipe. The D-pad's keys mark a remote; before any input, a touch screen.
+  function touchFirst() {
+    if (touchLast !== null) return touchLast;
+    try { return !!(global.matchMedia && global.matchMedia('(pointer: coarse)').matches); } catch (e) { return false; }
+  }
+  // Android's hardware Back asks Chogan.dismissTop first: false lets the app go back (leave)
   ui.menuBack = function () {
-    if (!menuLive()) return false;
-    menuLeave();
-    return true;
+    if (menuLive()) { menuOn = false; menuFrom = null; return false; }
+    if (touchFirst()) return false;
+    return backToBar();
   };
   // In the capture phase, before any game: Pet Game swallows every key on its way down.
   global.addEventListener('keydown', function (e) {
@@ -4287,10 +4311,18 @@
       if (e.repeat ? menuLive() : ui.menuKey()) { e.preventDefault(); e.stopImmediatePropagation(); }
       return;
     }
-    if ((e.key === 'Escape' || e.key === 'Backspace') && plain && !e.shiftKey && ui.menuBack()) {
+    if (/^(Arrow(Left|Right|Up|Down)|Enter)$/.test(e.key)) touchLast = false;
+    var field = document.activeElement, tag = field && field.tagName;
+    if ((e.key === 'Escape' || e.key === 'Backspace') && plain && !e.shiftKey && menuLive() &&
+      !(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || field.isContentEditable)) {
       backKeptAt = 0;
       e.preventDefault();
       e.stopImmediatePropagation();
+      // a held Back must not leave by its repeats: only a second press does
+      if (e.repeat) return;
+      if (!gameBack) { menuLeave(); return; }
+      menuOn = false; menuFrom = null;
+      gameBack.click();
       return;
     }
     // #1596: after the Menu key every arrow is the core's, whatever the game does with them
@@ -4334,6 +4366,7 @@
   global.addEventListener('pointerdown', function () { backKeptAt = 0; kbOwned = null; }, true);
   // #1596: a touch ends the Menu key's walk too
   global.addEventListener('pointerdown', function () { menuOn = false; menuFrom = null; }, true);
+  global.addEventListener('pointerdown', function (e) { touchLast = e.pointerType !== 'mouse'; }, true);
 
   ui.modal = function (o) {
     // #1446: Tile Tunes' tiles kept falling behind its settings window. A gear window pauses the
@@ -5635,6 +5668,8 @@
     // بازگشت در راست‌چین رو به راست است، مثل پیکان‌های منو (#107)
     var backBtn = el('button', { class: 'ch-iconbtn ch-iconbtn--plain', type: 'button', 'aria-label': Chogan.t('back') }, [Chogan.icon(Chogan.isRtl() ? 'forward' : 'back', 22)]);
     backBtn.addEventListener('click', function () { Chogan.feedback('tap'); ctx.save(); Chogan.back(); });
+    // #1596: Back on the bar presses this button; a shortcut's game has none
+    if (!standalone) gameBack = backBtn;
     // Keyboard players had no way back to the menu but Tab to this button (#206).
     // Escape and Backspace also undo a selection or erase a cell in some games,
     // so the check waits until every game listener has run and leaves the key
@@ -5649,6 +5684,8 @@
       setTimeout(function () {
         // a press the game kept opened a dialog (a pause window): that dialog's Escape is next
         if (document.querySelector('.ch-scrim')) { ui.backAgain(false); return; }
+        // #1596: a Back the game had nothing to close for goes to the bar first (ui.backToBar)
+        if (ui.backToBar(e.defaultPrevented, Date.now())) return;
         if (ui.backAgain(e.defaultPrevented, Date.now())) backBtn.click();
       }, 0);
     });

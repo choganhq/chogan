@@ -5,6 +5,7 @@ import android.content.res.Configuration;
 import android.net.Uri;
 import android.graphics.Outline;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.webkit.WebView;
@@ -151,6 +152,23 @@ public class MainActivity extends BridgeActivity {
         if (webView == null) return;
         String url = getBridge().getLocalUrl() + "/games/" + id + "/index.html?from=shortcut";
         webView.post(() -> webView.loadUrl(url));
+    }
+
+    /**
+     * The remote's Menu key never reached the page (#1596): Chromium's shouldPropagateKey keeps
+     * KEYCODE_MENU from the renderer, so the game bar's Menu shortcut could not work on a TV.
+     * The press goes to the page here instead; every other key goes on as before.
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_MENU && getBridge() != null && getBridge().getWebView() != null) {
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                getBridge().getWebView().evaluateJavascript(
+                    "window.Chogan && Chogan.ui && Chogan.ui.menuKey && Chogan.ui.menuKey()", null);
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override
