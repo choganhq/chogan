@@ -167,7 +167,7 @@ cat > www/_tvbanner.html <<'HTML'
   p { margin: 22px 0 0; font-size: 34px; color: #5C524A; }
 </style>
 <img class="logo" src="icon-512.png" alt="">
-<div><h1>Chogan<span>چوگان</span></h1><p>Short, finishable games. Free, offline, no ads.</p></div>
+<div><h1>Chogan<span>&#x0686;&#x0648;&#x06AF;&#x0627;&#x0646;</span></h1><p>Short, finishable games. Free, offline, no ads.</p></div>
 HTML
 "$CHROME" "${QUIET[@]}" --headless --disable-gpu --no-sandbox --hide-scrollbars --virtual-time-budget=5000 \
   --window-size=1280,720 --screenshot="$OUT/tvBanner.png" "http://127.0.0.1:$PORT/_tvbanner.html" >/dev/null 2>&1
