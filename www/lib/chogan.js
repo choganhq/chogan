@@ -4230,6 +4230,38 @@
   }
   function kbRoots() { return document.querySelectorAll('.ch-gameroot, .ch-afterbar'); }
 
+  // #1594 (Android TV): OK on a button that the game then rebuilds (Hit, a hand's tiles) or
+  // disables (Take while the bots play) dropped the focus to the page, so the next OK did
+  // nothing and a remote player had to find the button again with the arrows after every move.
+  // `box` holds the game's buttons (`only`: a selector, when it holds buttons that must not
+  // count); the returned function is called after the game redrew them and puts the focus back
+  // on the same place (the nearest enabled button when that one is disabled now), but only if an
+  // OK on one of them lost it. A touch, or the focus being somewhere else, leaves it alone.
+  ui.keyFocus = function (box, only) {
+    var at = -1;
+    function all() { return Array.prototype.slice.call(box.querySelectorAll(only || 'button')); }
+    box.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('button') : null;
+      at = b && e.detail === 0 ? all().indexOf(b) : -1;
+    }, true);
+    box.addEventListener('pointerdown', function () { at = -1; }, true);
+    return function () {
+      var cur = document.activeElement;
+      // a button just disabled or hidden still counts as focused until the browser looks again
+      var lost = !cur || cur === document.body || cur.disabled || !cur.getClientRects().length;
+      if (at < 0 || !lost || document.querySelector('.ch-scrim')) return false;
+      var best = null, bd = Infinity;
+      all().forEach(function (n, i) {
+        if (n.disabled || n.tabIndex < 0 || !n.getClientRects().length) return;
+        var d = Math.abs(i - at);
+        if (d < bd) { bd = d; best = n; }
+      });
+      if (!best) return false;
+      kbFocus(best);
+      return true;
+    };
+  };
+
   // #1593: a game that keeps Escape or Backspace for itself (a pause, a selection, a cell to
   // erase) left a keyboard or remote player no way out. The press it keeps is remembered here;
   // a second Back press right after it leaves anyway. Any other key or a touch in between
