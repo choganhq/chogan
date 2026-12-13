@@ -31,12 +31,24 @@
   .wo-cell { fill: var(--c-surface-2); }
   /* Sizes are in board units, 40 to a cell */
   .wo-body, .wo-glow { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-  .wo-body { stroke: var(--game); stroke-width: 13; transition: stroke-dashoffset var(--t-slow) var(--ease), stroke var(--t-fast) var(--ease); }
+  .wo-body { stroke: var(--wo-c, var(--game)); stroke-width: 13; transition: stroke-dashoffset var(--t-slow) var(--ease), stroke var(--t-fast) var(--ease); }
   .wo-glow { stroke: transparent; stroke-width: 30; opacity: .45; transition: stroke-dashoffset var(--t-slow) var(--ease); }
   .wo-head { transition: transform var(--t-slow) var(--ease); }
   /* A wide, flat head with only slightly rounded corners (#229): a fully rounded head
      on a short straight arrow stopped reading as an arrow */
-  .wo-head path { fill: var(--game); stroke: var(--game); stroke-width: 3; stroke-linejoin: round; transition: fill var(--t-fast) var(--ease), stroke var(--t-fast) var(--ease); }
+  .wo-head path { fill: var(--wo-c, var(--game)); stroke: var(--wo-c, var(--game)); stroke-width: 3; stroke-linejoin: round; transition: fill var(--t-fast) var(--ease), stroke var(--t-fast) var(--ease); }
+  /* Each arrow has its own hue (#1603). Six hues that stay clear of the three state colours
+     (red struck/blocked, gold chain, green hint; tools/tests/wayout-colours.js keeps the distance
+     and 3:1 against the board) and the arrow shape, not the colour, still says which way it goes.
+     Light first, then the system dark and the chosen dark. */
+  :root { --wo-h0: #2F6DB5; --wo-h1: #8E6390; --wo-h2: #1F8A8A; --wo-h3: #B8478A; --wo-h4: #5558C2; --wo-h5: #8A6A4F; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --wo-h0: #6FA3E0; --wo-h1: #C193C4; --wo-h2: #4FC2C2; --wo-h3: #E27DB8; --wo-h4: #8E92F0; --wo-h5: #C2A283; } }
+  :root[data-theme="dark"] { --wo-h0: #6FA3E0; --wo-h1: #C193C4; --wo-h2: #4FC2C2; --wo-h3: #E27DB8; --wo-h4: #8E92F0; --wo-h5: #C2A283; }
+  .wo-hue-0 { --wo-c: var(--wo-h0); } .wo-hue-1 { --wo-c: var(--wo-h1); } .wo-hue-2 { --wo-c: var(--wo-h2); }
+  .wo-hue-3 { --wo-c: var(--wo-h3); } .wo-hue-4 { --wo-c: var(--wo-h4); } .wo-hue-5 { --wo-c: var(--wo-h5); }
+  /* the plain look, for players who prefer one colour: the gear switch turns the hues off */
+  .wo-board.wo-plain .wo-arrow { --wo-c: var(--game); }
   .wo-arrow--in { animation: wo-in var(--t-mid) var(--ease-back) backwards; transform-box: fill-box; transform-origin: center; }
   @keyframes wo-in { from { opacity: 0; transform: scale(.6); } }
   /* an arrow already tapped while blocked keeps a red head and halo until it leaves */
@@ -530,11 +542,38 @@ function WayOutEngineFactory() {
     return S;
   }
 
+  // Hue index (0..HUES-1) of every arrow (#1603). Greedy over the arrows in order: an arrow
+  // takes the first hue not used by an arrow touching it (sharing a side or a corner), the
+  // least used one when all are taken. It depends only on the arrows, so a level has the same
+  // colours on every load and a saved game needs nothing new.
+  var HUES = 6;
+  function hues(S) {
+    var at = {}, used = [], out = [], a, i, k;
+    for (a = 0; a < S.arrows.length; a++) for (i = 0; i < S.arrows[a].c.length; i++) at[S.arrows[a].c[i]] = a;
+    for (a = 0; a < HUES; a++) used.push(0);
+    for (a = 0; a < S.arrows.length; a++) {
+      var near = {}, cs = S.arrows[a].c;
+      for (i = 0; i < cs.length; i++) {
+        var x = cs[i] % S.w, y = Math.floor(cs[i] / S.w);
+        for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+          if (x + dx < 0 || x + dx >= S.w || y + dy < 0) continue;
+          var b = at[(y + dy) * S.w + x + dx];
+          if (b !== undefined && b < a) near[out[b]] = true;
+        }
+      }
+      var pick = -1;
+      for (k = 0; k < HUES && pick < 0; k++) if (!near[(a + k) % HUES]) pick = (a + k) % HUES;
+      if (pick < 0) { pick = 0; for (k = 1; k < HUES; k++) if (used[k] < used[pick]) pick = k; }
+      out.push(pick); used[pick]++;
+    }
+    return out;
+  }
+
   var api = {
     HEARTS: HEARTS, MAX_W: MAX_W, MAX_H: MAX_H, DX: DX, DY: DY,
     make: make, ray: ray, blocker: blocker, isFree: isFree, freeArrows: freeArrows, left: left, bent: bent,
     tap: tap, restart: restart, carryOn: carryOn, timeUp: timeUp, useHint: useHint, progress: progress, levelDone: levelDone, openLevels: openLevels, nextLevel: nextLevel,
-    chain: chain, pick: pick, plan: plan, generate: generate, restore: restore
+    chain: chain, hues: hues, HUES: HUES, pick: pick, plan: plan, generate: generate, restore: restore
   };
   if (typeof self !== 'undefined') self.WayOutEngine = api;
   return api;
@@ -557,7 +596,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
     mood: 'sudoku',
     strings: {
       fa: {
-        chooseLevel: 'انتخاب مرحله', level: 'مرحله', levelN: 'مرحله‌ی {n}', left: 'مانده', hearts: 'جان', hintKey: 'راهنمایی', hintsLeft: 'راهنمایی مانده',
+        arrowColours: 'رنگ‌های پیکان‌ها', chooseLevel: 'انتخاب مرحله', level: 'مرحله', levelN: 'مرحله‌ی {n}', left: 'مانده', hearts: 'جان', hintKey: 'راهنمایی', hintsLeft: 'راهنمایی مانده',
         restartLevel: 'شروع دوباره‌ی مرحله', dailyWo: 'راه دررو روزانه',
         lostHeart: 'راهش بسته است؛ یک جان رفت', blockedAgain: 'هنوز راهش بسته است',
         hintOn: 'پیکان سبز راهش باز است', hintPending: 'اول پیکان سبز را بیرون بفرست',
@@ -573,7 +612,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutTitle3: 'به ترتیب', tutText3: 'هر تخته حل‌شدنی است. اول آن‌هایی را بیرون ببر که راهشان باز است تا راه بقیه باز شود. انگشت را نگه دار تا راه را ببینی.'
       },
       en: {
-        chooseLevel: 'Choose a level', level: 'Level', levelN: 'Level {n}', left: 'Left', hearts: 'Hearts', hintKey: 'Hint', hintsLeft: 'Hints left',
+        arrowColours: 'Arrow colours', chooseLevel: 'Choose a level', level: 'Level', levelN: 'Level {n}', left: 'Left', hearts: 'Hearts', hintKey: 'Hint', hintsLeft: 'Hints left',
         restartLevel: 'Restart level', dailyWo: 'Daily Way Out',
         lostHeart: 'Blocked: one heart lost', blockedAgain: 'Still blocked',
         hintOn: 'The green arrow has a clear way', hintPending: 'Send the green arrow out first',
@@ -589,7 +628,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutTitle3: 'In order', tutText3: 'Every board can be cleared. Take out the arrows with a clear way first to open the way for the rest. Hold a finger down to see the way.'
       },
       pl: {
-        chooseLevel: 'Wybierz poziom', level: 'Poziom', levelN: 'Poziom {n}', left: 'Pozostało', hearts: 'Serca', hintKey: 'Podpowiedź', hintsLeft: 'Pozostałe podpowiedzi',
+        arrowColours: 'Kolory strzałek', chooseLevel: 'Wybierz poziom', level: 'Poziom', levelN: 'Poziom {n}', left: 'Pozostało', hearts: 'Serca', hintKey: 'Podpowiedź', hintsLeft: 'Pozostałe podpowiedzi',
         restartLevel: 'Zacznij poziom od nowa', dailyWo: 'Codzienne Strzałki',
         lostHeart: 'Zablokowane: straciłeś jedno serce', blockedAgain: 'Nadal zablokowane',
         hintOn: 'Zielona strzałka ma wolną drogę', hintPending: 'Najpierw wyprowadź zieloną strzałkę',
@@ -605,7 +644,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutTitle3: 'W odpowiedniej kolejności', tutText3: 'Każdą planszę można całkowicie wyczyścić. Wyprowadzaj najpierw strzałki mające wolną drogę, aby otworzyć przejście dla pozostałych. Przytrzymaj palec, aby sprawdzić trasę.'
       },
       fr: {
-        chooseLevel: 'Choisis un niveau', level: 'Niveau', levelN: 'Niveau {n}', left: 'Restantes', hearts: 'Cœurs', hintKey: 'Indice', hintsLeft: 'Indices restants',
+        arrowColours: 'Couleurs des flèches', chooseLevel: 'Choisis un niveau', level: 'Niveau', levelN: 'Niveau {n}', left: 'Restantes', hearts: 'Cœurs', hintKey: 'Indice', hintsLeft: 'Indices restants',
         restartLevel: 'Recommencer le niveau', dailyWo: 'Sortie du jour',
         lostHeart: 'Bloquée : un cœur perdu', blockedAgain: 'Toujours bloquée',
         hintOn: 'La flèche verte a la voie libre', hintPending: 'Fais d’abord sortir la flèche verte',
@@ -621,7 +660,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutTitle3: 'Dans l’ordre', tutText3: 'Chaque plateau peut être vidé. Sors d’abord les flèches qui ont la voie libre pour ouvrir le passage aux autres. Garde le doigt posé pour voir la voie.'
       },
       ar: {
-        chooseLevel: 'اختر مستوى', level: 'المستوى', levelN: 'المستوى {n}', left: 'الباقي', hearts: 'القلوب', hintKey: 'تلميح', hintsLeft: 'التلميحات الباقية',
+        arrowColours: 'ألوان الأسهم', chooseLevel: 'اختر مستوى', level: 'المستوى', levelN: 'المستوى {n}', left: 'الباقي', hearts: 'القلوب', hintKey: 'تلميح', hintsLeft: 'التلميحات الباقية',
         restartLevel: 'أعد المستوى', dailyWo: 'طريق الخروج اليومي',
         lostHeart: 'مسدود: خسرت قلبًا', blockedAgain: 'ما زال مسدودًا',
         hintOn: 'السهم الأخضر طريقه مفتوح', hintPending: 'أخرج السهم الأخضر أولًا',
@@ -637,7 +676,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutTitle3: 'بالترتيب', tutText3: 'كل لوحة يمكن إفراغها. أخرج أولًا الأسهم التي طريقها مفتوح لتفتح الطريق لغيرها. أبقِ إصبعك ضاغطًا لترى الطريق.'
       },
       hi: {
-        chooseLevel: 'स्तर चुनें', level: 'स्तर', levelN: 'स्तर {n}', left: 'बाक़ी', hearts: 'दिल', hintKey: 'संकेत', hintsLeft: 'बचे संकेत',
+        arrowColours: 'तीरों के रंग', chooseLevel: 'स्तर चुनें', level: 'स्तर', levelN: 'स्तर {n}', left: 'बाक़ी', hearts: 'दिल', hintKey: 'संकेत', hintsLeft: 'बचे संकेत',
         restartLevel: 'स्तर फिर से शुरू', dailyWo: 'रोज़ का निकास',
         lostHeart: 'रास्ता बंद: एक दिल गया', blockedAgain: 'अब भी बंद',
         hintOn: 'हरे तीर का रास्ता साफ़ है', hintPending: 'पहले हरे तीर को बाहर भेजें',
@@ -653,7 +692,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutTitle3: 'क्रम से', tutText3: 'हर बोर्ड साफ़ किया जा सकता है। बाक़ी के लिए रास्ता खोलने को पहले साफ़ रास्ते वाले तीर निकालें। रास्ता देखने के लिए उँगली दबाए रखें।'
       },
       ru: {
-        chooseLevel: 'Выбери уровень', level: 'Уровень', levelN: 'Уровень {n}', left: 'Осталось', hearts: 'Сердца', hintKey: 'Подсказка', hintsLeft: 'Подсказок осталось',
+        arrowColours: 'Цвета стрелок', chooseLevel: 'Выбери уровень', level: 'Уровень', levelN: 'Уровень {n}', left: 'Осталось', hearts: 'Сердца', hintKey: 'Подсказка', hintsLeft: 'Подсказок осталось',
         restartLevel: 'Начать уровень заново', dailyWo: 'Выход дня',
         lostHeart: 'Путь закрыт: минус одно сердце', blockedAgain: 'Всё ещё закрыто',
         hintOn: 'У зелёной стрелки путь свободен', hintPending: 'Сначала выпусти зелёную стрелку',
@@ -669,7 +708,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutTitle3: 'По порядку', tutText3: 'Любое поле можно очистить. Сначала убирай стрелки со свободным путём — так откроется дорога остальным. Удерживай палец, чтобы увидеть путь.'
       },
       pt: {
-        chooseLevel: 'Escolha um nível', level: 'Nível', levelN: 'Nível {n}', left: 'Restam', hearts: 'Corações', hintKey: 'Dica', hintsLeft: 'Dicas restantes',
+        arrowColours: 'Cores das setas', chooseLevel: 'Escolha um nível', level: 'Nível', levelN: 'Nível {n}', left: 'Restam', hearts: 'Corações', hintKey: 'Dica', hintsLeft: 'Dicas restantes',
         restartLevel: 'Recomeçar nível', dailyWo: 'Saída do dia',
         lostHeart: 'Bloqueada: um coração a menos', blockedAgain: 'Ainda bloqueada',
         hintOn: 'A seta verde está com o caminho livre', hintPending: 'Primeiro solte a seta verde',
@@ -685,7 +724,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutTitle3: 'Na ordem certa', tutText3: 'Todo tabuleiro pode ser limpo. Tire primeiro as setas com caminho livre para abrir passagem às outras. Segure o dedo para ver o caminho.'
       },
       it: {
-        chooseLevel: 'Scegli un livello', level: 'Livello', levelN: 'Livello {n}', left: 'Restano', hearts: 'Cuori', hintKey: 'Suggerimento', hintsLeft: 'Suggerimenti rimasti',
+        arrowColours: 'Colori delle frecce', chooseLevel: 'Scegli un livello', level: 'Livello', levelN: 'Livello {n}', left: 'Restano', hearts: 'Cuori', hintKey: 'Suggerimento', hintsLeft: 'Suggerimenti rimasti',
         restartLevel: 'Ricomincia livello', dailyWo: 'Via d’uscita del giorno',
         lostHeart: 'Bloccata: un cuore in meno', blockedAgain: 'Ancora bloccata',
         hintOn: 'La freccia verde ha la strada libera', hintPending: 'Prima fai uscire la freccia verde',
@@ -701,7 +740,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutTitle3: 'Nell’ordine giusto', tutText3: 'Ogni tabellone si può svuotare. Togli prima le frecce con la strada libera per aprire il passaggio alle altre. Tieni premuto per vedere la strada.'
       },
       el: {
-        chooseLevel: 'Διάλεξε επίπεδο', level: 'Επίπεδο', levelN: 'Επίπεδο {n}', left: 'Απομένουν', hearts: 'Καρδιές', hintKey: 'Υπόδειξη', hintsLeft: 'Υποδείξεις που έμειναν',
+        arrowColours: 'Χρώματα βελών', chooseLevel: 'Διάλεξε επίπεδο', level: 'Επίπεδο', levelN: 'Επίπεδο {n}', left: 'Απομένουν', hearts: 'Καρδιές', hintKey: 'Υπόδειξη', hintsLeft: 'Υποδείξεις που έμειναν',
         restartLevel: 'Επανεκκίνηση επιπέδου', dailyWo: 'Ημερήσια Έξοδος',
         lostHeart: 'Μπλοκαρισμένο: χάθηκε μια καρδιά', blockedAgain: 'Ακόμα μπλοκαρισμένο',
         hintOn: 'Το πράσινο βέλος έχει ελεύθερο δρόμο', hintPending: 'Στείλε πρώτα έξω το πράσινο βέλος',
@@ -717,7 +756,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutTitle3: 'Με τη σειρά', tutText3: 'Κάθε ταμπλό μπορεί να καθαριστεί. Βγάλε πρώτα τα βέλη με ελεύθερο δρόμο για να ανοίξει ο δρόμος για τα υπόλοιπα. Κράτα το δάχτυλο πατημένο για να δεις τον δρόμο.'
       },
       ca: {
-        chooseLevel: 'Tria un nivell', level: 'Nivell', levelN: 'Nivell {n}', left: 'Restants', hearts: 'Cors', hintKey: 'Pista',
+        arrowColours: 'Colors de les fletxes', chooseLevel: 'Tria un nivell', level: 'Nivell', levelN: 'Nivell {n}', left: 'Restants', hearts: 'Cors', hintKey: 'Pista',
         hintsLeft: 'Pistes restants', restartLevel: 'Reinicia el nivell', dailyWo: 'Sortida diària', lostHeart: 'Bloquejada: perds un cor',
         blockedAgain: 'Encara bloquejada', hintOn: 'La fletxa verda té el camí lliure', hintPending: 'Treu primer la fletxa verda',
         noHints: 'No queden pistes', hintSoon: 'Cada pocs nivells reps una pista gratuïta', outOfHearts: 'Sense cors',
@@ -735,7 +774,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutText3: 'Tots els taulers es poden buidar. Treu primer les fletxes amb el camí lliure per obrir pas a la resta. Mantén el dit premut per veure el camí.'
       },
       zh: {
-        chooseLevel: '选择关卡', level: '关卡', levelN: '第 {n} 关', left: '剩余', hearts: '生命', hintKey: '提示', hintsLeft: '剩余提示',
+        arrowColours: '箭头颜色', chooseLevel: '选择关卡', level: '关卡', levelN: '第 {n} 关', left: '剩余', hearts: '生命', hintKey: '提示', hintsLeft: '剩余提示',
         restartLevel: '重玩本关', dailyWo: '每日出路',
         lostHeart: '被挡住了：失去一颗心', blockedAgain: '还是被挡住',
         hintOn: '绿色箭头的路是通的', hintPending: '先把绿色箭头移出去',
@@ -751,7 +790,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutTitle3: '按顺序', tutText3: '每个棋盘都能清空。先移走路通的箭头，给其余的让出路来。按住可以看到去路。'
       },
       de: {
-        chooseLevel: 'Level wählen', level: 'Level', levelN: 'Level {n}', left: 'Übrig', hearts: 'Herzen', hintKey: 'Tipp', hintsLeft: 'Tipps übrig',
+        arrowColours: 'Pfeilfarben', chooseLevel: 'Level wählen', level: 'Level', levelN: 'Level {n}', left: 'Übrig', hearts: 'Herzen', hintKey: 'Tipp', hintsLeft: 'Tipps übrig',
         restartLevel: 'Level neu starten', dailyWo: 'Täglicher Ausweg',
         lostHeart: 'Versperrt: ein Herz verloren', blockedAgain: 'Immer noch versperrt',
         hintOn: 'Der grüne Pfeil hat freie Bahn', hintPending: 'Schick erst den grünen Pfeil hinaus',
@@ -767,7 +806,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
         tutTitle3: 'Der Reihe nach', tutText3: 'Jedes Brett ist lösbar. Schick zuerst die Pfeile mit freier Bahn hinaus, dann wird der Weg für die übrigen frei. Halt den Finger drauf, um den Weg zu sehen.'
       },
       es: {
-        chooseLevel: 'Elige un nivel', level: 'Nivel', levelN: 'Nivel {n}', left: 'Quedan', hearts: 'Corazones', hintKey: 'Pista', hintsLeft: 'Pistas restantes',
+        arrowColours: 'Colores de las flechas', chooseLevel: 'Elige un nivel', level: 'Nivel', levelN: 'Nivel {n}', left: 'Quedan', hearts: 'Corazones', hintKey: 'Pista', hintsLeft: 'Pistas restantes',
         restartLevel: 'Reiniciar nivel', dailyWo: 'Salida diaria',
         lostHeart: 'Bloqueada: pierdes un corazón', blockedAgain: 'Sigue bloqueada',
         hintOn: 'La flecha verde tiene el camino libre', hintPending: 'Saca primero la flecha verde',
@@ -804,6 +843,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
   var TIMERS = { off: 0, easy: 60, hard: 45, hardest: 30 };
   var prefs = ctx.store.get('prefs', null);
   if (!prefs || !Object.prototype.hasOwnProperty.call(TIMERS, prefs.timer)) prefs = { timer: 'off' };
+  prefs.colours = prefs.colours !== false; // arrow hues are on unless the player turned them off (#1603)
   var limit = 0, timerEl = null;
   function limitNow() { return TIMERS[prefs.timer] * 1000; }
   function remaining() { return limit - ((pausedAt || Date.now()) - startedAt); }
@@ -851,7 +891,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
     var hx = cx(A.c[0]), hy = cy(A.c[0]);
     pts.push((hx + dx * run) + ' ' + (hy + dy * run));
     var len = (A.c.length - 1) * U, dash = len + ' ' + (len + run + U);
-    var g = sv('g', { class: 'wo-arrow' });
+    var g = sv('g', { class: 'wo-arrow wo-hue-' + hue[a] });
     var glow = sv('path', { class: 'wo-glow', d: 'M' + pts.join(' L'), 'stroke-dasharray': dash });
     var body = sv('path', { class: 'wo-body', d: 'M' + pts.join(' L'), 'stroke-dasharray': dash });
     // the head is a triangle on the head cell, its tip a little ahead of the centre
@@ -865,9 +905,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
     return g;
   }
 
-  var tiles = null, layer = null, over = null;
+  var tiles = null, layer = null, over = null, hue = [];
   function build() {
     svg.innerHTML = '';
+    hue = E.hues(S);
+    svg.classList.toggle('wo-plain', !prefs.colours);
     svg.setAttribute('viewBox', (-U / 2) + ' ' + (-U / 2) + ' ' + (S.w * U + U) + ' ' + (S.h * U + U));
     tiles = sv('g', {}); layer = sv('g', {}); over = sv('g', {});
     for (var c = 0; c < S.w * S.h; c++) {
@@ -1263,6 +1305,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WayOutEngi
     ], v, function (x) { v = x; note(); }));
     body.appendChild(cap);
     note();
+    body.appendChild(el('div', { class: 'ch-item', style: { width: '100%' } }, [el('div', { class: 'ch-item__label', text: C.t('arrowColours') }),
+      C.ui.switch(prefs.colours, function (on) { prefs.colours = on; ctx.store.set('prefs', prefs); svg.classList.toggle('wo-plain', !on); })]));
     C.ui.modal({
       title: C.t('settings'), closeButton: true, body: [body],
       actions: [{ label: C.t('cancel') }, { label: C.t('done'), kind: 'primary', onClick: function () {
