@@ -110,7 +110,9 @@ module.exports = function (T) {
     ev = p.play('Enter');
     ok(p.gear.clicks === 1 && p.cursor.moves === 0, 'Enter presses the gear, it plays no move');
     ev = p.play('Escape');
-    ok(p.doc.activeElement === p.body && ev.stopped && ev.defaultPrevented, 'Escape on the bar returns to the game, it does not leave');
+    // this page has no Back button of the game's (a shortcut's game); with one, Escape on the bar
+    // leaves (#1596, the owner's rule of 2026-12-13, tools/tests/tvback.js)
+    ok(p.doc.activeElement === p.body && ev.stopped && ev.defaultPrevented, 'with no Back button, Escape on the bar returns to the game');
     p.play('ArrowLeft');
     ok(p.cursor.x === 3 && p.doc.activeElement === p.body, 'then the arrows move the cursor again');
 
@@ -127,11 +129,11 @@ module.exports = function (T) {
     p.play('ArrowDown');
     ok(p.cursor.y === y + 1, 'and the next Down is the cursor\'s');
 
-    // Android's hardware Back asks Chogan.dismissTop first
+    // Android's hardware Back asks Chogan.dismissTop first; on the bar it now leaves (#1596, the
+    // owner's rule of 2026-12-13): false lets the app go back
     p.play('ContextMenu');
     const top = () => (typeof p.Chogan.dismissTop === 'function' ? p.Chogan.dismissTop() : 'missing');
-    ok(top() === true && p.doc.activeElement === p.body, 'Android\'s Back on the bar returns to the game');
-    ok(top() === false, 'the next Back is the game\'s again (it leaves)');
+    ok(top() === false, 'Android\'s Back on the bar is the app\'s: it leaves the game');
 
     // a game that listens on its own focused board gets that focus back
     const b = page();
