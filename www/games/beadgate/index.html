@@ -1,0 +1,766 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>مهره و دروازه — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .bg-wrap > .ch-fit { --fit-ar: calc(270 / 420); }
+  .ch-fit > .bg-box { position: relative; aspect-ratio: var(--fit-ar); }
+  /* a canvas does not stretch to its offsets; without a CSS size it shows at its backing
+     size times the pixel ratio (Goose, #919) */
+  .bg-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; touch-action: none; border-radius: var(--r-lg); direction: ltr; user-select: none; -webkit-user-select: none; }
+  .bg-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .bg-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function BeadGateEngineFactory() {
+  'use strict';
+
+  // The world is VW wide and runs upwards (y grows up); the bead stays at BX and the view
+  // follows it. A course is a fixed row of N gates, then a finish line: it ends, it never
+  // goes on. Everything below comes from the seed alone, so a saved run keeps only the seed.
+  var DT = 1 / 60, VW = 270, VH = 420, BX = 135, R = 9;
+  var GRAV = 1000, TAP = 330, VMIN = -560;
+  // a tap sets the climb speed outright: every tap lifts the bead TAP*TAP/(2*GRAV) = 54 units
+  var N = 12, FIRST = 250, SPACING = 210, FINISH_GAP = 150, CAM_UP = 176;
+  var RING_R = 62, RING_T = 16, BAR_T = 14, SEG = 70, NCOL = 4;
+  var HALF_PI = Math.PI / 2, TWO_PI = Math.PI * 2;
+
+  function mulberry(sd) {
+    var a = sd >>> 0;
+    return function () { a = (a + 0x6D2B79F5) >>> 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function mod(a, m) { return ((a % m) + m) % m; }
+
+  // Half the height of a gate's wall band, and how far above its middle the bead is clear
+  // of it: a ring is a wall circle (RING_R around its middle), a bar one straight wall.
+  function reach(g) { return g.type === 'ring' ? RING_R + RING_T / 2 + R : BAR_T / 2 + R; }
+
+  // Four colours in every gate, each once, so any colour can get through any gate; the
+  // timing is the game. A colour changer between two gates sets a different colour.
+  function makeCourse(seed) {
+    var rnd = mulberry(seed >>> 0), gates = [], picks = [], i, k;
+    var start = Math.floor(rnd() * NCOL), col = start;
+    for (i = 0; i < N; i++) {
+      var type = i === 0 ? 'bar' : (rnd() < 0.55 ? 'ring' : 'bar');
+      var perm = [0, 1, 2, 3];
+      for (k = 3; k > 0; k--) { var j = Math.floor(rnd() * (k + 1)), t = perm[k]; perm[k] = perm[j]; perm[j] = t; }
+      var y = FIRST + i * SPACING;
+      gates.push({
+        type: type, y: y, perm: perm, dir: rnd() < 0.5 ? 1 : -1,
+        speed: type === 'ring' ? Math.min(1.35, 0.8 + i * 0.05) : Math.min(78, 45 + i * 3),
+        phase: type === 'ring' ? rnd() * TWO_PI : rnd() * SEG * NCOL
+      });
+      if (i < N - 1) {
+        var c = (col + 1 + Math.floor(rnd() * (NCOL - 1))) % NCOL;
+        picks.push({ y: y + SPACING / 2, color: c });
+        col = c;
+      }
+    }
+    return { seed: seed >>> 0, start: start, gates: gates, picks: picks, finishY: gates[N - 1].y + FINISH_GAP };
+  }
+
+  // how far a gate has turned (ring, radians) or slid (bar, units) after `tick` ticks
+  function turn(g, tick) { return g.phase + g.dir * g.speed * tick * DT; }
+
+  // The colour of the wall the bead would touch at height y, or -1 when it touches none.
+  // A ring is touched above or below its middle, at the top or bottom of the circle.
+  function wall(g, tick, y) {
+    var dy = y - g.y;
+    if (g.type === 'ring') {
+      if (Math.abs(Math.abs(dy) - RING_R) >= RING_T / 2 + R) return -1;
+      return g.perm[Math.floor(mod((dy >= 0 ? HALF_PI : -HALF_PI) - turn(g, tick), TWO_PI) / HALF_PI) % NCOL];
+    }
+    if (Math.abs(dy) >= BAR_T / 2 + R) return -1;
+    return g.perm[Math.floor(mod(BX - turn(g, tick), SEG * NCOL) / SEG) % NCOL];
+  }
+
+  function newGame(seed) {
+    var course = makeCourse(seed);
+    return {
+      seed: course.seed, course: course, tick: 0, y: R, vy: 0, cam: 0, colour: course.start,
+      passed: 0, taken: 0, over: false, won: false, why: '', ev: []
+    };
+  }
+
+  function end(S, why) { S.over = true; S.why = why; S.ev.push({ t: 'hit', why: why, gate: S.passed }); }
+
+  function step(S) {
+    if (S.over) return;
+    var C = S.course;
+    S.tick++;
+    S.vy = Math.max(VMIN, S.vy - GRAV * DT);
+    S.y += S.vy * DT;
+    // the bottom of the view is a floor that only ever rises
+    if (S.y < S.cam + R) { S.y = S.cam + R; if (S.vy < 0) S.vy = 0; }
+    if (S.y - CAM_UP > S.cam) S.cam = S.y - CAM_UP;
+    var g = C.gates[S.passed];
+    if (g) {
+      var w = wall(g, S.tick, S.y);
+      if (w >= 0 && w !== S.colour) { end(S, 'colour'); return; }
+      if (S.y - g.y > reach(g)) { S.passed++; S.ev.push({ t: 'pass', n: S.passed }); }
+    }
+    while (S.taken < C.picks.length && S.y >= C.picks[S.taken].y && S.passed > S.taken) {
+      S.colour = C.picks[S.taken].color; S.taken++;
+      S.ev.push({ t: 'swap', color: S.colour });
+    }
+    if (S.passed >= N && S.y >= C.finishY) { S.over = true; S.won = true; S.ev.push({ t: 'win' }); }
+  }
+
+  function tap(S) {
+    if (S.over) return false;
+    S.vy = TAP;
+    S.ev.push({ t: 'tap' });
+    return true;
+  }
+
+  function drain(S) { var e = S.ev; S.ev = []; return e; }
+  function clone(S) { var o = {}; for (var k in S) o[k] = S[k]; o.ev = []; return o; }
+
+  var KEYS = ['tick', 'y', 'vy', 'cam', 'colour', 'passed', 'taken'];
+  function snapshot(S) {
+    var o = { seed: S.seed, over: S.over, won: S.won };
+    KEYS.forEach(function (k) { o[k] = S[k]; });
+    return o;
+  }
+  // a save that the course could not have produced is refused, not repaired
+  function restore(o) {
+    if (!o || typeof o.seed !== 'number' || !isFinite(o.seed) || o.seed < 0 || o.seed > 4294967295) return null;
+    if (!KEYS.every(function (k) { return typeof o[k] === 'number' && isFinite(o[k]); })) return null;
+    var S = newGame(o.seed), C = S.course;
+    if (Math.floor(o.tick) !== o.tick || o.tick < 0 || o.tick > 1e6) return null;
+    if (Math.floor(o.passed) !== o.passed || o.passed < 0 || o.passed > N) return null;
+    if (Math.floor(o.taken) !== o.taken || o.taken < Math.max(0, o.passed - 1) || o.taken > Math.min(o.passed, N - 1)) return null;
+    if (o.y < R || o.cam < 0 || o.y > C.finishY + 200 || Math.abs(o.vy) > 1000 || o.cam > o.y) return null;
+    if (o.passed < N && o.y > C.gates[o.passed].y + 2 * reach(C.gates[o.passed]) + SPACING) return null;
+    var expect = o.taken ? C.picks[o.taken - 1].color : C.start;
+    if (o.colour !== expect) return null;
+    KEYS.forEach(function (k) { S[k] = o[k]; });
+    S.over = !!o.over; S.won = !!o.won;
+    return S;
+  }
+
+  return {
+    DT: DT, VW: VW, VH: VH, BX: BX, R: R, GRAV: GRAV, TAP: TAP, VMIN: VMIN, N: N, FIRST: FIRST, SPACING: SPACING,
+    FINISH_GAP: FINISH_GAP, CAM_UP: CAM_UP, RING_R: RING_R, RING_T: RING_T, BAR_T: BAR_T, SEG: SEG, NCOL: NCOL,
+    makeCourse: makeCourse, newGame: newGame, step: step, tap: tap, wall: wall, turn: turn, reach: reach,
+    drain: drain, clone: clone, snapshot: snapshot, restore: restore
+  };
+}
+if (typeof module !== 'undefined') module.exports = BeadGateEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = BeadGateEngineFactory();
+  var VW = E.VW, VH = E.VH, BX = E.BX;
+  var ACCENT = '#78005A';
+  // The four gate colours are this game's own tokens: they have to stay four clearly
+  // different hues in both themes, so they do not follow the theme's accent. Each also
+  // has its own mark (circle, triangle, square, diamond) so colour is never the only cue.
+  var COLS = ['#E5484D', '#F2A900', '#1FA37A', '#3A6FE0'];
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'beadgate',
+    name: { fa: 'مهره و دروازه', en: 'Bead Gates', zh: '彩珠闯门', de: 'Perle und Tore', es: 'Cuenta y puertas', pl: 'Koralik i bramy', fr: 'Perle et portes', ar: 'الخرزة والبوابات', hi: 'मोती और द्वार', ru: 'Бусина и врата', pt: 'Conta e portais', it: 'Perlina e porte', el: 'Χάντρα και πύλες', ca: 'Perla i portes' },
+    accent: ACCENT,
+    mood: 'dots',
+    strings: {
+      fa: {
+        scene: 'مهره‌ای رنگی که از دروازه‌های چرخان رنگی می‌گذرد', tapGo: 'برای شروع لمس کن.', hint: 'لمس کن تا مهره بپرد. فقط از بخشی بگذر که رنگ و نشانش با مهره یکی است.',
+        gateN: 'دروازه {n} از {t}', bestN: 'بهترین: {n}', dailyTl: 'مسیر روزانه', newRun: 'مسیر تازه',
+        wrong: 'رنگ اشتباه!', finT: 'به پایان رسیدی!', missT: 'رنگ نخورد', gatesL: 'دروازه‌ها', tries: 'تلاش‌ها', kTap: 'پرش', kAgain: 'مسیر تازه',
+        rules: 'مسیر دوازده دروازه دارد و به خط پایان می‌رسد. با هر لمس مهره کمی بالا می‌پرد و بعد پایین می‌آید. از هر دروازه فقط از بخشی می‌توانی بگذری که رنگ و نشانش (دایره، مثلث، مربع یا لوزی) با مهره یکی است؛ خوردن به رنگ دیگر دور را تمام می‌کند و دوباره همان مسیر را می‌روی. لوزی‌های رنگی میان دروازه‌ها رنگ مهره را عوض می‌کنند.',
+        tutTitle0: 'لمس کن تا بپرد', tutText0: 'هر جای صفحه را لمس کن، یا کلید فاصله را بزن، تا مهره بالا برود. میان دو لمس آرام پایین می‌آید.',
+        tutTitle1: 'رنگ و نشان یکی باشد', tutText1: 'فقط از بخش هم‌رنگ دروازه می‌گذری. هر رنگ نشان خودش را هم دارد، پس رنگ‌ها را از روی شکل هم می‌شناسی.',
+        tutTitle2: 'تا خط پایان', tutText2: 'لوزی‌های رنگی میان دروازه‌ها رنگ مهره را عوض می‌کنند. دوازده دروازه را رد کن و به خط پایان برس.'
+      },
+      en: {
+        scene: 'A coloured bead hopping through spinning coloured gates', tapGo: 'Tap to start.', hint: 'Tap to hop. Pass only through a part with the same colour and mark as the bead.',
+        gateN: 'Gate {n} of {t}', bestN: 'Best: {n}', dailyTl: 'Daily course', newRun: 'New course',
+        wrong: 'Wrong colour!', finT: 'You finished!', missT: 'Wrong colour', gatesL: 'Gates', tries: 'Tries', kTap: 'Hop', kAgain: 'New course',
+        rules: 'The course is twelve gates and a finish line. Each tap hops the bead up a little, then it falls. You may pass a gate only through a part with the same colour and mark (circle, triangle, square or diamond) as the bead; touching another colour ends the run and you try the same course again. The coloured diamonds between gates change the bead’s colour.',
+        tutTitle0: 'Tap to hop', tutText0: 'Tap anywhere on the screen, or press Space, and the bead hops up. Between taps it drifts down.',
+        tutTitle1: 'Match the colour', tutText1: 'You can only pass through the part of a gate with the bead’s colour. Every colour also has its own mark, so you can tell them apart by shape.',
+        tutTitle2: 'On to the finish', tutText2: 'The coloured diamonds between gates change the bead’s colour. Get through all twelve gates to reach the finish line.'
+      },
+      pl: {
+        scene: 'Kolorowy koralik skaczący przez wirujące kolorowe bramy', tapGo: 'Stuknij, aby zacząć.', hint: 'Stukaj, by skakać. Przechodź tylko przez część w kolorze i z znakiem koralika.',
+        gateN: 'Brama {n} z {t}', bestN: 'Najlepszy: {n}', dailyTl: 'Trasa dnia', newRun: 'Nowa trasa',
+        wrong: 'Zły kolor!', finT: 'Meta!', missT: 'Zły kolor', gatesL: 'Bramy', tries: 'Próby', kTap: 'Skok', kAgain: 'Nowa trasa',
+        rules: 'Trasa to dwanaście bram i linia mety. Każde stuknięcie podrzuca koralik, potem spada. Bramę wolno minąć tylko przez część w kolorze i ze znakiem koralika (koło, trójkąt, kwadrat lub romb); dotknięcie innego koloru kończy próbę i grasz tę samą trasę od nowa. Kolorowe romby między bramami zmieniają kolor koralika.',
+        tutTitle0: 'Stuknij, by skoczyć', tutText0: 'Stuknij w dowolnym miejscu ekranu albo naciśnij spację, a koralik podskoczy. Między stuknięciami opada.',
+        tutTitle1: 'Dopasuj kolor', tutText1: 'Przejdziesz tylko przez część bramy w kolorze koralika. Każdy kolor ma też swój znak, więc rozpoznasz go po kształcie.',
+        tutTitle2: 'Do mety', tutText2: 'Kolorowe romby między bramami zmieniają kolor koralika. Przejdź wszystkie dwanaście bram i dotrzyj do mety.'
+      },
+      fr: {
+        scene: 'Une perle colorée qui saute à travers des portes colorées qui tournent', tapGo: 'Touche pour commencer.', hint: 'Touche pour sauter. Ne passe que par une partie de la couleur et du signe de la perle.',
+        gateN: 'Porte {n} sur {t}', bestN: 'Record : {n}', dailyTl: 'Parcours du jour', newRun: 'Nouveau parcours',
+        wrong: 'Mauvaise couleur !', finT: 'Arrivée !', missT: 'Mauvaise couleur', gatesL: 'Portes', tries: 'Essais', kTap: 'Saut', kAgain: 'Nouveau parcours',
+        rules: 'Le parcours compte douze portes et une ligne d’arrivée. Chaque touche fait sauter la perle un peu, puis elle retombe. Tu ne passes une porte que par une partie de la même couleur et du même signe (rond, triangle, carré ou losange) que la perle ; toucher une autre couleur met fin à l’essai et tu recommences le même parcours. Les losanges colorés entre les portes changent la couleur de la perle.',
+        tutTitle0: 'Touche pour sauter', tutText0: 'Touche l’écran n’importe où, ou appuie sur Espace, et la perle saute. Entre deux touches, elle redescend.',
+        tutTitle1: 'Même couleur', tutText1: 'Tu ne passes que par la partie de la porte qui a la couleur de la perle. Chaque couleur a aussi son signe, donc tu les reconnais à la forme.',
+        tutTitle2: 'Jusqu’à l’arrivée', tutText2: 'Les losanges colorés entre les portes changent la couleur de la perle. Franchis les douze portes pour atteindre l’arrivée.'
+      },
+      ar: {
+        scene: 'خرزة ملوّنة تقفز عبر بوابات ملوّنة تدور', tapGo: 'انقر للبدء.', hint: 'انقر لتقفز. مرّ فقط من الجزء الذي له لون الخرزة وعلامتها.',
+        gateN: 'البوابة {n} من {t}', bestN: 'الأفضل: {n}', dailyTl: 'مسار اليوم', newRun: 'مسار جديد',
+        wrong: 'لون خاطئ!', finT: 'وصلت إلى النهاية!', missT: 'لون خاطئ', gatesL: 'البوابات', tries: 'المحاولات', kTap: 'قفزة', kAgain: 'مسار جديد',
+        rules: 'المسار اثنتا عشرة بوابة وخط نهاية. كل نقرة ترفع الخرزة قليلًا ثم تسقط. لا تعبر البوابة إلا من جزء له لون الخرزة وعلامتها (دائرة أو مثلث أو مربع أو معيّن)؛ ولمس لون آخر ينهي المحاولة وتعيد المسار نفسه. المعيّنات الملوّنة بين البوابات تغيّر لون الخرزة.',
+        tutTitle0: 'انقر لتقفز', tutText0: 'انقر في أي مكان على الشاشة، أو اضغط مفتاح المسافة، فتقفز الخرزة. وبين النقرات تهبط ببطء.',
+        tutTitle1: 'طابق اللون', tutText1: 'تعبر فقط من جزء البوابة الذي له لون الخرزة. ولكل لون علامته الخاصة فتميّزه بالشكل أيضًا.',
+        tutTitle2: 'إلى خط النهاية', tutText2: 'المعيّنات الملوّنة بين البوابات تغيّر لون الخرزة. اعبر البوابات الاثنتي عشرة لتصل إلى النهاية.'
+      },
+      hi: {
+        scene: 'घूमते रंगीन द्वारों से कूदता रंगीन मोती', tapGo: 'शुरू करने के लिए छुएँ।', hint: 'कूदने के लिए छुएँ। केवल मोती के रंग और निशान वाले हिस्से से निकलें।',
+        gateN: 'द्वार {n} / {t}', bestN: 'सर्वश्रेष्ठ: {n}', dailyTl: 'आज का रास्ता', newRun: 'नया रास्ता',
+        wrong: 'ग़लत रंग!', finT: 'अंतिम रेखा पार!', missT: 'ग़लत रंग', gatesL: 'द्वार', tries: 'कोशिशें', kTap: 'कूदें', kAgain: 'नया रास्ता',
+        rules: 'रास्ते में बारह द्वार और एक अंतिम रेखा है। हर टैप पर मोती थोड़ा ऊपर कूदता है, फिर गिरता है। द्वार से केवल उसी हिस्से से निकल सकते हैं जिसका रंग और निशान (गोला, त्रिकोण, चौकोर या समचतुर्भुज) मोती जैसा हो; दूसरे रंग को छूते ही दौर खत्म हो जाता है और वही रास्ता फिर खेलते हैं। द्वारों के बीच रंगीन समचतुर्भुज मोती का रंग बदलते हैं।',
+        tutTitle0: 'कूदने के लिए छुएँ', tutText0: 'स्क्रीन पर कहीं भी छुएँ, या स्पेस दबाएँ, और मोती ऊपर कूदता है। दो टैप के बीच वह धीरे-धीरे नीचे आता है।',
+        tutTitle1: 'रंग मिलाएँ', tutText1: 'द्वार के केवल उसी हिस्से से निकल सकते हैं जो मोती के रंग का हो। हर रंग का अपना निशान भी है, इसलिए आकार से भी पहचान सकते हैं।',
+        tutTitle2: 'अंतिम रेखा तक', tutText2: 'द्वारों के बीच रंगीन समचतुर्भुज मोती का रंग बदलते हैं। बारहों द्वार पार करके अंतिम रेखा तक पहुँचें।'
+      },
+      ru: {
+        scene: 'Цветная бусина прыгает сквозь вращающиеся цветные врата', tapGo: 'Коснитесь, чтобы начать.', hint: 'Касайтесь, чтобы прыгать. Проходите только через часть того же цвета и знака, что и бусина.',
+        gateN: 'Врата {n} из {t}', bestN: 'Рекорд: {n}', dailyTl: 'Трасса дня', newRun: 'Новая трасса',
+        wrong: 'Не тот цвет!', finT: 'Финиш!', missT: 'Не тот цвет', gatesL: 'Врата', tries: 'Попытки', kTap: 'Прыжок', kAgain: 'Новая трасса',
+        rules: 'Трасса — двенадцать врат и финишная черта. Каждое касание подбрасывает бусину, потом она падает. Врата можно пройти только через часть того же цвета и знака (круг, треугольник, квадрат или ромб), что и бусина; касание другого цвета заканчивает попытку, и вы проходите ту же трассу заново. Цветные ромбы между вратами меняют цвет бусины.',
+        tutTitle0: 'Касание — прыжок', tutText0: 'Коснитесь экрана в любом месте или нажмите пробел, и бусина подпрыгнет. Между касаниями она плавно опускается.',
+        tutTitle1: 'Совпадение цвета', tutText1: 'Пройти можно только через часть врат цвета бусины. У каждого цвета есть и свой знак, так что их различить можно и по форме.',
+        tutTitle2: 'До финиша', tutText2: 'Цветные ромбы между вратами меняют цвет бусины. Пройдите все двенадцать врат и достигните финиша.'
+      },
+      pt: {
+        scene: 'Uma conta colorida saltando por portais coloridos que giram', tapGo: 'Toque para começar.', hint: 'Toque para saltar. Passe só pela parte com a cor e a marca da conta.',
+        gateN: 'Portal {n} de {t}', bestN: 'Recorde: {n}', dailyTl: 'Percurso do dia', newRun: 'Novo percurso',
+        wrong: 'Cor errada!', finT: 'Chegada!', missT: 'Cor errada', gatesL: 'Portais', tries: 'Tentativas', kTap: 'Salto', kAgain: 'Novo percurso',
+        rules: 'O percurso tem doze portais e uma linha de chegada. Cada toque faz a conta saltar um pouco, depois ela cai. Você só passa por um portal pela parte com a mesma cor e marca (círculo, triângulo, quadrado ou losango) da conta; tocar outra cor encerra a tentativa e você repete o mesmo percurso. Os losangos coloridos entre os portais mudam a cor da conta.',
+        tutTitle0: 'Toque para saltar', tutText0: 'Toque em qualquer lugar da tela, ou aperte Espaço, e a conta salta. Entre os toques ela desce devagar.',
+        tutTitle1: 'Combine a cor', tutText1: 'Você só passa pela parte do portal com a cor da conta. Cada cor também tem a sua marca, então dá para distinguir pela forma.',
+        tutTitle2: 'Até a chegada', tutText2: 'Os losangos coloridos entre os portais mudam a cor da conta. Passe pelos doze portais e chegue à linha de chegada.'
+      },
+      it: {
+        scene: 'Una perlina colorata che salta attraverso porte colorate che girano', tapGo: 'Tocca per iniziare.', hint: 'Tocca per saltare. Passa solo dalla parte con il colore e il segno della perlina.',
+        gateN: 'Porta {n} di {t}', bestN: 'Record: {n}', dailyTl: 'Percorso del giorno', newRun: 'Nuovo percorso',
+        wrong: 'Colore sbagliato!', finT: 'Traguardo!', missT: 'Colore sbagliato', gatesL: 'Porte', tries: 'Tentativi', kTap: 'Salto', kAgain: 'Nuovo percorso',
+        rules: 'Il percorso ha dodici porte e un traguardo. Ogni tocco fa saltare un po’ la perlina, poi cade. Una porta si attraversa solo dalla parte con lo stesso colore e segno (cerchio, triangolo, quadrato o rombo) della perlina; toccare un altro colore chiude il tentativo e rifai lo stesso percorso. I rombi colorati tra le porte cambiano il colore della perlina.',
+        tutTitle0: 'Tocca per saltare', tutText0: 'Tocca un punto qualsiasi dello schermo, o premi Spazio, e la perlina salta. Tra un tocco e l’altro scende piano.',
+        tutTitle1: 'Stesso colore', tutText1: 'Passi solo dalla parte della porta con il colore della perlina. Ogni colore ha anche il suo segno, quindi li distingui dalla forma.',
+        tutTitle2: 'Fino al traguardo', tutText2: 'I rombi colorati tra le porte cambiano il colore della perlina. Supera tutte le dodici porte e arriva al traguardo.'
+      },
+      el: {
+        scene: 'Μια χρωματιστή χάντρα πηδά μέσα από χρωματιστές πύλες που γυρίζουν', tapGo: 'Πάτα για να ξεκινήσεις.', hint: 'Πάτα για να πηδήξεις. Πέρνα μόνο από το τμήμα με το χρώμα και το σημάδι της χάντρας.',
+        gateN: 'Πύλη {n} από {t}', bestN: 'Ρεκόρ: {n}', dailyTl: 'Ημερήσια διαδρομή', newRun: 'Νέα διαδρομή',
+        wrong: 'Λάθος χρώμα!', finT: 'Τερμάτισες!', missT: 'Λάθος χρώμα', gatesL: 'Πύλες', tries: 'Προσπάθειες', kTap: 'Άλμα', kAgain: 'Νέα διαδρομή',
+        rules: 'Η διαδρομή έχει δώδεκα πύλες και μια γραμμή τερματισμού. Κάθε πάτημα κάνει τη χάντρα να πηδά λίγο και μετά πέφτει. Περνάς μια πύλη μόνο από το τμήμα με το ίδιο χρώμα και σημάδι (κύκλος, τρίγωνο, τετράγωνο ή ρόμβος) με τη χάντρα· αν αγγίξεις άλλο χρώμα, η προσπάθεια τελειώνει και ξαναπαίζεις την ίδια διαδρομή. Οι χρωματιστοί ρόμβοι ανάμεσα στις πύλες αλλάζουν το χρώμα της χάντρας.',
+        tutTitle0: 'Πάτα για να πηδήξεις', tutText0: 'Πάτα οπουδήποτε στην οθόνη ή πάτησε το Space, και η χάντρα πηδά. Ανάμεσα στα πατήματα κατεβαίνει αργά.',
+        tutTitle1: 'Ταίριαξε το χρώμα', tutText1: 'Περνάς μόνο από το τμήμα της πύλης με το χρώμα της χάντρας. Κάθε χρώμα έχει και το δικό του σημάδι, οπότε τα ξεχωρίζεις και από το σχήμα.',
+        tutTitle2: 'Ως τον τερματισμό', tutText2: 'Οι χρωματιστοί ρόμβοι ανάμεσα στις πύλες αλλάζουν το χρώμα της χάντρας. Πέρασε και τις δώδεκα πύλες και φτάσε στον τερματισμό.'
+      },
+      ca: {
+        scene: 'Una perla de colors que salta per portes de colors que giren', tapGo: 'Toca per començar.', hint: 'Toca per saltar. Passa només per la part amb el color i la marca de la perla.',
+        gateN: 'Porta {n} de {t}', bestN: 'Rècord: {n}', dailyTl: 'Recorregut diari', newRun: 'Recorregut nou',
+        wrong: 'Color equivocat!', finT: 'Has arribat!', missT: 'Color equivocat', gatesL: 'Portes', tries: 'Intents', kTap: 'Salt', kAgain: 'Recorregut nou',
+        rules: 'El recorregut té dotze portes i una línia d’arribada. Cada toc fa saltar la perla una mica i després cau. Només passes una porta per la part amb el mateix color i la mateixa marca (cercle, triangle, quadrat o rombe) que la perla; tocar un altre color acaba l’intent i repeteixes el mateix recorregut. Els rombes de colors entre les portes canvien el color de la perla.',
+        tutTitle0: 'Toca per saltar', tutText0: 'Toca en qualsevol lloc de la pantalla, o prem Espai, i la perla salta. Entre tocs baixa a poc a poc.',
+        tutTitle1: 'Fes coincidir el color', tutText1: 'Només passes per la part de la porta amb el color de la perla. Cada color té també la seva marca, així que els distingeixes per la forma.',
+        tutTitle2: 'Fins a l’arribada', tutText2: 'Els rombes de colors entre les portes canvien el color de la perla. Passa les dotze portes i arriba a la línia d’arribada.'
+      },
+      zh: {
+        scene: '一颗彩珠跳过旋转的彩色门', tapGo: '点一下开始。', hint: '点一下跳起。只能从与彩珠颜色和标记相同的部分穿过。',
+        gateN: '第 {n} 道门，共 {t} 道', bestN: '最佳：{n}', dailyTl: '每日赛道', newRun: '新赛道',
+        wrong: '颜色不对！', finT: '到达终点！', missT: '颜色不对', gatesL: '穿过的门', tries: '尝试次数', kTap: '跳', kAgain: '新赛道',
+        rules: '赛道有十二道门和一条终点线。每点一下，彩珠向上跳一小段，然后落下。只能从与彩珠颜色和标记（圆、三角、方块或菱形）相同的部分穿过门；碰到别的颜色本局结束，再玩同一条赛道。门之间的彩色菱形会改变彩珠的颜色。',
+        tutTitle0: '点一下就跳', tutText0: '点屏幕任何地方，或按空格键，彩珠就会向上跳。两次点击之间它会慢慢落下。',
+        tutTitle1: '颜色要一致', tutText1: '只能从门上与彩珠同色的部分穿过。每种颜色还有自己的标记，所以看形状也能分辨。',
+        tutTitle2: '冲向终点', tutText2: '门之间的彩色菱形会改变彩珠的颜色。穿过全部十二道门，到达终点线。'
+      },
+      de: {
+        scene: 'Eine bunte Perle hüpft durch sich drehende bunte Tore', tapGo: 'Tippe, um zu starten.', hint: 'Tippe zum Hüpfen. Geh nur durch einen Teil mit Farbe und Zeichen der Perle.',
+        gateN: 'Tor {n} von {t}', bestN: 'Bestwert: {n}', dailyTl: 'Strecke des Tages', newRun: 'Neue Strecke',
+        wrong: 'Falsche Farbe!', finT: 'Im Ziel!', missT: 'Falsche Farbe', gatesL: 'Tore', tries: 'Versuche', kTap: 'Hüpfen', kAgain: 'Neue Strecke',
+        rules: 'Die Strecke hat zwölf Tore und eine Ziellinie. Jedes Tippen lässt die Perle ein Stück hüpfen, dann fällt sie. Durch ein Tor geht es nur an einem Teil mit derselben Farbe und demselben Zeichen (Kreis, Dreieck, Quadrat oder Raute) wie die Perle; eine andere Farbe zu berühren beendet den Versuch, und du fährst dieselbe Strecke noch einmal. Die bunten Rauten zwischen den Toren ändern die Farbe der Perle.',
+        tutTitle0: 'Tippen zum Hüpfen', tutText0: 'Tippe irgendwo auf den Bildschirm oder drück die Leertaste, und die Perle hüpft nach oben. Zwischen zwei Tippern sinkt sie langsam.',
+        tutTitle1: 'Gleiche Farbe', tutText1: 'Du kommst nur durch den Teil des Tors mit der Farbe der Perle. Jede Farbe hat auch ihr eigenes Zeichen, du erkennst sie also an der Form.',
+        tutTitle2: 'Bis ins Ziel', tutText2: 'Die bunten Rauten zwischen den Toren ändern die Farbe der Perle. Schaff alle zwölf Tore bis zur Ziellinie.'
+      },
+      es: {
+        scene: 'Una cuenta de color que salta por puertas de colores que giran', tapGo: 'Toca para empezar.', hint: 'Toca para saltar. Pasa solo por la parte con el color y la marca de la cuenta.',
+        gateN: 'Puerta {n} de {t}', bestN: 'Mejor: {n}', dailyTl: 'Recorrido del día', newRun: 'Recorrido nuevo',
+        wrong: '¡Color equivocado!', finT: '¡Meta!', missT: 'Color equivocado', gatesL: 'Puertas', tries: 'Intentos', kTap: 'Salto', kAgain: 'Recorrido nuevo',
+        rules: 'El recorrido tiene doce puertas y una línea de meta. Cada toque hace saltar la cuenta un poco y luego cae. Solo pasas una puerta por la parte con el mismo color y la misma marca (círculo, triángulo, cuadrado o rombo) que la cuenta; tocar otro color termina el intento y repites el mismo recorrido. Los rombos de colores entre las puertas cambian el color de la cuenta.',
+        tutTitle0: 'Toca para saltar', tutText0: 'Toca en cualquier parte de la pantalla, o pulsa Espacio, y la cuenta salta. Entre toques baja despacio.',
+        tutTitle1: 'Iguala el color', tutText1: 'Solo pasas por la parte de la puerta con el color de la cuenta. Cada color tiene además su marca, así que los distingues por la forma.',
+        tutTitle2: 'Hasta la meta', tutText2: 'Los rombos de colores entre las puertas cambian el color de la cuenta. Pasa las doce puertas y llega a la meta.'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+
+  var S = null, raf = 0, last = 0, acc = 0, paused = false, waiting = true, ended = false, ending = false;
+  var tries = 0, startedAt = 0, seed = 0;
+  // drawing state: the floating word, bursts of sparks, the flash after a wrong colour
+  // and the pulse after a colour change
+  var pop = null, bits = [], hurt = 0, swapT = 0;
+
+  var cv = el('canvas', { class: 'bg-canvas', role: 'img', 'aria-label': C.t('scene') });
+  var box = el('div', { class: 'bg-box' }, [cv]);
+  var top = el('div', { class: 'bg-top ch-above' });
+  var status = el('div', { class: 'bg-status', role: 'status', 'aria-live': 'polite' });
+  var wrap = el('div', { class: 'bg-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [top, status])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('newRun'), onClick: function () { newRun(true); } });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------- runs */
+
+  // the daily course comes from the day, the same for everyone
+  function seedFor() {
+    if (dailyDate) return Math.floor(C.daily('beadgate', dailyDate).rng() * 4294967296);
+    return Math.floor(Math.random() * 4294967296);
+  }
+
+  // A run starts waiting for a tap, so nothing moves before the thumb is ready. A miss
+  // tries the same course again; "New course" (or a win) makes another one.
+  function newRun(fresh) {
+    // the "Wrong colour!" moment still owes its result: a new run now would put the dialog
+    // over itself and lose the finished score
+    if (ending) return;
+    if (fresh || !seed) { seed = seedFor(); tries = 0; }
+    S = E.newGame(seed);
+    tries++;
+    startedAt = C.now();
+    ended = false; waiting = true; last = 0; acc = 0;
+    pop = null; bits = []; hurt = 0; swapT = 0;
+    ctx.clearSave();
+    renderTop(); renderStatus();
+    draw();
+  }
+
+  function blocked() { return paused || waiting || document.hidden || !!document.querySelector('.ch-scrim'); }
+  function tick(now) {
+    raf = 0;
+    if (!S) return;
+    var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    var run = !blocked() && !ended;
+    if (run) {
+      // a fixed step, so a course plays the same on every screen
+      acc += dt;
+      var n = 0;
+      while (acc >= E.DT && n < 8) {
+        E.step(S); acc -= E.DT; n++;
+        events();
+        if (ended) break;
+      }
+      if (n >= 8) acc = 0;
+    }
+    if (!blocked() || ended) {
+      if (pop) { pop.t -= dt * 0.8; if (pop.t <= 0) pop = null; }
+      hurt = Math.max(0, hurt - dt * 1.5); swapT = Math.max(0, swapT - dt * 3);
+      bits = bits.filter(function (b) { b.t -= dt * 1.6; b.x += b.vx * dt; b.y += b.vy * dt; return b.t > 0; });
+    }
+    draw();
+    // the loop sleeps while the run waits; a tap or the app coming back wakes it
+    if (run || ((pop || bits.length || hurt || swapT) && !blocked())) raf = requestAnimationFrame(tick);
+  }
+  function kick() { if (!raf) { last = 0; raf = requestAnimationFrame(tick); } }
+
+  function hop() {
+    if (!S || ended || S.over) return;
+    if (document.querySelector('.ch-scrim')) return;
+    if (waiting) go();
+    if (blocked()) return;
+    E.tap(S);
+    events();
+  }
+
+  // the screen height of a world height: the view follows the bead upwards
+  function sy(y) { return VH - (y - S.cam); }
+
+  function burst(x, y, n, color) {
+    if (C.ui.reduceMotion()) return;
+    for (var k = 0; k < n; k++) { var a = k / n * Math.PI * 2; bits.push({ x: x, y: y, vx: Math.cos(a) * 46, vy: Math.sin(a) * 46, t: 1, c: color }); }
+  }
+
+  function events() {
+    var ev = E.drain(S);
+    for (var i = 0; i < ev.length; i++) {
+      var e = ev[i];
+      if (e.t === 'tap') {
+        C.audio.sfx('tap');
+      } else if (e.t === 'pass') {
+        C.audio.sfx('coin');
+        burst(BX, sy(S.y), 6, COLS[S.colour]);
+        if (e.n < E.N) ctx.save();
+      } else if (e.t === 'swap') {
+        C.audio.sfx('tap'); swapT = 1;
+        burst(BX, sy(S.y), 8, COLS[e.color]);
+      } else if (e.t === 'hit') {
+        ended = true; hurt = 1;
+        C.feedback('bad'); C.haptic('error');
+        pop = { text: C.t('wrong'), t: 1 };
+        ctx.clearSave();
+        endSoon();
+      } else if (e.t === 'win') {
+        ended = true;
+        C.audio.sfx('win'); C.feedback('good'); C.haptic('success');
+        pop = { text: C.t('finT'), t: 1.4 };
+        ctx.clearSave();
+        endSoon();
+      }
+    }
+    if (ev.length) renderTop();
+  }
+
+  function endSoon() {
+    ending = true;
+    setTimeout(finish, C.ui.reduceMotion() ? 300 : 1100);
+  }
+
+  function finish() {
+    ending = false;
+    var won = S.won, n = S.passed, note = null;
+    var coins = won ? 10 : Math.min(8, 1 + Math.floor(n / 2)), points = won ? 30 : 2 + n * 2;
+    var lines = [{ label: C.t('gatesL'), value: C.num(n) + ' / ' + C.num(E.N) }];
+    if (won) {
+      C.achievements.unlock('bdg-win');
+      if (tries === 1) C.achievements.unlock('bdg-first');
+    }
+    if (dailyDate) {
+      if (won) {
+        C.achievements.unlock('bdg-daily');
+        coins += 6; points += 20;
+        if (!C.stats.daily('beadgate', dailyDate, { label: C.t('gateN', { n: C.num(E.N), t: C.num(E.N) }), win: true, tries: tries })) { coins = Math.max(1, Math.round(coins * 0.2)); points = Math.max(1, Math.round(points * 0.2)); }
+      } else { coins = 1; points = 2; }
+      lines.push({ label: C.t('tries'), value: C.num(tries) });
+    } else {
+      if (C.stats.best('beadgate', 'gates', n) && n > 0) note = C.t('bestN', { n: C.num(n) });
+      lines.push({ label: C.t('best'), value: C.num(C.stats.getBest('beadgate', 'gates') || n) });
+      if (won) C.stats.best('beadgate', 'time', C.now() - startedAt, true);
+    }
+    ctx.finish({
+      won: won,
+      title: won ? C.t('finT') : C.t('missT'),
+      note: note, timeMs: C.now() - startedAt, coins: coins, points: points,
+      lines: lines,
+      shareText: C.shareHead(dailyDate) + '\n' + C.t('gateN', { n: C.num(n), t: C.num(E.N) }),
+      paint: function (g, w, h) { paintShare(g, w, h); },
+      againLabel: won && !dailyDate ? C.t('newRun') : undefined,
+      onAgain: dailyDate && won ? null : function () { newRun(won && !dailyDate); }
+    });
+  }
+
+  /* --------------------------------------------------------------- draw */
+
+  function dark() {
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark') return true;
+    if (t === 'light') return false;
+    return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+  function palette(dk) {
+    return dk ? {
+      sky0: '#1A1230', sky1: '#33204A', star: 'rgba(255,255,255,.18)', edge: 'rgba(0,0,0,.55)', mark: '#FFFFFF', markEdge: 'rgba(0,0,0,.6)',
+      base: '#3F2A57', text: 'rgba(250,244,252,.98)', shade: 'rgba(0,0,0,.6)', veil: 'rgba(12,8,24,.5)', fill: '#E58BD0', track: 'rgba(255,255,255,.16)', chk: '#F4EAF8', chk2: '#2A1B3D'
+    } : {
+      sky0: '#FBF1FA', sky1: '#E9D3EA', star: 'rgba(120,0,90,.12)', edge: 'rgba(40,0,30,.5)', mark: '#FFFFFF', markEdge: 'rgba(30,0,22,.65)',
+      base: '#C9A6C6', text: 'rgba(255,255,255,.98)', shade: 'rgba(50,10,40,.6)', veil: 'rgba(50,20,45,.3)', fill: ACCENT, track: 'rgba(0,0,0,.12)', chk: '#FFFFFF', chk2: '#3A1A33'
+    };
+  }
+
+  function rr(g, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    g.beginPath();
+    g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+  }
+
+  // the mark of each colour: circle, triangle, square, diamond
+  function glyph(g, P, k, x, y, s) {
+    g.beginPath();
+    if (k === 0) g.arc(x, y, s, 0, Math.PI * 2);
+    else if (k === 1) { g.moveTo(x, y - s * 1.15); g.lineTo(x + s * 1.05, y + s * 0.8); g.lineTo(x - s * 1.05, y + s * 0.8); g.closePath(); }
+    else if (k === 2) g.rect(x - s * 0.9, y - s * 0.9, s * 1.8, s * 1.8);
+    else { g.moveTo(x, y - s * 1.25); g.lineTo(x + s * 1.25, y); g.lineTo(x, y + s * 1.25); g.lineTo(x - s * 1.25, y); g.closePath(); }
+    g.lineWidth = 1.4; g.lineJoin = 'round'; g.strokeStyle = P.markEdge; g.stroke();
+    g.fillStyle = P.mark; g.fill();
+  }
+
+  function stars(g, P) {
+    g.fillStyle = P.star;
+    for (var i = 0; i < 22; i++) {
+      var x = (i * 71) % VW, wy = (i * 137) % 1000, y = ((VH - (wy - S.cam * 0.25) % 1000) % 1000 + 1000) % 1000 - 300;
+      if (y > -4 && y < VH + 4) { g.beginPath(); g.arc(x, y, 1.6 + (i % 3) * 0.7, 0, Math.PI * 2); g.fill(); }
+    }
+  }
+
+  function drawRing(g, P, gt, alpha) {
+    var cy = sy(gt.y), a0 = E.turn(gt, S.tick), k;
+    g.globalAlpha = alpha;
+    g.lineWidth = E.RING_T + 4; g.strokeStyle = P.edge;
+    g.beginPath(); g.arc(BX, cy, E.RING_R, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = E.RING_T;
+    for (k = 0; k < 4; k++) {
+      // the world turns counter-clockwise with y up, the canvas clockwise with y down
+      g.strokeStyle = COLS[gt.perm[k]];
+      g.beginPath(); g.arc(BX, cy, E.RING_R, -(a0 + (k + 1) * Math.PI / 2), -(a0 + k * Math.PI / 2)); g.stroke();
+    }
+    for (k = 0; k < 4; k++) for (var m = -1; m <= 1; m++) {
+      var a = a0 + (k + 0.5) * Math.PI / 2 + m * 0.42;
+      glyph(g, P, gt.perm[k], BX + Math.cos(a) * E.RING_R, cy - Math.sin(a) * E.RING_R, 3.3);
+    }
+    g.globalAlpha = 1;
+  }
+  function drawBar(g, P, gt, alpha) {
+    var cy = sy(gt.y), off = E.turn(gt, S.tick), SEG = E.SEG, h = E.BAR_T;
+    g.globalAlpha = alpha;
+    g.fillStyle = P.edge; g.fillRect(0, cy - h / 2 - 2, VW, h + 4);
+    var j0 = Math.floor((-SEG - off) / SEG), j1 = Math.ceil((VW - off) / SEG);
+    for (var j = j0; j <= j1; j++) {
+      var x = off + j * SEG, c = gt.perm[((j % 4) + 4) % 4];
+      g.fillStyle = COLS[c]; g.fillRect(x, cy - h / 2, SEG, h);
+      glyph(g, P, c, x + SEG / 2, cy, 3.3);
+    }
+    g.globalAlpha = 1;
+  }
+  function drawGate(g, P, gt, i) {
+    var cy = sy(gt.y);
+    if (cy < -100 || cy > VH + 100) return;
+    var alpha = i < S.passed ? 0.4 : 1;
+    if (gt.type === 'ring') drawRing(g, P, gt, alpha); else drawBar(g, P, gt, alpha);
+  }
+  function drawPick(g, P, p, i) {
+    if (i < S.taken) return;
+    var y = sy(p.y);
+    if (y < -20 || y > VH + 20) return;
+    var s = 11;
+    g.save(); g.translate(BX, y);
+    g.globalAlpha = 0.35 + 0.15 * Math.sin(S.tick / 12);
+    g.strokeStyle = COLS[p.color]; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, s + 6, 0, Math.PI * 2); g.stroke();
+    g.globalAlpha = 1;
+    g.rotate(Math.PI / 4);
+    g.fillStyle = COLS[p.color]; g.strokeStyle = P.mark; g.lineWidth = 2.5;
+    rr(g, -s * 0.72, -s * 0.72, s * 1.44, s * 1.44, 3); g.fill(); g.stroke();
+    g.restore();
+    glyph(g, P, p.color, BX, y, 3.6);
+  }
+  function drawFinish(g, P) {
+    var y = sy(S.course.finishY);
+    if (y < -20 || y > VH + 20) return;
+    var w = 15, i;
+    for (i = 0; i < Math.ceil(VW / w); i++) for (var r = 0; r < 2; r++) { g.fillStyle = (i + r) % 2 ? P.chk2 : P.chk; g.fillRect(i * w, y - w + r * w, w, w); }
+  }
+  function drawBead(g, P) {
+    var x = BX, y = sy(S.y), r = E.R + swapT * 3;
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(x + 1.5, y + 3, r, r * 0.9, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = COLS[S.colour]; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.lineWidth = 2.4; g.strokeStyle = P.mark; g.stroke();
+    glyph(g, P, S.colour, x, y, 3.6);
+    if (hurt > 0) { g.strokeStyle = P.mark; g.globalAlpha = hurt; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r + 8 * (1 - hurt) + 4, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; }
+    bits.forEach(function (b) { g.globalAlpha = Math.max(0, b.t); g.fillStyle = b.c; g.beginPath(); g.arc(b.x, b.y, 2.4, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; });
+  }
+
+  function font() { return getComputedStyle(document.body).fontFamily || 'sans-serif'; }
+  function label(g, P, text, y, size, alpha) {
+    g.globalAlpha = alpha;
+    // the canvas is laid out left to right for its coordinates; a Persian or Arabic sentence
+    // drawn that way gets its full stop at the wrong end
+    g.direction = document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr';
+    g.font = '800 ' + size + 'px ' + font(); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = P.shade; g.strokeText(text, VW / 2, y, VW - 16);
+    g.fillStyle = P.text; g.fillText(text, VW / 2, y, VW - 16);
+    g.globalAlpha = 1;
+  }
+
+  function scene(g, P) {
+    var grad = g.createLinearGradient(0, 0, 0, VH);
+    grad.addColorStop(0, P.sky0); grad.addColorStop(1, P.sky1);
+    g.fillStyle = grad; g.fillRect(0, 0, VW, VH);
+    stars(g, P);
+    // the start pad, which scrolls away under the first climb
+    var by = sy(0);
+    if (by < VH + 30) { g.fillStyle = P.base; g.fillRect(0, by, VW, 40); }
+    drawFinish(g, P);
+    S.course.gates.forEach(function (gt, i) { drawGate(g, P, gt, i); });
+    S.course.picks.forEach(function (p, i) { drawPick(g, P, p, i); });
+    drawBead(g, P);
+  }
+
+  function draw() {
+    if (!S) return;
+    var r = box.getBoundingClientRect(), W = Math.max(60, Math.round(r.width)), H = Math.max(100, Math.round(r.height));
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    // both sides: a new canvas is 300×150 (#359)
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    var g = cv.getContext('2d'), P = palette(dark()), k = Math.min(W / VW, H / VH);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.translate((W - VW * k) / 2, (H - VH * k) / 2); g.scale(k, k);
+    g.save();
+    rr(g, 0, 0, VW, VH, 14); g.clip();
+    scene(g, P);
+    // how far along the course the bead is
+    g.fillStyle = P.track; g.fillRect(0, 0, VW, 6);
+    g.fillStyle = P.fill; g.fillRect(0, 0, VW * Math.min(1, S.passed / E.N), 6);
+    if (waiting && !ended) {
+      g.fillStyle = P.veil; g.fillRect(0, 0, VW, VH);
+      // a finger mark under the bead says where to tap
+      g.strokeStyle = P.text; g.lineWidth = 3;
+      g.globalAlpha = 0.9; g.beginPath(); g.arc(VW / 2, VH * 0.62, 22, 0, Math.PI * 2); g.stroke();
+      g.globalAlpha = 0.3; g.fillStyle = P.text; g.beginPath(); g.arc(VW / 2, VH * 0.62, 22, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+      label(g, P, C.t('tapGo'), VH * 0.3, 22, 1);
+    }
+    if (pop) label(g, P, pop.text, VH * 0.4 - (1 - Math.min(1, pop.t)) * 10, 26, Math.max(0, Math.min(1, pop.t * 2)));
+    g.restore();
+  }
+
+  // the share card: the course as the run ended
+  function paintShare(g, w, h) {
+    var P = palette(dark());
+    g.fillStyle = P.sky1; g.fillRect(0, 0, w, h);
+    var k = Math.min(w / VW, h / VH);
+    g.save();
+    g.translate((w - VW * k) / 2, (h - VH * k) / 2); g.scale(k, k);
+    scene(g, P);
+    g.restore();
+  }
+
+  /* ----------------------------------------------------------------- ui */
+
+  function renderTop() {
+    top.innerHTML = '';
+    if (dailyDate) top.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('dailyTl') + ' — ' + C.num(dailyDate) })]));
+    if (!S) return;
+    top.appendChild(el('span', { class: 'ch-badge', text: C.t('gateN', { n: C.num(Math.min(E.N, S.passed + (S.won ? 0 : 1))), t: C.num(E.N) }) }));
+    if (!dailyDate) {
+      var best = C.stats.getBest('beadgate', 'gates');
+      if (best) top.appendChild(el('span', { class: 'ch-badge', text: C.t('bestN', { n: C.num(best) }) }));
+    }
+  }
+  function renderStatus() { status.textContent = waiting ? C.t('tapGo') : C.t('hint'); }
+  function go() { if (waiting) { waiting = false; last = 0; acc = 0; renderStatus(); kick(); } }
+
+  /* -------------------------------------------------------------- input */
+
+  // A tap anywhere in the game area hops; buttons and links keep their own taps
+  ctx.main.addEventListener('pointerdown', function (e) {
+    if (!S || (e.target.closest && e.target.closest('button, a, input, select'))) return;
+    if (e.button !== undefined && e.button > 0) return;
+    e.preventDefault();
+    C.audio.unlock();
+    hop();
+  });
+  ctx.main.addEventListener('contextmenu', function (e) { if (e.target === cv) e.preventDefault(); });
+  ctx.main.style.touchAction = 'none';
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || e.repeat) return;
+    if (e.target && e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'Enter' || C.keyIs(e, 'w')) { e.preventDefault(); hop(); }
+    else if (C.keyIs(e, 'r')) { e.preventDefault(); newRun(true); }
+  });
+  // a run waits while the app is away, and comes back waiting for a tap
+  C.onPause(function () { paused = true; if (S && !ended) waiting = true; ctx.save(); renderStatus(); draw(); });
+  C.onResume(function () { paused = false; draw(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { if (S && !ended) { waiting = true; renderStatus(); } } else draw(); });
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw); } catch (er) { /* old WebViews */ } }
+  // the words on the board use the app's font, which may arrive after the first frame
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); });
+
+  /* --------------------------------------------------------------- help */
+
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('rules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('Space / ↑ / Enter', C.t('kTap')), kb('R', C.t('kAgain'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // little pictures for the tutorial: the bead, a ring with its marks and a finish line
+  function bead(x, y, c, k) {
+    var mark = ['<circle cx="' + x + '" cy="' + y + '" r="3.4"/>', '<path d="M' + x + ' ' + (y - 4) + 'L' + (x + 4) + ' ' + (y + 3) + 'L' + (x - 4) + ' ' + (y + 3) + 'Z"/>',
+      '<rect x="' + (x - 3.2) + '" y="' + (y - 3.2) + '" width="6.4" height="6.4"/>', '<path d="M' + x + ' ' + (y - 4.5) + 'L' + (x + 4.5) + ' ' + y + 'L' + x + ' ' + (y + 4.5) + 'L' + (x - 4.5) + ' ' + y + 'Z"/>'][k];
+    return '<circle cx="' + x + '" cy="' + y + '" r="9" fill="' + COLS[c] + '" stroke="#fff" stroke-width="2.4"/><g fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width="1">' + mark + '</g>';
+  }
+  function tArt(kind) {
+    var bg = '<svg viewBox="0 0 200 120" width="100%" direction="ltr"><rect width="200" height="120" rx="10" fill="#F1DDF0"/>', s = bg;
+    function arc(cx, cy, r, a0, a1, c) {
+      var p = function (a) { return (cx + r * Math.cos(a)).toFixed(1) + ' ' + (cy + r * Math.sin(a)).toFixed(1); };
+      return '<path d="M' + p(a0) + 'A' + r + ' ' + r + ' 0 0 1 ' + p(a1) + '" fill="none" stroke="' + COLS[c] + '" stroke-width="10"/>';
+    }
+    if (kind === 0) {
+      s += bead(70, 72, 0, 0) + '<path d="M70 56 v-26" stroke="' + ACCENT + '" stroke-width="2.5" stroke-dasharray="4 3"/>' +
+        '<circle cx="140" cy="72" r="16" fill="' + ACCENT + '" fill-opacity=".22" stroke="' + ACCENT + '" stroke-width="3"/>' +
+        '<path d="M140 48 v-12 M126 54 l-8 -8 M154 54 l8 -8" stroke="' + ACCENT + '" stroke-width="3" stroke-linecap="round"/>';
+    } else if (kind === 1) {
+      var q = Math.PI / 2;
+      s += arc(100, 56, 40, 0, q, 3) + arc(100, 56, 40, q, 2 * q, 2) + arc(100, 56, 40, 2 * q, 3 * q, 0) + arc(100, 56, 40, 3 * q, 4 * q, 1) + bead(100, 104, 0, 0) +
+        '<path d="M100 92 v-14" stroke="' + ACCENT + '" stroke-width="2.5" stroke-dasharray="4 3"/>';
+    } else {
+      s += '<rect x="0" y="14" width="200" height="12" fill="#3A1A33"/><path d="M0 14h200v6H0z" fill="#fff" opacity=".0"/>' +
+        '<path d="M100 54 l10 10 l-10 10 l-10 -10 z" fill="' + COLS[2] + '" stroke="#fff" stroke-width="2.5"/>' + bead(100, 98, 0, 0) +
+        '<path d="M100 84 v-10" stroke="' + ACCENT + '" stroke-width="2.5" stroke-dasharray="4 3"/>';
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle0'), text: C.t('tutText0'), art: tArt(0) },
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: tArt(1) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: tArt(2) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // A run in progress is saved after every gate and when the app goes away; the daily
+  // course has its own slot
+  ctx.autosave(function () {
+    if (!S || S.over || ended) return { inProgress: false };
+    return { s: E.snapshot(S), tries: tries, daily: dailyDate || null, elapsed: C.now() - startedAt };
+  });
+  function resumeRun(sv) {
+    var R = E.restore(sv.s);
+    if (!R || R.over) return false;
+    S = R; seed = R.seed; tries = sv.tries || 1; startedAt = C.now() - (sv.elapsed || 0);
+    ended = false; waiting = true; last = 0; acc = 0; pop = null; bits = []; hurt = 0; swapT = 0;
+    renderTop(); renderStatus(); draw();
+    return true;
+  }
+  var saved = ctx.loadSave();
+  if (dailyDate) {
+    if (!(saved && saved.s && saved.daily === dailyDate && resumeRun(saved))) newRun(true);
+    if (C.stats.dailyDone('beadgate', dailyDate)) {
+      var rec = C.stats.dailyOf(dailyDate).beadgate;
+      C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+    }
+  } else if (!(saved && saved.s && !saved.daily && resumeRun(saved))) {
+    newRun(true);
+  }
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
