@@ -4181,7 +4181,7 @@ function testWayOutLook() {
   head('Way Out look');
   const page = fs.readFileSync(path.join(ROOT, 'www/games/wayout/index.html'), 'utf8');
   const icon = fs.readFileSync(path.join(ROOT, 'www/games/wayout/icon.svg'), 'utf8');
-  ok(/\.wo-head path \{[^}]*stroke: var\(--game\); stroke-width: [1-4]; stroke-linejoin: round;/.test(page), 'board heads have only slightly rounded corners (a stroke of at most 4)');
+  ok(/\.wo-head path \{[^}]*stroke: var\(--wo-c, var\(--game\)\); stroke-width: [1-4]; stroke-linejoin: round;/.test(page), 'board heads have only slightly rounded corners (a stroke of at most 4)');
   // A fully rounded, narrow head on a short straight arrow stopped reading as an arrow:
   // the head must be clearly wider than the 13-unit body and wider than it is long
   const tri = page.match(/var tri = 'M' \+ \(hx \+ dx \* (\d+)\)[^\n]*\(hx - dx \* (\d+) \+ px \* (\d+)\)/);
