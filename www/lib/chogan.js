@@ -4126,7 +4126,9 @@
   var backStack = [];
   Chogan.dismissTop = function () {
     var top = backStack[backStack.length - 1];
-    if (!top || !top.run) return false;
+    // #1596: no dialog, but the Menu key put the focus on the bar: Back returns to the game
+    if (!top) return !!(ui.menuBack && ui.menuBack());
+    if (!top.run) return false;
     top.run();
     return true;
   };
@@ -4240,9 +4242,66 @@
     backKeptAt = now;
     return false;
   };
+  // #1596 (Android TV): about half the games (Reversi, Go, Sudoku, Chess, Shogi, Maze, Darts…)
+  // move their own cursor with every arrow, so the arrows never reached the bar and a remote
+  // could not open the gear or the help. The remote's Menu key (key 'ContextMenu') takes the
+  // focus to the bar; until Menu, Back or a Down past the last control gives it back, the
+  // arrows walk the bar and the game's buttons and the game's cursor stays where it was.
+  var menuOn = false, menuFrom = null;
+  function menuLive() {
+    var at = document.activeElement;
+    if (!menuOn || !at || document.querySelector('.ch-scrim')) return false;
+    return Array.prototype.some.call(kbRoots(), function (r) { return r.contains(at); });
+  }
+  function menuLeave() {
+    var back = menuFrom, at = document.activeElement;
+    menuOn = false; menuFrom = null; kbOwned = null;
+    // a game that listens on its own focused board gets its focus back, the others the page
+    if (back && back !== at && document.documentElement.contains(back) && back.focus) back.focus();
+    else if (at && at.blur) at.blur();
+  }
+  ui.menuKey = function () {
+    if (document.querySelector('.ch-scrim')) return false;
+    if (menuLive()) { menuLeave(); return true; }
+    var page = ui.gameControls(kbRoots());
+    var bar = page.filter(function (n) { return !!n.closest('.ch-gamebar'); });
+    var to = bar[0] || page[0];
+    if (!to) return false;
+    var at = document.activeElement;
+    menuFrom = at && at !== document.body && !(at.closest && at.closest('.ch-gamebar')) ? at : null;
+    menuOn = true;
+    kbFocus(to);
+    return true;
+  };
+  // Android's hardware Back asks Chogan.dismissTop first: on the bar it returns to the game
+  ui.menuBack = function () {
+    if (!menuLive()) return false;
+    menuLeave();
+    return true;
+  };
   // In the capture phase, before any game: Pet Game swallows every key on its way down.
   global.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' && e.key !== 'Backspace' && !e.repeat) backKeptAt = 0;
+    var plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (e.key === 'ContextMenu' && plain && !e.shiftKey) {
+      if (e.repeat ? menuLive() : ui.menuKey()) { e.preventDefault(); e.stopImmediatePropagation(); }
+      return;
+    }
+    if ((e.key === 'Escape' || e.key === 'Backspace') && plain && !e.shiftKey && ui.menuBack()) {
+      backKeptAt = 0;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    // #1596: after the Menu key every arrow is the core's, whatever the game does with them
+    if (/^Arrow(Left|Right|Up|Down)$/.test(e.key) && plain && menuLive()) {
+      var from = document.activeElement, next = ui.gameStep(kbRoots(), from, e.key);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (next) kbFocus(next);
+      else if (e.key === 'ArrowDown') menuLeave();
+      return;
+    }
     // #1592: Breakout and Ping Pong steer with left and right, so an arrow that reached the
     // game bar could not move along it. No game has a cursor in the bar: while the keyboard is
     // there the arrows are the bar's, and down past the page's last control hands them back.
@@ -4273,6 +4332,8 @@
     kbOwned = null;
   }, true);
   global.addEventListener('pointerdown', function () { backKeptAt = 0; kbOwned = null; }, true);
+  // #1596: a touch ends the Menu key's walk too
+  global.addEventListener('pointerdown', function () { menuOn = false; menuFrom = null; }, true);
 
   ui.modal = function (o) {
     // #1446: Tile Tunes' tiles kept falling behind its settings window. A gear window pauses the
