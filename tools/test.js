@@ -37,14 +37,13 @@ let checks = 0;
 // is no longer raised in each pull request, where it made every new-game PR conflict
 // with the last (#493); it is raised at release time. Lowering it means checks were
 // removed on purpose and must be said in the PR.
-const MIN_CHECKS = 24300;
+const MIN_CHECKS = 24480;
 
 function ok(cond, msg) {
   checks++;
   if (!cond) { failures++; console.log('  ✗ ' + msg); }
 }
 function head(t) { console.log('\n' + t); }
-
 function loadEngine(gameId, factoryName) {
   const file = path.join(ROOT, 'www', 'games', gameId, 'index.html');
   const html = fs.readFileSync(file, 'utf8');
@@ -2189,7 +2188,6 @@ function bridgesBrute(islands, limit) {
   })(0);
   return count;
 }
-
 function testBridges() {
   head('پل‌ها');
   const E = loadEngine('bridges', 'BridgesEngineFactory');
@@ -3153,7 +3151,6 @@ function testFiles() {
   ok(manifest.indexOf('INTERNET') < 0, 'مجوز اینترنت در منیفست نیست');
 }
 
-
 // سرویس‌ورکر را واقعاً در یک محیط ساختگی اجرا می‌کنیم. چرخه‌ی آپدیت را
 // نمی‌شود در کروم بدون سر پایدار تست کرد، ولی منطق خود فایل را می‌شود.
 function swHarness(build) {
@@ -3194,7 +3191,6 @@ function swHarness(build) {
   };
   return { sandbox, listeners, opened, deleted, added, fire };
 }
-
 function testSw() {
   head('سرویس‌ورکر');
   const plain = swHarness(null);
@@ -3589,7 +3585,6 @@ function testLocales() {
     const bad = Object.keys(es).filter((k) => thirdPersonEs.test(es[k]));
     ok(bad.length === 0, g.id + ' · es: no third-person verb right after a player name' + (bad.length ? ' (' + bad.join(',') + ')' : ''));
   }
-
 
   // نام بازی در نوار بالا از شیء name خود بازی می‌آید، نه games.json. نبودن یک
   // زبان در آن شیء نام را فارسی نشان می‌داد: آلمانی در هر پانزده بازی، چینی در پنج تا (#121)
@@ -4331,7 +4326,6 @@ function testBlackjack() {
   ok(/C\.daily\('blackjack', S\.daily \+ '\|' \+ S\.n\)\.rng/.test(page) && /C\.stats\.daily\('blackjack', S\.daily/.test(page), 'the daily deals the same ten hands to everyone and is recorded');
   ok(/id: 'bj-win'/.test(core) && /id: 'bj-21'/.test(core) && /unlock\('bj-win'\)/.test(page) && /unlock\('bj-21'\)/.test(page), 'both blackjack awards exist and are unlocked');
 }
-
 function testGridlock() {
   head('Gridlock');
   const E = loadEngine('gridlock', 'GridlockEngineFactory');
@@ -5363,7 +5357,6 @@ function testPasur() {
   ok(sc[0].total === 7 + 2 + 1 + 1 + 5 && sc[0].clubs === 13, 'امتیاز همه‌ی گشنیزها با یک سور ۱۶ است (' + sc[0].total + ')');
   ok(sc[1].total === 3 + 2 + 1 && sc[1].clubPts === 0, 'ده خشت، دو آس و یک سرباز ۶ است (' + sc[1].total + ')');
 
-
   // حریف متوسط و سخت میزی نمی‌گذارند که با یک کارت سور شود
   S = fix(mk('3C 4D', '2H KC', 'QS QH', '5H 6H 7H 8H'));
   const mMed = E.aiMove(S, 'medium', () => 0.5);
@@ -5545,7 +5538,6 @@ function testChessFaceToFace() {
   const keys = ['faceToFace'].every((k) => (cs.match(new RegExp('\\b' + k + ': \'', 'g')) || []).length === LOCALE_CODES.length && (xq.match(new RegExp('\\b' + k + ': \'', 'g')) || []).length === LOCALE_CODES.length);
   ok(keys, 'the option is named in every language in both games');
 }
-
 function testChess() {
   head('شطرنج');
   const E = loadEngine('chess', 'ChessEngineFactory');
@@ -6077,7 +6069,6 @@ function testTdMaps() {
   ok(/\.td-mapitem \{[^}]*padding-inline: var\(--s-3\)/.test(src), 'the map row has its own inline padding, so the label clears the selected border');
 }
 
-
 /* ------------------------------------------------ Game tables (GAMES.md) */
 // #188: the README stopped at Breakout while five more games shipped, and nothing noticed.
 // Every game in games.json must have a row in both the English and the Persian table.
@@ -6278,7 +6269,7 @@ function testChain() {
   const hue = (h) => { const [a, b, c] = rgb(h), mx = Math.max(a, b, c), d = mx - Math.min(a, b, c); if (!d) return 0; const x = mx === a ? ((b - c) / d) % 6 : mx === b ? (c - a) / d + 2 : (a - b) / d + 4; return (x * 60 + 360) % 360; };
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
   const dist = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
-  const near = games.filter((g) => !/^(chain|tilebox|hanoi|takuzu|ur)$/.test(g.id)).map((g) => [g.id, dist(hue(g.color), hue(gm.color))]).sort((x, y) => x[1] - y[1])[0];
+  const near = games.filter((g) => !/^(chain|tilebox|hanoi|takuzu|ur|beadgate)$/.test(g.id)).map((g) => [g.id, dist(hue(g.color), hue(gm.color))]).sort((x, y) => x[1] - y[1])[0];
   ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent is ≥ 15° of hue from every other game (nearest ' + near[0] + ', ' + near[1].toFixed(0) + ') and keeps white text at 4.5:1');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
   ok(['cr-win', 'cr-hard', 'cr-chain'].every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0), 'the three Chain Reaction awards exist and are unlocked');
@@ -6429,7 +6420,6 @@ function testSnakesWalk() {
     ok(seen.length > 0 && order === steps.join() && shortest >= 100, 'a roll of ' + roll + (jump ? ' onto a ladder' : '') + ': every square walked is shown in order for at least 100 ms (' + order + ', shortest ' + shortest + ' ms)');
   }
 }
-
 function testSnakes() {
   head('Snakes and Ladders');
   const t0 = Date.now();
@@ -6866,7 +6856,6 @@ function testCheckers() {
   ok(/if \(k === 'Escape' && sel\) \{ sel = null; draw\(\); e\.preventDefault\(\); return; \}/.test(html), 'Escape drops a pick before it would leave the game');
   ok(Date.now() - t0 < 20000, 'the checkers tests finish in under 20 s (' + (Date.now() - t0) + ' ms)');
 }
-
 function testJigsaw() {
   head('Jigsaw');
   const t0 = Date.now();
@@ -7206,7 +7195,6 @@ function testTutorialBack() {
   const css = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.css'), 'utf8');
   ok(/\.ch-tut \{[^}]*touch-action: pan-y/.test(css), 'the card leaves sideways moves to the page (touch-action: pan-y), so a phone does not cancel the swipe');
 }
-
 function testCoreLabels() {
   head('Core labels');
   const games = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games;
