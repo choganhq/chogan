@@ -76,7 +76,7 @@ HTML
 
 python3 -m http.server "$PORT" -d www --bind 127.0.0.1 >/dev/null 2>&1 &
 SRV=$!
-cleanup() { kill $SRV 2>/dev/null || true; rm -f www/_shot.html www/_feature.html; }
+cleanup() { kill $SRV 2>/dev/null || true; rm -f www/_shot.html www/_feature.html www/_tvbanner.html; }
 trap cleanup EXIT
 sleep 1
 
@@ -151,4 +151,34 @@ mkdir -p fastlane/metadata/android/en-US/images
   --window-size=1024,500 --screenshot="fastlane/metadata/android/en-US/images/featureGraphic.png" \
   "http://127.0.0.1:$PORT/_feature.html" >/dev/null 2>&1
 echo "  en-US/images/featureGraphic.png"
+
+# Android TV listing (#1585): Play wants a 1280x720 banner and at least one 16:9 TV
+# screenshot (1920x1080) in every listing before the TV form factor can be opted into.
+cat > www/_tvbanner.html <<'HTML'
+<!doctype html><meta charset=utf-8><title>tv</title>
+<link rel="stylesheet" href="lib/chogan.css">
+<style>
+  html, body { margin: 0; width: 1280px; height: 720px; overflow: hidden; }
+  body { background: linear-gradient(135deg, #FBF6EF 0%, #F6E3D6 100%); font-family: Vazirmatn, system-ui, sans-serif;
+    display: flex; align-items: center; justify-content: center; gap: 64px; box-sizing: border-box; }
+  .logo { width: 260px; height: 260px; border-radius: 60px; box-shadow: 0 16px 40px rgba(120, 70, 40, .2); }
+  h1 { margin: 0; font-size: 120px; line-height: 1; color: #2B2622; letter-spacing: -2px; }
+  h1 span { display: block; font-size: 84px; margin-top: 10px; color: #E07A5F; }
+  p { margin: 22px 0 0; font-size: 34px; color: #5C524A; }
+</style>
+<img class="logo" src="icon-512.png" alt="">
+<div><h1>Chogan<span>چوگان</span></h1><p>Short, finishable games. Free, offline, no ads.</p></div>
+HTML
+"$CHROME" "${QUIET[@]}" --headless --disable-gpu --no-sandbox --hide-scrollbars --virtual-time-budget=5000 \
+  --window-size=1280,720 --screenshot="$OUT/tvBanner.png" "http://127.0.0.1:$PORT/_tvbanner.html" >/dev/null 2>&1
+for lang in $LANGS; do
+  mkdir -p "$OUT/tv-$lang"
+  "$CHROME" "${QUIET[@]}" --headless --disable-gpu --no-sandbox --hide-scrollbars --force-prefers-reduced-motion \
+    --virtual-time-budget=8000 --window-size=1920,1080 --force-device-scale-factor=1 \
+    --screenshot="$OUT/tv-$lang/1.png" "http://127.0.0.1:$PORT/_shot.html?theme=dark&lang=$lang&to=index.html" >/dev/null 2>&1
+  d=fastlane/metadata/android/$(case $lang in en) echo en-US;; zh) echo zh-CN;; de) echo de-DE;; es) echo es-ES;; pl) echo pl-PL;; fr) echo fr-FR;; hi) echo hi-IN;; ru) echo ru-RU;; pt) echo pt-BR;; it) echo it-IT;; el) echo el-GR;; *) echo "$lang";; esac)/images
+  mkdir -p "$d/tvScreenshots" && rm -f "$d/tvScreenshots"/*.png && cp "$OUT/tv-$lang/1.png" "$d/tvScreenshots/1.png"
+  cp "$OUT/tvBanner.png" "$d/tvBanner.png"
+  echo "  $lang TV banner and screenshot"
+done
 echo "Screenshots taken per language and placed in the metadata"

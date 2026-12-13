@@ -111,8 +111,8 @@ print(json.dumps({'language': sys.argv[2], 'title': t, 'shortDescription': s, 'f
 PY
     call PUT "$BASE/edits/$EDIT/listings/$lang" -H 'Content-Type: application/json; charset=utf-8' --data-binary "@$WORK/listing.json" >/dev/null
     n=0
-    for type in icon featureGraphic phoneScreenshots; do
-      if [ "$type" = phoneScreenshots ]; then files=("$d"images/phoneScreenshots/*.png); else files=("$d"images/$type.png); fi
+    for type in icon featureGraphic tvBanner phoneScreenshots tvScreenshots; do
+      if [ "$type" = phoneScreenshots ] || [ "$type" = tvScreenshots ]; then files=("$d"images/$type/*.png); else files=("$d"images/$type.png); fi
       [ -e "${files[0]}" ] || continue
       call DELETE "$BASE/edits/$EDIT/listings/$lang/$type" >/dev/null
       for f in "${files[@]}"; do
