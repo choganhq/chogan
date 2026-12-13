@@ -12641,38 +12641,16 @@ function testKeyboardNav() {
   ok(cardLine.length > 0, 'game card class line found in the menu');
   ok(/tabindex: '0'/.test(cardLine) && /ch-kbnav/.test(cardLine), 'game cards take keyboard focus and join arrow navigation');
 
-  const at = menu.indexOf('function kbStep(from, key) {');
-  ok(at > 0, 'kbStep found in the menu');
-  let depth = 0, end = at;
-  for (let i = menu.indexOf('{', at); at > 0 && i < menu.length; i++) {
-    if (menu[i] === '{') depth++;
-    else if (menu[i] === '}' && --depth === 0) { end = i + 1; break; }
-  }
-  // A two-column grid of 100x80 cards, plus a wide hero above it
-  const box = (name, left, top, w, h) => ({ name, getBoundingClientRect: () => ({ left, top, width: w, height: h }) });
-  const hero = box('hero', 0, 0, 210, 60);
-  const a = box('a', 0, 100, 100, 80), b = box('b', 110, 100, 100, 80);
-  const c = box('c', 0, 190, 100, 80), d = box('d', 110, 190, 100, 80);
-  const all = [hero, a, b, c, d];
-  const app = { querySelectorAll: () => all };
-  let kbStep = () => undefined;
-  try { if (at > 0) kbStep = vm.runInNewContext('(function (app) { ' + menu.slice(at, end) + ' return kbStep; })', {})(app); }
-  catch (e) { ok(false, 'kbStep did not run: ' + e.message); }
-  const name = (n) => (n ? n.name : 'none');
-  ok(name(kbStep(a, 'ArrowRight')) === 'b', 'right from the first card is its row neighbour');
-  ok(name(kbStep(b, 'ArrowLeft')) === 'a', 'left goes back along the row');
-  ok(name(kbStep(a, 'ArrowDown')) === 'c', 'down stays in the same column');
-  ok(name(kbStep(d, 'ArrowUp')) === 'b', 'up stays in the same column');
-  ok(name(kbStep(a, 'ArrowUp')) === 'hero', 'up from the top row reaches the daily card');
-  ok(name(kbStep(c, 'ArrowDown')) === 'none', 'down from the last row stays put');
+  // the menu's kbStep (arrows over the cards) is checked in tools/tests/tvfocus.js since #1592
 
   // Escape and Backspace leave a game only if no game listener used the key
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
   const backAt = core.indexOf("if (e.key !== 'Escape' && e.key !== 'Backspace') return;");
   ok(backAt >= 0, 'the game bar listens for Escape and Backspace');
   const back = backAt >= 0 ? core.slice(backAt) : '';
-  ok(/if \(!e\.defaultPrevented && !document\.querySelector\('\.ch-scrim'\)\) backBtn\.click\(\);/.test(back.slice(0, 900)),
-    'it goes back only when the key was not consumed and no dialog is open');
+  // #1593: a kept key leaves on the second press (ui.backAgain, tools/tests/tvfocus.js)
+  ok(/\.ch-scrim'\)\) \{ ui\.backAgain\(false\); return; \}[\s\S]*if \(ui\.backAgain\(e\.defaultPrevented, Date\.now\(\)\)\) backBtn\.click\(\);/.test(back.slice(0, 900)),
+    'it goes back only when no dialog is open, and a consumed key only on a second press');
   // Every game that gives Escape or Backspace a meaning must consume it, or the
   // same press would also leave the game
   const games = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games;

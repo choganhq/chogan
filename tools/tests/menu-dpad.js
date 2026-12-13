@@ -16,11 +16,19 @@ module.exports = function (T) {
 
     const box = (name, left, top, w, h) => ({ name, disabled: false, getClientRects: () => [1],
       getBoundingClientRect: () => ({ left, top, width: w, height: h, right: left + w, bottom: top + h }) });
+    // the step itself is the core's ui.kbStep since #1592, shared with the games
+    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const stepAt = core.indexOf('  ui.kbStep = function');
+    const stepSrc = stepAt < 0 ? '' : core.slice(stepAt, core.indexOf('\n  };\n', stepAt) + 6);
+    ok(stepSrc.length > 0 && /return C\.ui\.kbStep\(from, key, nodes \|\| app\.querySelectorAll\('\.ch-kbnav'\)\);/.test(src),
+      'the menu steps with the core\'s ui.kbStep');
+    const C = { ui: {} };
+    try { vm.runInNewContext(stepSrc, { ui: C.ui }); } catch (e) { ok(false, 'ui.kbStep runs: ' + e.message); }
     const run = (page, tabs) => {
       const app = { querySelectorAll: () => page };
       const navIn = { querySelectorAll: () => tabs, contains: (n) => tabs.indexOf(n) >= 0 };
       try {
-        return vm.runInNewContext('(function (app, navIn, window) { ' + src + ' return kbMove; })', {})(app, navIn, { innerHeight: 700 });
+        return vm.runInNewContext('(function (app, navIn, window, C) { ' + src + ' return kbMove; })', {})(app, navIn, { innerHeight: 700 }, C);
       } catch (e) { return () => ({ name: 'threw ' + e.message }); }
     };
     const name = (n) => (n ? n.name : 'none');
