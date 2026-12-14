@@ -138,20 +138,21 @@ function WayOutEngineFactory() {
   // Greedy removal from the current position, lowest free index first. Removing an
   // arrow never blocks another, so this empties every solvable board in any order.
   function walk(S) {
-    var gone = S.gone.slice(), order = [];
-    var T = { w: S.w, h: S.h, hole: S.hole, arrows: S.arrows, gone: gone };
-    for (;;) {
-      var g = grid(T), first = -1, n = 0;
-      for (var i = 0; i < S.arrows.length; i++) {
-        if (gone[i]) continue;
-        n++;
-        if (first < 0 && blockerIn(T, g, i) < 0) first = i;
-      }
-      if (!n) return order;
-      if (first < 0) return null;
-      order.push(first);
-      gone[first] = true;
+    var gone = S.gone.slice(), order = [], g = grid(S), rays = [], n = 0, i;
+    for (i = 0; i < S.arrows.length; i++) if (!gone[i]) { n++; rays[i] = ray(S, i); }
+    // one grid, emptied arrow by arrow: building it anew for every exit was slow on deep boards (#1626)
+    function clear(a) {
+      for (var k = 0; k < rays[a].length; k++) { var b = g[rays[a][k]]; if (b >= 0 && b !== a) return false; }
+      return true;
     }
+    while (n) {
+      for (i = 0; i < S.arrows.length && (gone[i] || !clear(i)); i++);
+      if (i === S.arrows.length) return null;
+      order.push(i);
+      gone[i] = true; n--;
+      for (var j = 0; j < S.arrows[i].c.length; j++) g[S.arrows[i].c[j]] = -1;
+    }
+    return order;
   }
 
   function make(w, h, hole, arrows, level) {
@@ -327,12 +328,24 @@ function WayOutEngineFactory() {
   // placed: a new arrow goes after every arrow its own way out crosses and before every
   // arrow whose way out crosses its cells, so the order always empties the board.
   function build(w, h, hole, P, turn, rnd) {
-    var n = w * h, occ = [], rc = [], play = [], arrows = [], order = [], pos = [], k;
+    var n = w * h, occ = new Int32Array(n), rc = [], play = new Uint8Array(n), arrows = [], order = [], pos = [], k;
+    // This function is where a deep level spends its time (#1626): the helpers below reuse
+    // buffers and locals instead of allocating. None of it may change the order of rnd() calls,
+    // or every saved level and daily board would come out different.
+    // Math is copied into locals: a global lookup is costly where the tests run the engine.
+    var floor = Math.floor, pow = Math.pow, lines = [], mark = new Int32Array(n), stamp = 0, tries = [0, 0, 0];
+    // the pull of each direction by the length of its way out
+    var pull = [], ws = [0, 0, 0, 0], side4 = Math.max(w, h);
+    for (k = 0; k < side4; k++) pull.push(Math.exp(P.lean * k / side4));
     var minLen = P.minLen, maxLen = Math.max(minLen + 2, Math.min(15, Math.round((w + h) / 2)));
-    for (k = 0; k < n; k++) { occ.push(-1); rc.push([]); play.push(!hole || !hole[k]); }
+    for (k = 0; k < n; k++) { occ[k] = -1; rc.push([]); play[k] = !hole || !hole[k] ? 1 : 0; }
 
+    // kept once computed: the holes do not move during an attempt
     function line(head, d) {
-      var x = head % w, y = (head - x) / w, out = [];
+      var key = head * 4 + d, out = lines[key];
+      if (out) return out;
+      var x = head % w, y = (head - x) / w;
+      out = lines[key] = [];
       for (;;) {
         x += DX[d]; y += DY[d];
         if (x < 0 || y < 0 || x >= w || y >= h) return out;
@@ -358,38 +371,46 @@ function WayOutEngineFactory() {
 
     function place(head, d, len, turnP) {
       if (!play[head] || occ[head] >= 0) return -1;
-      var own = line(head, d), onLine = {}, seen = {}, i;
-      for (i = 0; i < own.length; i++) onLine[own[i]] = 1;
+      var own = line(head, d), i, j;
+      // a cell carrying this call's stamp is on the way out or already in the body
+      stamp++;
+      for (i = 0; i < own.length; i++) mark[own[i]] = stamp;
       var cells = [head], g = (d + 2) % 4, x = head % w, y = (head - x) / w, turned = false;
-      seen[head] = 1;
+      mark[head] = stamp;
       // the body grows away from the exit; a turn halves the chance of the next one
       while (cells.length < len) {
-        var side = rnd() < 0.5 ? 1 : 3, tries;
-        if (cells.length === 1) tries = [g];
-        else if (rnd() < (turned ? turnP / 2 : turnP)) tries = [(g + side) % 4, (g + 4 - side) % 4, g];
-        else tries = [g, (g + side) % 4, (g + 4 - side) % 4];
+        var side = rnd() < 0.5 ? 1 : 3, count = 3;
+        if (cells.length === 1) { tries[0] = g; count = 1; }
+        else if (rnd() < (turned ? turnP / 2 : turnP)) { tries[0] = (g + side) % 4; tries[1] = (g + 4 - side) % 4; tries[2] = g; }
+        else { tries[0] = g; tries[1] = (g + side) % 4; tries[2] = (g + 4 - side) % 4; }
         var moved = false;
-        for (i = 0; i < tries.length && !moved; i++) {
-          var c = at(x + DX[tries[i]], y + DY[tries[i]]);
-          if (c < 0 || !play[c] || occ[c] >= 0 || seen[c] || onLine[c]) continue;
-          turned = tries[i] !== g; g = tries[i];
-          x += DX[g]; y += DY[g];
-          cells.push(c); seen[c] = 1; moved = true;
+        for (i = 0; i < count && !moved; i++) {
+          var t = tries[i], nx = x + DX[t], ny = y + DY[t];
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          var c = ny * w + nx;
+          if (!play[c] || occ[c] >= 0 || mark[c] === stamp) continue;
+          turned = t !== g; g = t; x = nx; y = ny;
+          cells.push(c); mark[c] = stamp; moved = true;
         }
         if (!moved) break;
       }
       if (cells.length < minLen) return -1;
       var lo = -1, hi = order.length;
-      for (i = 0; i < own.length; i++) if (occ[own[i]] >= 0) lo = Math.max(lo, pos[occ[own[i]]]);
-      for (i = 0; i < cells.length; i++) rc[cells[i]].forEach(function (b) { hi = Math.min(hi, pos[b]); });
+      for (i = 0; i < own.length; i++) { var o = occ[own[i]]; if (o >= 0 && pos[o] > lo) lo = pos[o]; }
+      for (i = 0; i < cells.length; i++) {
+        var over = rc[cells[i]];
+        for (j = 0; j < over.length; j++) if (pos[over[j]] < hi) hi = pos[over[j]];
+      }
       if (lo >= hi) return -1;
       var idx = arrows.length;
       arrows.push({ d: d, c: cells });
       if (!own.length && !bent(arrows[idx]) && runAt(head, d) >= 3) { arrows.pop(); return -1; }
-      cells.forEach(function (c) { occ[c] = idx; });
-      own.forEach(function (c) { rc[c].push(idx); });
-      order.splice(lo + 1 + Math.floor(rnd() * (hi - lo)), 0, idx);
-      for (i = 0; i < order.length; i++) pos[order[i]] = i;
+      for (i = 0; i < cells.length; i++) occ[cells[i]] = idx;
+      for (i = 0; i < own.length; i++) rc[own[i]].push(idx);
+      var slot = lo + 1 + floor(rnd() * (hi - lo));
+      order.splice(slot, 0, idx);
+      // nothing before the slot moved
+      for (i = slot; i < order.length; i++) pos[order[i]] = i;
       return idx;
     }
 
@@ -410,19 +431,30 @@ function WayOutEngineFactory() {
     }
 
     function dirFor(head) {
-      var x = head % w, y = (head - x) / w, ws = [], sum = 0, d;
+      var x = head % w, y = (head - x) / w, sum = 0, d;
       for (d = 0; d < 4; d++) {
-        var b = at(x - DX[d], y - DY[d]), reach = [y, w - 1 - x, h - 1 - y, x][d];
-        var wt = b >= 0 && play[b] && occ[b] < 0 ? Math.exp(P.lean * reach / Math.max(w, h)) : 0;
-        ws.push(wt); sum += wt;
+        var b = at(x - DX[d], y - DY[d]), reach = d === 0 ? y : (d === 1 ? w - 1 - x : (d === 2 ? h - 1 - y : x));
+        var wt = b >= 0 && play[b] && occ[b] < 0 ? pull[reach] : 0;
+        ws[d] = wt; sum += wt;
       }
       if (!sum) return -1;
       var r = rnd() * sum;
       for (d = 0; d < 4; d++) { r -= ws[d]; if (r < 0 && ws[d]) return d; }
       return ws[3] ? 3 : (ws[2] ? 2 : (ws[1] ? 1 : 0));
     }
-    function lenFor() { return minLen + Math.floor(Math.pow(rnd(), 1.6) * (maxLen - minLen + 1)); }
+    function lenFor() { return minLen + floor(pow(rnd(), 1.6) * (maxLen - minLen + 1)); }
     function freeCells() { var out = []; for (var c = 0; c < n; c++) if (play[c] && occ[c] < 0) out.push(c); return out; }
+
+    // Cells only ever fill up, so the list of free ones (kept in board order, which the random
+    // head is drawn from) loses the new arrow's cells instead of being read off the board again.
+    function take(idx) {
+      var cs = arrows[idx].c;
+      for (var i = 0; i < cs.length; i++) {
+        var lo = 0, hi = free.length;
+        while (lo < hi) { var mid = (lo + hi) >> 1; if (free[mid] < cs[i]) lo = mid + 1; else hi = mid; }
+        free.splice(lo, 1);
+      }
+    }
 
     var last = -1, links = 0, budget = n * 4, free = freeCells();
     while (free.length && budget-- > 0) {
@@ -439,10 +471,10 @@ function WayOutEngineFactory() {
         head = free[Math.floor(rnd() * free.length)];
         d = dirFor(head);
         last = -1; links = 0;
-        if (d < 0) { free = freeCells(); continue; }
+        if (d < 0) continue;
       }
       var idx = place(head, d, lenFor(), turn);
-      if (idx >= 0) { last = idx; links++; free = freeCells(); }
+      if (idx >= 0) { last = idx; links++; take(idx); }
       else if (last >= 0) links = P.chainMax;
     }
 

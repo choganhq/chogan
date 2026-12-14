@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const crypto = require('crypto');
 const os = require('os');
 const { spawnSync, spawn } = require('child_process');
 const { Worker, isMainThread, workerData } = require('worker_threads');
@@ -4174,6 +4175,14 @@ function testWayOutPromises() {
   ok(fallback === 0 && slow === 0, 'no level up to 300 needs the fallback board or more than 60 ms (500 ms past level 40) (' + fallback + ' fallbacks, ' + slow + ' slow)');
   const a = E.generate(20, rng(20261017)), b = E.generate(20, rng(20261017));
   ok(JSON.stringify(a) === JSON.stringify(b), 'the daily board (level 20 from the day\'s seed) is the same on every device');
+  // #1626 made deep levels faster; a faster generator must still draw the very same boards.
+  // [level, seed, hash of size, holes, arrows and removal order], recorded before that change.
+  const pins = [[45, 5895, '8ee449770592aebc'], [48, 6288, '0d2c45aa7adfe057'], [80, 10480, 'f56153d6d635d6c3'], [100, 13107, 'e2c539ae2dffb19f'], [150, 19657, '58b5d57b9ae87d3a'], [213, 27910, '34b4d43d141befb4'], [300, 39300, 'ce43c3f6e2359895']];
+  const moved = pins.filter(([lv, seed, want]) => {
+    const S = E.generate(lv, rng(seed));
+    return crypto.createHash('sha256').update(JSON.stringify([S.w, S.h, S.hole, S.arrows, S.order])).digest('hex').slice(0, 16) !== want;
+  }).map(([lv]) => lv);
+  ok(pins.length === 7 && !moved.length, 'deep levels keep their boards, cell for cell (changed: ' + (moved.join(' ') || 'none') + ')');
 }
 
 // Owner feedback (#229): the heads had sharp corners and the accent was a loud magenta
