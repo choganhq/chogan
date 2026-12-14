@@ -144,6 +144,11 @@ module.exports = function (T) {
       return !/\n\s+seasonLooks: '[^']+',/.test(block);
     }).map((s) => s.c);
     ok(!missing.length, 'seasonLooks is in all ' + LOCALE_CODES.length + ' languages' + (missing.length ? '; missing: ' + missing.join(', ') : ''));
+    // #1669: the Daily Challenge card on the menu can be switched off in Profile
+    ok(/\n\s+dailyBanner: true,/.test(core), 'the daily card is shown by default');
+    ok(/settings\.dailyBanner !== false\) page\.appendChild\(hero\)/.test(html), 'the menu skips the daily card when the switch is off');
+    ok(/label: C\.t\('dailyBanner'\), get: function \(\) \{ return s\.dailyBanner !== false; \}/.test(html), 'Profile has the daily card switch');
+    ok(html.split("\n      dailyBanner: '").length - 1 === LOCALE_CODES.length, 'dailyBanner is in all ' + LOCALE_CODES.length + ' languages');
     // the decoration never takes a tap, never runs under reduced motion and never breaks the menu
     ok(/\.ch-sz-canvas \{[^}]*pointer-events: none/.test(src) && /\.ch-sz-wrap \{[^}]*pointer-events: none/.test(src), 'the canvas and band take no pointer events');
     ok(/if \(!P \|\| reduce\(\) \|\| run\) return;/.test(src), 'no particles under reduced motion');
