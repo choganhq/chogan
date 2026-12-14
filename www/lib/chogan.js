@@ -5827,6 +5827,9 @@
         if (!saveFn) return;
         var s = null;
         try { s = saveFn(); } catch (e) { s = null; }
+        // a game with a second mode that saves itself answers { keep: true }: the slot, which
+        // holds the first mode's half-played board, must not be emptied or overwritten (#1612)
+        if (s && s.keep) { if (s.inProgress) hideResultBtn(); return; }
         if (s && s.inProgress !== false) {
           store.set(slot, Object.assign({ inProgress: true, at: Date.now() }, s));
           hideResultBtn(); // دور تازه شروع شده، دکمه‌ی نتیجه‌ی قبلی دیگر معنی ندارد
@@ -5856,7 +5859,8 @@
           points: o.points || 0,
           coins: o.coins || 0
         });
-        ctx.clearSave();
+        // keepSave: the finished game was not the one in the slot (#1612)
+        if (!o.keepSave) ctx.clearSave();
         if (o.won) { audioApi.sfx('win'); Chogan.haptic('win'); ui.confetti(); }
         else { audioApi.sfx('lose'); Chogan.haptic('error'); }
 
