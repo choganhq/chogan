@@ -71,7 +71,7 @@ module.exports = function (T) {
       const pads = []; for (let v = 1; v <= 9; v++) pads.push({ v, colours: false, btn: { attrs: {}, setAttribute(k, x) { this.attrs[k] = x; }, removeAttribute(k) { delete this.attrs[k]; } }, left: {}, lab: { innerHTML: '', kids: [], textContent: '', appendChild(k) { this.kids.push(k); return k; } } });
       const el = (tag, a) => ({ tag, cls: (a && a.class) || '', text: (a && a.text) || '', innerHTML: '', kids: [], appendChild(k) { this.kids.push(k); return k; } });
       const S = { grid, solution: p.solution, notes, struck: notes.map(() => []), hinted: {}, puzzle: p.puzzle, mistakes: 0 };
-      const box = { E, el, cells, pads, selected: -1, Math, Object, document: { createTextNode: (t) => ({ text: t }) }, S, prefs: { highlight: 'peers', showErrors: false, colours }, C: { num: String }, ctx: { setStat() {} }, hintBtn: {}, cageHtml: [], isKiller: () => false };
+      const box = { E, el, cells, pads, selected: -1, Math, Object, document: { createTextNode: (t) => ({ text: t }) }, S, prefs: { highlight: 'peers', showErrors: false, colours }, C: { num: String }, ctx: { setStat() {} }, mistakesBox: {}, hintBtn: {}, cageHtml: [], isKiller: () => false };
       vm.createContext(box);
       vm.runInContext(srcs.join('') + [html.match(/\n  var TOKENS = \[[\s\S]*?\n  \];\n/)[0], html.match(/\n  var TOKEN_SHAPES = \{[\s\S]*?\n  \};\n/)[0]].join('') + '\npaint();', box);
       return { S, cells, pads, e0, solved: E.solve(p.puzzle), puzzle: p.puzzle };
