@@ -58,8 +58,29 @@ module.exports = function (T) {
     ok(order === '0123' && /keyHint === 'arrow' \? \['←', '↓', '↑', '→'\]/.test(html), 'turned, each row shows the arrow that plays it');
 
     // strings
-    const blocks = html.match(/ttFirst: '[^']*', ttFirstLeft: '[^']+', ttAcross: '[^']+'/g) || [];
-    ok(LOCALE_CODES.length > 0 && blocks.length === LOCALE_CODES.length, 'the turned prompt and help line exist in every language (' + blocks.length + ' of ' + LOCALE_CODES.length + ')');
+    const blocks = html.match(/ttFirst: '[^']*', ttFirstLeft: '[^']+', ttRulesAcross: '[^']+', ttTut1Across: '[^']+', ttTut2Across: '[^']+'/g) || [];
+    ok(LOCALE_CODES.length > 0 && blocks.length === LOCALE_CODES.length, 'the turned prompt, help and lessons exist in every language (' + blocks.length + ' of ' + LOCALE_CODES.length + ')');
+
+    // #1597 review: turned, the lessons said "slide down … the line at the bottom" over an
+    // upright picture and the help said "from the bottom"; both now follow the board shown
+    ok(/text: C\.t\(turned\(\) \? 'ttRulesAcross' : 'rules'\)/.test(html), 'the help describes the board that is shown');
+    ok(/ctx\.tutorialIfNew\(tut\(\)\)/.test(html) && /ctx\.showTutorial\(tut\(\)\)/.test(html) && !/\bTUT\b/.test(html), 'the lessons are written when they open, for the board that is shown');
+    const tut = fn(/  function tut\(\) \{[\s\S]*?\n  \}/);
+    ok(/C\.t\(t \? 'ttTut1Across' : 'tutText1'\)/.test(tut) && /C\.t\(t \? 'ttTut2Across' : 'tutText2'\)/.test(tut) && /tArt\(1, t\)[\s\S]*tArt\(2, t\)[\s\S]*tArt\(3, t\)/.test(tut), 'turned, the lessons use the turned text and pictures');
+    const tArt = fn(/  function tArt\(step, turn\) \{[\s\S]*?\n  \}/);
+    ok(tArt.length > 0, 'the lesson pictures know the layout (tArt(step, turn))');
+    if (tArt) {
+      const ab = {};
+      vm.runInNewContext(tArt + '\nthis.tArt = tArt;', ab);
+      const arts = [1, 2, 3].map((n) => [ab.tArt(n, false), ab.tArt(n, true)]);
+      ok(arts.every(([u, t]) => !/rotate/.test(u) && /<g transform="translate\(100 55\) rotate\(90\)/.test(t)), 'turned, the board in each picture is drawn a quarter clockwise, as on the canvas');
+      // the notes and slip marks beside the board are not the board: they stay upright
+      ok(arts.every(([u, t]) => { const side = t.slice(t.lastIndexOf('</g>')); return side === u.slice(u.lastIndexOf('</g>')); }) && /M176 30v-16/.test(arts[1][1].slice(arts[1][1].lastIndexOf('</g>'))), 'the marks beside the board are not turned');
+    }
+    // the turned texts name the left edge, where the line is, never the bottom
+    const turnedTexts = (html.match(/tt(?:RulesAcross|Tut1Across): '[^']+'/g) || []);
+    ok(turnedTexts.length === 2 * blocks.length && /ttRulesAcross: 'Tap the tiles in order from the left/.test(html) && /ttTut1Across: '[^']*passes the line on the left/.test(html) && !turnedTexts.some((x) => /bottom|slide down/i.test(x)),
+      'turned, the English help and lesson say "from the left", not "the bottom"');
   }
   return { testTileTunesLandscape };
 };
