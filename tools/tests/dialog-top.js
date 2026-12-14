@@ -107,8 +107,13 @@ module.exports = function (T) {
     var m=document.querySelector('.ch-modal'),a=document.activeElement;
     return {board:board,hs:hs,help:true,top:m?m.scrollTop:-1,max:m?m.scrollHeight-m.clientHeight:-1,focus:!!(a&&a.closest&&a.closest('.ch-modal__actions'))};})()`;
 
+  // the same phone on its side: the tray in the column beside the board, and its first piece
+  const TRAY = `(function(){var t=document.querySelector('.cn-tray'),p=document.querySelector('.cn-piece');if(!t||!p)return {tray:0,piece:0};
+    var r=t.getBoundingClientRect(),q=p.getBoundingClientRect();
+    return {tray:Math.round(r.height),piece:Math.round(Math.min(q.bottom,r.bottom,innerHeight)-Math.max(q.top,r.top,0)),full:Math.round(q.height)};})()`;
+
   async function testCornersShortPhoneInChrome() {
-    head('Corner to Corner on a 360×640 phone: a board to tap, help from its top (#1649)');
+    head('Corner to Corner on a 360×640 phone and on its side: a board to tap, pieces to pick, help from its top (#1649)');
     const chrome = ['google-chrome', 'chromium', 'chromium-browser'].map((c) => spawnSync('bash', ['-c', 'command -v ' + c], { encoding: 'utf8' }).stdout.trim()).find(Boolean);
     ok(!!chrome, 'Chrome is available to lay the game out');
     if (!chrome) return;
@@ -120,7 +125,7 @@ module.exports = function (T) {
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--disable-background-networking', '--disable-component-update',
       '--window-size=360,640', '--remote-debugging-port=0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
     let ws = null;
-    const got = [];
+    const got = [], side = [];
     let error = '';
     try {
       const portFile = path.join(prof, 'DevToolsActivePort');
@@ -148,6 +153,14 @@ module.exports = function (T) {
         await sleep(500);
         got.push(Object.assign({ lang }, await ev(PROBE, true)));
       }
+      await send('Emulation.setDeviceMetricsOverride', { width: 640, height: 360, deviceScaleFactor: 1, mobile: true });
+      for (const lang of ['fa', 'en']) {
+        await send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('chogan.app.settings', JSON.stringify({ lang: '${lang}', theme: 'light', sfx: false, music: false, haptics: false })); } catch (e) {}` });
+        await send('Page.navigate', { url: 'http://127.0.0.1:' + srv.address().port + '/games/corners/index.html' });
+        for (let i = 0; i < 100 && !(await ev("document.readyState === 'complete' && !!document.querySelector('.cn-piece') && document.documentElement.lang === '" + lang + "'")); i++) await sleep(100);
+        await sleep(500);
+        side.push(Object.assign({ lang }, await ev(TRAY)));
+      }
     } catch (e) {
       error = String((e && e.message) || e);
     } finally {
@@ -165,6 +178,10 @@ module.exports = function (T) {
       ok(g.hs.length === 5 && g.hs.every((h) => h === g.hs[0]), g.lang + ': the status keeps one height whatever the hint, so the board never moves (' + g.hs.join(' ') + ')');
       ok(g.help === true && g.max > 0, g.lang + ': the help opened and is taller than the screen (' + g.max + ' px to scroll)');
       ok(g.top === 0 && g.focus === true, g.lang + ': it opens at its top with the focus on its button (scrolled ' + g.top + ')');
+    }
+    ok(side.length === 2, 'both languages were measured at 640×360 (' + side.length + ' of 2)');
+    for (const g of side) {
+      ok(g.full > 0 && g.piece >= g.full && g.tray >= 52, g.lang + ' at 640×360: the tray shows a whole row of pieces (tray ' + g.tray + ' px, first piece ' + g.piece + ' of ' + g.full + ' px on screen)');
     }
   }
   return { testDialogOpensAtTop, testGamePagesHaveIcon, testCornersShortPhoneInChrome };
