@@ -39,7 +39,8 @@ module.exports = function (T) {
       const h = src(id);
       // ch-wide stays only beside a game's own 5 / 4 query (Tower Defence's short landscape)
       const has54 = /@container game \(min-aspect-ratio: 5 \/ 4\)/.test(h);
-      ok(/\.ch-nocq \.ch-gamemain\.ch-wider /.test(h) && (has54 || !/\.ch-nocq \.ch-gamemain\.ch-wide /.test(h)), id + ': the no-container-query twin of its 3 / 2 rule uses ch-wider, not the core\'s 5 / 4 ch-wide');
+      // Shelem and Hokm add the core's ch-short to it: they turn only on a short area (#1657)
+      ok(/\.ch-nocq \.ch-gamemain(?:\.ch-short)?\.ch-wider /.test(h) && (has54 || !/\.ch-nocq \.ch-gamemain\.ch-wide /.test(h)), id + ': the no-container-query twin of its 3 / 2 rule uses ch-wider, not the core\'s 5 / 4 ch-wide');
     }
     ok(/\.ch-nocq \.ch-gamemain\.ch-wider \.td-canvasbox \{ --fit-ar: calc\(15 \/ 10\);/.test(src('tower-defence')), 'tower-defence: the board lies on its side at 3 / 2 without container queries too');
   }

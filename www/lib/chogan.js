@@ -5216,6 +5216,9 @@
       // Backgammon and Chain turn their board at the @container game (min-aspect-ratio: 3 / 2);
       // borrowing ch-wide turned them at 5 / 4 on old WebViews only (#1648)
       main.classList.toggle('ch-wider', W >= H * 1.5);
+      // Shelem and Hokm turn only on a short wide area, (max-height: 520px), so a laptop
+      // window keeps the stacked table (#1657)
+      main.classList.toggle('ch-short', H <= 520);
       Array.prototype.forEach.call(main.querySelectorAll('.ch-fit'), function (fit) {
         var ar = ui.fitRatio(getComputedStyle(fit).getPropertyValue('--fit-ar'));
         var split = fit.parentNode && fit.parentNode.classList.contains('ch-split') ? fit.parentNode : null;
