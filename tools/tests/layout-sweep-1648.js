@@ -62,6 +62,11 @@ module.exports = function (T) {
     for (const [id, p] of [['gomoku', 'gk'], ['go', 'go'], ['checkers', 'ck']]) {
       const r = (src(id).match(new RegExp('\\.' + p + '-player \\{([^}]*)\\}')) || [])[1] || '';
       ok(r.length > 0 && /flex: 1 1 auto;/.test(r) && !/flex: 1;/.test(r), id + ': each player box starts from its own name, not from half the row');
+      // in the narrow side column of a 640x360 phone the boxes shrank below "You" and cut it
+      // to "Y…": a box may not shrink under its name's longest word, and a long name wraps
+      ok(r.length > 0 && !/min-width: 0/.test(r), id + ': a player box never shrinks below its own name');
+      const n = (src(id).match(new RegExp('\\.' + p + '-player__name \\{([^}]*)\\}')) || [])[1] || '';
+      ok(n.length > 0 && !/nowrap|ellipsis|min-width: 0/.test(n) && /overflow-wrap: break-word/.test(n), id + ': a long name wraps onto a second line instead of being cut');
     }
 
     // Shelem and Hokm: while a question is asked the table folds so the hand stays on screen
