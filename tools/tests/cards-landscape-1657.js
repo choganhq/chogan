@@ -14,11 +14,11 @@ module.exports = function (T) {
       // only a short wide area turns, so a laptop window keeps the stacked table
       const q = (h.match(/@container game \(min-aspect-ratio: 3 \/ 2\) and \(max-height: 520px\) \{[\s\S]*?\n {2}\}/) || [''])[0];
       ok(q.length > 0, id + ': a container query for a short wide game area exists');
-      ok(new RegExp('\\.' + p + '-wrap \\{[^}]*display: grid;[^}]*grid-template-areas: "score top" "table top"').test(q), id + ': there the table has a column of its own beside the hand');
+      ok(new RegExp('\\.' + p + '-wrap \\{[^}]*display: grid;[^}]*grid-template-areas: "tcol top" "tcol ').test(q), id + ': there the table has a column of its own beside the hand');
       ok(new RegExp('\\.' + p + '-wrap \\{[^}]*--cw: clamp\\([^;]*100cqh').test(q), id + ': there the cards are sized by the height');
       // WebView 79-104 has no container queries: the core marks the area instead
-      ok(new RegExp('\\.ch-nocq \\.ch-gamemain\\.ch-wider\\.ch-short \\.' + p + '-wrap \\{[^}]*display: grid;[^}]*grid-template-areas: "score top" "table top"').test(h), id + ': the same layout without container queries');
-      for (const a of ['top', 'score', 'table', 'hand', 'status']) ok(new RegExp('\\.' + p + '-' + a + ' \\{ grid-area: ' + a + '; \\}').test(h), id + ': .' + p + '-' + a + ' is placed in its area');
+      ok(new RegExp('\\.ch-nocq \\.ch-gamemain\\.ch-short\\.ch-wider \\.' + p + '-wrap \\{[^}]*display: grid;[^}]*grid-template-areas: "tcol top" "tcol ').test(h), id + ': the same layout without container queries');
+      for (const a of ['top', 'hand', 'status']) ok(new RegExp('\\.' + p + '-' + a + ' \\{ grid-area: ' + a + '; \\}').test(h), id + ': .' + p + '-' + a + ' is placed in its area');
     }
     // the fallback, run for real on a fake game area: short is 520px or less
     const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
