@@ -79,6 +79,11 @@ module.exports = function (T) {
       ok(new RegExp('@container game \\(max-height: 600px\\) \\{\\s*\\.' + p + '-wrap \\{ gap: 4px; \\}').test(h), id + ': a short game area packs the rows closer');
     }
 
+    // Hokm's trump pick kept two rows for five cards; Shelem's put-back filled three rows
+    ok(/\.hk-wrap--ask \.hk-hand \{ min-height: 0; \}/.test(src('hokm')), 'hokm: the five-card trump pick does not keep room for a 13-card hand');
+    ok(/wrap\.classList\.toggle\('sh-wrap--bury', S\.phase === 'widow' && S\.declarer === 0\)/.test(src('shelem')) && /\.sh-wrap--bury \.sh-trick \{ display: none; \}/.test(src('shelem')),
+      'shelem: while four of sixteen cards are put back the empty trick gives way');
+
     // Peak: an odd last rival takes the middle of its row on wide screens
     ok(/\.pk-seat:last-child:nth-child\(odd\) \{ grid-column: 1 \/ -1; justify-self: center;/.test(src('peak')), 'peak: a lone last rival is centred');
   }
