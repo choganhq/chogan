@@ -27,6 +27,7 @@ module.exports = function (T) {
     tilebox: 'puzzle difficulty, no opponent',
     hanoi: 'puzzle size, no opponent',
     takuzu: 'puzzle size, no opponent',
+    tangram: 'shape groups, no opponent; a newcomer starts on shape 1, the easiest',
     territories: 'puzzle difficulty, no opponent; newcomers start on Easy through firstLevel (#1465)',
     watersort: 'puzzle size, no opponent',
     wayout: 'countdown length (Easy/Hard/Hardest), not an opponent level (#1505)',
