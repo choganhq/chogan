@@ -149,6 +149,14 @@ module.exports = function (T) {
     }
     ok(!bare.length, 'hint sentences quote the symbol name after a word for "symbol"' + (bare.length ? ' (bare: ' + bare.join(', ') + ')' : ''));
     ok(/C\.game\(\{\s*id: 'alley'/.test(html), 'the page starts the game with its own id');
+    // In Persian «خانه» is the house of the puzzle (a column). Using it for a cell too made
+    // «همه‌ی خانه‌ها پر است» read as "every house is full" and «در هر خانه یک نماد» as "one symbol per
+    // house", which is false: a house holds one symbol of every row. A cell is «کادر».
+    const faStr = (k) => ((blocks.fa || '').match(new RegExp('\\n\\s*' + k + ": '([^']*)'")) || [])[1];
+    const cellKeys = ['alWrong', 'alLast', 'alRules', 'tutText3'];
+    ok(cellKeys.every((k) => faStr(k)), 'the Persian cell sentences are on the page');
+    const houseCell = cellKeys.filter((k) => /همه‌ی خانه‌ها پر|هر خانه یک نماد|یک خانه را (انتخاب|لمس)/.test(faStr(k) || '') || !/کادر/.test(faStr(k) || ''));
+    ok(!houseCell.length, 'Persian calls a cell «کادر», never «خانه» (the house)' + (houseCell.length ? ' (' + houseCell.join(', ') + ')' : ''));
 
     // The tutorial picture must run the way the board does: in Persian and Arabic house 1 is on the right.
     // It was drawn left to right only, so its numbering contradicted the board beside it.
