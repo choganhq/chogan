@@ -56,6 +56,12 @@
   .ft-drag { z-index: 5; will-change: transform; filter: drop-shadow(0 calc(var(--u) * 1) calc(var(--u) * 1.4) rgba(0, 0, 0, .28)); }
   .ft-layer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
   .ft-fx { z-index: 3; }
+  /* #1632: on a wide screen the tray stands beside the grid instead of under it, so the grid
+     gets the whole height; the script picks it when that draws a bigger grid */
+  .ft-wrap.ft-across { --side-w: 240px; }
+  .ft-wrap.ft-across > .ch-fit { --fit-ar: calc(137 / 100); }
+  .ft-across .ft-board { aspect-ratio: 137 / 100; }
+  .ft-across .ft-slot { top: calc(var(--u) * 33.333 * var(--s)); left: calc(var(--u) * 103); height: calc(var(--u) * 33.333); width: calc(var(--u) * 34); }
   .ft-side { align-items: center; }
   .ft-scores { display: flex; gap: var(--s-2); justify-content: center; flex-wrap: wrap; }
   .ft-score { position: relative; min-width: 84px; padding: var(--s-2) var(--s-3); border-radius: var(--r-md, 14px);
@@ -571,7 +577,28 @@ if (typeof module !== 'undefined') module.exports = FitTenEngineFactory;
 
   /* --------------------------------------------------------------- view */
 
-  function unit() { return board.getBoundingClientRect().width / 100 || 3.6; }
+  // the board is 100 units wide with the tray under the grid, 137 with the tray beside it
+  var across = false;
+  function span() { return across ? 137 : 100; }
+  // beside the grid when that draws it at least a little bigger than under it
+  function fitsAcross() {
+    var cs = getComputedStyle(ctx.main);
+    var W = ctx.main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    var H = ctx.main.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    if (!(W >= H * 1.25)) return false;                 // the core's own wide layout starts here
+    var side = Math.max(240, Math.min(380, W * 0.28));
+    return Math.min(H / 100, (W - 252) / 137) > Math.min(H / 137, (W - side - 12) / 100) * 1.05;
+  }
+  function relayout() {
+    var next = fitsAcross();
+    if (next === across) return;
+    cancelDrag();
+    across = next;
+    wrap.classList.toggle('ft-across', across);
+    ctx.main.dispatchEvent(new Event('ch-refit'));
+    lastW = 0; fit();
+    if (S) buildTray(false);
+  }
   // cells change class only when their look changes, so a tap is never lost to a repaint
   function setCell(i, cls, k) {
     var want = cls + (k ? ' ft-k' + k : '');
@@ -606,8 +633,9 @@ if (typeof module !== 'undefined') module.exports = FitTenEngineFactory;
     return n;
   }
   function trayPos(slot, si) {
-    var s = SH[si];
-    return { x: 33.333 * slot + 16.667 - (s.wd * TPITCH - (TPITCH - TCELL)) / 2, y: TRAY_TOP + TRAY_H / 2 - (s.h * TPITCH - (TPITCH - TCELL)) / 2 };
+    var s = SH[si], mx = 33.333 * slot + 16.667, my = TRAY_TOP + TRAY_H / 2;
+    if (across) { var t = mx; mx = my; my = t; }        // the same tray, turned onto its side
+    return { x: mx - (s.wd * TPITCH - (TPITCH - TCELL)) / 2, y: my - (s.h * TPITCH - (TPITCH - TCELL)) / 2 };
   }
   function buildTray(fresh) {
     for (var k = 0; k < 3; k++) {
@@ -665,7 +693,7 @@ if (typeof module !== 'undefined') module.exports = FitTenEngineFactory;
           { transform: 'scale(0) rotate(' + (d % 2 ? 50 : -50) + 'deg)', opacity: 0 }],
           { duration: 420, delay: 40 + d * 34, easing: 'ease-in', fill: 'both' }).onfinish = function () { if (bit.parentNode) bit.parentNode.removeChild(bit); };
       });
-      var rect = board.getBoundingClientRect(), u = rect.width / 100;
+      var rect = board.getBoundingClientRect(), u = rect.width / span();
       var at = function (r, c) { return { x: rect.left + (OFF + c * PITCH + CELL / 2) * u, y: rect.top + (OFF + r * PITCH + CELL / 2) * u }; };
       var col = getComputedStyle(board).getPropertyValue('--ft-' + t.k).trim() || '#FFFFFF';
       t.rows.forEach(function (row, j) { setTimeout(function () { C.ui.burst(at(row, midC), { colors: [col, '#FFFFFF'], count: 22, speed: 260, life: 560, ring: 40 }); }, 60 * j); });
@@ -697,8 +725,9 @@ if (typeof module !== 'undefined') module.exports = FitTenEngineFactory;
   var lastW = 0, lastH = 0;
   function fit() {
     var r = board.getBoundingClientRect();
-    if (r.width && (r.width !== lastW || r.height !== lastH)) { lastW = r.width; lastH = r.height; board.style.setProperty('--u', (r.width / 100).toFixed(3) + 'px'); }
+    if (r.width && (r.width !== lastW || r.height !== lastH)) { lastW = r.width; lastH = r.height; board.style.setProperty('--u', (r.width / span()).toFixed(3) + 'px'); }
   }
+  if (window.ResizeObserver) new ResizeObserver(relayout).observe(ctx.main); else window.addEventListener('resize', relayout);
   if (window.ResizeObserver) new ResizeObserver(fit).observe(board); else window.addEventListener('resize', fit);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { lastW = 0; fit(); });
 
@@ -710,9 +739,13 @@ if (typeof module !== 'undefined') module.exports = FitTenEngineFactory;
   var drag = null;
   function units(e) {
     var r = board.getBoundingClientRect();
-    return { x: (e.clientX - r.left) * 100 / r.width, y: (e.clientY - r.top) * 100 / r.width, u: r.width / 100 };
+    var u = r.width / span();
+    return { x: (e.clientX - r.left) / u, y: (e.clientY - r.top) / u, u: u };
   }
-  function slotAt(p) { return p.y >= TRAY_TOP - 2 && p.y <= TRAY_TOP + TRAY_H + 2 ? Math.max(0, Math.min(2, Math.floor(p.x / 33.333))) : -1; }
+  function slotAt(p) {
+    var off = across ? p.x : p.y, along = across ? p.y : p.x;
+    return off >= TRAY_TOP - 2 && off <= TRAY_TOP + TRAY_H + 2 ? Math.max(0, Math.min(2, Math.floor(along / 33.333))) : -1;
+  }
   function cellAt(p) {
     var c = Math.floor((p.x - OFF + (PITCH - CELL) / 2) / PITCH), r = Math.floor((p.y - OFF + (PITCH - CELL) / 2) / PITCH);
     return r >= 0 && r < N && c >= 0 && c < N ? { r: r, c: c } : null;
@@ -918,6 +951,7 @@ if (typeof module !== 'undefined') module.exports = FitTenEngineFactory;
       elapsed: C.now() - startedAt };
   });
   function save() { ctx.save(); }
+  relayout();
   fit();
   var saved = ctx.loadSave();
   if (saved && E.valid(saved) && (saved.daily || null) === (dailyDate || null)) {
