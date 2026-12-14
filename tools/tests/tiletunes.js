@@ -205,7 +205,7 @@ module.exports = function (T) {
     ok(/\.tt-box canvas \{[^}]*width: 100%; height: 100%/.test(html), 'the canvas is sized by CSS width and height (#919)');
     ok(/document\.fonts\.ready\.then/.test(html) && /ResizeObserver/.test(html) && /cv\.width !== [^|]*\|\| cv\.height !== /.test(html), 'the board redraws when the web font arrives and when its box changes, checking both sides of the backing store');
     ok(/drawn\.w/.test(html) && /e\.persisted/.test(html) && /C\.keyIs\(e, /.test(html) && /pointerdown/.test(html), 'taps are read against the board as last drawn, keys go through C.keyIs, it answers on pointerdown and handles the back/forward cache');
-    ok(/class: 'ch-fit'/.test(html) && /ch-split/.test(html) && /ctx\.tutorialIfNew\(TUT\)/.test(html) && !/localStorage|history\.(push|replace)State|fetch\(|XMLHttpRequest|setInterval/.test(html), 'core layout, a tutorial, no direct storage, history, network or interval timer');
+    ok(/class: 'ch-fit'/.test(html) && /ch-split/.test(html) && /ctx\.tutorialIfNew\(tut\(\)\)/.test(html) && !/localStorage|history\.(push|replace)State|fetch\(|XMLHttpRequest|setInterval/.test(html), 'core layout, a tutorial, no direct storage, history, network or interval timer');
     const coreCss = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.css'), 'utf8');
     const usedTokens = [...new Set([...html.matchAll(/var\((--c-[a-z0-9-]+)/g)].map((m) => m[1]))];
     const unknownTokens = usedTokens.filter((v) => coreCss.indexOf(v + ':') < 0);

@@ -35,6 +35,14 @@
   .bw-thinking { animation: bw-blink 900ms infinite; }
   @keyframes bw-blink { 50% { opacity: .55; } }
   .ch-fit > .bw-lanebox { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  /* #1597: beside the side column the slot is wide and the canvas shows the alley around
+     the lane; --bw-wide tells view() so */
+  @container game (min-aspect-ratio: 5 / 4) {
+    .bw-wrap > .ch-fit { --fit-ar: 2; }
+    .ch-fit > .bw-lanebox { --bw-wide: 1; }
+  }
+  .ch-nocq .ch-gamemain.ch-wide .bw-wrap > .ch-fit { --fit-ar: 2; }
+  .ch-nocq .ch-gamemain.ch-wide .ch-fit > .bw-lanebox { --bw-wide: 1; }
   .bw-canvas { display: block; touch-action: none; border-radius: var(--r-md); box-shadow: var(--sh-2); cursor: grab; }
   .bw-status { width: 100%; max-width: 560px; min-height: 40px; text-align: center; font-weight: 700; font-size: var(--fs-sm); color: var(--c-text-dim); }
   /* a strike or spare is called out, not just written (#407) */
@@ -672,25 +680,36 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BowlingEng
   // The lane seen from behind the foul line: width shrinks with distance as
   // D / (D + y). At D = 11 the rack was a strip a few pixels deep and the pins
   // too small to see fall; at 22 the far end keeps over half the width.
-  var D = 22;
-  function view() {
+  var D = 22, WIDE_MAX = 2;
+  function view(upright) {
     // the slot the core sized for the lane (#359); before, 460px wide at most and the
     // window's height less a guess for the rows below
     var maxW = laneBox.clientWidth || 360, maxH = laneBox.clientHeight || maxW * 1.35;
-    var w = Math.floor(Math.min(maxW, maxH / 1.35)), h = Math.floor(w * 1.35);
-    var near = w * 0.56, yB = h * 0.94, yH = h * 0.11;
+    // beside the side column the canvas fills the slot's width (#1597)
+    var wide = !upright && getComputedStyle(laneBox).getPropertyValue('--bw-wide').trim() === '1';
+    return laneView(maxW, maxH, wide);
+  }
+  // w by h is the canvas, lw the lane's own width. The lane is always lw by lw * 1.35 at the
+  // canvas's centre. A landscape slot (#1597) used to get a lane-shaped canvas between two
+  // bars; now the canvas takes the slot's width and shows the neighbouring lanes, while the
+  // lane, its pins and how a swipe in pixels turns into a throw stay exactly what the same
+  // height gave before, so scores stay comparable and a turned device bowls the same.
+  function laneView(maxW, maxH, wide) {
+    var lw = Math.floor(Math.min(maxW, maxH / 1.35)), h = Math.floor(lw * 1.35);
+    var w = wide ? Math.max(lw, Math.floor(Math.min(maxW, h * WIDE_MAX))) : lw, cx = w / 2;
+    var near = lw * 0.56, yB = h * 0.94, yH = h * 0.11;
     var s = function (y) { return D / (D + y); };
     // the far end of the pit sits near the top
     var top = s(E.PIT + 0.3), base = yH;
     return {
-      w: w, h: h, near: near,
-      sx: function (x, y) { return w / 2 + x * near * s(y); },
+      w: w, h: h, lw: lw, near: near,
+      sx: function (x, y) { return cx + x * near * s(y); },
       sy: function (y) { return base + (yB - base) * (s(y) - top) / (1 - top); },
       sc: function (y) { return s(y); },
       // back from the screen to the lane, for the swipe
       lane: function (px, py) {
         var k = (py - base) / (yB - base) * (1 - top) + top, y = D / k - D;
-        return [(px - w / 2) / (near * k), y];
+        return [(px - cx) / (near * k), y];
       }
     };
   }
@@ -711,6 +730,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BowlingEng
   function paintLane(g, V, col) {
     g.fillStyle = '#2B2622'; g.fillRect(0, 0, V.w, V.h);
     var back = E.PIT + 0.3;
+    if (V.w > V.lw) paintAlley(g, V, back);
     // gutters, then the wood with its boards, the arrows and the pin deck
     quad(g, V, -0.72, 0.72, 0, back, '#3A3430');
     quad(g, V, -0.5, 0.5, 0, E.HEAD + 0.95, '#D9B07A');
@@ -733,6 +753,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BowlingEng
       g.moveTo(V.sx(ax, ay + 0.5), V.sy(ay + 0.5)); g.lineTo(V.sx(ax - 0.025, ay), V.sy(ay)); g.lineTo(V.sx(ax + 0.025, ay), V.sy(ay));
       g.closePath(); g.fill();
     }
+  }
+
+  // A wide canvas (#1597) shows the lanes beside ours, racked and dimmed so the eye stays
+  // on the one in play. They are scenery only: nothing rolls on them.
+  var PITCH = 1.62;
+  function paintAlley(g, V, back) {
+    var reach = Math.ceil((V.w / 2) / (V.near * V.sc(back)) / PITCH) + 1, n, o, i;
+    for (n = -reach; n <= reach; n++) {
+      if (!n) continue;
+      o = n * PITCH;
+      quad(g, V, o - 0.72, o + 0.72, 0, back, '#3A3430');
+      quad(g, V, o - 0.5, o + 0.5, 0, E.HEAD + 0.95, '#D9B07A');
+      quad(g, V, o - 0.72, o + 0.72, E.HEAD + 0.95, back, '#141210');
+      quad(g, V, o - 0.5, o + 0.5, 0, 0.06, '#5C3B1E');
+    }
+    for (n = -reach; n < reach; n++) quad(g, V, n * PITCH + 0.72, (n + 1) * PITCH - 0.72, 0, back, '#4A413A');
+    var pins = E.PINS.slice().sort(function (a, b) { return b[1] - a[1]; });
+    for (n = -reach; n <= reach; n++) {
+      if (!n) continue;
+      for (i = 0; i < pins.length; i++) paintPin(g, V, pins[i][0] + n * PITCH, pins[i][1], 0);
+    }
+    g.fillStyle = 'rgba(20,16,14,.45)'; g.fillRect(0, 0, V.w, V.h);
   }
 
   // A pin seen from behind: white body, red neck stripes, standing or lying
@@ -822,7 +864,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BowlingEng
   function cardPaint() {
     var s = { standing: G.s.standing.slice() };
     return function (g, W, H) {
-      var V0 = view(), side = Math.min(W, H / 1.35);
+      var V0 = view(true), side = Math.min(W, H / 1.35);
       g.translate((W - side) / 2, (H - side * 1.35) / 2);
       g.scale(side / V0.w, side / V0.w);
       paintLane(g, V0, colors());
@@ -894,6 +936,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BowlingEng
   function canBowl() { return G && !G.done && G.phase === 'aim' && !anim && !isBot(G.s.turn) && !document.querySelector('.ch-scrim'); }
   function local(e) { var r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top, performance.now()]; }
 
+  // #1597: the wide view draws the neighbouring lanes around ours. A swipe that started on
+  // one threw a real ball: readSwipe clamps the start to the lane but takes the aim from
+  // the finger, so it went straight into the gutter. Only our own lane, as wide as the
+  // canvas used to be, starts a throw; upright the canvas is that lane, so nothing changes.
+  function inOwnLane(V, px) {
+    var l = (V.w - V.lw) / 2;
+    return px >= l && px <= l + V.lw;
+  }
   function readSwipe(pts) {
     var V = shown || view(), a = pts[0], z = pts[pts.length - 1];
     var start = V.lane(a[0], Math.max(a[1], V.sy(1.5)));
@@ -921,8 +971,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BowlingEng
 
   cv.addEventListener('pointerdown', function (e) {
     if (!canBowl()) return;
+    var at = local(e);
+    if (!inOwnLane(shown || view(), at[0])) return;
     e.preventDefault();
-    swipe = { id: e.pointerId, pts: [local(e)], preview: null };
+    swipe = { id: e.pointerId, pts: [at], preview: null };
     try { cv.setPointerCapture(e.pointerId); } catch (er) { /* old browsers */ }
     kick();
   });
