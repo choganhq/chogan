@@ -4452,6 +4452,22 @@
   global.addEventListener('pointerdown', function () { menuOn = false; menuFrom = null; }, true);
   global.addEventListener('pointerdown', function (e) { touchLast = e.pointerType !== 'mouse'; }, true);
 
+  // #1640: a board reads its tap on pointerdown, so a dialog it opens is on screen before that
+  // touch's click is sent, and the click lands on the dialog: the backdrop closed Shogi's
+  // promotion choice, a button answered it. So a dialog drops the click of the press that
+  // opened it, until a new press starts; a key's or remote's click has detail 0 and passes.
+  // One listener on the window, ahead of the dialog's own: WebView 79 runs a target's
+  // listeners in the order they were added, capture or not.
+  var presses = 0, clickDue = false;
+  global.addEventListener('pointerdown', function () { presses++; clickDue = true; }, true);
+  global.addEventListener('pointercancel', function () { clickDue = false; }, true);
+  global.addEventListener('click', function (e) {
+    clickDue = false;
+    var at = e.detail > 0 && e.target && e.target.closest && e.target.closest('.ch-scrim');
+    if (at && at.chOpenedBy === presses) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
+  ui.openingPress = function () { return clickDue ? presses : null; };
+
   ui.modal = function (o) {
     // #1446: Tile Tunes' tiles kept falling behind its settings window. A gear window pauses the
     // game like help does: most games title it with the core's «settings», a few with their own
@@ -4558,6 +4574,7 @@
       }, true);
     }
     scrim.appendChild(box);
+    scrim.chOpenedBy = ui.openingPress ? ui.openingPress() : null;
     document.body.appendChild(scrim);
     backStack.push(entry);
     function watch() {
