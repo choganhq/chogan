@@ -2,10 +2,9 @@
 // #1590: Crossword, our own puzzles and clues, one content file per language
 module.exports = function (T) {
   const { ok, head, loadEngine, fs, path, vm, LOCALE_CODES } = T;
-  // Languages whose puzzles are not written yet. The page falls back to English for them
-  // and says so once. A language leaves this list in the same change that adds its file,
-  // and the check below then holds the file to every rule the written ones meet.
-  const PENDING = ['zh', 'de', 'es', 'pl', 'fr', 'ar', 'hi', 'ru', 'pt', 'it', 'el', 'ca'];
+  // Every app language has puzzles. A new language with none yet is listed here (the page
+  // then plays English), so the check below never passes a language by accident.
+  const PENDING = [];
 
   function testCrossword() {
     head('Crossword (#1590)');
