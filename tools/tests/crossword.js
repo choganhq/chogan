@@ -158,6 +158,10 @@ module.exports = function (T) {
       'the accent differs from the other puzzles by ΔE ≥ 15 (nearest ' + np[0] + ', ' + np[1].toFixed(1) + ') and the rest by ≥ 8 (nearest ' + no[0] + ', ' + no[1].toFixed(1) + '), keeps white text at 4.5:1 and matches the page');
     const run = T.spawnSync(process.execPath, [path.join(T.ROOT, 'tools/crossword-check.js'), 'en'], { encoding: 'utf8' });
     ok(run.status === 0 && /^en: \d+ levels, .* ok$/m.test(run.stdout), 'and runs from the command line (' + run.stdout.trim() + ')');
+    // #1650 hunt: the core has no plurals, so a count before a noun read "1 squares are not right yet".
+    const wrong = [...html.matchAll(/xwWrong: '([^']*)'/g)].map((m) => m[1]);
+    const counted = wrong.filter((w) => !/[:：] \{n\}$/.test(w) && !/(خانه|格|Неверных)/.test(w));
+    ok(wrong.length === LOCALE_CODES.length && !counted.length, 'the wrong-squares line reads right for a count of one in every language (' + counted.join(' | ') + ')');
     ok(Date.now() - t0 < 6000, 'the Crossword tests finish in under 6 s (' + (Date.now() - t0) + ' ms)');
   }
   return { testCrossword };

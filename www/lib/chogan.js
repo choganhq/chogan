@@ -2623,30 +2623,30 @@
     { id: 'bdg-win', icon: 'flag' },
     { id: 'bdg-first', icon: 'sparkle' },
     { id: 'bdg-daily', icon: 'calendar' },
-    { id: 'xw-win', icon: 'medal' },
-    { id: 'xw-clean', icon: 'star' },
-    { id: 'xw-all', icon: 'crown' },
-    { id: 'mrs-first', icon: 'sparkle' },
-    { id: 'mrs-clean', icon: 'shield' },
-    { id: 'mrs-words', icon: 'brain' },
-    { id: 'mrs-all', icon: 'crown' },
     { id: 'gmr-win', icon: 'gem' },
     { id: 'gmr-special', icon: 'sparkle' },
     { id: 'gmr-chain', icon: 'bolt' },
     { id: 'gmr-half', icon: 'medal' },
     { id: 'gmr-all', icon: 'crown' },
+    { id: 'mrs-first', icon: 'sparkle' },
+    { id: 'mrs-clean', icon: 'shield' },
+    { id: 'mrs-words', icon: 'brain' },
+    { id: 'mrs-all', icon: 'crown' },
+    { id: 'xw-win', icon: 'medal' },
+    { id: 'xw-clean', icon: 'star' },
+    { id: 'xw-all', icon: 'crown' },
     { id: 'tg-win', icon: 'grid' },
     { id: 'tg-pure', icon: 'brain' },
     { id: 'tg-all', icon: 'crown' },
-    { id: 'hnf-win', icon: 'medal' },
-    { id: 'hnf-escape', icon: 'flag' },
-    { id: 'hnf-king', icon: 'shield' },
-    { id: 'hnf-hard', icon: 'crown' },
     { id: 'al-win', icon: 'home' },
     { id: 'al-big', icon: 'grid' },
     { id: 'al-pure', icon: 'brain' },
     { id: 'al-all', icon: 'crown' },
-    { id: 'al-daily', icon: 'calendar' }
+    { id: 'al-daily', icon: 'calendar' },
+    { id: 'hnf-win', icon: 'medal' },
+    { id: 'hnf-escape', icon: 'flag' },
+    { id: 'hnf-king', icon: 'shield' },
+    { id: 'hnf-hard', icon: 'crown' }
   ];
 
   // The game an award belongs to, by its id's prefix; null is an award for the whole
@@ -2665,7 +2665,7 @@
     tw: 'towerup', dom: 'dominoes', ws: 'watersort', fb: 'football', wg: 'wrigglers', tri: 'trio',
     fr: 'fourrow', pk: 'peak', tr: 'territories', pw: 'pipes', db: 'doubles', sk: 'storekeeper',
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
-    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', xw: 'crossword', mrs: 'morse', gmr: 'gemrows', tg: 'tangram', hnf: 'hnefatafl', al: 'alley',
+    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };
@@ -4443,6 +4443,10 @@
     // #1596: after the Menu key every arrow is the core's, whatever the game does with them
     if (/^Arrow(Left|Right|Up|Down)$/.test(e.key) && plain && menuLive()) {
       var from = document.activeElement, next = ui.gameStep(kbRoots(), from, e.key);
+      // Word Search: a grid with one tab stop moves between its cells itself. The walk ends on
+      // that stop with nothing further, so swallowing the arrow left the grid's cursor stuck.
+      if (!next && from.tabIndex === 0 && from.parentNode && !from.closest('.ch-gamebar') &&
+        from.parentNode.querySelector('button[tabindex="-1"]')) { menuOn = false; menuFrom = null; kbOwned = null; return; }
       e.preventDefault();
       e.stopImmediatePropagation();
       if (next) kbFocus(next);
@@ -4482,6 +4486,22 @@
   // #1596: a touch ends the Menu key's walk too
   global.addEventListener('pointerdown', function () { menuOn = false; menuFrom = null; }, true);
   global.addEventListener('pointerdown', function (e) { touchLast = e.pointerType !== 'mouse'; }, true);
+
+  // #1640: a board reads its tap on pointerdown, so a dialog it opens is on screen before that
+  // touch's click is sent, and the click lands on the dialog: the backdrop closed Shogi's
+  // promotion choice, a button answered it. So a dialog drops the click of the press that
+  // opened it, until a new press starts; a key's or remote's click has detail 0 and passes.
+  // One listener on the window, ahead of the dialog's own: WebView 79 runs a target's
+  // listeners in the order they were added, capture or not.
+  var presses = 0, clickDue = false;
+  global.addEventListener('pointerdown', function () { presses++; clickDue = true; }, true);
+  global.addEventListener('pointercancel', function () { clickDue = false; }, true);
+  global.addEventListener('click', function (e) {
+    clickDue = false;
+    var at = e.detail > 0 && e.target && e.target.closest && e.target.closest('.ch-scrim');
+    if (at && at.chOpenedBy === presses) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
+  ui.openingPress = function () { return clickDue ? presses : null; };
 
   ui.modal = function (o) {
     // #1446: Tile Tunes' tiles kept falling behind its settings window. A gear window pauses the
@@ -4589,6 +4609,7 @@
       }, true);
     }
     scrim.appendChild(box);
+    scrim.chOpenedBy = ui.openingPress ? ui.openingPress() : null;
     document.body.appendChild(scrim);
     backStack.push(entry);
     function watch() {
@@ -4609,8 +4630,24 @@
     // is often "start over", and Enter must not wipe a game by default.
     var focusable = (o.focusPrimary && box.querySelector('.ch-modal__actions .ch-btn--primary')) ||
       box.querySelector('.ch-modal__actions button') || box.querySelector('button, [tabindex], input');
-    if (focusable) setTimeout(function () { focusable.focus(); }, 40);
+    if (focusable) setTimeout(function () { ui.focusKeep(focusable, [box, scrim]); }, 40);
     return { close: close, box: box };
+  };
+
+  // #1649: focusing the action button pulled it into view, so a tall dialog (Shogi's or
+  // Morse's help, Star Raid's stages) opened scrolled to its end and the player met the last
+  // line of the rules first. preventScroll keeps the dialog at its top; WebView 79 and some
+  // TV engines ignore the option, so the scroll positions are put back by hand as well. The
+  // button still holds the focus: Enter works at once, and an arrow with no control in its
+  // direction is left to the browser, which scrolls the dialog towards the text and the button.
+  ui.focusKeep = function (node, keep) {
+    var tops = (keep || []).map(function (n) { return n ? [n, n.scrollTop, n.scrollLeft] : null; });
+    try { node.focus({ preventScroll: true }); } catch (e) { node.focus(); }
+    tops.forEach(function (t) {
+      if (!t) return;
+      if (t[0].scrollTop !== t[1]) t[0].scrollTop = t[1];
+      if (t[0].scrollLeft !== t[2]) t[0].scrollLeft = t[2];
+    });
   };
 
   ui.confirm = function (o) {
@@ -5176,6 +5213,9 @@
       var H = main.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
       var wide = W >= H * 1.25;                              // the @container game (min-aspect-ratio: 5 / 4) of chogan.css
       main.classList.toggle('ch-wide', wide);
+      // Backgammon and Chain turn their board at the @container game (min-aspect-ratio: 3 / 2);
+      // borrowing ch-wide turned them at 5 / 4 on old WebViews only (#1648)
+      main.classList.toggle('ch-wider', W >= H * 1.5);
       Array.prototype.forEach.call(main.querySelectorAll('.ch-fit'), function (fit) {
         var ar = ui.fitRatio(getComputedStyle(fit).getPropertyValue('--fit-ar'));
         var split = fit.parentNode && fit.parentNode.classList.contains('ch-split') ? fit.parentNode : null;
@@ -6044,7 +6084,10 @@
     // next block and best of Number Drop and nothing could scroll them out (#1274)
     function afterBarRoom() {
       if (!main) return;
-      main.style.paddingBottom = afterBar ? (afterBar.offsetHeight + parseFloat(getComputedStyle(afterBar).bottom) + 8) + 'px' : '';
+      // The bar's bottom counts from the screen's edge, the game area ends above the navigation
+      // bar's room on .ch-gameroot (#1623): without this the room was left twice
+      var below = main.parentNode ? parseFloat(getComputedStyle(main.parentNode).paddingBottom) || 0 : 0;
+      main.style.paddingBottom = afterBar ? Math.max(0, afterBar.offsetHeight + parseFloat(getComputedStyle(afterBar).bottom) + 8 - below) + 'px' : '';
       window.dispatchEvent(new Event('resize'));
     }
     // Closing the result with X keeps the finished board in view, but in Way Out that

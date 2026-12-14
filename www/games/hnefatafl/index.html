@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>هنفتافل — چوگان</title>
+<meta name="theme-color" content="#FBF6EF">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../lib/chogan.css">
 <script src="../../lib/early.js"></script>
 <style>
@@ -24,7 +26,9 @@
     transition: border-color var(--t-mid) var(--ease), box-shadow var(--t-mid) var(--ease);
   }
   .hn-player--on { border-color: var(--hn-mark); box-shadow: var(--sh-2); }
-  .hn-player__dot { width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%; border: 2px solid; }
+  /* the dot sits on a patch of board, as the pieces do: the dark theme's near-black piece on
+     the near-black card read as an empty ring (#1630 play-test) */
+  .hn-player__dot { width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%; border: 2px solid; margin: 0 3px; box-shadow: 0 0 0 3px var(--hn-cell); }
   .hn-player__name { flex: 1; min-width: 0; font-weight: 700; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hn-player__what { font-size: var(--fs-xs); font-weight: 700; color: var(--c-text-dim); }
   .hn-count { font-weight: 800; font-size: var(--fs-md); font-variant-numeric: tabular-nums; min-width: 1.4em; text-align: center; }
@@ -76,17 +80,21 @@ function HnefataflEngineFactory() {
       NEAR.push(near); FAR.push(far);
     }
   })();
-  // the squares beside each corner and one further in, where dark blocks the king's way out
-  var CORNER_GUARD = [];
+  // How dark shuts a corner: the three squares on the diagonal two steps out (for the
+  // top-left corner a1's c1, b2, a3). Held together they seal it for good, and unlike the
+  // two squares touching the corner none of them can be taken against the corner.
+  // A king beside a corner steps in next move whatever dark does: it is on the edge, where
+  // he cannot be taken, and nothing fits between (#1630 play-test: medium blocked j1, light
+  // took the blocker against the corner, the king walked in).
+  var SEAL = [], TOUCH = [], BY_CORNER = [], CORNER_AT = [];
   (function () {
-    for (var i = 0; i < CELLS; i++) {
-      var g = false;
-      for (var k = 0; k < 4; k++) {
-        var cr = ROW[CORNERS[k]], cc = COL[CORNERS[k]], d = abs(ROW[i] - cr) + abs(COL[i] - cc);
-        if (d >= 1 && d <= 2 && abs(ROW[i] - cr) <= 2 && abs(COL[i] - cc) <= 2) g = true;
-      }
-      CORNER_GUARD.push(g);
+    for (var k = 0; k < 4; k++) {
+      var cr = ROW[CORNERS[k]], cc = COL[CORNERS[k]], dr = cr ? -1 : 1, dc = cc ? -1 : 1;
+      SEAL.push([cr * N + cc + 2 * dc, (cr + dr) * N + cc + dc, (cr + 2 * dr) * N + cc]);
+      TOUCH.push([cr * N + cc + dc, (cr + dr) * N + cc]);
     }
+    for (var i = 0; i < CELLS; i++) { BY_CORNER.push(false); CORNER_AT.push(CORNERS.indexOf(i) >= 0); }
+    for (k = 0; k < 4; k++) { BY_CORNER[TOUCH[k][0]] = true; BY_CORNER[TOUCH[k][1]] = true; }
   })();
 
   function sideOf(v) { return v === DARK ? 1 : v ? 2 : 0; }
@@ -275,30 +283,50 @@ function HnefataflEngineFactory() {
     return n;
   }
   // Scored for light: pieces (a light piece counts for more, there are half as many), the
-  // king's way out (how near a corner, how free to move, how many dark pieces beside him),
-  // and for dark the squares that bar the corners.
+  // king's way out (how near a corner, how free to move, how many dark pieces beside him,
+  // which squares one move away would give him a line to a corner) and the corners dark has
+  // shut. Without the last two, dark only counted pieces and the king escaped from almost
+  // every game, at hard too (#1630 play-test: light won 22 of 32 bot games, dark 3).
   function evaluate(b, p) {
-    var v = 0, k = -1, i;
+    var v = 0, k = -1, i, j;
     for (i = 0; i < CELLS; i++) {
       var x = b[i];
       if (!x) continue;
-      if (x === DARK) { v -= 10; if (CORNER_GUARD[i]) v -= 3; }
+      if (x === DARK) v -= 10;
       else if (x === LIGHT) v += 18;
       else k = i;
     }
     if (k < 0) return p === 2 ? -WIN : WIN;
+    for (i = 0; i < 4; i++) {
+      var seal = 0, sq = SEAL[i];
+      for (j = 0; j < 3; j++) if (b[sq[j]] === DARK) seal++;
+      v -= seal * 7 + (seal === 3 ? 24 : 0);
+      if (b[TOUCH[i][0]] === DARK) v -= 2;
+      if (b[TOUCH[i][1]] === DARK) v -= 2;
+    }
     var r = ROW[k], c = COL[k];
     var dist = low(r, N - 1 - r) + low(c, N - 1 - c);
     v -= dist * 4;
-    var beside = 0, free = 0, n = NEAR[k];
+    var beside = 0, free = 0, forks = 0, lines = 0, n = NEAR[k];
+    b[k] = 0;
     for (var d = 0; d < 4; d++) {
       var q = n[d];
       if (q < 0) continue;
       if (b[q] === DARK) beside++;
       var s = q;
-      while (s >= 0 && !b[s]) { free++; s = NEAR[s][d]; }
+      while (s >= 0 && !b[s]) {
+        free++;
+        // a line to a corner runs along an edge, so only edge squares can open one
+        if (EDGE[s] && !SPECIAL[s]) {
+          var w = kingRoutes(b, s);
+          if (w >= 2 || BY_CORNER[s]) forks++; else if (w) lines++;
+        }
+        s = NEAR[s][d];
+      }
     }
-    v += free * 2 - beside * 9 + kingRoutes(b, k) * 40;
+    b[k] = KING;
+    // with light to move, a square that looks at two corners is a win one move away
+    v += free * 2 - beside * 9 + kingRoutes(b, k) * 40 + forks * (p === 2 ? 300 : 30) + lines * 7;
     return p === 2 ? v : -v;
   }
   function doMove(b, from, to) {
@@ -324,6 +352,25 @@ function HnefataflEngineFactory() {
     }
     return hit.concat(rest);
   }
+  // whether dark can put a piece on the king's one open line to a corner. When it cannot, the
+  // king is in next move: medium let the king take the only blocker on k2 against the corner,
+  // and nothing could reach k2 again (#1630 play-test)
+  function canBlock(b, k) {
+    for (var d = 0; d < 4; d++) {
+      var q = NEAR[k][d], path = [];
+      while (q >= 0 && !b[q]) { path.push(q); if (CORNER_AT[q]) break; q = NEAR[q][d]; }
+      if (!path.length || !CORNER_AT[path[path.length - 1]]) continue;
+      for (var i = 0; i < path.length - 1; i++) {
+        for (var e = 0; e < 4; e++) {
+          var s = NEAR[path[i]][e];
+          while (s >= 0 && !b[s]) s = NEAR[s][e];
+          if (s >= 0 && b[s] === DARK) return true;
+        }
+      }
+      return false;
+    }
+    return true;
+  }
   // the end as the search sees it: the king gone or in a corner, a ring, no move
   function terminal(b, p, ply) {
     var k = kingAt(b);
@@ -332,14 +379,19 @@ function HnefataflEngineFactory() {
     // light to move with an open line to a corner has won; so has light facing two lines
     var routes = kingRoutes(b, k);
     if (p === 2 && routes) return WIN - ply - 1;
-    if (p === 1 && routes >= 2) return -WIN + ply + 2;
+    if (p === 1 && (routes >= 2 || BY_CORNER[k] || (routes && !canBlock(b, k)))) return -WIN + ply + 2;
     return null;
   }
   function negamax(ctx, p, depth, alpha, beta, ply) {
     var b = ctx.board;
     var t = terminal(b, p, ply);
     if (t !== null) return t;
-    if (depth <= 0) return evaluate(b, p);
+    if (depth <= 0) {
+      // the leaves are counted too: a wide position gave hard over a million of them and
+      // five seconds of thought on this machine, against about half a million at most before
+      if (++ctx.leaves > ctx.limit * 12) ctx.stopped = true;
+      return evaluate(b, p);
+    }
     if (++ctx.nodes > ctx.limit) { ctx.stopped = true; return evaluate(b, p); }
     var ms = ordered(b, p), best = -INF;
     if (!ms.length) return -WIN + ply;
@@ -391,7 +443,7 @@ function HnefataflEngineFactory() {
       if (S.history[i].caps.length) break;
     }
     var done = ms.map(function (m, k) { return { m: m, j: jitter[k], v: 0 }; });
-    var ctx = { board: b, nodes: 0, limit: L.limit, stopped: false };
+    var ctx = { board: b, nodes: 0, leaves: 0, limit: L.limit, stopped: false };
     for (var depth = 1; depth <= L.depth; depth++) {
       var next = [], alpha = -Infinity;
       for (i = 0; i < done.length; i++) {
@@ -417,7 +469,7 @@ function HnefataflEngineFactory() {
     sideOf: sideOf, other: other, startBoard: startBoard, countOf: countOf, kingAt: kingAt, targets: targets, movesOf: movesOf,
     hasMove: hasMove, captures: captures, wouldTake: wouldTake, kingTaken: kingTaken, ringed: ringed, newState: newState,
     isLegal: isLegal, seen: seen, judge: judge, apply: apply, undoOne: undoOne, takeBack: takeBack, kingRoutes: kingRoutes,
-    evaluate: evaluate, aiMove: aiMove
+    evaluate: evaluate, terminal: terminal, aiMove: aiMove
   };
   if (typeof self !== 'undefined') self.HnefataflEngine = api;
   return api;

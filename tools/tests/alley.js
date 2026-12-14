@@ -1,7 +1,7 @@
 // Alley (#1631): logic-grid puzzles. An independent brute-force solver proves every level has exactly one
 // answer; the engine's own deduction must also finish every level, which is what "no guessing" means here.
 module.exports = function (T) {
-  const { ok, head, loadEngine, fs, path, ROOT, LOCALE_CODES } = T;
+  const { ok, head, loadEngine, fs, path, vm, ROOT, LOCALE_CODES } = T;
 
   // Truth of a clue, written again from the rules text rather than taken from the engine, so a bug in
   // the engine's `holds` cannot prove its own puzzles
@@ -137,7 +137,42 @@ module.exports = function (T) {
       if (!sy || sy[1].split('|').length !== 25 || sy[1].split('|').some((x) => !x.trim())) missing.push(l + ':alSyms');
     }
     ok(!missing.length, 'every language has all seven clue sentences with their own placeholders, and 25 symbol names' + (missing.length ? ' (missing: ' + missing.join(', ') + ')' : ''));
+    // The hint toast names a symbol in words. A bare name broke grammar where nouns take an article or a
+    // gender ("Tipp: Kreis ist nicht …", "звезда … вычеркнут", "نجمة ليس"), so outside Persian, English and
+    // Chinese the name is quoted after the language's own word for "symbol", whose gender never changes.
+    const bare = [];
+    for (const l of LOCALE_CODES.filter((x) => !['fa', 'en', 'zh'].includes(x))) {
+      for (const k of ['alHintCross', 'alHintFix']) {
+        const m = (blocks[l] || '').match(new RegExp('\\n\\s*' + k + ": '([^']*)'"));
+        if (!m || !/[«„“"]\s?\{s\}\s?[»“”"]/.test(m[1])) bare.push(l + ':' + k);
+      }
+    }
+    ok(!bare.length, 'hint sentences quote the symbol name after a word for "symbol"' + (bare.length ? ' (bare: ' + bare.join(', ') + ')' : ''));
     ok(/C\.game\(\{\s*id: 'alley'/.test(html), 'the page starts the game with its own id');
+    // In Persian «خانه» is the house of the puzzle (a column). Using it for a cell too made
+    // «همه‌ی خانه‌ها پر است» read as "every house is full" and «در هر خانه یک نماد» as "one symbol per
+    // house", which is false: a house holds one symbol of every row. A cell is «کادر».
+    const faStr = (k) => ((blocks.fa || '').match(new RegExp('\\n\\s*' + k + ": '([^']*)'")) || [])[1];
+    const cellKeys = ['alWrong', 'alLast', 'alRules', 'tutText3'];
+    ok(cellKeys.every((k) => faStr(k)), 'the Persian cell sentences are on the page');
+    const houseCell = cellKeys.filter((k) => /همه‌ی خانه‌ها پر|هر خانه یک نماد|یک خانه را (انتخاب|لمس)/.test(faStr(k) || '') || !/کادر/.test(faStr(k) || ''));
+    ok(!houseCell.length, 'Persian calls a cell «کادر», never «خانه» (the house)' + (houseCell.length ? ' (' + houseCell.join(', ') + ')' : ''));
+
+    // The tutorial picture must run the way the board does: in Persian and Arabic house 1 is on the right.
+    // It was drawn left to right only, so its numbering contradicted the board beside it.
+    const artSrc = (html.match(/\n  var LINE = [\s\S]*?\n  \];\n/) || [''])[0] + (html.match(/\n  \/\/ Tutorial pictures[\s\S]*?\n  var TUT = \[/) || [''])[0].replace(/var TUT = \[$/, '');
+    const numX = (rtl) => {
+      const sb = { C: { num: String, isRtl: () => rtl }, document: { documentElement: { dir: rtl ? 'rtl' : 'ltr' } }, out: null };
+      vm.createContext(sb);
+      vm.runInContext(artSrc + '\nout = tArt(1);', sb);
+      const xs = {};
+      for (const m of sb.out.matchAll(/<text x="([\d.]+)"[^>]*>(\d)<\/text>/g)) xs[m[2]] = +m[1];
+      return xs;
+    };
+    let ltr = {}, rtl = {};
+    try { ltr = numX(false); rtl = numX(true); } catch (e) { ltr = { err: e.message }; }
+    ok(ltr['1'] < ltr['3'], 'the tutorial numbers houses left to right in LTR (' + JSON.stringify(ltr) + ')');
+    ok(rtl['1'] > rtl['3'], 'the tutorial numbers houses right to left in RTL, like the board (' + JSON.stringify(rtl) + ')');
 
     // awards: defined in the core, texts in awards.js, and every one is unlocked by the page
     const core = T.awardCore();

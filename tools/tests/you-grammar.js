@@ -96,7 +96,7 @@ module.exports = function (T) {
       'gorillas.roundTo2': '{n} leva a rodada',
       'dots.playerWon': '{n} venceu',
       'nainjaune.playedN': '{n} jogou {c}',
-      'nainjaune.potWonN': '{n} levou {k} fichas com {b}',
+      'nainjaune.potWonN': '{n}: fichas +{k} com {b}',
       'nainjaune.leadsN': '{n} começa de novo',
       'morris.playerWon': '{n} venceu',
       'reversi.passNote': '{n} não tem jogada e passa',
