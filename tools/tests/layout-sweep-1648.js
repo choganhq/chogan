@@ -62,6 +62,11 @@ module.exports = function (T) {
     for (const [id, p] of [['gomoku', 'gk'], ['go', 'go'], ['checkers', 'ck']]) {
       const r = (src(id).match(new RegExp('\\.' + p + '-player \\{([^}]*)\\}')) || [])[1] || '';
       ok(r.length > 0 && /flex: 1 1 auto;/.test(r) && !/flex: 1;/.test(r), id + ': each player box starts from its own name, not from half the row');
+      // in the narrow side column of a 640x360 phone the boxes shrank below "You" and cut it
+      // to "Y…": a box may not shrink under its name's longest word, and a long name wraps
+      ok(r.length > 0 && !/min-width: 0/.test(r), id + ': a player box never shrinks below its own name');
+      const n = (src(id).match(new RegExp('\\.' + p + '-player__name \\{([^}]*)\\}')) || [])[1] || '';
+      ok(n.length > 0 && !/nowrap|ellipsis|min-width: 0/.test(n) && /overflow-wrap: break-word/.test(n), id + ': a long name wraps onto a second line instead of being cut');
     }
 
     // Shelem and Hokm: while a question is asked the table folds so the hand stays on screen
@@ -73,6 +78,11 @@ module.exports = function (T) {
         id + ': while asking, the seats hide their backs and the empty trick is one card tall');
       ok(new RegExp('@container game \\(max-height: 600px\\) \\{\\s*\\.' + p + '-wrap \\{ gap: 4px; \\}').test(h), id + ': a short game area packs the rows closer');
     }
+
+    // Hokm's trump pick kept two rows for five cards; Shelem's put-back filled three rows
+    ok(/\.hk-wrap--ask \.hk-hand \{ min-height: 0; \}/.test(src('hokm')), 'hokm: the five-card trump pick does not keep room for a 13-card hand');
+    ok(/wrap\.classList\.toggle\('sh-wrap--bury', S\.phase === 'widow' && S\.declarer === 0\)/.test(src('shelem')) && /\.sh-wrap--bury \.sh-trick \{ display: none; \}/.test(src('shelem')),
+      'shelem: while four of sixteen cards are put back the empty trick gives way');
 
     // Peak: an odd last rival takes the middle of its row on wide screens
     ok(/\.pk-seat:last-child:nth-child\(odd\) \{ grid-column: 1 \/ -1; justify-self: center;/.test(src('peak')), 'peak: a lone last rival is centred');
