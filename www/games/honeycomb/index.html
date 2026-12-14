@@ -24,6 +24,10 @@
   .hc-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block;
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .hc-canvas:focus-visible { outline: 3px solid var(--c-accent); outline-offset: 3px; border-radius: 4%; }
+  /* #1632: on a wide screen the tray stands beside the comb instead of under it, so the comb
+     gets the whole height; the script picks it when that draws a bigger comb */
+  .hc-wrap.hc-across { --side-w: 240px; }
+  .hc-wrap.hc-across > .ch-fit { --fit-ar: calc(133 / 91); }
   .hc-side { align-items: center; }
   .hc-scores { display: flex; gap: var(--s-2); justify-content: center; flex-wrap: wrap; }
   .hc-score { position: relative; min-width: 84px; padding: var(--s-2) var(--s-3); border-radius: var(--r-md, 14px);
@@ -281,6 +285,11 @@ if (typeof module !== 'undefined') module.exports = HoneycombEngineFactory;
   // size (centre to corner), (BX, BY) the middle cell, ST the size of a piece in the tray.
   var HH = 120, SB = 6.15, BX = 50, BY = 45.3, ST = 3.4, TRAY_TOP = 91, TRAY_H = 28, TRAY_Y = 105;
   var S3 = Math.sqrt(3), DAILY_GOAL = 600;
+  // Beside the comb (#1632) the picture is 133 units by 91: the comb keeps its own units and
+  // the three slots stack in a column 33 wide at its right.
+  var across = false, COL_W = 33, COL_H = 91;
+  function picW() { return across ? 100 + COL_W : 100; }
+  function picH() { return across ? COL_H : HH; }
 
   C.boot({});
   var ctx = C.game({
@@ -609,7 +618,9 @@ if (typeof module !== 'undefined') module.exports = HoneycombEngineFactory;
   // the middle of a piece's box when its first cell sits at p, at hexagon size s
   function boxMid(si, p, s) { var h = SH[si]; return [p[0] + h.bx * s, p[1] + h.by * s]; }
   function firstAt(si, mid, s) { var h = SH[si]; return [mid[0] - h.bx * s, mid[1] - h.by * s]; }
-  function slotMid(k) { return [33.333 * k + 16.667, TRAY_Y]; }
+  function slotMid(k) {
+    return across ? [100 + COL_W / 2, COL_H / 3 * (k + 0.5)] : [33.333 * k + 16.667, TRAY_Y];
+  }
   // which board cell a point is on (cube rounding), or null
   function cellNear(x, y) {
     var xx = (x - BX) / SB, yy = (y - BY) / SB;
@@ -667,12 +678,12 @@ if (typeof module !== 'undefined') module.exports = HoneycombEngineFactory;
 
   function draw() {
     if (!G) return;
-    var r = box.getBoundingClientRect(), W = Math.max(1, Math.floor(r.width)), H = Math.max(1, Math.floor(r.height || r.width * 1.2));
+    var r = box.getBoundingClientRect(), W = Math.max(1, Math.floor(r.width)), H = Math.max(1, Math.floor(r.height || r.width * picH() / picW()));
     var dpr = Math.min(2, window.devicePixelRatio || 1);
     // both sides: a new canvas is 300×150 (#359)
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-    var u = Math.min(W / 100, H / HH);
-    view = { u: u, ox: (W - 100 * u) / 2, oy: (H - HH * u) / 2, W: W, H: H };
+    var u = Math.min(W / picW(), H / picH());
+    view = { u: u, ox: (W - picW() * u) / 2, oy: (H - picH() * u) / 2, W: W, H: H };
     var g = cv.getContext('2d'), P = palette(), now = performance.now(), i, k;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
@@ -721,12 +732,13 @@ if (typeof module !== 'undefined') module.exports = HoneycombEngineFactory;
 
     // the tray
     for (k = 0; k < 3; k++) {
-      var sm = slotMid(k);
+      var sm = slotMid(k), pw = across ? COL_W - 2 : 31, ph = across ? COL_H / 3 - 2 : TRAY_H - 2;
       g.save();
       g.fillStyle = k === sel ? 'rgba(0,0,0,.05)' : P.plate;
       if (k === sel) { g.fillStyle = P.plate; }
       g.beginPath();
-      if (g.roundRect) g.roundRect(sm[0] - 15.5, TRAY_TOP + 1, 31, TRAY_H - 2, 3); else g.rect(sm[0] - 15.5, TRAY_TOP + 1, 31, TRAY_H - 2);
+      var py = across ? sm[1] - ph / 2 : TRAY_TOP + 1;
+      if (g.roundRect) g.roundRect(sm[0] - pw / 2, py, pw, ph, 3); else g.rect(sm[0] - pw / 2, py, pw, ph);
       g.fill();
       if (k === sel) { g.lineWidth = 0.8; g.strokeStyle = P.accent; g.stroke(); }
       g.restore();
@@ -824,6 +836,25 @@ if (typeof module !== 'undefined') module.exports = HoneycombEngineFactory;
     invalidate();
   }
   if (window.ResizeObserver) new ResizeObserver(function () { invalidate(); }).observe(box); else window.addEventListener('resize', invalidate);
+  // beside the comb when that draws it at least a little bigger than under it
+  function fitsAcross() {
+    var cs = getComputedStyle(ctx.main);
+    var W = ctx.main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    var H = ctx.main.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    if (!(W >= H * 1.25)) return false;                 // the core's own wide layout starts here
+    var side = Math.max(240, Math.min(380, W * 0.28));
+    return Math.min(H / COL_H, (W - 252) / (100 + COL_W)) > Math.min(H / HH, (W - side - 12) / 100) * 1.05;
+  }
+  function relayout() {
+    var next = fitsAcross();
+    if (next === across) return;
+    cancelDrag();
+    across = next;
+    wrap.classList.toggle('hc-across', across);
+    ctx.main.dispatchEvent(new Event('ch-refit'));
+    invalidate();
+  }
+  if (window.ResizeObserver) new ResizeObserver(relayout).observe(ctx.main); else window.addEventListener('resize', relayout);
   if (window.matchMedia) {
     var mq = window.matchMedia('(prefers-color-scheme: dark)');
     if (mq.addEventListener) mq.addEventListener('change', invalidate);
@@ -840,7 +871,11 @@ if (typeof module !== 'undefined') module.exports = HoneycombEngineFactory;
     var r = cv.getBoundingClientRect(), k = view.W / (r.width || 1);
     return { x: ((e.clientX - r.left) * k - view.ox) / view.u, y: ((e.clientY - r.top) * k - view.oy) / view.u };
   }
-  function slotAt(p) { return p.y >= TRAY_TOP - 2 && p.y <= TRAY_TOP + TRAY_H + 2 ? Math.max(0, Math.min(2, Math.floor(p.x / 33.333))) : -1; }
+  function inTray(p) { return across ? p.x >= 98 && p.x <= picW() + 2 : p.y >= TRAY_TOP - 2 && p.y <= TRAY_TOP + TRAY_H + 2; }
+  function slotAt(p) {
+    if (!inTray(p)) return -1;
+    return Math.max(0, Math.min(2, Math.floor(across ? p.y / (COL_H / 3) : p.x / 33.333)));
+  }
   function moveDrag(p) {
     var h = SH[drag.si];
     drag.cx = p.x;
@@ -900,7 +935,7 @@ if (typeof module !== 'undefined') module.exports = HoneycombEngineFactory;
       var f = ease(tt), m = [mid[0] + (to[0] - mid[0]) * f, mid[1] + (to[1] - mid[1]) * f], s = SB + (ST - SB) * f;
       drawPiece(g, d.si, firstAt(d.si, m, s), s, P, 1);
     }, end: function () { hiddenSlot[d.slot] = false; invalidate(); } });
-    if (cellNear(p.x, p.y) && p.y < TRAY_TOP - 2) { C.feedback('bad'); status.textContent = C.t('noFit'); }
+    if (cellNear(p.x, p.y) && !inTray(p)) { C.feedback('bad'); status.textContent = C.t('noFit'); }
     invalidate();
   });
   cv.addEventListener('pointercancel', function (e) { if (drag && e.pointerId === drag.id) cancelDrag(); });
@@ -1041,6 +1076,7 @@ if (typeof module !== 'undefined') module.exports = HoneycombEngineFactory;
       elapsed: C.now() - startedAt };
   });
   function save() { ctx.save(); }
+  relayout();
   var saved = ctx.loadSave();
   if (saved && E.valid(saved) && (saved.daily || null) === (dailyDate || null)) {
     G = { g: saved.g.slice(), tray: saved.tray.slice(), score: saved.score, placed: saved.placed, lines: saved.lines, streak: saved.streak,

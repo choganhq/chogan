@@ -10,6 +10,9 @@
 <script src="../../lib/early.js"></script>
 <style>
   .ci-wrap > .ch-fit { --fit-ar: calc(240 / 320); }
+  /* #1632: on a wide screen the upright track lies on its side; steering is from the car's own
+     seat, so nothing about driving it changes */
+  .ci-wrap.ci-across > .ch-fit { --fit-ar: calc(320 / 240); }
   .ch-fit > .ci-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
   .ci-canvas { display: block; touch-action: none; border-radius: var(--r-lg); direction: ltr; user-select: none; -webkit-user-select: none; image-rendering: pixelated; }
   .ci-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
@@ -816,11 +819,32 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CircuitEng
     return P;
   }
 
+  // the picture turned a quarter clockwise, when that draws the track at least a little bigger
+  var across = false;
+  function fitsAcross() {
+    var cs = getComputedStyle(ctx.main);
+    var W = ctx.main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    var H = ctx.main.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    if (!(W >= H * 1.25)) return false;                 // the core's own wide layout starts here
+    var room = W - Math.max(240, Math.min(380, W * 0.28)) - 12;
+    return Math.min(H / VW, room / VH) > Math.min(H / VH, room / VW) * 1.05;
+  }
+  function relayout() {
+    var next = fitsAcross();
+    if (next === across) return;
+    across = next;
+    wrap.classList.toggle('ci-across', across);
+    ctx.main.dispatchEvent(new Event('ch-refit'));
+    draw();
+  }
+  // the size of the picture as shown, in its own pixels
+  function shown() { return across ? { w: VH, h: VW } : { w: VW, h: VH }; }
+
   var view = { w: 0, h: 0 };
   function size() {
-    var r = box.getBoundingClientRect(), h = Math.floor(Math.min(r.height, r.width * VH / VW));
+    var r = box.getBoundingClientRect(), V = shown(), h = Math.floor(Math.min(r.height, r.width * V.h / V.w));
     h = Math.max(120, h || 0);
-    return { w: Math.round(h * VW / VH), h: h };
+    return { w: Math.round(h * V.w / V.h), h: h };
   }
   function font() { return getComputedStyle(document.body).fontFamily || 'sans-serif'; }
   function label(g, P, text, x, y, px) {
@@ -835,31 +859,32 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CircuitEng
     if (cv.width !== Math.round(Z.w * dpr) || cv.height !== Math.round(Z.h * dpr)) { cv.width = Math.round(Z.w * dpr); cv.height = Math.round(Z.h * dpr); }
     cv.style.width = Z.w + 'px'; cv.style.height = Z.h + 'px';
     view = { w: Z.w, h: Z.h };
-    var P = scene(dk), g = cv.getContext('2d'), k = Z.w / VW;
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    var P = scene(dk), g = cv.getContext('2d'), V = shown(), k = Z.w / V.w, cx = V.w / 2, cy = V.h / 2;
+    // only the picture is turned: the words over it stay upright
+    if (across) g.setTransform(0, 1, -1, 0, cv.width, 0); else g.setTransform(1, 0, 0, 1, 0, 0);
     g.imageSmoothingEnabled = false;
-    g.drawImage(buf, 0, 0, cv.width, cv.height);
+    g.drawImage(buf, 0, 0, across ? cv.height : cv.width, across ? cv.width : cv.height);
     // words are drawn sharp over the pixels, in the picture's units
     g.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
     var me = S.cars[0];
     if (S.cd > 0) {
       // a blinking ring round the player's car on the grid, and the count
-      if (Math.floor(S.cd / 12) % 2 === 0) { g.strokeStyle = P.me; g.lineWidth = 1.5; g.beginPath(); g.arc(me.x, me.y, 9, 0, Math.PI * 2); g.stroke(); }
-      label(g, P, C.num(Math.ceil(S.cd / 50)), VW / 2, VH / 2, 44);
+      if (Math.floor(S.cd / 12) % 2 === 0) { g.strokeStyle = P.me; g.lineWidth = 1.5; g.beginPath(); g.arc(across ? VH - me.y : me.x, across ? me.x : me.y, 9, 0, Math.PI * 2); g.stroke(); }
+      label(g, P, C.num(Math.ceil(S.cd / 50)), cx, cy, 44);
     } else if (goAt > 0) {
-      g.globalAlpha = Math.min(1, goAt * 2); label(g, P, C.t('goWord'), VW / 2, VH / 2, 40); g.globalAlpha = 1;
+      g.globalAlpha = Math.min(1, goAt * 2); label(g, P, C.t('goWord'), cx, cy, 40); g.globalAlpha = 1;
       goAt = Math.max(0, goAt - 1 / 60);
     }
     // the running lap time in a corner
-    if (S.cd === 0 && !ended && me.k >= 0) label(g, P, secs(S.t - me.lapAt), VW / 2, 12, 12);
+    if (S.cd === 0 && !ended && me.k >= 0) label(g, P, secs(S.t - me.lapAt), cx, 12, 12);
     if (pop) {
       g.globalAlpha = Math.max(0, Math.min(1, pop.t * 2));
-      var y = VH / 2 - (1 - Math.min(1, pop.t)) * 8;
-      label(g, P, pop.text, VW / 2, y, 24);
-      if (pop.sub) label(g, P, pop.sub, VW / 2, y + 22, 15);
+      var y = cy - (1 - Math.min(1, pop.t)) * 8;
+      label(g, P, pop.text, cx, y, 24);
+      if (pop.sub) label(g, P, pop.sub, cx, y + 22, 15);
       g.globalAlpha = 1;
     }
-    if (flash > 0) { g.fillStyle = 'rgba(255,255,255,' + (0.18 * flash) + ')'; g.fillRect(0, 0, VW, VH); }
+    if (flash > 0) { g.fillStyle = 'rgba(255,255,255,' + (0.18 * flash) + ')'; g.fillRect(0, 0, V.w, V.h); }
   }
 
   // the share card: the track as the race ended
@@ -938,7 +963,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CircuitEng
   C.onPause(function () { paused = true; ptrs = {}; if (S && !ended) waiting = true; ctx.save(); renderStatus(); });
   C.onResume(function () { paused = false; kick(); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { ptrs = {}; if (S && !ended) { waiting = true; renderStatus(); } } else kick(); });
-  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { draw(); }).observe(box);
+    new ResizeObserver(relayout).observe(ctx.main);
+  } else window.addEventListener('resize', relayout);
+  relayout();
   if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw); } catch (er) { /* old WebViews */ } }
   // the floating words use the app's font, which may arrive after the first frame
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); });

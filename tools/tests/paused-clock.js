@@ -85,7 +85,7 @@ module.exports = function (T) {
       blockdrop: 5, bridges: 3, dominoes: 1, freecell: 2, gridlock: 2, hillrider: 1, jigsaw: 4,
       klondike: 2, lights: 1, mahjong: 4, maze: 3, minesweeper: 7, nonogram: 5, pairs: 1,
       pipes: 1, shogi: 1, sliding: 2, spider: 2, storekeeper: 1, sudoku: 4, mathdoku: 4, sums: 1,
-      territories: 1, trio: 5, watersort: 1, wayout: 5, xiangqi: 1, pyramid: 1, wordsearch: 2,
+      territories: 1, trio: 5, watersort: 1, wayout: 5, xiangqi: 1, pyramid: 1, wordsearch: 2, gemrows: 1,
       // crossword: the finish card and its share text, no running clock
       crossword: 2
     };

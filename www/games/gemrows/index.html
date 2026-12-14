@@ -1,0 +1,1320 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>گوهرچین — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .gr-wrap > .ch-fit { --fit-ar: calc(7 / 8); }
+  .ch-fit > .gr-box { position: relative; aspect-ratio: var(--fit-ar); }
+  .gr-board { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; border-radius: var(--r-md); background: var(--c-surface-2); direction: ltr; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .gr-cell, .gr-gem { position: absolute; top: 0; left: 0; width: 14.2857%; height: 12.5%; pointer-events: none; }
+  .gr-cell:nth-child(odd) { background: rgba(127, 110, 140, .09); }
+  /* moss is drawn on the floor of the cell; two layers are darker and carry a second ring */
+  .gr-cell::after { content: ''; position: absolute; top: 4%; left: 4%; right: 4%; bottom: 4%; border-radius: 22%; }
+  .gr-cell--m1::after { background: #9BC47A; border: 2px solid #6E9B4C; }
+  .gr-cell--m2::after { background: #5E8F3E; border: 4px double #D8EBC4; }
+  [data-theme="dark"] .gr-cell--m1::after { background: #4C7034; border-color: #7FA85E; }
+  [data-theme="dark"] .gr-cell--m2::after { background: #7FA85E; border-color: #22331A; }
+  .gr-gem { transition: transform .2s ease-in; z-index: 1; }
+  .gr-gem svg { position: absolute; top: 8%; left: 8%; width: 84%; height: 84%; overflow: visible; transition: transform .16s ease-in, opacity .16s; }
+  .gr-gem--sel svg { transform: scale(1.18); filter: drop-shadow(0 0 3px var(--c-text)); }
+  .gr-gem--pop svg { transform: scale(.2); opacity: 0; }
+  .gr-gem--now { transition: none; }
+  .gr-mark { position: absolute; z-index: 2; width: 14.2857%; height: 12.5%; top: 0; left: 0; pointer-events: none; border: 3px solid var(--c-text); border-radius: 22%; box-sizing: border-box; }
+  .gr-flash { position: absolute; z-index: 2; pointer-events: none; background: #fff; border-radius: 40px; opacity: .75; animation: gr-flash .3s ease-out forwards; }
+  @keyframes gr-flash { to { opacity: 0; } }
+  .gr-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .gr-lvbtn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; min-height: 44px; }
+  .gr-goals { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-2); }
+  .gr-goal { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: var(--r-pill); background: var(--c-surface); border: 2px solid var(--c-line); font-weight: 700; font-variant-numeric: tabular-nums; min-height: 36px; }
+  .gr-goal svg { width: 24px; height: 24px; flex: none; }
+  .gr-goal--done { border-color: var(--game); background: var(--game-soft); }
+  .gr-moss { display: inline-block; width: 20px; height: 20px; border-radius: 5px; background: #9BC47A; border: 2px solid #6E9B4C; flex: none; }
+  .gr-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  .gr-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); }
+  .gr-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; border-radius: var(--r-md); border: 2px solid var(--c-line); background: var(--c-surface); color: var(--c-text); font: inherit; cursor: pointer; padding: 2px; }
+  .gr-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .gr-lv:disabled { opacity: .45; cursor: default; }
+  .gr-lv--on { border-color: var(--game); }
+  .gr-lv--done { background: var(--game-soft); }
+  .gr-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function GemRowsEngineFactory() {
+  'use strict';
+
+  var W = 7, H = 8, N = W * H;
+  // specials keep their colour and fire when something clears them
+  var SPARK = 1, CROSS = 2;
+
+  // Each level: colours in play, moves allowed, goals. score: points to reach; col: gems to
+  // gather as [colour, how many]; moss: [pattern, layers]. The move limits were set from a
+  // player that only sees the move in front of it (tools/tests/gemrows.js), with room to spare.
+  var LEVELS = [
+    { k: 4, mv: 14, sc: 2400 },
+    { k: 4, mv: 15, col: [[0,30]] },
+    { k: 4, mv: 15, moss: ['low', 1] },
+    { k: 5, mv: 20, sc: 1600 },
+    { k: 5, mv: 22, col: [[1,20],[2,20]] },
+    { k: 5, mv: 23, moss: ['mid', 1] },
+    { k: 5, mv: 15, col: [[3,30]] },
+    { k: 5, mv: 14, moss: ['box', 1] },
+    { k: 5, mv: 25, sc: 2200 },
+    { k: 5, mv: 20, col: [[0,20]], moss: ['low', 1] },
+    { k: 5, mv: 28, moss: ['corners', 1] },
+    { k: 5, mv: 20, col: [[4,25],[0,25]] },
+    { k: 5, mv: 14, moss: ['pillars', 2] },
+    { k: 5, mv: 22, sc: 1800, col: [[2,22]] },
+    { k: 5, mv: 28, moss: ['checker', 2] },
+    { k: 5, mv: 22, moss: ['mid', 2] },
+    { k: 5, mv: 15, sc: 3200 },
+    { k: 5, mv: 22, moss: ['diamond', 1] },
+    { k: 5, mv: 14, col: [[1,24],[3,24],[4,24]] },
+    { k: 5, mv: 19, moss: ['frame', 1] },
+    { k: 5, mv: 22, col: [[2,26]], moss: ['mid', 1] },
+    { k: 5, mv: 18, moss: ['box', 2] },
+    { k: 6, mv: 14, sc: 1800 },
+    { k: 5, mv: 26, moss: ['half', 1] },
+    { k: 6, mv: 35, col: [[0,20],[5,20]] },
+    { k: 5, mv: 16, moss: ['cross', 1] },
+    { k: 6, mv: 25, moss: ['mid', 1] },
+    { k: 5, mv: 23, sc: 2500, col: [[3,30]] },
+    { k: 5, mv: 35, moss: ['corners', 2] },
+    { k: 6, mv: 25, col: [[2,20]], moss: ['box', 1] },
+    { k: 5, mv: 32, sc: 1500, moss: ['cross', 2] },
+    { k: 5, mv: 29, col: [[0,35],[1,35]] },
+    { k: 5, mv: 19, col: [[0,20]], moss: ['diamond', 2] },
+    { k: 6, mv: 35, sc: 2400, moss: ['mid', 1] },
+    { k: 5, mv: 33, col: [[4,30]], moss: ['frame', 1] },
+    { k: 5, mv: 35, sc: 3000, col: [[2,30]], moss: ['half', 1] }
+  ];
+  var COUNT = LEVELS.length;
+
+  var PATTERNS = {
+    low: function (x, y) { return y >= 6; },
+    mid: function (x, y) { return y === 3 || y === 4; },
+    box: function (x, y) { return x >= 2 && x <= 4 && y >= 2 && y <= 5; },
+    corners: function (x, y) { return (x <= 1 || x >= 5) && (y <= 1 || y >= 6); },
+    frame: function (x, y) { return x === 0 || y === 0 || x === W - 1 || y === H - 1; },
+    checker: function (x, y) { return y >= 4 && (x + y) % 2 === 0; },
+    pillars: function (x, y) { return (x === 1 || x === 5) && y >= 1 && y <= 6; },
+    cross: function (x, y) { return x === 3 || y === 4; },
+    diamond: function (x, y) { return Math.abs(x - 3) + Math.abs(y - 3.5) <= 2.5; },
+    half: function (x, y) { return y >= 4; }
+  };
+
+  // the generator's whole state is one number, so a saved level goes on with the same gems
+  function rand(S) {
+    S.rng = (S.rng + 0x6D2B79F5) >>> 0;
+    var a = S.rng;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function pick(S, n) { return Math.floor(rand(S) * n); }
+
+  function adjacent(a, b) {
+    if (a < 0 || b < 0 || a >= N || b >= N) return false;
+    var dx = Math.abs(a % W - b % W), dy = Math.abs(Math.floor(a / W) - Math.floor(b / W));
+    return dx + dy === 1;
+  }
+
+  // every straight run of three or more of one colour
+  function runs(gem) {
+    var out = [], x, y, s, i;
+    for (y = 0; y < H; y++) {
+      for (s = 0, x = 1; x <= W; x++) {
+        if (x < W && gem[y * W + x] === gem[y * W + s]) continue;
+        if (x - s >= 3) { var h = []; for (i = s; i < x; i++) h.push(y * W + i); out.push({ dir: 0, cells: h }); }
+        s = x;
+      }
+    }
+    for (x = 0; x < W; x++) {
+      for (s = 0, y = 1; y <= H; y++) {
+        if (y < H && gem[y * W + x] === gem[s * W + x]) continue;
+        if (y - s >= 3) { var v = []; for (i = s; i < y; i++) v.push(i * W + x); out.push({ dir: 1, cells: v }); }
+        s = y;
+      }
+    }
+    return out;
+  }
+
+  // runs that share a cell are one match: an L or a T is made of two
+  function groups(list) {
+    var out = [];
+    list.forEach(function (r) {
+      var g = { cells: r.cells.slice(), longest: r.cells.length, dirs: [r.dir] };
+      out = out.filter(function (o) {
+        if (!o.cells.some(function (c) { return g.cells.indexOf(c) >= 0; })) return true;
+        o.cells.forEach(function (c) { if (g.cells.indexOf(c) < 0) g.cells.push(c); });
+        g.longest = Math.max(g.longest, o.longest);
+        g.dirs = g.dirs.concat(o.dirs);
+        return false;
+      });
+      out.push(g);
+    });
+    return out;
+  }
+
+  // which special a match leaves behind: five or a bent match makes a cross gem, four a spark
+  function madeBy(g) {
+    if (g.longest >= 5 || (g.dirs.indexOf(0) >= 0 && g.dirs.indexOf(1) >= 0)) return CROSS;
+    return g.longest === 4 ? SPARK : 0;
+  }
+
+  function blast(i, sp) {
+    var x = i % W, y = Math.floor(i / W), out = [], dx, dy, k;
+    if (sp === SPARK) {
+      for (dy = -1; dy <= 1; dy++) for (dx = -1; dx <= 1; dx++) {
+        if (x + dx >= 0 && x + dx < W && y + dy >= 0 && y + dy < H) out.push((y + dy) * W + x + dx);
+      }
+    } else {
+      for (k = 0; k < W; k++) out.push(y * W + k);
+      for (k = 0; k < H; k++) out.push(k * W + x);
+    }
+    return out;
+  }
+
+  // One wave of clearing and falling. `seed` holds cells cleared without a match (two
+  // specials swapped), `pref` the cells just swapped, where a new special should appear.
+  function wave(S, found, seed, pref, chain) {
+    var cleared = [], mark = [], made = [], fired = [], i, k;
+    function add(c) { if (!mark[c]) { mark[c] = 1; cleared.push(c); } }
+    groups(found).forEach(function (g) {
+      var sp = madeBy(g), at = -1;
+      if (sp) {
+        var order = pref.concat([g.cells[Math.floor(g.cells.length / 2)]], g.cells);
+        for (k = 0; k < order.length && at < 0; k++) {
+          if (g.cells.indexOf(order[k]) >= 0 && !S.sp[order[k]]) at = order[k];
+        }
+        if (at >= 0) made.push({ i: at, sp: sp });
+      }
+      g.cells.forEach(add);
+    });
+    seed.forEach(add);
+    var keep = [];
+    made.forEach(function (m) { keep[m.i] = 1; });
+    for (i = 0; i < cleared.length; i++) {
+      var c = cleared[i];
+      if (keep[c] || !S.sp[c]) continue;
+      fired.push({ i: c, sp: S.sp[c] });
+      blast(c, S.sp[c]).forEach(function (b) { if (!keep[b]) add(b); });
+    }
+    var moss = [], got = [], gone = [];
+    cleared.forEach(function (c) {
+      if (S.moss[c]) { S.moss[c]--; moss.push(c); }
+      var col = S.gem[c];
+      S.got[col]++;
+      got.push(col);
+      if (!keep[c]) gone.push({ i: c, id: S.id[c], c: col });
+    });
+    made.forEach(function (m) { S.sp[m.i] = m.sp; });
+    var gain = cleared.length * 10 * chain + made.length * 20;
+    S.score += gain;
+    // gravity, a column at a time; new gems come from above the board
+    var hole = [], born = [];
+    gone.forEach(function (g) { hole[g.i] = 1; });
+    for (var x = 0; x < W; x++) {
+      var to = H - 1;
+      for (var y = H - 1; y >= 0; y--) {
+        var from = y * W + x;
+        if (hole[from]) continue;
+        var dst = to * W + x;
+        S.gem[dst] = S.gem[from]; S.sp[dst] = S.sp[from]; S.id[dst] = S.id[from];
+        to--;
+      }
+      for (var y2 = to, n = 1; y2 >= 0; y2--, n++) {
+        var t = y2 * W + x;
+        S.gem[t] = pick(S, S.colors); S.sp[t] = 0; S.id[t] = S.nid++;
+        born.push({ id: S.id[t], i: t, fall: to + 1 });
+      }
+    }
+    return {
+      chain: chain, gone: gone, fired: fired, made: made, moss: moss, got: got, gain: gain, born: born,
+      gem: S.gem.slice(), sp: S.sp.slice(), id: S.id.slice(), left: S.moss.slice()
+    };
+  }
+
+  function swapCells(S, a, b) {
+    ['gem', 'sp', 'id'].forEach(function (k) { var t = S[k][a]; S[k][a] = S[k][b]; S[k][b] = t; });
+  }
+
+  // would swapping these two do anything
+  function works(S, a, b) {
+    if (!adjacent(a, b)) return false;
+    if (S.sp[a] && S.sp[b]) return true;
+    if (S.gem[a] === S.gem[b]) return false;
+    var g = S.gem, t = g[a];
+    g[a] = g[b]; g[b] = t;
+    var yes = runs(g).length > 0;
+    g[b] = g[a]; g[a] = t;
+    return yes;
+  }
+
+  function moves(S) {
+    var out = [];
+    for (var i = 0; i < N; i++) {
+      if (i % W < W - 1 && works(S, i, i + 1)) out.push([i, i + 1]);
+      if (i < N - W && works(S, i, i + W)) out.push([i, i + W]);
+    }
+    return out;
+  }
+
+  // no move left on the board: the same gems are dealt again, at no cost
+  function reshuffle(S) {
+    for (var tries = 0; tries < 200; tries++) {
+      for (var i = N - 1; i > 0; i--) swapCells(S, i, pick(S, i + 1));
+      if (!runs(S.gem).length && moves(S).length) return;
+    }
+    deal(S);
+  }
+
+  // a board with no match standing on it and at least one move to make
+  function deal(S) {
+    do {
+      for (var i = 0; i < N; i++) {
+        var x = i % W, y = Math.floor(i / W), c;
+        do { c = pick(S, S.colors); }
+        while ((x >= 2 && S.gem[i - 1] === c && S.gem[i - 2] === c) || (y >= 2 && S.gem[i - W] === c && S.gem[i - 2 * W] === c));
+        S.gem[i] = c; S.sp[i] = 0; S.id[i] = S.nid++;
+      }
+    } while (!moves(S).length);
+  }
+
+  function newLevel(level) {
+    var L = LEVELS[level - 1];
+    var S = {
+      level: level, colors: L.k, limit: L.mv, moves: L.mv, score: 0, got: [0, 0, 0, 0, 0, 0],
+      gem: [], sp: [], id: [], moss: [], nid: 1, done: null,
+      rng: (Math.imul(level, 2654435761) + 0x6e1d) >>> 0
+    };
+    for (var i = 0; i < N; i++) {
+      S.gem.push(0); S.sp.push(0); S.id.push(0);
+      S.moss.push(L.moss && PATTERNS[L.moss[0]](i % W, Math.floor(i / W)) ? L.moss[1] : 0);
+    }
+    deal(S);
+    return S;
+  }
+
+  // what is still missing for each goal of the level
+  function goals(S) {
+    var L = LEVELS[S.level - 1], out = [];
+    if (L.sc) out.push({ type: 'score', need: L.sc, left: Math.max(0, L.sc - S.score) });
+    (L.col || []).forEach(function (p) { out.push({ type: 'col', colour: p[0], need: p[1], left: Math.max(0, p[1] - S.got[p[0]]) }); });
+    if (L.moss) {
+      var need = 0, left = 0;
+      for (var i = 0; i < N; i++) {
+        if (PATTERNS[L.moss[0]](i % W, Math.floor(i / W))) need += L.moss[1];
+        left += S.moss[i];
+      }
+      out.push({ type: 'moss', need: need, left: left });
+    }
+    return out;
+  }
+  function won(S) { return goals(S).every(function (g) { return g.left === 0; }); }
+
+  // stars go by the moves still unused when the last goal is met
+  function stars(S) {
+    var f = S.moves / S.limit;
+    return f >= 0.3 ? 3 : (f >= 0.12 ? 2 : 1);
+  }
+
+  // Makes the swap a player asked for. Returns null when it is not a move, else every wave.
+  function swap(S, a, b) {
+    if (S.done || !works(S, a, b)) return null;
+    var both = !!(S.sp[a] && S.sp[b]);
+    swapCells(S, a, b);
+    S.moves--;
+    var res = { steps: [], shuffled: false };
+    var found = runs(S.gem), seed = both ? [a, b] : [];
+    for (var chain = 1; chain <= 60 && (found.length || seed.length); chain++) {
+      res.steps.push(wave(S, found, seed, chain === 1 ? [b, a] : [], chain));
+      seed = [];
+      found = runs(S.gem);
+    }
+    if (won(S)) S.done = 'win';
+    else if (S.moves <= 0) S.done = 'lose';
+    else if (!moves(S).length) { reshuffle(S); res.shuffled = true; }
+    return res;
+  }
+
+  function clone(S) {
+    return {
+      level: S.level, colors: S.colors, limit: S.limit, moves: S.moves, score: S.score, nid: S.nid,
+      rng: S.rng, done: S.done, got: S.got.slice(), gem: S.gem.slice(), sp: S.sp.slice(),
+      id: S.id.slice(), moss: S.moss.slice()
+    };
+  }
+
+  function snapshot(S) {
+    return { l: S.level, g: S.gem.join(''), s: S.sp.join(''), m: S.moss.join(''), mv: S.moves, sc: S.score, got: S.got.slice(), r: S.rng };
+  }
+
+  // A saved half-played level, or null when anything in it is not a state the game can reach
+  function restore(o) {
+    function whole(v, lo, hi) { return typeof v === 'number' && Math.floor(v) === v && v >= lo && v <= hi; }
+    function digits(t, max) {
+      if (typeof t !== 'string' || t.length !== N) return null;
+      var out = [];
+      for (var i = 0; i < N; i++) {
+        var d = t.charCodeAt(i) - 48;
+        if (d < 0 || d > max) return null;
+        out.push(d);
+      }
+      return out;
+    }
+    if (!o || !whole(o.l, 1, COUNT)) return null;
+    var S = newLevel(o.l);
+    var g = digits(o.g, S.colors - 1), s = digits(o.s, CROSS), m = digits(o.m, 2);
+    if (!g || !s || !m || !whole(o.mv, 1, S.limit) || !whole(o.sc, 0, 1e7) || !whole(o.r, 0, 4294967295)) return null;
+    if (!Array.isArray(o.got) || o.got.length !== 6 || !o.got.every(function (v) { return whole(v, 0, 1e6); })) return null;
+    for (var i = 0; i < N; i++) if (m[i] > S.moss[i]) return null;
+    S.gem = g; S.sp = s; S.moss = m; S.moves = o.mv; S.score = o.sc; S.got = o.got.slice(); S.rng = o.r;
+    if (runs(S.gem).length || won(S) || !moves(S).length) return null;
+    return S;
+  }
+
+  return {
+    W: W, H: H, N: N, SPARK: SPARK, CROSS: CROSS, LEVELS: LEVELS, COUNT: COUNT,
+    newLevel: newLevel, swap: swap, works: works, moves: moves, runs: runs, adjacent: adjacent,
+    goals: goals, won: won, stars: stars, clone: clone, snapshot: snapshot, restore: restore, reshuffle: reshuffle
+  };
+}
+if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
+/* ==== ENGINE END ==== */
+(function () {
+  'use strict';
+  var C = window.Chogan;
+  var E = GemRowsEngineFactory();
+  var el = C.el;
+  C.boot({});
+
+  var STRINGS = {
+    fa: {
+      level: 'مرحله',
+      levelN: 'مرحله‌ی {n}',
+      chooseLevel: 'انتخاب مرحله',
+      nextLevel: 'مرحله‌ی بعد',
+      movesLeft: 'حرکت مانده',
+      restartLevel: 'شروع دوباره‌ی مرحله',
+      levelClear: 'مرحله تمام شد',
+      outOfMoves: 'حرکت‌ها تمام شد',
+      tryNote: 'هر چند بار خواستی دوباره امتحان کن.',
+      allDone: 'همه‌ی مرحله‌ها تمام شد',
+      allDoneNote: 'هر ۳۶ مرحله را بردی. برای ستاره‌ی بیشتر می‌توانی دوباره بازی‌شان کنی.',
+      noMatch: 'این جابه‌جایی خط سه‌تایی نمی‌سازد',
+      shuffled: 'حرکتی نمانده بود؛ گوهرها دوباره چیده شدند',
+      chain: 'زنجیره ×{n}',
+      hintStart: 'دو گوهر کنار هم را جابه‌جا کن',
+      boardLabel: 'صفحه‌ی گوهرها',
+      moss: 'خزه',
+      ruby: 'یاقوت سرخ',
+      emerald: 'زمرد',
+      sapphire: 'یاقوت کبود',
+      topaz: 'توپاز',
+      amethyst: 'لعل بنفش',
+      aqua: 'فیروزه',
+      rules: 'دو گوهر کنار هم را جابه‌جا کن تا سه تا یا بیشتر از یک شکل ردیف شوند. هر مرحله هدف دارد: رسیدن به امتیاز، جمع کردن گوهر یا پاک کردن خزه، با تعداد حرکت محدود. هر چند بار خواستی دوباره امتحان کن.',
+      specials: 'چهار تا در یک ردیف «گوهر جرقه» می‌سازد که وقتی پاک شود خانه‌های ۳×۳ دورش را هم می‌برد. پنج تا در یک ردیف، یا شکل L و T، «گوهر چلیپا» می‌سازد که کل سطر و ستونش را پاک می‌کند. جابه‌جا کردن دو گوهر ویژه هر دو را منفجر می‌کند.',
+      tutTitle1: 'سه‌تا کنار هم',
+      tutTitle2: 'گوهرهای ویژه',
+      tutTitle3: 'خزه و ستاره',
+      tutText3: 'گوهرِ روی خزه را ردیف کن تا خزه پاک شود؛ خزه‌ی پررنگ دو بار لازم دارد. هرچه حرکت بیشتری بماند ستاره‌ی بیشتری می‌گیری.',
+      kMove: 'جابه‌جایی نشانگر',
+      kPick: 'انتخاب گوهر، بعد جهت'
+    },
+    en: {
+      level: 'Level',
+      levelN: 'Level {n}',
+      chooseLevel: 'Choose a level',
+      nextLevel: 'Next level',
+      movesLeft: 'Moves left',
+      restartLevel: 'Restart level',
+      levelClear: 'Level cleared',
+      outOfMoves: 'Out of moves',
+      tryNote: 'Try again as often as you like.',
+      allDone: 'All levels cleared',
+      allDoneNote: 'You cleared all 36 levels. Play them again for more stars.',
+      noMatch: 'That swap lines up nothing',
+      shuffled: 'No move was left, so the gems were dealt again',
+      chain: 'Chain ×{n}',
+      hintStart: 'Swap two neighbouring gems',
+      boardLabel: 'Gem board',
+      moss: 'Moss',
+      ruby: 'Ruby',
+      emerald: 'Emerald',
+      sapphire: 'Sapphire',
+      topaz: 'Topaz',
+      amethyst: 'Amethyst',
+      aqua: 'Aquamarine',
+      rules: 'Swap two neighbouring gems to line up three or more of one shape. Each level has goals: reach a score, gather gems or clear the moss, within a limit of moves. Retry as often as you like.',
+      specials: 'Four in a line makes a spark gem: when cleared it takes the 3×3 around it. Five in a line, or an L or T shape, makes a cross gem that clears its whole row and column. Swapping two special gems sets both off.',
+      tutTitle1: 'Line up three',
+      tutTitle2: 'Special gems',
+      tutTitle3: 'Moss and stars',
+      tutText3: 'Line up gems lying on moss to clear it; dark moss takes two goes. The more moves you have left, the more stars you get.',
+      kMove: 'Move the cursor',
+      kPick: 'Pick a gem, then a direction'
+    },
+    zh: {
+      level: '关卡',
+      levelN: '第 {n} 关',
+      chooseLevel: '选择关卡',
+      nextLevel: '下一关',
+      movesLeft: '剩余步数',
+      restartLevel: '重新开始本关',
+      levelClear: '过关了',
+      outOfMoves: '步数用完了',
+      tryNote: '想试几次都可以。',
+      allDone: '全部过关',
+      allDoneNote: '36 关全部通过了。可以重玩来拿更多星星。',
+      noMatch: '这样交换连不成三个',
+      shuffled: '没有可走的步了，宝石已重新排列',
+      chain: '连锁 ×{n}',
+      hintStart: '交换相邻的两颗宝石',
+      boardLabel: '宝石棋盘',
+      moss: '苔藓',
+      ruby: '红宝石',
+      emerald: '祖母绿',
+      sapphire: '蓝宝石',
+      topaz: '黄玉',
+      amethyst: '紫水晶',
+      aqua: '海蓝宝石',
+      rules: '交换相邻的两颗宝石，让三颗或更多同样形状的宝石排成一线。每关都有目标：达到分数、收集宝石或清除苔藓，步数有限。可以随意重试。',
+      specials: '四颗连线生成火花宝石：消除时带走周围 3×3。五颗连线，或 L、T 形，生成十字宝石，清除整行整列。交换两颗特殊宝石会让两颗同时发动。',
+      tutTitle1: '三颗连线',
+      tutTitle2: '特殊宝石',
+      tutTitle3: '苔藓与星星',
+      tutText3: '消除压在苔藓上的宝石即可清掉苔藓；深色苔藓要两次。剩余步数越多，星星越多。',
+      kMove: '移动光标',
+      kPick: '选中宝石，再按方向'
+    },
+    de: {
+      level: 'Level',
+      levelN: 'Level {n}',
+      chooseLevel: 'Level wählen',
+      nextLevel: 'Nächstes Level',
+      movesLeft: 'Züge übrig',
+      restartLevel: 'Level neu starten',
+      levelClear: 'Level geschafft',
+      outOfMoves: 'Keine Züge mehr',
+      tryNote: 'Versuch es so oft du willst.',
+      allDone: 'Alle Level geschafft',
+      allDoneNote: 'Du hast alle 36 Level geschafft. Spiel sie noch einmal für mehr Sterne.',
+      noMatch: 'Dieser Tausch bildet keine Reihe',
+      shuffled: 'Kein Zug war möglich, die Steine wurden neu verteilt',
+      chain: 'Kette ×{n}',
+      hintStart: 'Tausche zwei benachbarte Steine',
+      boardLabel: 'Spielfeld',
+      moss: 'Moos',
+      ruby: 'Rubin',
+      emerald: 'Smaragd',
+      sapphire: 'Saphir',
+      topaz: 'Topas',
+      amethyst: 'Amethyst',
+      aqua: 'Aquamarin',
+      rules: 'Tausche zwei benachbarte Steine, um drei oder mehr gleiche Formen in eine Reihe zu bringen. Jedes Level hat Ziele: Punkte erreichen, Steine sammeln oder Moos entfernen, mit begrenzten Zügen. Versuch es so oft du willst.',
+      specials: 'Vier in einer Reihe ergeben einen Funkenstein: Beim Auflösen nimmt er das 3×3-Feld mit. Fünf in einer Reihe oder eine L- oder T-Form ergeben einen Kreuzstein, der die ganze Zeile und Spalte räumt. Zwei Spezialsteine zu tauschen löst beide aus.',
+      tutTitle1: 'Drei in eine Reihe',
+      tutTitle2: 'Spezialsteine',
+      tutTitle3: 'Moos und Sterne',
+      tutText3: 'Löse Steine auf dem Moos auf, um es zu entfernen; dunkles Moos braucht zwei Treffer. Je mehr Züge übrig sind, desto mehr Sterne.',
+      kMove: 'Zeiger bewegen',
+      kPick: 'Stein wählen, dann Richtung'
+    },
+    es: {
+      level: 'Nivel',
+      levelN: 'Nivel {n}',
+      chooseLevel: 'Elegir nivel',
+      nextLevel: 'Siguiente nivel',
+      movesLeft: 'Movimientos',
+      restartLevel: 'Reiniciar nivel',
+      levelClear: 'Nivel superado',
+      outOfMoves: 'Sin movimientos',
+      tryNote: 'Inténtalo las veces que quieras.',
+      allDone: 'Todos los niveles superados',
+      allDoneNote: 'Has superado los 36 niveles. Juégalos otra vez para ganar más estrellas.',
+      noMatch: 'Ese cambio no forma una línea',
+      shuffled: 'No quedaban jugadas y las gemas se repartieron de nuevo',
+      chain: 'Cadena ×{n}',
+      hintStart: 'Intercambia dos gemas vecinas',
+      boardLabel: 'Tablero de gemas',
+      moss: 'Musgo',
+      ruby: 'Rubí',
+      emerald: 'Esmeralda',
+      sapphire: 'Zafiro',
+      topaz: 'Topacio',
+      amethyst: 'Amatista',
+      aqua: 'Aguamarina',
+      rules: 'Intercambia dos gemas vecinas para alinear tres o más de la misma forma. Cada nivel tiene objetivos: llegar a una puntuación, reunir gemas o quitar el musgo, con movimientos limitados. Puedes reintentar cuanto quieras.',
+      specials: 'Cuatro en línea crean una gema chispa: al eliminarse se lleva el 3×3 que la rodea. Cinco en línea, o una forma de L o T, crean una gema cruz que limpia toda su fila y columna. Intercambiar dos gemas especiales activa las dos.',
+      tutTitle1: 'Alinea tres',
+      tutTitle2: 'Gemas especiales',
+      tutTitle3: 'Musgo y estrellas',
+      tutText3: 'Alinea gemas que estén sobre el musgo para quitarlo; el musgo oscuro necesita dos veces. Cuantos más movimientos te sobren, más estrellas.',
+      kMove: 'Mover el cursor',
+      kPick: 'Elegir gema y luego dirección'
+    },
+    pl: {
+      level: 'Poziom',
+      levelN: 'Poziom {n}',
+      chooseLevel: 'Wybierz poziom',
+      nextLevel: 'Następny poziom',
+      movesLeft: 'Ruchy',
+      restartLevel: 'Zacznij poziom od nowa',
+      levelClear: 'Poziom ukończony',
+      outOfMoves: 'Koniec ruchów',
+      tryNote: 'Próbuj tyle razy, ile chcesz.',
+      allDone: 'Wszystkie poziomy ukończone',
+      allDoneNote: 'Masz za sobą wszystkie 36 poziomów. Zagraj ponownie po więcej gwiazdek.',
+      noMatch: 'Ta zamiana nie tworzy rzędu',
+      shuffled: 'Nie było żadnego ruchu, więc klejnoty rozłożono od nowa',
+      chain: 'Łańcuch ×{n}',
+      hintStart: 'Zamień dwa sąsiednie klejnoty',
+      boardLabel: 'Plansza klejnotów',
+      moss: 'Mech',
+      ruby: 'Rubin',
+      emerald: 'Szmaragd',
+      sapphire: 'Szafir',
+      topaz: 'Topaz',
+      amethyst: 'Ametyst',
+      aqua: 'Akwamaryn',
+      rules: 'Zamieniaj sąsiednie klejnoty, aby ułożyć w rzędzie trzy lub więcej o tym samym kształcie. Każdy poziom ma cele: zdobyć punkty, zebrać klejnoty albo usunąć mech, w ograniczonej liczbie ruchów. Próbuj, ile chcesz.',
+      specials: 'Cztery w rzędzie tworzą klejnot iskry: po zbiciu zabiera pole 3×3 wokół. Pięć w rzędzie albo kształt L lub T tworzy klejnot krzyża, który czyści cały wiersz i kolumnę. Zamiana dwóch specjalnych uruchamia oba.',
+      tutTitle1: 'Ułóż trzy',
+      tutTitle2: 'Klejnoty specjalne',
+      tutTitle3: 'Mech i gwiazdki',
+      tutText3: 'Zbij klejnoty leżące na mchu, aby go usunąć; ciemny mech wymaga dwóch razy. Im więcej ruchów zostanie, tym więcej gwiazdek.',
+      kMove: 'Przesuń kursor',
+      kPick: 'Wybierz klejnot, potem kierunek'
+    },
+    fr: {
+      level: 'Niveau',
+      levelN: 'Niveau {n}',
+      chooseLevel: 'Choisir un niveau',
+      nextLevel: 'Niveau suivant',
+      movesLeft: 'Coups restants',
+      restartLevel: 'Recommencer le niveau',
+      levelClear: 'Niveau réussi',
+      outOfMoves: 'Plus de coups',
+      tryNote: 'Réessayez autant que vous voulez.',
+      allDone: 'Tous les niveaux réussis',
+      allDoneNote: 'Vous avez réussi les 36 niveaux. Rejouez-les pour plus d’étoiles.',
+      noMatch: 'Cet échange n’aligne rien',
+      shuffled: 'Aucun coup possible : les gemmes ont été redistribuées',
+      chain: 'Chaîne ×{n}',
+      hintStart: 'Échangez deux gemmes voisines',
+      boardLabel: 'Plateau de gemmes',
+      moss: 'Mousse',
+      ruby: 'Rubis',
+      emerald: 'Émeraude',
+      sapphire: 'Saphir',
+      topaz: 'Topaze',
+      amethyst: 'Améthyste',
+      aqua: 'Aigue-marine',
+      rules: 'Échangez deux gemmes voisines pour en aligner au moins trois de même forme. Chaque niveau a des objectifs : atteindre un score, réunir des gemmes ou ôter la mousse, avec un nombre de coups limité. Réessayez à volonté.',
+      specials: 'Quatre alignées créent une gemme étincelle : en disparaissant elle emporte le carré 3×3 autour. Cinq alignées, ou une forme en L ou T, créent une gemme croix qui vide toute sa ligne et sa colonne. Échanger deux gemmes spéciales les déclenche toutes les deux.',
+      tutTitle1: 'Alignez trois',
+      tutTitle2: 'Gemmes spéciales',
+      tutTitle3: 'Mousse et étoiles',
+      tutText3: 'Alignez les gemmes posées sur la mousse pour l’ôter ; la mousse foncée demande deux fois. Plus il reste de coups, plus vous gagnez d’étoiles.',
+      kMove: 'Déplacer le curseur',
+      kPick: 'Choisir une gemme, puis la direction'
+    },
+    ar: {
+      level: 'المرحلة',
+      levelN: 'المرحلة {n}',
+      chooseLevel: 'اختر مرحلة',
+      nextLevel: 'المرحلة التالية',
+      movesLeft: 'الحركات المتبقية',
+      restartLevel: 'إعادة المرحلة',
+      levelClear: 'اجتزت المرحلة',
+      outOfMoves: 'نفدت الحركات',
+      tryNote: 'أعد المحاولة كما تشاء.',
+      allDone: 'اجتزت كل المراحل',
+      allDoneNote: 'أنهيت المراحل الست والثلاثين. العبها من جديد لنجوم أكثر.',
+      noMatch: 'هذا التبديل لا يصنع صفًا',
+      shuffled: 'لم تبق حركة فأُعيد توزيع الجواهر',
+      chain: 'سلسلة ×{n}',
+      hintStart: 'بدّل بين جوهرتين متجاورتين',
+      boardLabel: 'لوحة الجواهر',
+      moss: 'الطحلب',
+      ruby: 'ياقوت أحمر',
+      emerald: 'زمرد',
+      sapphire: 'ياقوت أزرق',
+      topaz: 'توباز',
+      amethyst: 'جمشت',
+      aqua: 'زبرجد مائي',
+      rules: 'بدّل بين جوهرتين متجاورتين لتصفّ ثلاثًا أو أكثر من الشكل نفسه. لكل مرحلة أهداف: بلوغ نقاط أو جمع جواهر أو إزالة الطحلب، بعدد محدود من الحركات. أعد المحاولة كما تشاء.',
+      specials: 'أربع في صف تصنع جوهرة الشرارة: عند إزالتها تأخذ المربع 3×3 حولها. خمس في صف أو شكل L أو T تصنع جوهرة الصليب التي تمسح صفها وعمودها. تبديل جوهرتين خاصتين يطلقهما معًا.',
+      tutTitle1: 'صفّ ثلاثًا',
+      tutTitle2: 'الجواهر الخاصة',
+      tutTitle3: 'الطحلب والنجوم',
+      tutText3: 'صفّ الجواهر التي فوق الطحلب لتزيله؛ الطحلب الداكن يحتاج مرتين. كلما بقيت حركات أكثر نلت نجومًا أكثر.',
+      kMove: 'تحريك المؤشر',
+      kPick: 'اختر جوهرة ثم الاتجاه'
+    },
+    hi: {
+      level: 'स्तर',
+      levelN: 'स्तर {n}',
+      chooseLevel: 'स्तर चुनें',
+      nextLevel: 'अगला स्तर',
+      movesLeft: 'बची चालें',
+      restartLevel: 'स्तर दोबारा शुरू करें',
+      levelClear: 'स्तर पूरा हुआ',
+      outOfMoves: 'चालें खत्म',
+      tryNote: 'जितनी बार चाहें फिर कोशिश करें।',
+      allDone: 'सभी स्तर पूरे',
+      allDoneNote: 'आपने सभी 36 स्तर पूरे किए। और सितारों के लिए दोबारा खेलें।',
+      noMatch: 'इस अदला-बदली से कोई कतार नहीं बनती',
+      shuffled: 'कोई चाल नहीं बची थी, इसलिए रत्न दोबारा बिछाए गए',
+      chain: 'कड़ी ×{n}',
+      hintStart: 'पास-पास के दो रत्न बदलें',
+      boardLabel: 'रत्नों का बोर्ड',
+      moss: 'काई',
+      ruby: 'माणिक',
+      emerald: 'पन्ना',
+      sapphire: 'नीलम',
+      topaz: 'पुखराज',
+      amethyst: 'जामुनिया',
+      aqua: 'बेरूज',
+      rules: 'पास-पास के दो रत्न बदलकर एक ही आकार के तीन या अधिक रत्नों की कतार बनाएँ। हर स्तर के लक्ष्य हैं: अंक पाना, रत्न जुटाना या काई हटाना, सीमित चालों में। जितनी बार चाहें कोशिश करें।',
+      specials: 'चार की कतार से चिंगारी रत्न बनता है: हटने पर वह आसपास का 3×3 साफ़ करता है। पाँच की कतार या L/T आकार से क्रॉस रत्न बनता है जो पूरी पंक्ति और स्तंभ साफ़ करता है। दो खास रत्न आपस में बदलने पर दोनों चलते हैं।',
+      tutTitle1: 'तीन की कतार',
+      tutTitle2: 'खास रत्न',
+      tutTitle3: 'काई और सितारे',
+      tutText3: 'काई पर रखे रत्नों की कतार बनाकर काई हटाएँ; गहरी काई को दो बार चाहिए। जितनी चालें बचें, उतने अधिक सितारे।',
+      kMove: 'कर्सर चलाएँ',
+      kPick: 'रत्न चुनें, फिर दिशा'
+    },
+    ru: {
+      level: 'Уровень',
+      levelN: 'Уровень {n}',
+      chooseLevel: 'Выбор уровня',
+      nextLevel: 'Следующий уровень',
+      movesLeft: 'Ходы',
+      restartLevel: 'Начать уровень заново',
+      levelClear: 'Уровень пройден',
+      outOfMoves: 'Ходы кончились',
+      tryNote: 'Пробуйте сколько угодно.',
+      allDone: 'Все уровни пройдены',
+      allDoneNote: 'Вы прошли все 36 уровней. Сыграйте снова, чтобы собрать больше звёзд.',
+      noMatch: 'Такой обмен не складывает ряд',
+      shuffled: 'Ходов не было, камни разложены заново',
+      chain: 'Цепочка ×{n}',
+      hintStart: 'Поменяйте два соседних камня',
+      boardLabel: 'Поле с камнями',
+      moss: 'Мох',
+      ruby: 'Рубин',
+      emerald: 'Изумруд',
+      sapphire: 'Сапфир',
+      topaz: 'Топаз',
+      amethyst: 'Аметист',
+      aqua: 'Аквамарин',
+      rules: 'Меняйте соседние камни местами, чтобы выстроить в ряд три и больше одной формы. У каждого уровня есть цели: набрать очки, собрать камни или убрать мох за ограниченное число ходов. Пробуйте сколько угодно.',
+      specials: 'Четыре в ряд дают камень-искру: исчезая, он забирает квадрат 3×3 вокруг. Пять в ряд или форма Г и Т дают камень-крест, очищающий всю строку и столбец. Обмен двух особых камней запускает оба.',
+      tutTitle1: 'Три в ряд',
+      tutTitle2: 'Особые камни',
+      tutTitle3: 'Мох и звёзды',
+      tutText3: 'Складывайте камни, лежащие на мху, чтобы убрать его; тёмный мох требует два раза. Чем больше ходов останется, тем больше звёзд.',
+      kMove: 'Двигать курсор',
+      kPick: 'Выбрать камень, затем направление'
+    },
+    pt: {
+      level: 'Fase',
+      levelN: 'Fase {n}',
+      chooseLevel: 'Escolher fase',
+      nextLevel: 'Próxima fase',
+      movesLeft: 'Jogadas',
+      restartLevel: 'Recomeçar a fase',
+      levelClear: 'Fase concluída',
+      outOfMoves: 'Acabaram as jogadas',
+      tryNote: 'Tente de novo quantas vezes quiser.',
+      allDone: 'Todas as fases concluídas',
+      allDoneNote: 'Você venceu as 36 fases. Jogue de novo para ganhar mais estrelas.',
+      noMatch: 'Essa troca não forma uma fileira',
+      shuffled: 'Não havia jogada, as gemas foram redistribuídas',
+      chain: 'Corrente ×{n}',
+      hintStart: 'Troque duas gemas vizinhas',
+      boardLabel: 'Tabuleiro de gemas',
+      moss: 'Musgo',
+      ruby: 'Rubi',
+      emerald: 'Esmeralda',
+      sapphire: 'Safira',
+      topaz: 'Topázio',
+      amethyst: 'Ametista',
+      aqua: 'Água-marinha',
+      rules: 'Troque duas gemas vizinhas para alinhar três ou mais do mesmo formato. Cada fase tem objetivos: atingir uma pontuação, juntar gemas ou limpar o musgo, com jogadas limitadas. Tente quantas vezes quiser.',
+      specials: 'Quatro em linha criam uma gema faísca: ao sair, leva o quadrado 3×3 ao redor. Cinco em linha, ou um formato em L ou T, criam uma gema cruz que limpa a linha e a coluna inteiras. Trocar duas gemas especiais ativa as duas.',
+      tutTitle1: 'Alinhe três',
+      tutTitle2: 'Gemas especiais',
+      tutTitle3: 'Musgo e estrelas',
+      tutText3: 'Alinhe gemas que estão sobre o musgo para limpá-lo; o musgo escuro precisa de duas vezes. Quanto mais jogadas sobrarem, mais estrelas.',
+      kMove: 'Mover o cursor',
+      kPick: 'Escolher gema e depois a direção'
+    },
+    it: {
+      level: 'Livello',
+      levelN: 'Livello {n}',
+      chooseLevel: 'Scegli un livello',
+      nextLevel: 'Livello successivo',
+      movesLeft: 'Mosse rimaste',
+      restartLevel: 'Ricomincia il livello',
+      levelClear: 'Livello superato',
+      outOfMoves: 'Mosse finite',
+      tryNote: 'Riprova quante volte vuoi.',
+      allDone: 'Tutti i livelli superati',
+      allDoneNote: 'Hai superato tutti i 36 livelli. Rigiocali per più stelle.',
+      noMatch: 'Questo scambio non allinea nulla',
+      shuffled: 'Non c’erano mosse, le gemme sono state ridistribuite',
+      chain: 'Catena ×{n}',
+      hintStart: 'Scambia due gemme vicine',
+      boardLabel: 'Tavola di gemme',
+      moss: 'Muschio',
+      ruby: 'Rubino',
+      emerald: 'Smeraldo',
+      sapphire: 'Zaffiro',
+      topaz: 'Topazio',
+      amethyst: 'Ametista',
+      aqua: 'Acquamarina',
+      rules: 'Scambia due gemme vicine per allinearne tre o più della stessa forma. Ogni livello ha degli obiettivi: raggiungere un punteggio, raccogliere gemme o togliere il muschio, con mosse limitate. Riprova quanto vuoi.',
+      specials: 'Quattro in fila creano una gemma scintilla: quando sparisce porta via il 3×3 attorno. Cinque in fila, o una forma a L o a T, creano una gemma croce che svuota tutta la riga e la colonna. Scambiare due gemme speciali le attiva entrambe.',
+      tutTitle1: 'Allinea tre',
+      tutTitle2: 'Gemme speciali',
+      tutTitle3: 'Muschio e stelle',
+      tutText3: 'Allinea le gemme sopra il muschio per toglierlo; il muschio scuro richiede due volte. Più mosse restano, più stelle ottieni.',
+      kMove: 'Muovi il cursore',
+      kPick: 'Scegli una gemma, poi la direzione'
+    },
+    el: {
+      level: 'Πίστα',
+      levelN: 'Πίστα {n}',
+      chooseLevel: 'Διάλεξε πίστα',
+      nextLevel: 'Επόμενη πίστα',
+      movesLeft: 'Κινήσεις',
+      restartLevel: 'Πίστα από την αρχή',
+      levelClear: 'Πέρασες την πίστα',
+      outOfMoves: 'Τέλος κινήσεων',
+      tryNote: 'Δοκίμασε όσες φορές θέλεις.',
+      allDone: 'Όλες οι πίστες ολοκληρώθηκαν',
+      allDoneNote: 'Πέρασες και τις 36 πίστες. Παίξε τες ξανά για περισσότερα αστέρια.',
+      noMatch: 'Αυτή η αλλαγή δεν σχηματίζει σειρά',
+      shuffled: 'Δεν υπήρχε κίνηση, τα πετράδια μοιράστηκαν ξανά',
+      chain: 'Αλυσίδα ×{n}',
+      hintStart: 'Άλλαξε θέση σε δύο γειτονικά πετράδια',
+      boardLabel: 'Ταμπλό με πετράδια',
+      moss: 'Βρύα',
+      ruby: 'Ρουμπίνι',
+      emerald: 'Σμαράγδι',
+      sapphire: 'Ζαφείρι',
+      topaz: 'Τοπάζι',
+      amethyst: 'Αμέθυστος',
+      aqua: 'Ακουαμαρίνα',
+      rules: 'Άλλαξε θέση σε δύο γειτονικά πετράδια για να βάλεις σε σειρά τρία ή περισσότερα ίδιου σχήματος. Κάθε πίστα έχει στόχους: πόντους, συλλογή πετραδιών ή καθάρισμα των βρύων, με περιορισμένες κινήσεις. Δοκίμασε όσο θέλεις.',
+      specials: 'Τέσσερα στη σειρά φτιάχνουν πετράδι σπίθας: όταν φεύγει παίρνει το 3×3 γύρω του. Πέντε στη σειρά ή σχήμα Γ και Τ φτιάχνουν πετράδι σταυρού που καθαρίζει όλη τη γραμμή και τη στήλη. Η αλλαγή δύο ειδικών ενεργοποιεί και τα δύο.',
+      tutTitle1: 'Τρία στη σειρά',
+      tutTitle2: 'Ειδικά πετράδια',
+      tutTitle3: 'Βρύα και αστέρια',
+      tutText3: 'Βάλε σε σειρά πετράδια που βρίσκονται πάνω σε βρύα για να τα καθαρίσεις· τα σκούρα θέλουν δύο φορές. Όσες περισσότερες κινήσεις μείνουν, τόσα περισσότερα αστέρια.',
+      kMove: 'Κίνηση δείκτη',
+      kPick: 'Διάλεξε πετράδι και μετά κατεύθυνση'
+    },
+    ca: {
+      level: 'Nivell',
+      levelN: 'Nivell {n}',
+      chooseLevel: 'Tria un nivell',
+      nextLevel: 'Nivell següent',
+      movesLeft: 'Moviments',
+      restartLevel: 'Torna a començar el nivell',
+      levelClear: 'Nivell superat',
+      outOfMoves: 'S’han acabat els moviments',
+      tryNote: 'Torna-ho a provar tant com vulguis.',
+      allDone: 'Tots els nivells superats',
+      allDoneNote: 'Has superat els 36 nivells. Torna-hi per aconseguir més estrelles.',
+      noMatch: 'Aquest canvi no forma cap línia',
+      shuffled: 'No hi havia cap jugada i les gemmes s’han tornat a repartir',
+      chain: 'Cadena ×{n}',
+      hintStart: 'Intercanvia dues gemmes veïnes',
+      boardLabel: 'Tauler de gemmes',
+      moss: 'Molsa',
+      ruby: 'Robí',
+      emerald: 'Maragda',
+      sapphire: 'Safir',
+      topaz: 'Topazi',
+      amethyst: 'Ametista',
+      aqua: 'Aiguamarina',
+      rules: 'Intercanvia dues gemmes veïnes per alinear-ne tres o més de la mateixa forma. Cada nivell té objectius: arribar a una puntuació, reunir gemmes o treure la molsa, amb moviments limitats. Torna-ho a provar tant com vulguis.',
+      specials: 'Quatre en línia creen una gemma espurna: en desaparèixer s’emporta el 3×3 del voltant. Cinc en línia, o una forma de L o T, creen una gemma creu que buida tota la fila i la columna. Intercanviar dues gemmes especials les activa totes dues.',
+      tutTitle1: 'Alinea’n tres',
+      tutTitle2: 'Gemmes especials',
+      tutTitle3: 'Molsa i estrelles',
+      tutText3: 'Alinea les gemmes que són sobre la molsa per treure-la; la molsa fosca en demana dues. Com més moviments et quedin, més estrelles.',
+      kMove: 'Mou el cursor',
+      kPick: 'Tria una gemma i després la direcció'
+    }
+  };
+
+  var ctx = C.game({
+    id: 'gemrows',
+    name: { fa: 'گوهرچین', en: 'Gem Rows', zh: '宝石连线', de: 'Edelsteinreihen', es: 'Filas de gemas', pl: 'Rzędy klejnotów', fr: 'Rangées de gemmes', ar: 'صفوف الجواهر', hi: 'रत्न कतार', ru: 'Ряды самоцветов', pt: 'Fileiras de gemas', it: 'File di gemme', el: 'Σειρές πετραδιών', ca: 'Files de gemmes' },
+    accent: '#D0308C',
+    mood: 'dots',
+    strings: STRINGS
+  });
+  ctx.stat('moves', C.t('movesLeft'));
+
+  // Every colour has its own outline, so the gems are told apart without seeing colour
+  var GEMS = [
+    { key: 'ruby', fill: '#E03A4E', edge: '#8E1525', shape: 'M20 3a17 17 0 1 1 0 34 17 17 0 0 1 0-34z', facet: 'M20 10l10 10-10 10-10-10z' },
+    { key: 'emerald', fill: '#1F9D57', edge: '#0D5A30', shape: 'M11 4h18l7 7v18l-7 7H11l-7-7V11z', facet: 'M14 11h12l3 3v12l-3 3H14l-3-3V14z' },
+    { key: 'sapphire', fill: '#2F6FE4', edge: '#163E8C', shape: 'M20 1l18 19-18 19L2 20z', facet: 'M20 9l10 11-10 11-10-11z' },
+    { key: 'topaz', fill: '#F5B20A', edge: '#8A5E00', shape: 'M20 3l18 32H2z', facet: 'M20 14l9 16H11z' },
+    { key: 'amethyst', fill: '#9450D6', edge: '#55228A', shape: 'M11 4h18l10 16-10 16H11L1 20z', facet: 'M14 11h12l5 9-5 9H14l-5-9z' },
+    { key: 'aqua', fill: '#19B8C9', edge: '#0A6B76', shape: 'M20 2c6 9 14 15 14 23a14 13 0 0 1-28 0c0-8 8-14 14-23z', facet: 'M20 14c3 5 7 8 7 12a7 7 0 0 1-14 0c0-4 4-7 7-12z' }
+  ];
+  var SPARK_ART = '<path d="M20 9l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#fff" stroke="#3A2B00" stroke-width="1.5" stroke-linejoin="round"/>';
+  var CROSS_ART = '<path d="M16.500 8h7v8.5H32v7h-8.500V32h-7v-8.500H8v-7h8.500z" fill="#fff" stroke="#3A2B00" stroke-width="1.5" stroke-linejoin="round"/>';
+  function gemArt(c, sp) {
+    var g = GEMS[c];
+    return '<path d="' + g.shape + '" fill="' + g.fill + '" stroke="' + g.edge + '" stroke-width="2.5" stroke-linejoin="round"/>' +
+      '<path d="' + g.facet + '" fill="#fff" opacity=".28"/>' +
+      (sp === E.SPARK ? SPARK_ART : (sp === E.CROSS ? CROSS_ART : ''));
+  }
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function gemSvg(c, sp) {
+    var s = document.createElementNS(SVGNS, 'svg');
+    s.setAttribute('viewBox', '0 0 40 40');
+    s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = gemArt(c, sp);
+    return s;
+  }
+
+  var prog = ctx.store.get('progress', null) || {};
+  if (!(prog.unlocked >= 1 && prog.unlocked <= E.COUNT)) prog.unlocked = 1;
+  if (!prog.stars || typeof prog.stars !== 'object') prog.stars = {};
+
+  var S = null, busy = false, sel = -1, cur = -1, timers = [], startedAt = 0, spent = 0;
+  var nodes = {}, shown = null;
+
+  var top = el('div', { class: 'gr-top' });
+  var goalRow = el('div', { class: 'gr-goals' });
+  var status = el('div', { class: 'gr-status', role: 'status' });
+  var board = el('div', { class: 'gr-board', tabindex: '0', role: 'group' });
+  var floor = [];
+  for (var i = 0; i < E.N; i++) {
+    var cell = el('div', { class: 'gr-cell' });
+    cell.style.transform = place(i % E.W, Math.floor(i / E.W));
+    floor.push(cell);
+    board.appendChild(cell);
+  }
+  var mark = el('div', { class: 'gr-mark' });
+  mark.hidden = true;
+  board.appendChild(mark);
+
+  var wrap = el('div', { class: 'ch-split gr-wrap' }, [
+    el('div', { class: 'ch-side' }, [el('div', { class: 'ch-above' }, [top, goalRow])]),
+    el('div', { class: 'ch-fit' }, [el('div', { class: 'gr-box' }, [board])]),
+    el('div', { class: 'ch-side' }, [status])
+  ]);
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('restartLevel'), onClick: askRestart });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  function place(x, y) { return 'translate(' + (x * 100) + '%,' + (y * 100) + '%)'; }
+  function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+  function stopTimers() { timers.forEach(clearTimeout); timers = []; }
+
+  function node(id) {
+    var n = nodes[id];
+    if (!n) { n = nodes[id] = el('div', { class: 'gr-gem' }); board.appendChild(n); }
+    return n;
+  }
+  function look(n, c, sp) {
+    var key = c + '.' + sp;
+    if (n._look === key) return;
+    n._look = key;
+    n.textContent = '';
+    n.appendChild(gemSvg(c, sp));
+  }
+  function at(n, x, y) {
+    var t = place(x, y);
+    if (n._at !== t) { n._at = t; n.style.transform = t; }
+  }
+
+  // Puts the gems of one board on screen; a gem keeps its node, so a new place is a slide
+  function draw(b) {
+    var seen = {};
+    for (var i = 0; i < E.N; i++) {
+      var n = node(b.id[i]);
+      seen[b.id[i]] = 1;
+      look(n, b.gem[i], b.sp[i]);
+      n.classList.remove('gr-gem--pop');
+      at(n, i % E.W, Math.floor(i / E.W));
+    }
+    Object.keys(nodes).forEach(function (id) {
+      if (!seen[id]) { board.removeChild(nodes[id]); delete nodes[id]; }
+    });
+    shown = b;
+  }
+  function drawMoss(moss) {
+    for (var i = 0; i < E.N; i++) {
+      var cls = 'gr-cell' + (moss[i] ? ' gr-cell--m' + moss[i] : '');
+      if (floor[i].className !== cls) floor[i].className = cls;
+    }
+  }
+  function drawMark() {
+    Object.keys(nodes).forEach(function (id) { nodes[id].classList.remove('gr-gem--sel'); });
+    if (sel >= 0 && S) { var n = nodes[S.id[sel]]; if (n) n.classList.add('gr-gem--sel'); }
+    mark.hidden = cur < 0;
+    if (cur >= 0) mark.style.transform = place(cur % E.W, Math.floor(cur / E.W));
+  }
+  function redraw() {
+    stopTimers();
+    busy = false; sel = -1;
+    draw(S);
+    drawMoss(S.moss);
+    drawMark();
+  }
+
+  function render() {
+    top.textContent = '';
+    var lb = el('button', { class: 'ch-badge ch-badge--accent gr-lvbtn', type: 'button', title: C.t('chooseLevel'),
+      'aria-label': C.t('levelN', { n: C.num(S.level) }) + ' — ' + C.t('chooseLevel') },
+      [el('span', { text: C.t('levelN', { n: C.num(S.level) }) + ' / ' + C.num(E.COUNT) }), C.icon('grid', 14)]);
+    lb.addEventListener('click', showLevels);
+    top.appendChild(lb);
+    top.appendChild(el('span', { class: 'ch-badge', text: C.t('score') + ' ' + C.num(S.score) }));
+    goalRow.textContent = '';
+    E.goals(S).forEach(function (g) {
+      var icon, text, label;
+      if (g.type === 'col') { icon = gemSvg(g.colour, 0); text = C.num(g.left); label = C.t(GEMS[g.colour].key); }
+      else if (g.type === 'moss') { icon = el('span', { class: 'gr-moss' }); text = C.num(g.left); label = C.t('moss'); }
+      else { icon = C.icon('star', 20); text = C.num(Math.min(S.score, g.need)) + ' / ' + C.num(g.need); label = C.t('score'); }
+      var done = g.left === 0;
+      goalRow.appendChild(el('span', { class: 'gr-goal' + (done ? ' gr-goal--done' : ''), title: label, 'aria-label': label + ' ' + text },
+        [icon, done ? C.icon('check', 18) : el('bdi', { text: text })]));
+    });
+    ctx.setStat('moves', C.num(S.moves));
+    board.setAttribute('aria-label', C.t('boardLabel'));
+  }
+
+  function say(text) { status.textContent = text || ''; }
+
+  function save() { if (S && !S.done) ctx.save(); }
+
+  function start(level) {
+    stopTimers();
+    S = E.newLevel(level);
+    cur = -1; spent = 0; startedAt = C.now();
+    ctx.clearSave();
+    say(C.t('hintStart'));
+    redraw();
+    render();
+  }
+  function touched() { return S && !S.done && S.moves < S.limit; }
+  function askRestart() {
+    if (!S) return;
+    if (!touched()) { start(S.level); return; }
+    C.ui.confirm({ title: C.t('restartLevel'), body: C.t('resetWarn'), onOk: function () { start(S.level); } });
+  }
+
+  /* ------------------------------------------------------------ moves */
+
+  function tryMove(a, b) {
+    if (!S || S.done || busy || !E.adjacent(a, b)) return;
+    sel = -1; drawMark();
+    C.audio.unlock();
+    var before = { a: nodes[S.id[a]], b: nodes[S.id[b]] };
+    var still = C.ui.reduceMotion();
+    var idA = S.id[a], idB = S.id[b];
+    var startBoard = { gem: S.gem.slice(), sp: S.sp.slice(), id: S.id.slice() };
+    var moss = S.moss.slice();
+    var res = E.swap(S, a, b);
+    if (!res) {
+      // not a move: the two gems step towards each other and back
+      C.feedback('bad');
+      say(C.t('noMatch'));
+      if (still) return;
+      busy = true;
+      at(before.a, b % E.W, Math.floor(b / E.W));
+      at(before.b, a % E.W, Math.floor(a / E.W));
+      later(function () {
+        at(before.a, a % E.W, Math.floor(a / E.W));
+        at(before.b, b % E.W, Math.floor(b / E.W));
+        later(function () { busy = false; }, 200);
+      }, 200);
+      return;
+    }
+    say('');
+    // the move is made and saved at once; what follows is only showing it
+    if (S.done) settle(); else save();
+    if (still) { redraw(); after(res); return; }
+    busy = true;
+    var k;
+    ['gem', 'sp', 'id'].forEach(function (key) { k = startBoard[key][a]; startBoard[key][a] = startBoard[key][b]; startBoard[key][b] = k; });
+    at(nodes[idA], b % E.W, Math.floor(b / E.W));
+    at(nodes[idB], a % E.W, Math.floor(a / E.W));
+    var steps = res.steps, n = 0;
+    function next() {
+      if (n >= steps.length) { redraw(); after(res); return; }
+      var w = steps[n++];
+      w.gone.forEach(function (g) { if (nodes[g.id]) nodes[g.id].classList.add('gr-gem--pop'); });
+      w.fired.forEach(flash);
+      if (w.chain > 1) say(C.t('chain', { n: C.num(w.chain) }));
+      C.audio.sfx(w.made.length || w.fired.length ? 'coin' : 'tap');
+      w.moss.forEach(function (i) { moss[i]--; });
+      drawMoss(moss);
+      later(function () {
+        w.born.forEach(function (bn) {
+          var el_ = node(bn.id), x = bn.i % E.W, y = Math.floor(bn.i / E.W);
+          look(el_, w.gem[bn.i], w.sp[bn.i]);
+          el_.classList.add('gr-gem--now');
+          at(el_, x, y - bn.fall);
+          void el_.offsetWidth;
+          el_.classList.remove('gr-gem--now');
+        });
+        draw(w);
+        later(next, 230);
+      }, 170);
+    }
+    later(next, 210);
+  }
+
+  function flash(f) {
+    var x = f.i % E.W, y = Math.floor(f.i / E.W), boxes = [];
+    if (f.sp === E.SPARK) boxes.push([x - 1, y - 1, 3, 3]);
+    else { boxes.push([0, y + .35, E.W, .3]); boxes.push([x + .35, 0, .3, E.H]); }
+    boxes.forEach(function (r) {
+      var d = el('div', { class: 'gr-flash' });
+      d.style.left = (r[0] * 100 / E.W) + '%'; d.style.top = (r[1] * 100 / E.H) + '%';
+      d.style.width = (r[2] * 100 / E.W) + '%'; d.style.height = (r[3] * 100 / E.H) + '%';
+      board.appendChild(d);
+      // not through later(): a redraw cancels those timers and the beam would stay
+      setTimeout(function () { if (d.parentNode) board.removeChild(d); }, 600);
+    });
+  }
+
+  function after(res) {
+    busy = false;
+    render();
+    drawMark();
+    if (res.shuffled) say(C.t('shuffled'));
+    if (res.steps.length > 3) C.achievements.unlock('gmr-chain');
+    if (res.steps.some(function (w) { return w.made.length; })) C.achievements.unlock('gmr-special');
+    if (S.done) later(finish, 250);
+  }
+
+  // Progress is written the moment the last move is made, not when the result is shown
+  var result = null;
+  function settle() {
+    var elapsed = spent + C.now() - startedAt, level = S.level;
+    ctx.clearSave();
+    result = { level: level, elapsed: elapsed, won: S.done === 'win', stars: 0 };
+    if (!result.won) return;
+    result.stars = E.stars(S);
+    var old = prog.stars[level] || 0;
+    result.first = !old;
+    if (result.stars > old) prog.stars[level] = result.stars;
+    if (level < E.COUNT && prog.unlocked <= level) prog.unlocked = level + 1;
+    ctx.store.set('progress', prog);
+  }
+
+  function cleared() { return Object.keys(prog.stars).length; }
+
+  function finish() {
+    var r = result;
+    if (!r) return;
+    result = null;
+    var level = r.level, coins = 0, points = 0, last = level === E.COUNT;
+    if (r.won) {
+      coins = 3 + Math.floor(level / 6) + r.stars;
+      // a replayed level pays a fifth
+      if (!r.first) coins = Math.max(1, Math.round(coins / 5));
+      points = coins * 4;
+      C.stats.best('gemrows', 'level', level, false);
+      C.achievements.unlock('gmr-win');
+      if (cleared() >= 18) C.achievements.unlock('gmr-half');
+      if (cleared() >= E.COUNT) C.achievements.unlock('gmr-all');
+    }
+    var lines = [
+      { label: C.t('level'), value: C.num(level) },
+      { label: C.t('score'), value: C.num(S.score) },
+      { label: C.t('time'), value: C.time(r.elapsed) }
+    ];
+    var end = r.won && last && cleared() >= E.COUNT;
+    ctx.finish({
+      won: r.won,
+      title: r.won ? (end ? C.t('allDone') : C.t('levelClear')) : C.t('outOfMoves'),
+      note: r.won ? (end ? C.t('allDoneNote') : null) : C.t('tryNote'),
+      stars: r.won ? r.stars : undefined,
+      timeMs: r.elapsed, coins: coins, points: points, lines: lines,
+      shareText: C.shareHead() + '\n' + C.t('levelN', { n: C.num(level) }) + '\n' + C.t('score') + ' ' + C.num(S.score),
+      againLabel: !r.won ? C.t('again') : (last ? C.t('chooseLevel') : C.t('nextLevel')),
+      onAgain: !r.won ? function () { start(level); } : (last ? showLevels : function () { start(level + 1); })
+    });
+  }
+
+  /* ------------------------------------------------------------ levels */
+
+  function showLevels() {
+    if (!S || busy) return;
+    var m = null, list = el('div', { class: 'gr-levels' }), on = null;
+    for (var L = 1; L <= E.COUNT; L++) list.appendChild(levelButton(L));
+    function levelButton(L) {
+      var st = prog.stars[L] || 0, kids = [el('b', { text: C.num(L) })];
+      if (st) {
+        var row = el('span', { class: 'gr-lv__stars' });
+        for (var k = 1; k <= 3; k++) {
+          var ic = C.icon('star', 11);
+          if (k <= st) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+          row.appendChild(ic);
+        }
+        kids.push(row);
+      } else if (L > prog.unlocked) kids.push(C.icon('lock', 12));
+      var b = el('button', {
+        class: 'gr-lv' + (L === S.level ? ' gr-lv--on' : '') + (st ? ' gr-lv--done' : ''),
+        type: 'button', 'aria-label': C.t('levelN', { n: C.num(L) })
+      }, kids);
+      b.disabled = L > prog.unlocked;
+      if (L === S.level) on = b;
+      b.addEventListener('click', function () {
+        if (m) m.close();
+        if (L === S.level && !S.done) return;
+        if (!touched()) { start(L); return; }
+        C.ui.confirm({ title: C.t('chooseLevel'), body: C.t('resetWarn'), onOk: function () { start(L); } });
+      });
+      return b;
+    }
+    m = C.ui.modal({ title: C.t('chooseLevel'), body: [list], actions: [{ label: C.t('cancel') }] });
+    if (on && on.scrollIntoView) setTimeout(function () { on.scrollIntoView({ block: 'center' }); }, 60);
+  }
+
+  /* ------------------------------------------------------------ input */
+
+  function cellAt(e) {
+    var r = board.getBoundingClientRect();
+    var x = Math.floor((e.clientX - r.left) / r.width * E.W), y = Math.floor((e.clientY - r.top) / r.height * E.H);
+    return x < 0 || y < 0 || x >= E.W || y >= E.H ? -1 : y * E.W + x;
+  }
+  var drag = null;
+  board.addEventListener('pointerdown', function (e) {
+    if (!S || S.done || busy || e.button > 0) return;
+    var i = cellAt(e);
+    if (i < 0) return;
+    e.preventDefault();
+    cur = -1;
+    drag = { i: i, x: e.clientX, y: e.clientY, id: e.pointerId };
+    try { board.setPointerCapture(e.pointerId); } catch (err) { /* the finger already lifted */ }
+  });
+  board.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < board.clientWidth / E.W * 0.35) return;
+    var i = drag.i, x = i % E.W, to;
+    drag = null;
+    if (Math.abs(dx) > Math.abs(dy)) to = (dx > 0 ? (x < E.W - 1 ? i + 1 : -1) : (x > 0 ? i - 1 : -1));
+    else to = dy > 0 ? i + E.W : i - E.W;
+    if (to >= 0 && to < E.N) tryMove(i, to);
+  });
+  board.addEventListener('pointerup', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var i = drag.i;
+    drag = null;
+    tap(i);
+  });
+  board.addEventListener('pointercancel', function () { drag = null; });
+
+  function tap(i) {
+    if (!S || S.done || busy) return;
+    if (sel >= 0 && E.adjacent(sel, i)) { tryMove(sel, i); return; }
+    sel = sel === i ? -1 : i;
+    C.feedback('tap');
+    drawMark();
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.ch-scrim')) return;
+    if (C.keyIs(e, 'r')) { e.preventDefault(); askRestart(); return; }
+    var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    var onControl = e.target && e.target.closest && e.target.closest('button, a, input');
+    if (d) {
+      if (!S || S.done || onControl) return;
+      e.preventDefault();
+      if (busy) return;
+      if (cur < 0) { cur = sel >= 0 ? sel : 24; drawMark(); return; }
+      var x = cur % E.W + d[0], y = Math.floor(cur / E.W) + d[1];
+      if (x < 0 || y < 0 || x >= E.W || y >= E.H) return;
+      var to = y * E.W + x;
+      if (sel >= 0 && sel === cur) { tryMove(sel, to); cur = to; drawMark(); return; }
+      cur = to;
+      drawMark();
+    } else if ((e.key === 'Enter' || e.key === ' ') && cur >= 0 && !onControl) {
+      e.preventDefault();
+      if (!busy) tap(cur);
+    }
+  });
+
+  /* ------------------------------------------------------------ help */
+
+  function showHelp() {
+    var rows = [['↑ ↓ ← →', C.t('kMove')], ['Enter', C.t('kPick')], ['R', C.t('restartLevel')]];
+    var keys = el('div', { class: 'ch-list' }, rows.map(function (r) {
+      return el('div', { class: 'ch-item' }, [el('span', { class: 'ch-badge', text: r[0] }), el('span', { class: 'ch-item__label', text: r[1] })]);
+    }));
+    var m = C.ui.modal({
+      title: C.t('help'),
+      body: [el('p', { text: C.t('rules') }), el('p', { text: C.t('specials') }), el('h3', { text: C.t('keyboard') }), keys,
+        el('button', { class: 'ch-btn ch-btn--soft ch-btn--block', type: 'button', text: C.t('tutorial'), onclick: function () { m.close(); ctx.showTutorial(TUT()); } })],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  function art(items) {
+    return '<svg viewBox="0 0 160 80" width="160" height="80" aria-hidden="true">' + items.map(function (g) {
+      return '<svg x="' + g[2] + '" y="' + g[3] + '" width="36" height="36" viewBox="0 0 40 40">' + gemArt(g[0], g[1]) + '</svg>';
+    }).join('') + '</svg>';
+  }
+  function TUT() {
+    return [
+      { title: C.t('tutTitle1'), text: C.t('rules'), art: art([[0, 0, 8, 22], [0, 0, 46, 22], [2, 0, 84, 22], [0, 0, 122, 22]]) },
+      { title: C.t('tutTitle2'), text: C.t('specials'), art: art([[1, 1, 30, 22], [4, 2, 94, 22]]) },
+      { title: C.t('tutTitle3'), text: C.t('tutText3'), art: art([[3, 0, 30, 22], [5, 0, 94, 22]]) }
+    ];
+  }
+
+  /* ------------------------------------------------------------ start */
+
+  ctx.autosave(function () {
+    if (!S || S.done || S.moves === S.limit) return { inProgress: false };
+    return { s: E.snapshot(S), ms: spent + C.now() - startedAt };
+  });
+  C.onPause(save);
+
+  var saved = ctx.loadSave();
+  var back = saved && saved.s ? E.restore(saved.s) : null;
+  if (back && back.level <= prog.unlocked) {
+    S = back;
+    spent = saved.ms > 0 ? saved.ms : 0;
+    startedAt = C.now();
+    redraw();
+    render();
+  } else {
+    // after the last level is won, the page opens on the last one again
+    start(prog.unlocked);
+  }
+  ctx.tutorialIfNew(TUT());
+})();
+</script>
+</body>
+</html>
