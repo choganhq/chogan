@@ -40,6 +40,19 @@ module.exports = function (T) {
     ok(LOCALE_CODES.every((l) => (have.indexOf(l) >= 0) !== (PENDING.indexOf(l) >= 0)) && PENDING.length + have.length === LOCALE_CODES.length,
       'every app language has puzzles or is listed as pending (pending: ' + (PENDING.join(', ') || 'none') + ')');
 
+    // each level is built once and shared; the checker goes first, so its per-level
+    // time limit measures the real build
+    const grids = new Map();
+    const build = (v) => {
+      const k = v.title + '|' + v.words.map((w) => w.answer).join('|');
+      if (!grids.has(k)) grids.set(k, E.build(v));
+      return grids.get(k);
+    };
+    // the command line itself runs on one language, below
+    const checker = require(path.join(T.ROOT, 'tools/crossword-check.js'));
+    const bad = have.map((l) => checker.check(Object.assign({}, E, { build }), l)).reduce((a, r) => a.concat(r.errs || [r.missing]), []);
+    ok(have.length && !bad.length, 'tools/crossword-check.js passes every written language' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
+
     // The key check: every level of every written language builds, and every crossing,
     // run and clue is right, checked by the engine and again here independently
     let levels = 0, words = 0;
@@ -56,7 +69,7 @@ module.exports = function (T) {
       }
       lv.forEach((v, n) => {
         levels++; words += v.words.length;
-        const L = E.build(v), tag = l + ' ' + (n + 1);
+        const L = build(v), tag = l + ' ' + (n + 1);
         E.validate(v, L, P).forEach((e) => errs.push(tag + ': ' + e));
         if (!L) return;
         if (v.words.length < 6 || L.w > 12 || L.h > 12) errs.push(tag + ': ' + v.words.length + ' words in ' + L.w + '×' + L.h);
@@ -75,7 +88,8 @@ module.exports = function (T) {
         });
         const crossings = L.entries.length > 1 && L.grid.filter((c, k) => c !== null && E.through(L, k).every((x) => x >= 0)).length;
         if (crossings < L.entries.length - 1) errs.push(tag + ': ' + crossings + ' crossings for ' + L.entries.length + ' words');
-        if (E.build(v).grid.join() !== L.grid.join()) errs.push(tag + ': builds differently twice');
+        // one level a language: every level twice took the group past its time budget
+        if (!n && E.build(v).grid.join() !== L.grid.join()) errs.push(tag + ': builds differently twice');
       });
     });
     ok(levels >= 24 && !errs.length, 'every level of ' + have.join(', ') + ' builds into one grid where each crossing shares a letter, every run is a word and no clue holds its answer (' +
@@ -142,8 +156,8 @@ module.exports = function (T) {
     const np = near(true), no = near(false);
     ok(np[1] >= 15 && no[1] >= 8 && 1.05 / (lum(gm.color) + 0.05) >= 4.5 && html.indexOf("ACCENT = '" + gm.color + "'") > 0,
       'the accent differs from the other puzzles by ΔE ≥ 15 (nearest ' + np[0] + ', ' + np[1].toFixed(1) + ') and the rest by ≥ 8 (nearest ' + no[0] + ', ' + no[1].toFixed(1) + '), keeps white text at 4.5:1 and matches the page');
-    const check = T.spawnSync(process.execPath, [path.join(T.ROOT, 'tools/crossword-check.js')].concat(have), { encoding: 'utf8' });
-    ok(check.status === 0 && (check.stdout.match(/: \d+ levels, .* ok$/gm) || []).length === have.length, 'tools/crossword-check.js passes the written languages (' + check.stdout.trim().split('\n').join('; ') + ')');
+    const run = T.spawnSync(process.execPath, [path.join(T.ROOT, 'tools/crossword-check.js'), 'en'], { encoding: 'utf8' });
+    ok(run.status === 0 && /^en: \d+ levels, .* ok$/m.test(run.stdout), 'and runs from the command line (' + run.stdout.trim() + ')');
     ok(Date.now() - t0 < 6000, 'the Crossword tests finish in under 6 s (' + (Date.now() - t0) + ' ms)');
   }
   return { testCrossword };

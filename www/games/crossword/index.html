@@ -102,7 +102,7 @@
 function CrosswordEngineFactory() {
   'use strict';
 
-  var MAXW = 12, MAXH = 12, TRIES = 200;
+  var MAXW = 12, MAXH = 12, TRIES = 200, ENOUGH = 60;
   var IGNORE = /[\s‌‍­'’\-‐·.]/g;
   var MARK = /[̀-ͯऀ-ःऺ-ॏ॑-ॗॢॣঁ-ঃً-ٰٟ]/;
   var VIRAMA = '्';
@@ -174,15 +174,20 @@ function CrosswordEngineFactory() {
 
   /* ---- the generator: words crossing on matching cells, the densest of many seeds ---- */
 
+  // one scratch board for every attempt: string keys made a level cost tens of
+  // milliseconds here and half a second on an old phone
+  var OFF = 32, SPAN = 64, chs = new Array(SPAN * SPAN), ways = new Uint8Array(SPAN * SPAN), used = [];
+
   function attempt(words, rnd) {
-    var grid = {}, placed = [], minX = 0, maxX = 0, minY = 0, maxY = 0;
-    function at(x, y) { return grid[x + ',' + y]; }
+    var placed = [], minX = 0, maxX = 0, minY = 0, maxY = 0;
+    while (used.length) { var u = used.pop(); chs[u] = undefined; ways[u] = 0; }
+    function at(x, y) { return chs[(y + OFF) * SPAN + x + OFF]; }
     function put(w, x, y, dir) {
       var c = w.cells;
       for (var i = 0; i < c.length; i++) {
-        var px = dir ? x : x + i, py = dir ? y + i : y, k = px + ',' + py;
-        if (!grid[k]) grid[k] = { ch: c[i], a: false, d: false };
-        grid[k][dir ? 'd' : 'a'] = true;
+        var px = dir ? x : x + i, py = dir ? y + i : y, k = (py + OFF) * SPAN + px + OFF;
+        if (!ways[k]) { chs[k] = c[i]; used.push(k); }
+        ways[k] |= dir ? 2 : 1;
         if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py;
       }
       placed.push({ w: w, x: x, y: y, dir: dir });
@@ -190,14 +195,14 @@ function CrosswordEngineFactory() {
     // number of crossings, or -1 when the word may not go there
     function fits(c, x, y, dir) {
       var dx = dir ? 0 : 1, dy = dir ? 1 : 0, cross = 0;
-      if (at(x - dx, y - dy) || at(x + dx * c.length, y + dy * c.length)) return -1;
       var nx = Math.min(minX, x), ny = Math.min(minY, y);
       var xx = Math.max(maxX, x + dx * (c.length - 1)), yy = Math.max(maxY, y + dy * (c.length - 1));
       if (xx - nx + 1 > MAXW || yy - ny + 1 > MAXH) return -1;
+      if (at(x - dx, y - dy) || at(x + dx * c.length, y + dy * c.length)) return -1;
       for (var i = 0; i < c.length; i++) {
         var px = x + dx * i, py = y + dy * i, g = at(px, py);
         if (g) {
-          if (g.ch !== c[i] || (dir ? g.d : g.a)) return -1;
+          if (g !== c[i] || (ways[(py + OFF) * SPAN + px + OFF] & (dir ? 2 : 1))) return -1;
           cross++;
         } else if (at(px + dy, py + dx) || at(px - dy, py - dx)) return -1;
       }
@@ -237,12 +242,11 @@ function CrosswordEngineFactory() {
   function build(level) {
     var words = level.words, best = null, bestScore = -Infinity;
     if (!words.length || words.some(function (w) { return w.cells.length < 2; })) return null;
-    for (var s = 1; s <= TRIES; s++) {
+    // past ENOUGH tries the grid hardly improves; only a level with no grid yet goes on
+    for (var s = 1; s <= TRIES && (s <= ENOUGH || !best); s++) {
       var r = attempt(words, mulberry(hash(level.title) + s * 7919));
       if (!r) continue;
-      var filled = {};
-      r.placed.forEach(function (p) { for (var i = 0; i < p.w.cells.length; i++) filled[(p.dir ? p.x : p.x + i) + ',' + (p.dir ? p.y + i : p.y)] = 1; });
-      var n = Object.keys(filled).length, total = 0;
+      var n = used.length, total = 0; // the scratch board still holds this attempt
       r.placed.forEach(function (p) { total += p.w.cells.length; });
       // more crossings and a squarer, smaller box read best on a phone
       var score = (total - n) * 30 - r.w * r.h - Math.abs(r.w - r.h) * 3;
