@@ -88,6 +88,7 @@ module.exports = function (T) {
       territories: 1, trio: 5, watersort: 1, wayout: 5, xiangqi: 1, pyramid: 1, wordsearch: 2,
       // crossword: the finish card and its share text, no running clock
       crossword: 2
+      territories: 1, trio: 5, watersort: 1, wayout: 5, xiangqi: 1, pyramid: 1, wordsearch: 2, gemrows: 1
     };
     // games that write a running time into the game bar, whatever drives it
     const BAR = ['blockdrop', 'minesweeper', 'nonogram', 'sudoku', 'mathdoku'];
