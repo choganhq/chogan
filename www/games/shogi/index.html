@@ -68,6 +68,11 @@
     user-select: none;
     -webkit-user-select: none;
   }
+  /* #1632: on a wide screen the two hands stand left and right of the board instead of above and
+     below it, so the board gets the whole height; the script picks it when that draws it bigger */
+  .sg-across .sg-board { aspect-ratio: 11.6 / 9.2; }
+  .sg-across .sg-stand { padding: 8px 0; }
+  .sg-across .sg-stand > span { writing-mode: vertical-rl; }
   .sg-board:focus-visible { outline: 3px solid var(--game); outline-offset: 3px; border-radius: var(--r-md); }
   .sg-grid {
     position: absolute;
@@ -1152,24 +1157,55 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ShogiEngin
     if (w != null) { n.style.width = w + 'px'; n.style.height = h + 'px'; }
   }
 
+  // hands beside the board when that draws the board at least a little bigger (#1632)
+  var across = false;
+  function fitsAcross() {
+    var cs = getComputedStyle(ctx.main);
+    var W = ctx.main.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    var H = ctx.main.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    if (!(W >= H * 1.25)) return false;                 // the core's own wide layout starts here
+    var side = Math.max(240, Math.min(380, W * 0.28));
+    return Math.min(H / 9.2, (W - 252) / 11.6) > Math.min(H / 11.6, (W - side - 12) / 9.2) * 1.05;
+  }
+  function relayout() {
+    var next = fitsAcross();
+    if (next === across) return;
+    across = next;
+    wrap.classList.toggle('sg-across', across);
+    wrap.style.setProperty('--fit-ar', across ? 'calc(11.6 / 9.2)' : 'calc(9 / 11.6)');
+    if (across) wrap.style.setProperty('--side-w', '240px'); else wrap.style.removeProperty('--side-w');
+    ctx.main.dispatchEvent(new Event('ch-refit'));
+    render();
+  }
+
+  // L.gy is the grid's top edge; L.ty and L.by are where the two hands start, down the board
+  // when they are above and below it and across it when they are beside it
   function layout() {
     var W = board.clientWidth, H = board.clientHeight;
     if (!W || !H) return false;
-    var cell = Math.min(W / 9.2, H / 11.6);
-    var x0 = (W - cell * 9) / 2, top = (H - cell * 11.6) / 2;
-    L = { cell: cell, x0: x0, gy: top + cell * 1.3, ty: top, by: top + cell * 10.5, slot: cell * 9 / 7 };
+    var cell = across ? Math.min(W / 11.6, H / 9.2) : Math.min(W / 9.2, H / 11.6);
+    var start = ((across ? W : H) - cell * 11.6) / 2;
+    var x0 = across ? start + cell * 1.3 : (W - cell * 9) / 2;
+    var gy = across ? (H - cell * 9) / 2 : start + cell * 1.3;
+    L = { cell: cell, x0: x0, gy: gy, ty: start, by: start + cell * 10.5, slot: cell * 9 / 7 };
     board.style.setProperty('--sg-cell', cell + 'px');
     board.style.setProperty('--sg-pc', Math.round(cell * 0.94) + 'px');
-    place(grid, x0, L.gy, cell * 9, cell * 9);
-    place(standG, x0, L.ty, cell * 9, cell * 1.1);
-    place(standS, x0, L.by, cell * 9, cell * 1.1);
+    place(grid, x0, gy, cell * 9, cell * 9);
+    if (across) {
+      place(standG, L.ty, gy, cell * 1.1, cell * 9);
+      place(standS, L.by, gy, cell * 1.1, cell * 9);
+    } else {
+      place(standG, x0, L.ty, cell * 9, cell * 1.1);
+      place(standS, x0, L.by, cell * 9, cell * 1.1);
+    }
     return true;
   }
 
   function sqXY(i) { return [L.x0 + (i % 9 + 0.5) * L.cell, L.gy + (((i / 9) | 0) + 0.5) * L.cell]; }
   function slotXY(s, k) {
     var col = s === 0 ? k : 6 - k;
-    return [L.x0 + (col + 0.5) * L.slot, (s === 0 ? L.by : L.ty) + 0.55 * L.cell];
+    var along = (col + 0.5) * L.slot, over = (s === 0 ? L.by : L.ty) + 0.55 * L.cell;
+    return across ? [over, L.gy + along] : [L.x0 + along, over];
   }
 
   function levelName(v) { return v === 1 ? 'easy' : v === 3 ? 'hard' : 'normal'; }
@@ -1630,10 +1666,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ShogiEngin
     var x = e.clientX - rect.left, y = e.clientY - rect.top;
     var f = Math.floor((x - L.x0) / L.cell), r = Math.floor((y - L.gy) / L.cell);
     if (f >= 0 && f < 9 && r >= 0 && r < 9) return { sq: r * 9 + f };
-    var col = Math.floor((x - L.x0) / L.slot);
+    var col = Math.floor((across ? y - L.gy : x - L.x0) / L.slot), over = across ? x : y;
     if (col < 0 || col > 6) return null;
-    if (y >= L.by - L.cell * 0.2 && y <= L.by + L.cell * 1.3) return { s: 0, k: col };
-    if (y >= L.ty - L.cell * 0.2 && y <= L.ty + L.cell * 1.3) return { s: 1, k: 6 - col };
+    if (over >= L.by - L.cell * 0.2 && over <= L.by + L.cell * 1.3) return { s: 0, k: col };
+    if (over >= L.ty - L.cell * 0.2 && over <= L.ty + L.cell * 1.3) return { s: 1, k: 6 - col };
     return null;
   }
 
@@ -1657,7 +1693,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ShogiEngin
     // the board is positioned in pixels, not a CSS grid, so arrows are not flipped in RTL (#338)
     if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown') {
       kbOn = true;
-      if (k === 'ArrowLeft') cur.f = (cur.f + 8) % 9;
+      // beside the board a hand runs top to bottom: up and down walk it, left and right leave it
+      if (across && cur.r === 9) {
+        if (k === 'ArrowUp' || k === 'ArrowDown') cur.f = (Math.min(cur.f, 6) + ((k === 'ArrowDown') === (S.turn === 0) ? 1 : 6)) % 7;
+        else { cur.r = 8; cur.f = k === 'ArrowLeft' ? 8 : 0; }
+      } else if (k === 'ArrowLeft') cur.f = (cur.f + 8) % 9;
       else if (k === 'ArrowRight') cur.f = (cur.f + 1) % 9;
       else if (k === 'ArrowUp') cur.r = (cur.r + 9) % 10;
       else cur.r = (cur.r + 1) % 10;
@@ -1727,10 +1767,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ShogiEngin
     requestAnimationFrame(function () { render(); });
   }
 
-  window.addEventListener('resize', function () { render(); });
+  window.addEventListener('resize', function () { relayout(); render(); });
+  if (window.ResizeObserver) { try { new ResizeObserver(function () { relayout(); }).observe(ctx.main); } catch (err) {} }
   if (window.ResizeObserver) { try { new ResizeObserver(function () { render(); }).observe(board); } catch (err) {} }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { render(); });
 
+  relayout();
   boot();
 })();
 </script>
