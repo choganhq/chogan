@@ -4417,6 +4417,10 @@
     // #1596: after the Menu key every arrow is the core's, whatever the game does with them
     if (/^Arrow(Left|Right|Up|Down)$/.test(e.key) && plain && menuLive()) {
       var from = document.activeElement, next = ui.gameStep(kbRoots(), from, e.key);
+      // Word Search: a grid with one tab stop moves between its cells itself. The walk ends on
+      // that stop with nothing further, so swallowing the arrow left the grid's cursor stuck.
+      if (!next && from.tabIndex === 0 && from.parentNode && !from.closest('.ch-gamebar') &&
+        from.parentNode.querySelector('button[tabindex="-1"]')) { menuOn = false; menuFrom = null; kbOwned = null; return; }
       e.preventDefault();
       e.stopImmediatePropagation();
       if (next) kbFocus(next);
