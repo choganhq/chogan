@@ -32,7 +32,7 @@ module.exports = function (T) {
       E, el, cells, selected: 0, Math, Object, document: { createTextNode: (t) => ({ text: t }) },
       S: { grid, solution, notes, hinted: {}, puzzle: solution.map(() => 0), mistakes: 0 },
       prefs: { highlight: 'peers', showErrors: false },
-      C: { num: String }, pads: [], ctx: { setStat() {} }, hintBtn: {}, cageHtml: [],
+      C: { num: String }, pads: [], ctx: { setStat() {} }, mistakesBox: {}, hintBtn: {}, cageHtml: [],
       isKiller: () => false
     };
     vm.createContext(box);
