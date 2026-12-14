@@ -4600,8 +4600,24 @@
     // is often "start over", and Enter must not wipe a game by default.
     var focusable = (o.focusPrimary && box.querySelector('.ch-modal__actions .ch-btn--primary')) ||
       box.querySelector('.ch-modal__actions button') || box.querySelector('button, [tabindex], input');
-    if (focusable) setTimeout(function () { focusable.focus(); }, 40);
+    if (focusable) setTimeout(function () { ui.focusKeep(focusable, [box, scrim]); }, 40);
     return { close: close, box: box };
+  };
+
+  // #1649: focusing the action button pulled it into view, so a tall dialog (Shogi's or
+  // Morse's help, Star Raid's stages) opened scrolled to its end and the player met the last
+  // line of the rules first. preventScroll keeps the dialog at its top; WebView 79 and some
+  // TV engines ignore the option, so the scroll positions are put back by hand as well. The
+  // button still holds the focus: Enter works at once, and an arrow with no control in its
+  // direction is left to the browser, which scrolls the dialog towards the text and the button.
+  ui.focusKeep = function (node, keep) {
+    var tops = (keep || []).map(function (n) { return n ? [n, n.scrollTop, n.scrollLeft] : null; });
+    try { node.focus({ preventScroll: true }); } catch (e) { node.focus(); }
+    tops.forEach(function (t) {
+      if (!t) return;
+      if (t[0].scrollTop !== t[1]) t[0].scrollTop = t[1];
+      if (t[0].scrollLeft !== t[2]) t[0].scrollLeft = t[2];
+    });
   };
 
   ui.confirm = function (o) {
@@ -5167,6 +5183,9 @@
       var H = main.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
       var wide = W >= H * 1.25;                              // the @container game (min-aspect-ratio: 5 / 4) of chogan.css
       main.classList.toggle('ch-wide', wide);
+      // Backgammon and Chain turn their board at the @container game (min-aspect-ratio: 3 / 2);
+      // borrowing ch-wide turned them at 5 / 4 on old WebViews only (#1648)
+      main.classList.toggle('ch-wider', W >= H * 1.5);
       Array.prototype.forEach.call(main.querySelectorAll('.ch-fit'), function (fit) {
         var ar = ui.fitRatio(getComputedStyle(fit).getPropertyValue('--fit-ar'));
         var split = fit.parentNode && fit.parentNode.classList.contains('ch-split') ? fit.parentNode : null;
