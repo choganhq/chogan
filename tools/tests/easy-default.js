@@ -14,7 +14,7 @@ module.exports = function (T) {
   const WORD = ['airhockey', 'apiary', 'backgammon', 'battleship', 'bowling', 'carrom', 'chain', 'checkers',
     'circuit', 'corners', 'corridor', 'crazyeights', 'darts', 'dicelands', 'dominoes', 'dots', 'durak',
     'eightball', 'football', 'fourfold', 'fourrow', 'ginrummy', 'go', 'gomoku', 'gorillas', 'hex',
-    'hillrider', 'hillside', 'hokm', 'hues', 'koikoi', 'latrunculi', 'linkup', 'ludo', 'mancala', 'morris', 'motorush',
+    'hillrider', 'hillside', 'hnefatafl', 'hokm', 'hues', 'koikoi', 'latrunculi', 'linkup', 'ludo', 'mancala', 'morris', 'motorush',
     'muncher', 'nainjaune', 'pasur', 'peak', 'pingpong', 'pushout', 'reversi', 'senet', 'shelem',
     'snooker', 'speed', 'tanks', 'ur', 'wrigglers'];
   const NUMERIC = ['liarsdice', 'passit', 'shogi', 'xiangqi'];
@@ -27,6 +27,7 @@ module.exports = function (T) {
     tilebox: 'puzzle difficulty, no opponent',
     hanoi: 'puzzle size, no opponent',
     takuzu: 'puzzle size, no opponent',
+    tangram: 'shape groups, no opponent; a newcomer starts on shape 1, the easiest',
     territories: 'puzzle difficulty, no opponent; newcomers start on Easy through firstLevel (#1465)',
     watersort: 'puzzle size, no opponent',
     wayout: 'countdown length (Easy/Hard/Hardest), not an opponent level (#1505)',
