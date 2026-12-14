@@ -137,6 +137,17 @@ module.exports = function (T) {
       if (!sy || sy[1].split('|').length !== 25 || sy[1].split('|').some((x) => !x.trim())) missing.push(l + ':alSyms');
     }
     ok(!missing.length, 'every language has all seven clue sentences with their own placeholders, and 25 symbol names' + (missing.length ? ' (missing: ' + missing.join(', ') + ')' : ''));
+    // The hint toast names a symbol in words. A bare name broke grammar where nouns take an article or a
+    // gender ("Tipp: Kreis ist nicht …", "звезда … вычеркнут", "نجمة ليس"), so outside Persian, English and
+    // Chinese the name is quoted after the language's own word for "symbol", whose gender never changes.
+    const bare = [];
+    for (const l of LOCALE_CODES.filter((x) => !['fa', 'en', 'zh'].includes(x))) {
+      for (const k of ['alHintCross', 'alHintFix']) {
+        const m = (blocks[l] || '').match(new RegExp('\\n\\s*' + k + ": '([^']*)'"));
+        if (!m || !/[«„“"]\s?\{s\}\s?[»“”"]/.test(m[1])) bare.push(l + ':' + k);
+      }
+    }
+    ok(!bare.length, 'hint sentences quote the symbol name after a word for "symbol"' + (bare.length ? ' (bare: ' + bare.join(', ') + ')' : ''));
     ok(/C\.game\(\{\s*id: 'alley'/.test(html), 'the page starts the game with its own id');
 
     // awards: defined in the core, texts in awards.js, and every one is unlocked by the page
