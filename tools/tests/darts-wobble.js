@@ -10,12 +10,12 @@ module.exports = function (T) {
     const html = fs.readFileSync(path.join(ROOT, 'www/games/darts/index.html'), 'utf8');
     // the page's own sightNow, run as it is
     const fn = (name) => (new RegExp('\\n  function ' + name + '\\([^]*?\\n  }\\n').exec(html) || [''])[0];
-    const consts = (/\n  var WOBBLE = [\d.]+, SCATTER = [\d.]+;\n/.exec(html) || [''])[0];
     ok(fn('sightNow').length > 0, 'sightNow found in Darts');
     let t = 0;
     const sb = { E, C: { ui: { reduceMotion: () => false } }, performance: { now: () => t }, aiming: { at: [0, -0.6] }, kbAim: null, G: {} };
     vm.createContext(sb);
-    vm.runInContext(consts + fn('wobble') + fn('sightNow') + '\nthis.sight = sightNow;', sb);
+    // sightNow takes the wobble from the engine (E.wobble), so only it is run from the page
+    vm.runInContext(fn('sightNow') + '\nthis.sight = sightNow;', sb);
     // standard deviation of the sight per axis over two minutes of holding still
     const spread = (mode, level, reduced) => {
       sb.G = { mode, level };

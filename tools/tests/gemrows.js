@@ -4,15 +4,23 @@
 module.exports = function (T) {
   const { ok, head, loadEngine, LOCALE_CODES, fs, path, ROOT } = T;
   const E = loadEngine('gemrows', 'GemRowsEngineFactory');
+  // The same engine source again, compiled in this realm: inside loadEngine's vm context every
+  // Math call goes through the sandbox global and the 1800 rounds below took over a minute (#1650).
+  const html0 = fs.readFileSync(path.join(ROOT, 'www/games/gemrows/index.html'), 'utf8');
+  const FAST = new Function(html0.match(/\/\* ==== ENGINE START ==== \*\/([\s\S]*?)\/\* ==== ENGINE END ==== \*\//)[1] + '\nreturn GemRowsEngineFactory;')()();
 
   // Sees only what the move in front of it does (no cascades it could not foresee, none of the
   // gems still to fall), the way a person does, and takes the one that gets the goals closest.
-  function choose(S) {
-    const goals = E.goals(S);
+  function choose(S, X = E) {
+    const goals = X.goals(S);
     let best = null, top = -1e9;
-    for (const [a, b] of E.moves(S)) {
-      const c = E.clone(S), w = E.swap(c, a, b).steps[0];
-      let v = w.gain / 100 + w.made.length * 2 + Math.floor(a / E.W) * 0.05;
+    for (const [a, b] of X.moves(S)) {
+      // one move left on the copy ends it at once, so the swap skips the dead-board scan; only
+      // the first wave is read, and it is the same either way
+      const c = X.clone(S);
+      c.moves = 1;
+      const w = X.swap(c, a, b).steps[0];
+      let v = w.gain / 100 + w.made.length * 2 + Math.floor(a / X.W) * 0.05;
       for (const g of goals) {
         if (g.type === 'col') v += Math.min(g.left, w.got.filter((x) => x === g.colour).length) * 2;
         if (g.type === 'moss') v += w.moss.length * 3;
@@ -22,12 +30,15 @@ module.exports = function (T) {
     }
     return best;
   }
-  function solve(level) {
-    const S = E.newLevel(level);
+  // stream 0 is the shipped one; any other number keeps the opening board but changes every gem
+  // that falls after it, the luck a real player gets
+  function solve(level, stream, X = E) {
+    const S = X.newLevel(level);
+    if (stream) S.rng = (Math.imul(level * 1000 + stream, 2654435761) ^ 0x5bd1e995) >>> 0;
     const log = [];
     while (!S.done && log.length < 100) {
-      const m = choose(S);
-      if (!m || !E.swap(S, m[0], m[1])) break;
+      const m = choose(S, X);
+      if (!m || !X.swap(S, m[0], m[1])) break;
       log.push(m);
     }
     return { S, log };
@@ -48,6 +59,16 @@ module.exports = function (T) {
       ran++;
     }
     ok(ran === E.COUNT && !lost.length, 'the one-move player wins all ' + ran + ' levels within the move limit' + (lost.length ? ' (not: ' + lost.join(',') + ')' : ''));
+    // #1650: limits fitted to the shipped stream alone let level 20 be won on 28% of the others,
+    // so each level must also be won on most other gem streams
+    const STREAMS = 50, luck = [];
+    let played = 0;
+    for (let l = 1; l <= E.COUNT; l++) {
+      let wins = 0;
+      for (let s = 1; s <= STREAMS; s++) { wins += solve(l, s, FAST).S.done === 'win'; played++; }
+      if (wins < STREAMS * 0.8) luck.push(l + ':' + Math.round(100 * wins / STREAMS) + '%');
+    }
+    ok(played === E.COUNT * STREAMS && !luck.length, 'the one-move player wins every level on at least 80% of ' + STREAMS + ' other gem streams' + (luck.length ? ' (not: ' + luck.join(',') + ')' : ''));
     ok(!dirty.length, 'every level opens with no match standing, a move to make and nothing won yet' + (dirty.length ? ' (not: ' + dirty.join(',') + ')' : ''));
     ok(!odd.length, 'every level has a goal and a move limit for a one to three minute round' + (odd.length ? ' (not: ' + odd.join(',') + ')' : ''));
     const a = solve(7), b = solve(7);
