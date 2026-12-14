@@ -1,0 +1,1160 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>هنفتافل — چوگان</title>
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The board and the two sides are the game's own tokens: a pale wooden board, dark and
+     light pieces, re-tuned in the dark theme so the dark pieces still stand out; the marks
+     have their own token because the accent is too dark to read on the dark board */
+  :root { --hn-cell: #E9E2D0; --hn-line: #B9AC8C; --hn-keep: #D3C7EE; --hn-p1: #3A3236; --hn-p1-rim: #140F12; --hn-p2: #FFFDF6; --hn-p2-rim: #7E6A45; --hn-king: #8060D4; --hn-mark: #5B3FB0; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --hn-cell: #5E574D; --hn-line: #8A7F6C; --hn-keep: #6E6290; --hn-p1: #1A1517; --hn-p1-rim: #C9BEB0; --hn-p2: #F4EEDD; --hn-p2-rim: #B7A47E; --hn-king: #B9A4F2; --hn-mark: #CDBCFA; }
+  }
+  :root[data-theme="dark"] { --hn-cell: #5E574D; --hn-line: #8A7F6C; --hn-keep: #6E6290; --hn-p1: #1A1517; --hn-p1-rim: #C9BEB0; --hn-p2: #F4EEDD; --hn-p2-rim: #B7A47E; --hn-king: #B9A4F2; --hn-mark: #CDBCFA; }
+  .hn-wrap { gap: var(--s-2); }
+  .hn-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .hn-player {
+    width: 100%; max-width: 480px; display: flex; align-items: center; gap: var(--s-2);
+    background: var(--c-surface); border-radius: var(--r-md); padding: 8px 12px;
+    box-shadow: var(--sh-1); border: 2px solid transparent; min-height: 48px;
+    transition: border-color var(--t-mid) var(--ease), box-shadow var(--t-mid) var(--ease);
+  }
+  .hn-player--on { border-color: var(--hn-mark); box-shadow: var(--sh-2); }
+  .hn-player__dot { width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%; border: 2px solid; }
+  .hn-player__name { flex: 1; min-width: 0; font-weight: 700; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hn-player__what { font-size: var(--fs-xs); font-weight: 700; color: var(--c-text-dim); }
+  .hn-count { font-weight: 800; font-size: var(--fs-md); font-variant-numeric: tabular-nums; min-width: 1.4em; text-align: center; }
+  .hn-thinking { animation: hn-blink 900ms infinite; }
+  @keyframes hn-blink { 50% { opacity: .55; } }
+  .hn-boardbox { aspect-ratio: 1; background: var(--c-surface); border-radius: 6px; box-shadow: var(--sh-2); }
+  .hn-canvas { width: 100%; height: 100%; display: block; touch-action: manipulation; cursor: pointer; }
+  /* two lines of room, so a longer hint never moves the board between two taps */
+  .hn-status {
+    min-height: 56px; max-width: 480px; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; font-weight: 700; font-size: var(--fs-sm); color: var(--c-text-dim); padding: 4px 10px;
+  }
+  .hn-status__more { font-size: var(--fs-xs); color: var(--c-bad); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function HnefataflEngineFactory() {
+  'use strict';
+  // Fetlar Hnefatafl (the Fetlar Hnefatafl Panel's rules, 2008): 11×11, 24 dark pieces
+  // against 12 light ones and their king, dark moves first. Repetition is allowed by those
+  // rules and ends the game as a draw; we call that on the third time a position stands.
+  var N = 11, CELLS = 121;
+  var THRONE = 60, CORNERS = [0, 10, 110, 120];
+  // a square's value: 0 empty, 1 dark, 2 light, 3 the king; sides are 1 (dark) and 2 (light)
+  var DARK = 1, LIGHT = 2, KING = 3;
+  var WIN = 100000, INF = 1e9;
+  // looked up once: inside the test sandbox every global read is slow, and the search makes
+  // hundreds of thousands of them
+  var abs = Math.abs, low = Math.min, floor = Math.floor;
+
+  var DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  var ROW = [], COL = [], EDGE = [], SPECIAL = [], NEAR = [], FAR = [];
+  (function () {
+    for (var i = 0; i < CELLS; i++) {
+      var r = floor(i / N), c = i % N, near = [], far = [];
+      ROW.push(r); COL.push(c);
+      EDGE.push(r === 0 || c === 0 || r === N - 1 || c === N - 1);
+      SPECIAL.push(i === THRONE || CORNERS.indexOf(i) >= 0);
+      for (var d = 0; d < 4; d++) {
+        var r1 = r + DIRS[d][0], c1 = c + DIRS[d][1], r2 = r1 + DIRS[d][0], c2 = c1 + DIRS[d][1];
+        if (r1 < 0 || r1 >= N || c1 < 0 || c1 >= N) { near.push(-1); far.push(-1); continue; }
+        near.push(r1 * N + c1);
+        far.push(r2 < 0 || r2 >= N || c2 < 0 || c2 >= N ? -1 : r2 * N + c2);
+      }
+      NEAR.push(near); FAR.push(far);
+    }
+  })();
+  // the squares beside each corner and one further in, where dark blocks the king's way out
+  var CORNER_GUARD = [];
+  (function () {
+    for (var i = 0; i < CELLS; i++) {
+      var g = false;
+      for (var k = 0; k < 4; k++) {
+        var cr = ROW[CORNERS[k]], cc = COL[CORNERS[k]], d = abs(ROW[i] - cr) + abs(COL[i] - cc);
+        if (d >= 1 && d <= 2 && abs(ROW[i] - cr) <= 2 && abs(COL[i] - cc) <= 2) g = true;
+      }
+      CORNER_GUARD.push(g);
+    }
+  })();
+
+  function sideOf(v) { return v === DARK ? 1 : v ? 2 : 0; }
+  function other(p) { return p === 1 ? 2 : 1; }
+  function startBoard() {
+    var b = [], i;
+    for (i = 0; i < CELLS; i++) b.push(0);
+    var dark = [3, 4, 5, 6, 7];
+    for (i = 0; i < 5; i++) {
+      b[dark[i]] = DARK; b[(N - 1) * N + dark[i]] = DARK; b[dark[i] * N] = DARK; b[dark[i] * N + N - 1] = DARK;
+    }
+    b[N + 5] = DARK; b[(N - 2) * N + 5] = DARK; b[5 * N + 1] = DARK; b[5 * N + N - 2] = DARK;
+    var light = [[3, 5], [4, 4], [4, 5], [4, 6], [5, 3], [5, 4], [5, 6], [5, 7], [6, 4], [6, 5], [6, 6], [7, 5]];
+    for (i = 0; i < light.length; i++) b[light[i][0] * N + light[i][1]] = LIGHT;
+    b[THRONE] = KING;
+    return b;
+  }
+  function countOf(b, p) {
+    var n = 0;
+    for (var i = 0; i < CELLS; i++) if (b[i] && sideOf(b[i]) === p) n++;
+    return n;
+  }
+  function kingAt(b) {
+    for (var i = 0; i < CELLS; i++) if (b[i] === KING) return i;
+    return -1;
+  }
+
+  // Where the piece on `from` can stop: any distance along a row or column, never jumping.
+  // Only the king may stop on the throne or a corner; anyone may pass over the empty throne.
+  function targets(b, from) {
+    var out = [], king = b[from] === KING;
+    for (var d = 0; d < 4; d++) {
+      var q = NEAR[from][d];
+      while (q >= 0 && !b[q]) {
+        if (king || !SPECIAL[q]) out.push(q);
+        q = NEAR[q][d];
+      }
+    }
+    return out;
+  }
+  // a move is one number, from * 128 + to
+  function movesOf(b, p) {
+    var out = [];
+    for (var i = 0; i < CELLS; i++) {
+      if (!b[i] || sideOf(b[i]) !== p) continue;
+      var t = targets(b, i);
+      for (var k = 0; k < t.length; k++) out.push(i * 128 + t[k]);
+    }
+    return out;
+  }
+  function hasMove(b, p) {
+    for (var i = 0; i < CELLS; i++) {
+      if (!b[i] || sideOf(b[i]) !== p) continue;
+      if (targets(b, i).length) return true;
+    }
+    return false;
+  }
+  // A square that closes a trap for side p: one of p's own pieces (the king takes part), a
+  // corner, or the throne — always against dark, against light only while it is empty.
+  function hostileFor(b, q, p) {
+    if (q < 0) return false;
+    if (b[q]) return sideOf(b[q]) === p;
+    if (q === THRONE) return true;
+    return CORNERS.indexOf(q) >= 0;
+  }
+  // the king on `k` is taken: every side dark, or the throne on one of them; never on the edge
+  function kingTaken(b, k) {
+    if (k < 0 || EDGE[k]) return false;
+    var n = NEAR[k];
+    for (var d = 0; d < 4; d++) if (b[n[d]] !== DARK && n[d] !== THRONE) return false;
+    return true;
+  }
+  // What the piece that has just arrived on `to` takes; only the mover takes, so stepping in
+  // between two enemies is safe. The king is listed like any other piece.
+  function captures(b, to, p) {
+    var out = [], near = NEAR[to], far = FAR[to];
+    for (var d = 0; d < 4; d++) {
+      var q = near[d];
+      if (q < 0 || !b[q] || sideOf(b[q]) === p) continue;
+      if (b[q] === KING) { if (kingTaken(b, q)) out.push(q); continue; }
+      if (hostileFor(b, far[d], p)) out.push(q);
+    }
+    return out;
+  }
+  function wouldTake(b, from, to) {
+    var v = b[from];
+    b[from] = 0; b[to] = v;
+    var c = captures(b, to, sideOf(v));
+    b[to] = 0; b[from] = v;
+    return c;
+  }
+  // Fetlar's second way for dark to win: a closed ring round the king and every light piece.
+  // Flooding in from the edge through everything that is not dark must reach no light piece.
+  function ringed(b) {
+    var seen = [], stack = [], i;
+    for (i = 0; i < CELLS; i++) {
+      seen.push(false);
+      if (EDGE[i] && b[i] !== DARK) { seen[i] = true; stack.push(i); }
+    }
+    while (stack.length) {
+      var q = stack.pop();
+      if (b[q] === LIGHT || b[q] === KING) return false;
+      var n = NEAR[q];
+      for (var d = 0; d < 4; d++) {
+        var x = n[d];
+        if (x >= 0 && !seen[x] && b[x] !== DARK) { seen[x] = true; stack.push(x); }
+      }
+    }
+    return true;
+  }
+
+  function newState(mode, level, you) {
+    return { mode: mode || 'ai', level: level || 'medium', you: you === 1 ? 1 : 2, board: startBoard(), turn: 1, history: [], result: null };
+  }
+  function keyOf(b, turn) { return b.join('') + turn; }
+  function isLegal(S, m) {
+    return !!m && !S.result && S.board[m.from] > 0 && sideOf(S.board[m.from]) === S.turn && targets(S.board, m.from).indexOf(m.to) >= 0;
+  }
+  function seen(S) {
+    var h = S.history;
+    if (!h.length) return 1;
+    var key = h[h.length - 1].key, n = 0;
+    for (var i = h.length - 1; i >= 0; i--) {
+      if (h[i].key === key) n++;
+      // nothing before a capture can stand again
+      if (h[i].caps.length) return n;
+    }
+    return h[0].was === key ? n + 1 : n;
+  }
+  function judge(S, last) {
+    var b = S.board, k = kingAt(b);
+    if (k < 0) return { winner: 1, why: 'king' };
+    if (CORNERS.indexOf(k) >= 0) return { winner: 2, why: 'escape' };
+    if (last && last.t === 1 && ringed(b)) return { winner: 1, why: 'ring' };
+    if (!hasMove(b, S.turn)) return { winner: other(S.turn), why: 'blocked' };
+    if (seen(S) >= 3) return { winner: 0, why: 'repeat' };
+    return null;
+  }
+  function apply(S, m) {
+    if (!isLegal(S, m)) return null;
+    var p = S.turn, b = S.board, v = b[m.from];
+    var was = S.history.length ? null : keyOf(b, p);
+    b[m.from] = 0; b[m.to] = v;
+    var caps = captures(b, m.to, p), kinds = [];
+    for (var i = 0; i < caps.length; i++) { kinds.push(b[caps[i]]); b[caps[i]] = 0; }
+    var h = { from: m.from, to: m.to, caps: caps, kinds: kinds, t: p, v: v };
+    S.turn = other(p);
+    h.key = keyOf(b, S.turn);
+    if (was) h.was = was;
+    S.history.push(h);
+    S.result = judge(S, h);
+    return { caps: caps, result: S.result };
+  }
+  function undoOne(S) {
+    var h = S.history.pop();
+    if (!h) return false;
+    S.board[h.to] = 0; S.board[h.from] = h.v;
+    for (var i = 0; i < h.caps.length; i++) S.board[h.caps[i]] = h.kinds[i];
+    S.turn = h.t; S.result = null;
+    return true;
+  }
+  // against the computer one undo takes back its reply and your move together; with no
+  // move of yours on the record there is nothing to take back
+  function takeBack(S) {
+    if (S.mode !== 'ai') return undoOne(S);
+    var mine = false;
+    for (var i = 0; i < S.history.length; i++) if (S.history[i].t === S.you) mine = true;
+    if (!mine) return false;
+    while (S.history.length && S.history[S.history.length - 1].t !== S.you) undoOne(S);
+    undoOne(S);
+    return true;
+  }
+
+  /* ------------------------------------------------------------ opponent */
+
+  // corners the king could reach with his next move
+  function kingRoutes(b, k) {
+    var n = 0;
+    for (var d = 0; d < 4; d++) {
+      var q = NEAR[k][d];
+      while (q >= 0 && !b[q]) {
+        if (q === 0 || q === 10 || q === 110 || q === 120) { n++; break; }
+        q = NEAR[q][d];
+      }
+    }
+    return n;
+  }
+  // Scored for light: pieces (a light piece counts for more, there are half as many), the
+  // king's way out (how near a corner, how free to move, how many dark pieces beside him),
+  // and for dark the squares that bar the corners.
+  function evaluate(b, p) {
+    var v = 0, k = -1, i;
+    for (i = 0; i < CELLS; i++) {
+      var x = b[i];
+      if (!x) continue;
+      if (x === DARK) { v -= 10; if (CORNER_GUARD[i]) v -= 3; }
+      else if (x === LIGHT) v += 18;
+      else k = i;
+    }
+    if (k < 0) return p === 2 ? -WIN : WIN;
+    var r = ROW[k], c = COL[k];
+    var dist = low(r, N - 1 - r) + low(c, N - 1 - c);
+    v -= dist * 4;
+    var beside = 0, free = 0, n = NEAR[k];
+    for (var d = 0; d < 4; d++) {
+      var q = n[d];
+      if (q < 0) continue;
+      if (b[q] === DARK) beside++;
+      var s = q;
+      while (s >= 0 && !b[s]) { free++; s = NEAR[s][d]; }
+    }
+    v += free * 2 - beside * 9 + kingRoutes(b, k) * 40;
+    return p === 2 ? v : -v;
+  }
+  function doMove(b, from, to) {
+    var v = b[from];
+    b[from] = 0; b[to] = v;
+    var c = captures(b, to, sideOf(v));
+    var kinds = [];
+    for (var i = 0; i < c.length; i++) { kinds.push(b[c[i]]); b[c[i]] = 0; }
+    c.kinds = kinds;
+    return c;
+  }
+  function unMove(b, from, to, c) {
+    var v = b[to];
+    b[to] = 0; b[from] = v;
+    for (var i = 0; i < c.length; i++) b[c[i]] = c.kinds[i];
+  }
+  // captures and king moves first, which is what lets alpha-beta cut
+  function ordered(b, p) {
+    var all = movesOf(b, p), hit = [], rest = [];
+    for (var i = 0; i < all.length; i++) {
+      var from = all[i] >> 7, to = all[i] & 127;
+      (b[from] === KING || wouldTake(b, from, to).length ? hit : rest).push(all[i]);
+    }
+    return hit.concat(rest);
+  }
+  // the end as the search sees it: the king gone or in a corner, a ring, no move
+  function terminal(b, p, ply) {
+    var k = kingAt(b);
+    if (k < 0) return p === 1 ? WIN - ply : -WIN + ply;
+    if (k === 0 || k === 10 || k === 110 || k === 120) return p === 2 ? WIN - ply : -WIN + ply;
+    // light to move with an open line to a corner has won; so has light facing two lines
+    var routes = kingRoutes(b, k);
+    if (p === 2 && routes) return WIN - ply - 1;
+    if (p === 1 && routes >= 2) return -WIN + ply + 2;
+    return null;
+  }
+  function negamax(ctx, p, depth, alpha, beta, ply) {
+    var b = ctx.board;
+    var t = terminal(b, p, ply);
+    if (t !== null) return t;
+    if (depth <= 0) return evaluate(b, p);
+    if (++ctx.nodes > ctx.limit) { ctx.stopped = true; return evaluate(b, p); }
+    var ms = ordered(b, p), best = -INF;
+    if (!ms.length) return -WIN + ply;
+    for (var i = 0; i < ms.length; i++) {
+      var from = ms[i] >> 7, to = ms[i] & 127;
+      var c = doMove(b, from, to);
+      var v = -negamax(ctx, other(p), depth - 1, -beta, -alpha, ply + 1);
+      unMove(b, from, to, c);
+      if (v > best) best = v;
+      if (v > alpha) alpha = v;
+      if (alpha >= beta || ctx.stopped) break;
+    }
+    return best;
+  }
+  // Bounded by a count of positions, never by the clock, so a level plays the same on a
+  // slow phone and a fast one
+  var LEVELS = ['easy', 'medium', 'hard'];
+  var STRENGTH = {
+    easy: { depth: 1, limit: 3000, noise: 30, blunder: 0.25 },
+    medium: { depth: 2, limit: 9000, noise: 6, blunder: 0 },
+    hard: { depth: 3, limit: 40000, noise: 2, blunder: 0 }
+  };
+  function aiMove(S, level, rnd) {
+    var L = STRENGTH[level] || STRENGTH.medium;
+    rnd = rnd || Math.random;
+    var p = S.turn, b = S.board.slice();
+    var ms = ordered(b, p);
+    if (!ms.length) return null;
+    var i, from, to, c;
+    // a win on the board is always taken, at every level. Only a real end counts here:
+    // terminal() also scores a king with two open lines as won, and taking that first let
+    // the bot step beside a corner instead of into it.
+    for (i = 0; i < ms.length; i++) {
+      from = ms[i] >> 7; to = ms[i] & 127;
+      c = doMove(b, from, to);
+      var k = kingAt(b);
+      var won = p === 1 ? k < 0 || ringed(b) : k === 0 || k === 10 || k === 110 || k === 120;
+      unMove(b, from, to, c);
+      if (won) return { from: from, to: to };
+    }
+    if (L.blunder && rnd() < L.blunder) {
+      var any = ms[floor(rnd() * ms.length)];
+      return { from: any >> 7, to: any & 127 };
+    }
+    var jitter = ms.map(function () { return (rnd() - 0.5) * L.noise; });
+    var past = {};
+    for (i = S.history.length - 1; i >= 0; i--) {
+      past[S.history[i].key] = true;
+      if (S.history[i].caps.length) break;
+    }
+    var done = ms.map(function (m, k) { return { m: m, j: jitter[k], v: 0 }; });
+    var ctx = { board: b, nodes: 0, limit: L.limit, stopped: false };
+    for (var depth = 1; depth <= L.depth; depth++) {
+      var next = [], alpha = -Infinity;
+      for (i = 0; i < done.length; i++) {
+        from = done[i].m >> 7; to = done[i].m & 127;
+        c = doMove(b, from, to);
+        // going back to a position already seen only drags the game towards a draw
+        var again = !c.length && past[keyOf(b, other(p))] ? 25 : 0;
+        var v = -negamax(ctx, other(p), depth - 1, -Infinity, -(alpha - L.noise - 26), 1) - again;
+        unMove(b, from, to, c);
+        if (ctx.stopped) break;
+        next.push({ m: done[i].m, j: done[i].j, v: v });
+        if (v > alpha) alpha = v;
+      }
+      if (ctx.stopped) break; // a half-searched depth is not compared with a finished one
+      next.sort(function (x, y) { return (y.v + y.j) - (x.v + x.j); });
+      done = next;
+    }
+    return { from: done[0].m >> 7, to: done[0].m & 127 };
+  }
+
+  var api = {
+    N: N, CELLS: CELLS, THRONE: THRONE, CORNERS: CORNERS, DARK: DARK, LIGHT: LIGHT, KING: KING, LEVELS: LEVELS, STRENGTH: STRENGTH,
+    sideOf: sideOf, other: other, startBoard: startBoard, countOf: countOf, kingAt: kingAt, targets: targets, movesOf: movesOf,
+    hasMove: hasMove, captures: captures, wouldTake: wouldTake, kingTaken: kingTaken, ringed: ringed, newState: newState,
+    isLegal: isLegal, seen: seen, judge: judge, apply: apply, undoOne: undoOne, takeBack: takeBack, kingRoutes: kingRoutes,
+    evaluate: evaluate, aiMove: aiMove
+  };
+  if (typeof self !== 'undefined') self.HnefataflEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = HnefataflEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = HnefataflEngineFactory(), N = E.N;
+  var ACCENT = '#8060D4';
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'hnefatafl',
+    name: { fa: 'هنفتافل', en: 'Hnefatafl', zh: '赫奈塔夫棋', de: 'Hnefatafl', es: 'Hnefatafl', pl: 'Hnefatafl', fr: 'Hnefatafl', ar: 'هنفتافل', hi: 'ह्नेफ़ताफ़्ल', ru: 'Хнефатафл', pt: 'Hnefatafl', it: 'Hnefatafl', el: 'Χνεφατάφλ', ca: 'Hnefatafl' },
+    accent: ACCENT,
+    mood: 'dots',
+    strings: {
+      fa: {
+        vsBot: 'با حریف', two: 'دو نفره', modeT: 'حریف', levelT: 'سختی', sideT: 'طرف تو', settingsT: 'تنظیم بازی', begin: 'شروع دست',
+        sideDark: 'تیره: شاه را بگیر', sideLight: 'روشن: شاه را برهان', darkL: 'تیره', lightL: 'روشن',
+        bot: 'حریف', playerN: 'بازیکن {n}', thinking: 'فکر می‌کند…', yourMove: 'نوبت توست', turnOf: 'نوبت {n}',
+        pickHint: 'یکی از مهره‌هایت را انتخاب کن', toHint: 'حالا خانه‌ی مقصد را بزن', lostL: 'مهره‌هایی که حریف گرفت: {n}',
+        kingFree: 'راه شاه به یک گوشه باز است', piecesL: 'مهره', movesL: 'حرکت', draw: 'مساوی', playerWon: 'برنده: {n}',
+        whyEscape: 'شاه به گوشه رسید', whyKing: 'شاه گرفته شد', whyRing: 'تیره‌ها دور همه‌ی روشن‌ها حلقه بستند',
+        whyBlocked: 'راه حرکتی نماند', whyRepeat: 'یک وضعیت سه بار تکرار شد', newMatch: 'دست تازه', undoMove: 'برگرداندن حرکت',
+        boardL: 'تخته‌ی هنفتافل', kCursor: 'جابه‌جایی نشانگر', kGo: 'انتخاب و حرکت', kCancel: 'لغو انتخاب',
+        rules: 'قاعده‌ها: هنفتافل فتلار، همان‌طور که هیئت هنفتافل فتلار منتشر کرده. تخته‌ی ۱۱×۱۱؛ ۲۴ مهره‌ی تیره کنار لبه‌ها، ۱۲ مهره‌ی روشن و شاهشان در میانه، شاه روی تخت (خانه‌ی وسط). اول تیره حرکت می‌کند. هر مهره، شاه هم، هر چند خانه‌ی خالی که بخواهد در سطر یا ستون می‌رود و از روی مهره نمی‌پرد. فقط شاه روی تخت یا گوشه می‌ایستد؛ از روی تخت خالی همه می‌توانند رد شوند. مهره وقتی گرفته می‌شود که حرکت تو آن را بین دو مهره‌ی خودت در یک خط بگذارد، یا بین مهره‌ی تو و یک گوشه یا تخت (تخت خالی علیه روشن، و تخت همیشه علیه تیره)؛ رفتن خودت بین دو مهره خطری ندارد و شاه هم در گرفتن کمک می‌کند. شاه وقتی گرفته می‌شود که تیره هر چهار طرفش را بگیرد، یا سه طرف را وقتی طرف چهارم تخت است؛ روی لبه‌ی تخته گرفته نمی‌شود. روشن وقتی می‌برد که شاه به یک گوشه برسد. تیره با گرفتن شاه یا بستن حلقه‌ای دور همه‌ی مهره‌های روشن می‌برد. طرفی که حرکتی ندارد می‌بازد. وضعیتی که برای بار سوم پیش بیاید مساوی است.',
+        tutTitle1: 'مثل رخ حرکت کن', tutText1: 'روی مهره‌ات بزن، بعد روی یکی از خانه‌های نشان‌دار. مهره تا وقتی راه خالی باشد در سطر یا ستون می‌رود.',
+        tutTitle2: 'از دو طرف بگیر', tutText2: 'مهره‌ی حریف را بین دو مهره‌ی خودت گیر بینداز. گوشه‌ها و تخت هم مثل یک مهره‌ی تو کار می‌کنند.',
+        tutTitle3: 'شاه', tutText3: 'شاه روشن باید به یکی از چهار گوشه برسد. تیره برای گرفتنش باید هر چهار طرفش را ببندد.',
+        tutTitle4: 'طرفت را انتخاب کن', tutText4: 'از چرخ‌دنده انتخاب کن تیره باشی یا روشن. تیره بیشتر است ولی روشن شاه دارد.'
+      },
+      en: {
+        vsBot: 'Computer', two: 'Two players', modeT: 'Opponent', levelT: 'Difficulty', sideT: 'Your side', settingsT: 'Game options',
+        begin: 'Start game', sideDark: 'Dark: catch the king', sideLight: 'Light: free the king', darkL: 'Dark', lightL: 'Light',
+        bot: 'Computer', playerN: 'Player {n}', thinking: 'Thinking…', yourMove: 'Your move', turnOf: 'Turn: {n}',
+        pickHint: 'Choose one of your pieces', toHint: 'Now tap where it goes', lostL: 'Pieces taken from you: {n}',
+        kingFree: 'The king has an open way to a corner', piecesL: 'Pieces', movesL: 'Moves', draw: 'Draw', playerWon: 'Winner: {n}',
+        whyEscape: 'The king reached a corner', whyKing: 'The king was captured', whyRing: 'Dark closed a ring around every light piece',
+        whyBlocked: 'No move was left', whyRepeat: 'The same position came up three times', newMatch: 'New game', undoMove: 'Undo move',
+        boardL: 'Hnefatafl board', kCursor: 'Move the cursor', kGo: 'Choose and move', kCancel: 'Drop the choice',
+        rules: 'Rules: Fetlar Hnefatafl, as published by the Fetlar Hnefatafl Panel. An 11×11 board; 24 dark pieces start by the edges, 12 light pieces and their king in the middle, the king on the throne (the centre square). Dark moves first. Every piece, the king too, moves any number of empty squares along a row or column and never jumps. Only the king may stop on the throne or a corner; anyone may pass over the empty throne. A piece is captured when your move leaves it between two of yours in a line, or between one of yours and a corner or the throne (the empty throne counts against light, the throne always against dark); moving in between two yourself is safe, and the king helps to capture. The king is captured when dark holds all four sides of him, or three sides with the throne on the fourth; on the edge of the board he cannot be captured. Light wins when the king reaches a corner. Dark wins by capturing the king or by closing a ring around all the light pieces. A side that cannot move loses. A position that comes up for the third time is a draw.',
+        tutTitle1: 'Move like a rook', tutText1: 'Tap your piece, then one of the marked squares. It slides along its row or column as far as the way is clear.',
+        tutTitle2: 'Capture from two sides', tutText2: 'Trap a piece between two of yours. The corners and the throne work like one of your own pieces.',
+        tutTitle3: 'The king', tutText3: 'The light king must reach one of the four corners. To capture him, dark has to close all four sides.',
+        tutTitle4: 'Pick your side', tutText4: 'Behind the gear you choose dark or light. Dark has more pieces, light has the king.'
+      },
+      zh: {
+        vsBot: '对电脑', two: '双人', modeT: '对手', levelT: '难度', sideT: '你的一方', settingsT: '对局设置', begin: '开始对局',
+        sideDark: '黑方：擒王', sideLight: '白方：护王出逃', darkL: '黑方', lightL: '白方',
+        bot: '电脑', playerN: '玩家 {n}', thinking: '思考中…', yourMove: '轮到你了', turnOf: '轮到：{n}',
+        pickHint: '选一枚你的棋子', toHint: '再点它要去的格子', lostL: '你被吃掉的棋子：{n}',
+        kingFree: '国王有一条通往角落的空路', piecesL: '棋子', movesL: '步数', draw: '平局', playerWon: '胜者：{n}',
+        whyEscape: '国王到达了角落', whyKing: '国王被擒', whyRing: '黑方围住了所有白棋',
+        whyBlocked: '无子可动', whyRepeat: '同一局面出现三次', newMatch: '新对局', undoMove: '悔棋',
+        boardL: '赫奈塔夫棋盘', kCursor: '移动光标', kGo: '选子和落子', kCancel: '取消选择',
+        rules: '规则：费特拉版赫奈塔夫棋，依费特拉赫奈塔夫委员会公布的规则。棋盘 11×11；24 枚黑棋位于四边，12 枚白棋和国王位于中央，国王在王座（正中格）上。黑方先走。所有棋子（国王也一样）沿横线或竖线走任意多个空格，不能跳过棋子。只有国王可以停在王座或角落；空王座任何棋子都可以穿过。你走棋后，若一枚棋子被夹在你的两枚棋子之间（同一直线），或夹在你的棋子与角落或王座之间（空王座对白方有效，王座对黑方始终有效），就被吃掉；自己走进两子之间是安全的，国王也参与夹吃。黑方占住国王四面，或在第四面是王座时占住其余三面，国王即被擒；国王在棋盘边上不会被擒。国王到达角落，白方获胜。黑方擒住国王或把所有白棋围成一圈即获胜。无子可动的一方判负。同一局面第三次出现为平局。',
+        tutTitle1: '像车一样走', tutText1: '先点你的棋子，再点标出的格子。只要路是空的，它可沿本行或本列任意走。',
+        tutTitle2: '两面夹吃', tutText2: '用两枚己子夹住对方棋子。角落和王座也算作你的一枚棋子。',
+        tutTitle3: '国王', tutText3: '白方国王要走到四个角之一。黑方要擒王，必须封住他的四面。',
+        tutTitle4: '选择你的一方', tutText4: '在齿轮里选择黑方或白方。黑方棋子更多，白方有国王。'
+      },
+      de: {
+        vsBot: 'Computer', two: 'Zu zweit', modeT: 'Gegner', levelT: 'Stärke', sideT: 'Deine Seite', settingsT: 'Spieloptionen',
+        begin: 'Partie starten', sideDark: 'Dunkel: fang den König', sideLight: 'Hell: befreie den König', darkL: 'Dunkel', lightL: 'Hell',
+        bot: 'Computer', playerN: 'Spieler {n}', thinking: 'Überlegt…', yourMove: 'Du bist am Zug', turnOf: 'Am Zug: {n}',
+        pickHint: 'Wähle eine deiner Figuren', toHint: 'Jetzt das Zielfeld antippen', lostL: 'Dir geschlagene Figuren: {n}',
+        kingFree: 'Der König hat freie Bahn zu einer Ecke', piecesL: 'Figuren', movesL: 'Züge', draw: 'Unentschieden', playerWon: 'Gewonnen: {n}',
+        whyEscape: 'Der König hat eine Ecke erreicht', whyKing: 'Der König wurde gefangen', whyRing: 'Dunkel hat alle hellen Figuren eingeschlossen',
+        whyBlocked: 'Kein Zug war mehr möglich', whyRepeat: 'Dreimal dieselbe Stellung', newMatch: 'Neue Partie', undoMove: 'Zug zurück',
+        boardL: 'Hnefatafl-Brett', kCursor: 'Cursor bewegen', kGo: 'Wählen und ziehen', kCancel: 'Auswahl aufheben',
+        rules: 'Regeln: Fetlar-Hnefatafl, wie vom Fetlar Hnefatafl Panel veröffentlicht. Ein 11×11-Brett; 24 dunkle Figuren stehen an den Rändern, 12 helle und ihr König in der Mitte, der König auf dem Thron (dem Mittelfeld). Dunkel zieht zuerst. Jede Figur, auch der König, zieht beliebig viele freie Felder in Reihe oder Spalte und springt nie. Nur der König darf auf dem Thron oder einer Ecke stehen bleiben; über den leeren Thron darf jeder ziehen. Eine Figur wird geschlagen, wenn dein Zug sie zwischen zwei deiner Figuren in einer Linie einklemmt, oder zwischen eine deiner Figuren und eine Ecke oder den Thron (der leere Thron gilt gegen Hell, der Thron immer gegen Dunkel); selbst zwischen zwei zu ziehen ist ungefährlich, und der König schlägt mit. Der König ist gefangen, wenn Dunkel alle vier Seiten besetzt, oder drei, wenn die vierte der Thron ist; am Brettrand kann er nicht gefangen werden. Hell gewinnt, wenn der König eine Ecke erreicht. Dunkel gewinnt, wenn es den König fängt oder alle hellen Figuren mit einem Ring einschließt. Wer nicht ziehen kann, verliert. Eine Stellung, die zum dritten Mal entsteht, ist unentschieden.',
+        tutTitle1: 'Zieh wie ein Turm', tutText1: 'Tippe deine Figur an, dann ein markiertes Feld. Sie gleitet in Reihe oder Spalte, so weit der Weg frei ist.',
+        tutTitle2: 'Von zwei Seiten schlagen', tutText2: 'Klemme eine Figur zwischen zwei eigene. Ecken und Thron zählen wie eine eigene Figur.',
+        tutTitle3: 'Der König', tutText3: 'Der helle König muss eine der vier Ecken erreichen. Um ihn zu fangen, muss Dunkel alle vier Seiten schließen.',
+        tutTitle4: 'Wähle deine Seite', tutText4: 'Hinter dem Zahnrad wählst du Dunkel oder Hell. Dunkel hat mehr Figuren, Hell den König.'
+      },
+      es: {
+        vsBot: 'Ordenador', two: 'Dos jugadores', modeT: 'Rival', levelT: 'Dificultad', sideT: 'Tu bando', settingsT: 'Opciones de partida',
+        begin: 'Empezar partida', sideDark: 'Oscuras: atrapa al rey', sideLight: 'Claras: libera al rey', darkL: 'Oscuras', lightL: 'Claras',
+        bot: 'Ordenador', playerN: 'Jugador {n}', thinking: 'Pensando…', yourMove: 'Te toca', turnOf: 'Turno de {n}',
+        pickHint: 'Elige una de tus piezas', toHint: 'Ahora toca la casilla de destino', lostL: 'Piezas que te han quitado: {n}',
+        kingFree: 'El rey tiene camino libre a una esquina', piecesL: 'Piezas', movesL: 'Jugadas', draw: 'Empate', playerWon: 'Gana {n}',
+        whyEscape: 'El rey llegó a una esquina', whyKing: 'El rey fue capturado', whyRing: 'Las oscuras cerraron un anillo alrededor de todas las claras',
+        whyBlocked: 'No quedaba ninguna jugada', whyRepeat: 'La misma posición se repitió tres veces', newMatch: 'Partida nueva', undoMove: 'Deshacer jugada',
+        boardL: 'Tablero de hnefatafl', kCursor: 'Mover el cursor', kGo: 'Elegir y mover', kCancel: 'Cancelar la selección',
+        rules: 'Reglas: Hnefatafl de Fetlar, tal como las publicó el Fetlar Hnefatafl Panel. Un tablero de 11×11; 24 piezas oscuras empiezan junto a los bordes, 12 claras y su rey en el centro, el rey sobre el trono (la casilla central). Mueven primero las oscuras. Toda pieza, también el rey, avanza las casillas vacías que quiera por su fila o columna y nunca salta. Solo el rey puede detenerse en el trono o en una esquina; cualquiera puede cruzar el trono vacío. Una pieza se captura cuando tu jugada la deja entre dos tuyas en línea, o entre una tuya y una esquina o el trono (el trono vacío cuenta contra las claras, el trono siempre contra las oscuras); meterte tú entre dos no tiene peligro, y el rey ayuda a capturar. El rey cae cuando las oscuras ocupan sus cuatro lados, o tres si el cuarto es el trono; en el borde del tablero no se le puede capturar. Ganan las claras cuando el rey llega a una esquina. Ganan las oscuras si capturan al rey o cierran un anillo alrededor de todas las claras. Quien no puede mover pierde. Una posición que aparece por tercera vez es empate.',
+        tutTitle1: 'Muévete como la torre', tutText1: 'Toca tu pieza y luego una casilla marcada. Se desliza por su fila o columna mientras el camino esté libre.',
+        tutTitle2: 'Captura por dos lados', tutText2: 'Encierra una pieza entre dos tuyas. Las esquinas y el trono cuentan como una pieza tuya.',
+        tutTitle3: 'El rey', tutText3: 'El rey claro debe llegar a una de las cuatro esquinas. Para capturarlo, las oscuras deben cerrar sus cuatro lados.',
+        tutTitle4: 'Elige bando', tutText4: 'En la rueda dentada eliges oscuras o claras. Las oscuras son más, las claras tienen al rey.'
+      },
+      pl: {
+        vsBot: 'Komputer', two: 'Dwóch graczy', modeT: 'Przeciwnik', levelT: 'Poziom', sideT: 'Twoja strona', settingsT: 'Ustawienia gry',
+        begin: 'Rozpocznij', sideDark: 'Ciemne: złap króla', sideLight: 'Jasne: uwolnij króla', darkL: 'Ciemne', lightL: 'Jasne',
+        bot: 'Komputer', playerN: 'Gracz {n}', thinking: 'Myśli…', yourMove: 'Twój ruch', turnOf: 'Ruch: {n}',
+        pickHint: 'Wybierz swój pionek', toHint: 'Teraz wskaż pole docelowe', lostL: 'Zbite twoje pionki: {n}',
+        kingFree: 'Król ma wolną drogę do rogu', piecesL: 'Pionki', movesL: 'Ruchy', draw: 'Remis', playerWon: 'Wygrywa: {n}',
+        whyEscape: 'Król dotarł do rogu', whyKing: 'Król został złapany', whyRing: 'Ciemne zamknęły pierścień wokół wszystkich jasnych',
+        whyBlocked: 'Brak możliwego ruchu', whyRepeat: 'Ta sama pozycja trzy razy', newMatch: 'Nowa partia', undoMove: 'Cofnij ruch',
+        boardL: 'Plansza hnefatafl', kCursor: 'Przesuń kursor', kGo: 'Wybierz i przesuń', kCancel: 'Anuluj wybór',
+        rules: 'Zasady: Hnefatafl z Fetlar, w wersji opublikowanej przez Fetlar Hnefatafl Panel. Plansza 11×11; 24 ciemne pionki stoją przy brzegach, 12 jasnych i ich król w środku, król na tronie (środkowym polu). Ciemne zaczynają. Każdy pionek, także król, idzie o dowolną liczbę pustych pól w rzędzie lub kolumnie i nigdy nie przeskakuje. Tylko król może stanąć na tronie lub w rogu; przez pusty tron może przejść każdy. Pionek jest zbity, gdy twój ruch zostawia go między dwoma twoimi w linii albo między twoim a rogiem lub tronem (pusty tron działa przeciw jasnym, tron zawsze przeciw ciemnym); wejście samemu między dwa jest bezpieczne, a król pomaga bić. Król jest złapany, gdy ciemne zajmą wszystkie cztery strony, albo trzy, gdy czwartą jest tron; na brzegu planszy nie można go złapać. Jasne wygrywają, gdy król dotrze do rogu. Ciemne wygrywają, gdy złapią króla albo zamkną pierścień wokół wszystkich jasnych. Kto nie może się ruszyć, przegrywa. Pozycja powtórzona po raz trzeci to remis.',
+        tutTitle1: 'Ruch jak wieża', tutText1: 'Dotknij pionka, potem zaznaczonego pola. Sunie wzdłuż rzędu lub kolumny, dopóki droga jest wolna.',
+        tutTitle2: 'Bij z dwóch stron', tutText2: 'Zamknij pionek między dwoma swoimi. Rogi i tron działają jak twój pionek.',
+        tutTitle3: 'Król', tutText3: 'Jasny król musi dotrzeć do jednego z czterech rogów. Aby go złapać, ciemne muszą zamknąć wszystkie cztery strony.',
+        tutTitle4: 'Wybierz stronę', tutText4: 'Pod kołem zębatym wybierasz ciemne lub jasne. Ciemnych jest więcej, jasne mają króla.'
+      },
+      fr: {
+        vsBot: 'Ordinateur', two: 'Deux joueurs', modeT: 'Adversaire', levelT: 'Difficulté', sideT: 'Ton camp', settingsT: 'Options de partie',
+        begin: 'Commencer', sideDark: 'Sombres : capture le roi', sideLight: 'Clairs : libère le roi', darkL: 'Sombres', lightL: 'Clairs',
+        bot: 'Ordinateur', playerN: 'Joueur {n}', thinking: 'Réflexion…', yourMove: 'À toi de jouer', turnOf: 'Au tour de {n}',
+        pickHint: 'Choisis une de tes pièces', toHint: 'Touche la case d’arrivée', lostL: 'Pièces qu’on t’a prises : {n}',
+        kingFree: 'Le roi a la voie libre vers un coin', piecesL: 'Pièces', movesL: 'Coups', draw: 'Égalité', playerWon: 'Victoire : {n}',
+        whyEscape: 'Le roi a atteint un coin', whyKing: 'Le roi a été capturé', whyRing: 'Les sombres ont encerclé toutes les pièces claires',
+        whyBlocked: 'Plus aucun coup possible', whyRepeat: 'La même position trois fois', newMatch: 'Nouvelle partie', undoMove: 'Annuler le coup',
+        boardL: 'Plateau de hnefatafl', kCursor: 'Déplacer le curseur', kGo: 'Choisir et déplacer', kCancel: 'Annuler la sélection',
+        rules: 'Règles : Hnefatafl de Fetlar, telles que publiées par le Fetlar Hnefatafl Panel. Un plateau de 11×11 ; 24 pièces sombres partent des bords, 12 claires et leur roi du centre, le roi sur le trône (la case centrale). Les sombres commencent. Toute pièce, le roi aussi, avance d’autant de cases vides qu’on veut sur sa ligne ou sa colonne et ne saute jamais. Seul le roi peut s’arrêter sur le trône ou un coin ; tout le monde peut traverser le trône vide. Une pièce est prise quand ton coup la laisse entre deux des tiennes alignées, ou entre une des tiennes et un coin ou le trône (le trône vide compte contre les clairs, le trône toujours contre les sombres) ; te glisser toi-même entre deux est sans danger, et le roi aide à prendre. Le roi est capturé quand les sombres tiennent ses quatre côtés, ou trois si le quatrième est le trône ; au bord du plateau il ne peut pas être capturé. Les clairs gagnent quand le roi atteint un coin. Les sombres gagnent en capturant le roi ou en fermant un anneau autour de toutes les pièces claires. Un camp qui ne peut plus jouer perd. Une position qui revient pour la troisième fois donne une égalité.',
+        tutTitle1: 'Avance comme la tour', tutText1: 'Touche ta pièce puis une case marquée. Elle glisse sur sa ligne ou sa colonne tant que la voie est libre.',
+        tutTitle2: 'Prends en tenaille', tutText2: 'Coince une pièce entre deux des tiennes. Les coins et le trône comptent comme une de tes pièces.',
+        tutTitle3: 'Le roi', tutText3: 'Le roi clair doit atteindre l’un des quatre coins. Pour le capturer, les sombres doivent fermer ses quatre côtés.',
+        tutTitle4: 'Choisis ton camp', tutText4: 'Derrière la roue dentée tu choisis sombres ou clairs. Les sombres sont plus nombreux, les clairs ont le roi.'
+      },
+      ar: {
+        vsBot: 'ضد الكمبيوتر', two: 'لاعبان', modeT: 'الخصم', levelT: 'المستوى', sideT: 'جانبك', settingsT: 'خيارات اللعب', begin: 'ابدأ الجولة',
+        sideDark: 'الداكن: أمسك الملك', sideLight: 'الفاتح: حرّر الملك', darkL: 'الداكن', lightL: 'الفاتح',
+        bot: 'الكمبيوتر', playerN: 'اللاعب {n}', thinking: 'يفكّر…', yourMove: 'دورك', turnOf: 'الدور: {n}',
+        pickHint: 'اختر إحدى قطعك', toHint: 'الآن المس مربع الوصول', lostL: 'قطعك المأسورة: {n}',
+        kingFree: 'أمام الملك طريق مفتوح إلى زاوية', piecesL: 'القطع', movesL: 'النقلات', draw: 'تعادل', playerWon: 'الفائز: {n}',
+        whyEscape: 'وصل الملك إلى زاوية', whyKing: 'أُسر الملك', whyRing: 'أغلق الداكن حلقة حول كل القطع الفاتحة',
+        whyBlocked: 'لم تبقَ أي نقلة', whyRepeat: 'تكرر الوضع نفسه ثلاث مرات', newMatch: 'جولة جديدة', undoMove: 'تراجع عن النقلة',
+        boardL: 'رقعة هنفتافل', kCursor: 'تحريك المؤشر', kGo: 'اختيار ونقل', kCancel: 'إلغاء الاختيار',
+        rules: 'القواعد: هنفتافل فيتلار كما نشرتها لجنة هنفتافل فيتلار. رقعة 11×11؛ 24 قطعة داكنة عند الحواف، و12 قطعة فاتحة وملكها في الوسط، والملك على العرش (المربع الأوسط). يبدأ الداكن. كل قطعة، والملك أيضًا، تتحرك أي عدد من المربعات الفارغة في صف أو عمود ولا تقفز. لا يقف على العرش أو الزوايا إلا الملك، ويمكن لأي قطعة المرور فوق العرش الفارغ. تؤسر القطعة عندما تتركها نقلتك بين قطعتين لك على خط واحد، أو بين قطعة لك وزاوية أو العرش (العرش الفارغ ضد الفاتح، والعرش دائمًا ضد الداكن)؛ ودخولك أنت بين قطعتين آمن، والملك يشارك في الأسر. يؤسر الملك عندما يحتل الداكن جوانبه الأربعة، أو ثلاثة منها إذا كان الرابع هو العرش؛ ولا يؤسر على حافة الرقعة. يفوز الفاتح عندما يصل الملك إلى زاوية. ويفوز الداكن بأسر الملك أو بإغلاق حلقة حول كل القطع الفاتحة. من لا يستطيع الحركة يخسر. الوضع الذي يتكرر للمرة الثالثة تعادل.',
+        tutTitle1: 'تحرك مثل الرخ', tutText1: 'المس قطعتك ثم أحد المربعات المعلّمة. تنزلق في صفها أو عمودها ما دام الطريق خاليًا.',
+        tutTitle2: 'الأسر من جانبين', tutText2: 'احصر قطعة بين قطعتين لك. الزوايا والعرش تعمل مثل قطعة لك.',
+        tutTitle3: 'الملك', tutText3: 'على الملك الفاتح أن يصل إلى إحدى الزوايا الأربع. ولأسره يجب على الداكن إغلاق جوانبه الأربعة.',
+        tutTitle4: 'اختر جانبك', tutText4: 'من الترس تختار الداكن أو الفاتح. الداكن أكثر عددًا، والفاتح معه الملك.'
+      },
+      hi: {
+        vsBot: 'कंप्यूटर', two: 'दो खिलाड़ी', modeT: 'प्रतिद्वंद्वी', levelT: 'स्तर', sideT: 'आपका पक्ष', settingsT: 'खेल के विकल्प',
+        begin: 'बाज़ी शुरू करें', sideDark: 'गहरा: राजा को पकड़ें', sideLight: 'हल्का: राजा को निकालें', darkL: 'गहरा', lightL: 'हल्का',
+        bot: 'कंप्यूटर', playerN: 'खिलाड़ी {n}', thinking: 'सोच रहा है…', yourMove: 'आपकी चाल', turnOf: 'बारी: {n}',
+        pickHint: 'अपनी कोई गोटी चुनें', toHint: 'अब मंज़िल वाला खाना दबाएँ', lostL: 'आपकी मारी गई गोटियाँ: {n}',
+        kingFree: 'राजा के लिए कोने तक रास्ता खुला है', piecesL: 'गोटियाँ', movesL: 'चालें', draw: 'बराबरी', playerWon: 'विजेता: {n}',
+        whyEscape: 'राजा कोने तक पहुँच गया', whyKing: 'राजा पकड़ा गया', whyRing: 'गहरे पक्ष ने सब हल्की गोटियों को घेर लिया',
+        whyBlocked: 'कोई चाल नहीं बची', whyRepeat: 'एक ही स्थिति तीन बार आई', newMatch: 'नई बाज़ी', undoMove: 'चाल वापस लें',
+        boardL: 'ह्नेफ़ताफ़्ल की बिसात', kCursor: 'कर्सर चलाएँ', kGo: 'चुनें और चलें', kCancel: 'चयन रद्द करें',
+        rules: 'नियम: फ़ेटलर ह्नेफ़ताफ़्ल, जैसा फ़ेटलर ह्नेफ़ताफ़्ल पैनल ने प्रकाशित किया। 11×11 की बिसात; 24 गहरी गोटियाँ किनारों पर, 12 हल्की गोटियाँ और उनका राजा बीच में, राजा सिंहासन (बीच वाले खाने) पर। पहले गहरा पक्ष चलता है। हर गोटी, राजा भी, पंक्ति या स्तंभ में जितने चाहें खाली खाने चलती है और कभी कूदती नहीं। सिंहासन या कोने पर केवल राजा रुक सकता है; ख़ाली सिंहासन के ऊपर से कोई भी गुज़र सकता है। आपकी चाल से कोई गोटी आपकी दो गोटियों के बीच एक सीध में फँस जाए, या आपकी गोटी और किसी कोने या सिंहासन के बीच (ख़ाली सिंहासन हल्के के ख़िलाफ़, सिंहासन हमेशा गहरे के ख़िलाफ़), तो वह मारी जाती है; खुद दो के बीच जाना सुरक्षित है, और राजा भी मारने में मदद करता है। जब गहरा पक्ष राजा के चारों ओर हो, या तीन ओर और चौथी ओर सिंहासन हो, तो राजा पकड़ा जाता है; बिसात के किनारे पर उसे पकड़ा नहीं जा सकता। राजा कोने तक पहुँचे तो हल्का पक्ष जीतता है। गहरा पक्ष राजा को पकड़कर या सब हल्की गोटियों के चारों ओर घेरा बंद करके जीतता है। जो पक्ष चल न सके वह हारता है। कोई स्थिति तीसरी बार आए तो बराबरी।',
+        tutTitle1: 'हाथी की तरह चलें', tutText1: 'अपनी गोटी दबाएँ, फिर कोई निशान वाला खाना। रास्ता खाली हो तो वह पंक्ति या स्तंभ में सरकती है।',
+        tutTitle2: 'दो ओर से मारें', tutText2: 'किसी गोटी को अपनी दो गोटियों के बीच फँसाएँ। कोने और सिंहासन भी आपकी गोटी जैसे काम करते हैं।',
+        tutTitle3: 'राजा', tutText3: 'हल्के राजा को चार कोनों में से किसी एक तक पहुँचना है। उसे पकड़ने के लिए गहरे पक्ष को चारों ओर बंद करना होगा।',
+        tutTitle4: 'अपना पक्ष चुनें', tutText4: 'गियर में आप गहरा या हल्का चुनते हैं। गहरे की गोटियाँ ज़्यादा हैं, हल्के के पास राजा है।'
+      },
+      ru: {
+        vsBot: 'Компьютер', two: 'Вдвоём', modeT: 'Соперник', levelT: 'Сложность', sideT: 'Ваша сторона', settingsT: 'Настройки партии',
+        begin: 'Начать партию', sideDark: 'Тёмные: поймать короля', sideLight: 'Светлые: вывести короля', darkL: 'Тёмные', lightL: 'Светлые',
+        bot: 'Компьютер', playerN: 'Игрок {n}', thinking: 'Думает…', yourMove: 'Ваш ход', turnOf: 'Ходит: {n}',
+        pickHint: 'Выберите свою фигуру', toHint: 'Теперь нажмите, куда идти', lostL: 'Взято ваших фигур: {n}',
+        kingFree: 'У короля открыт путь в угол', piecesL: 'Фигуры', movesL: 'Ходы', draw: 'Ничья', playerWon: 'Победил: {n}',
+        whyEscape: 'Король дошёл до угла', whyKing: 'Король пойман', whyRing: 'Тёмные замкнули кольцо вокруг всех светлых',
+        whyBlocked: 'Ходов не осталось', whyRepeat: 'Позиция повторилась трижды', newMatch: 'Новая партия', undoMove: 'Отменить ход',
+        boardL: 'Доска хнефатафла', kCursor: 'Двигать курсор', kGo: 'Выбрать и походить', kCancel: 'Снять выбор',
+        rules: 'Правила: хнефатафл Фетлара, как их опубликовала Fetlar Hnefatafl Panel. Доска 11×11; 24 тёмные фигуры стоят у краёв, 12 светлых и их король в центре, король на троне (центральной клетке). Первыми ходят тёмные. Любая фигура, и король тоже, идёт на любое число пустых клеток по ряду или столбцу и никогда не прыгает. Только король может встать на трон или в угол; через пустой трон может пройти любая фигура. Фигура взята, когда после вашего хода она зажата между двумя вашими на одной линии или между вашей фигурой и углом или троном (пустой трон действует против светлых, трон всегда против тёмных); самому встать между двумя безопасно, и король тоже берёт. Король пойман, когда тёмные заняли все четыре стороны вокруг него или три, если четвёртая — трон; на краю доски его поймать нельзя. Светлые побеждают, когда король доходит до угла. Тёмные побеждают, если поймают короля или замкнут кольцо вокруг всех светлых. Кто не может ходить, проигрывает. Позиция, возникшая в третий раз, — ничья.',
+        tutTitle1: 'Ходите как ладья', tutText1: 'Нажмите на фигуру, затем на отмеченную клетку. Она скользит по ряду или столбцу, пока путь свободен.',
+        tutTitle2: 'Берите с двух сторон', tutText2: 'Зажмите фигуру между двумя своими. Углы и трон действуют как ваша фигура.',
+        tutTitle3: 'Король', tutText3: 'Светлый король должен дойти до одного из четырёх углов. Чтобы поймать его, тёмным нужно закрыть все четыре стороны.',
+        tutTitle4: 'Выберите сторону', tutText4: 'За шестерёнкой выбираются тёмные или светлые. Тёмных больше, у светлых есть король.'
+      },
+      pt: {
+        vsBot: 'Robô', two: 'Dois jogadores', modeT: 'Adversário', levelT: 'Dificuldade', sideT: 'Seu lado', settingsT: 'Opções da partida',
+        begin: 'Começar partida', sideDark: 'Escuras: capture o rei', sideLight: 'Claras: liberte o rei', darkL: 'Escuras', lightL: 'Claras',
+        bot: 'Robô', playerN: 'Jogador {n}', thinking: 'Pensando…', yourMove: 'Sua vez', turnOf: 'Vez de {n}',
+        pickHint: 'Escolha uma peça sua', toHint: 'Agora toque na casa de destino', lostL: 'Peças capturadas de você: {n}',
+        kingFree: 'O rei tem caminho livre até um canto', piecesL: 'Peças', movesL: 'Jogadas', draw: 'Empate', playerWon: 'Vitória: {n}',
+        whyEscape: 'O rei chegou a um canto', whyKing: 'O rei foi capturado', whyRing: 'As escuras fecharam um anel em volta de todas as claras',
+        whyBlocked: 'Não restou nenhuma jogada', whyRepeat: 'A mesma posição surgiu três vezes', newMatch: 'Nova partida', undoMove: 'Desfazer jogada',
+        boardL: 'Tabuleiro de hnefatafl', kCursor: 'Mover o cursor', kGo: 'Escolher e mover', kCancel: 'Cancelar a escolha',
+        rules: 'Regras: Hnefatafl de Fetlar, como publicadas pelo Fetlar Hnefatafl Panel. Um tabuleiro 11×11; 24 peças escuras começam junto às bordas, 12 claras e o seu rei no meio, o rei no trono (a casa central). As escuras começam. Toda peça, o rei também, anda quantas casas vazias quiser pela fileira ou coluna e nunca salta. Só o rei pode parar no trono ou num canto; qualquer peça pode atravessar o trono vazio. Uma peça é capturada quando sua jogada a deixa entre duas suas em linha, ou entre uma sua e um canto ou o trono (o trono vazio conta contra as claras, o trono sempre contra as escuras); entrar você mesmo entre duas é seguro, e o rei ajuda a capturar. O rei é capturado quando as escuras ocupam os seus quatro lados, ou três se o quarto for o trono; na borda do tabuleiro ele não pode ser capturado. As claras vencem quando o rei chega a um canto. As escuras vencem capturando o rei ou fechando um anel em volta de todas as claras. Quem não pode mover perde. Uma posição que surge pela terceira vez é empate.',
+        tutTitle1: 'Ande como a torre', tutText1: 'Toque na sua peça e depois numa casa marcada. Ela desliza pela fileira ou coluna enquanto o caminho estiver livre.',
+        tutTitle2: 'Capture pelos dois lados', tutText2: 'Prenda uma peça entre duas suas. Os cantos e o trono contam como uma peça sua.',
+        tutTitle3: 'O rei', tutText3: 'O rei claro precisa chegar a um dos quatro cantos. Para capturá-lo, as escuras têm de fechar os quatro lados.',
+        tutTitle4: 'Escolha seu lado', tutText4: 'Na engrenagem você escolhe escuras ou claras. As escuras são mais, as claras têm o rei.'
+      },
+      it: {
+        vsBot: 'Computer', two: 'Due giocatori', modeT: 'Avversario', levelT: 'Difficoltà', sideT: 'La tua parte', settingsT: 'Opzioni partita',
+        begin: 'Inizia partita', sideDark: 'Scuri: cattura il re', sideLight: 'Chiari: libera il re', darkL: 'Scuri', lightL: 'Chiari',
+        bot: 'Computer', playerN: 'Giocatore {n}', thinking: 'Sta pensando…', yourMove: 'Tocca a te', turnOf: 'Turno: {n}',
+        pickHint: 'Scegli un tuo pezzo', toHint: 'Ora tocca la casella di arrivo', lostL: 'Pezzi che ti hanno preso: {n}',
+        kingFree: 'Il re ha la via libera verso un angolo', piecesL: 'Pezzi', movesL: 'Mosse', draw: 'Patta', playerWon: 'Vittoria: {n}',
+        whyEscape: 'Il re ha raggiunto un angolo', whyKing: 'Il re è stato catturato', whyRing: 'Gli scuri hanno chiuso un anello attorno a tutti i chiari',
+        whyBlocked: 'Nessuna mossa possibile', whyRepeat: 'La stessa posizione per tre volte', newMatch: 'Nuova partita', undoMove: 'Annulla mossa',
+        boardL: 'Tavoliere di hnefatafl', kCursor: 'Muovi il cursore', kGo: 'Scegli e muovi', kCancel: 'Annulla la scelta',
+        rules: 'Regole: Hnefatafl di Fetlar, come pubblicate dal Fetlar Hnefatafl Panel. Un tavoliere 11×11; 24 pezzi scuri partono vicino ai bordi, 12 chiari e il loro re al centro, il re sul trono (la casella centrale). Muovono per primi gli scuri. Ogni pezzo, anche il re, si muove di quante caselle libere vuoi lungo riga o colonna e non salta mai. Solo il re può fermarsi sul trono o in un angolo; chiunque può attraversare il trono vuoto. Un pezzo è catturato quando la tua mossa lo lascia tra due tuoi in linea, o tra uno tuo e un angolo o il trono (il trono vuoto vale contro i chiari, il trono sempre contro gli scuri); infilarti tu tra due è sicuro, e il re aiuta a catturare. Il re è catturato quando gli scuri occupano tutti e quattro i lati, o tre se il quarto è il trono; sul bordo del tavoliere non può essere catturato. I chiari vincono quando il re raggiunge un angolo. Gli scuri vincono catturando il re o chiudendo un anello attorno a tutti i chiari. Chi non può muovere perde. Una posizione che si presenta per la terza volta è patta.',
+        tutTitle1: 'Muovi come la torre', tutText1: 'Tocca il tuo pezzo e poi una casella segnata. Scorre lungo riga o colonna finché la via è libera.',
+        tutTitle2: 'Cattura da due lati', tutText2: 'Stringi un pezzo tra due tuoi. Gli angoli e il trono valgono come un tuo pezzo.',
+        tutTitle3: 'Il re', tutText3: 'Il re chiaro deve raggiungere uno dei quattro angoli. Per catturarlo gli scuri devono chiudere tutti e quattro i lati.',
+        tutTitle4: 'Scegli la tua parte', tutText4: 'Dietro l’ingranaggio scegli scuri o chiari. Gli scuri sono di più, i chiari hanno il re.'
+      },
+      el: {
+        vsBot: 'Υπολογιστής', two: 'Δύο παίκτες', modeT: 'Αντίπαλος', levelT: 'Δυσκολία', sideT: 'Η πλευρά σου', settingsT: 'Επιλογές παρτίδας',
+        begin: 'Έναρξη παρτίδας', sideDark: 'Σκούρα: πιάσε τον βασιλιά', sideLight: 'Ανοιχτά: ελευθέρωσε τον βασιλιά', darkL: 'Σκούρα', lightL: 'Ανοιχτά',
+        bot: 'Υπολογιστής', playerN: 'Παίκτης {n}', thinking: 'Σκέφτεται…', yourMove: 'Η σειρά σου', turnOf: 'Σειρά: {n}',
+        pickHint: 'Διάλεξε ένα κομμάτι σου', toHint: 'Τώρα πάτησε το τετράγωνο προορισμού', lostL: 'Κομμάτια που σου πήραν: {n}',
+        kingFree: 'Ο βασιλιάς έχει ανοιχτό δρόμο προς μια γωνία', piecesL: 'Κομμάτια', movesL: 'Κινήσεις', draw: 'Ισοπαλία', playerWon: 'Νικητής: {n}',
+        whyEscape: 'Ο βασιλιάς έφτασε σε γωνία', whyKing: 'Ο βασιλιάς πιάστηκε', whyRing: 'Τα σκούρα έκλεισαν δαχτυλίδι γύρω από όλα τα ανοιχτά',
+        whyBlocked: 'Δεν έμεινε καμία κίνηση', whyRepeat: 'Η ίδια θέση τρεις φορές', newMatch: 'Νέα παρτίδα', undoMove: 'Αναίρεση κίνησης',
+        boardL: 'Ταμπλό χνεφατάφλ', kCursor: 'Μετακίνηση δρομέα', kGo: 'Επιλογή και κίνηση', kCancel: 'Ακύρωση επιλογής',
+        rules: 'Κανόνες: Χνεφατάφλ του Φέτλαρ, όπως τους δημοσίευσε το Fetlar Hnefatafl Panel. Ταμπλό 11×11· 24 σκούρα κομμάτια ξεκινούν στις άκρες, 12 ανοιχτά και ο βασιλιάς τους στη μέση, ο βασιλιάς στον θρόνο (το κεντρικό τετράγωνο). Πρώτα παίζουν τα σκούρα. Κάθε κομμάτι, και ο βασιλιάς, πηγαίνει όσα άδεια τετράγωνα θέλεις σε γραμμή ή στήλη και δεν πηδά ποτέ. Μόνο ο βασιλιάς σταματά στον θρόνο ή σε γωνία· από τον άδειο θρόνο περνούν όλοι. Ένα κομμάτι αιχμαλωτίζεται όταν η κίνησή σου το αφήνει ανάμεσα σε δύο δικά σου σε ευθεία, ή ανάμεσα σε δικό σου και σε γωνία ή στον θρόνο (ο άδειος θρόνος μετρά κατά των ανοιχτών, ο θρόνος πάντα κατά των σκούρων)· αν μπεις εσύ ανάμεσα σε δύο δεν κινδυνεύεις, και ο βασιλιάς βοηθά στην αιχμαλωσία. Ο βασιλιάς πιάνεται όταν τα σκούρα κρατούν και τις τέσσερις πλευρές του, ή τρεις όταν η τέταρτη είναι ο θρόνος· στην άκρη του ταμπλό δεν πιάνεται. Τα ανοιχτά κερδίζουν όταν ο βασιλιάς φτάσει σε γωνία. Τα σκούρα κερδίζουν αν πιάσουν τον βασιλιά ή κλείσουν δαχτυλίδι γύρω από όλα τα ανοιχτά. Όποιος δεν μπορεί να κινηθεί χάνει. Μια θέση που εμφανίζεται για τρίτη φορά είναι ισοπαλία.',
+        tutTitle1: 'Κινήσου σαν πύργος', tutText1: 'Πάτησε το κομμάτι σου και μετά ένα σημειωμένο τετράγωνο. Γλιστρά στη γραμμή ή τη στήλη όσο ο δρόμος είναι ελεύθερος.',
+        tutTitle2: 'Αιχμαλώτισε από δύο πλευρές', tutText2: 'Στρίμωξε ένα κομμάτι ανάμεσα σε δύο δικά σου. Οι γωνίες και ο θρόνος μετρούν σαν δικό σου κομμάτι.',
+        tutTitle3: 'Ο βασιλιάς', tutText3: 'Ο ανοιχτός βασιλιάς πρέπει να φτάσει σε μία από τις τέσσερις γωνίες. Για να τον πιάσουν, τα σκούρα πρέπει να κλείσουν και τις τέσσερις πλευρές.',
+        tutTitle4: 'Διάλεξε πλευρά', tutText4: 'Στο γρανάζι διαλέγεις σκούρα ή ανοιχτά. Τα σκούρα είναι περισσότερα, τα ανοιχτά έχουν τον βασιλιά.'
+      },
+      ca: {
+        vsBot: 'Ordinador', two: 'Dos jugadors', modeT: 'Rival', levelT: 'Dificultat', sideT: 'El teu bàndol', settingsT: 'Opcions de partida',
+        begin: 'Comença la partida', sideDark: 'Fosques: atrapa el rei', sideLight: 'Clares: allibera el rei', darkL: 'Fosques', lightL: 'Clares',
+        bot: 'Ordinador', playerN: 'Jugador {n}', thinking: 'Pensant…', yourMove: 'El teu torn', turnOf: 'Torn: {n}',
+        pickHint: 'Tria una de les teves peces', toHint: 'Ara toca on ha d’anar', lostL: 'Peces que t’han pres: {n}',
+        kingFree: 'El rei té camí lliure cap a una cantonada', piecesL: 'Peces', movesL: 'Jugades', draw: 'Empat', playerWon: 'Guanyador: {n}',
+        whyEscape: 'El rei ha arribat a una cantonada', whyKing: 'El rei ha estat capturat', whyRing: 'Les fosques han tancat un anell al voltant de totes les clares',
+        whyBlocked: 'No quedava cap jugada', whyRepeat: 'La mateixa posició tres vegades', newMatch: 'Partida nova', undoMove: 'Desfés la jugada',
+        boardL: 'Tauler de hnefatafl', kCursor: 'Mou el cursor', kGo: 'Tria i mou', kCancel: 'Descarta la selecció',
+        rules: 'Regles: Hnefatafl de Fetlar, tal com les va publicar el Fetlar Hnefatafl Panel. Un tauler d’11×11; 24 peces fosques comencen vora les vores, 12 clares i el seu rei al mig, el rei sobre el tron (la casella central). Comencen les fosques. Tota peça, també el rei, avança les caselles buides que vulguis per la fila o la columna i mai no salta. Només el rei es pot aturar al tron o a una cantonada; qualsevol pot travessar el tron buit. Una peça queda capturada quan la teva jugada la deixa entre dues de teves en línia, o entre una de teva i una cantonada o el tron (el tron buit compta contra les clares, el tron sempre contra les fosques); posar-te tu entre dues és segur, i el rei ajuda a capturar. El rei cau quan les fosques ocupen els seus quatre costats, o tres si el quart és el tron; a la vora del tauler no es pot capturar. Guanyen les clares quan el rei arriba a una cantonada. Guanyen les fosques si capturen el rei o tanquen un anell al voltant de totes les clares. Qui no es pot moure perd. Una posició que surt per tercera vegada és empat.',
+        tutTitle1: 'Mou com la torre', tutText1: 'Toca la teva peça i després una casella marcada. Llisca per la fila o columna mentre el camí sigui lliure.',
+        tutTitle2: 'Captura pels dos costats', tutText2: 'Atrapa una peça entre dues de teves. Les cantonades i el tron compten com una peça teva.',
+        tutTitle3: 'El rei', tutText3: 'El rei clar ha d’arribar a una de les quatre cantonades. Per capturar-lo, les fosques han de tancar els quatre costats.',
+        tutTitle4: 'Tria bàndol', tutText4: 'A la roda dentada tries fosques o clares. Les fosques són més, les clares tenen el rei.'
+      }
+    }
+  });
+
+  var prefs = ctx.store.get('prefs', null);
+  if (!prefs) prefs = { mode: 'ai', level: ctx.firstLevel('medium'), you: 2 };
+  if (prefs.mode !== '2p') prefs.mode = 'ai';
+  if (E.LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium');
+  if (prefs.you !== 1) prefs.you = 2;
+
+  var S = null, aiTimer = null;
+  var sel = -1, cur = E.THRONE, kbOn = false;
+
+  // A move slides and taken pieces fade where they stood; the board is final first, so
+  // nothing waits for the animation
+  var MOVE_MS = 200, GONE_MS = 320;
+  var fx = null, fxRaf = 0;
+  function fxStart(h) {
+    if (C.ui.reduceMotion()) return;
+    // the clock is the frame's own, set by the first frame that draws the move
+    fx = { h: h, t0: null, now: 0 };
+    if (!fxRaf) fxRaf = requestAnimationFrame(fxTick);
+  }
+  function fxTick(at) {
+    fxRaf = 0;
+    if (fx) {
+      if (fx.t0 === null) fx.t0 = at;
+      fx.now = at - fx.t0;
+    }
+    draw();
+    if (fx) fxRaf = requestAnimationFrame(fxTick);
+  }
+  function fxView() {
+    if (!fx) return null;
+    var move = Math.min(1, fx.now / MOVE_MS), gone = Math.max(0, Math.min(1, (fx.now - MOVE_MS) / GONE_MS));
+    if (move >= 1 && gone >= 1) { fx = null; return null; }
+    return { h: fx.h, move: move, gone: gone };
+  }
+
+  var canvas = el('canvas', { class: 'hn-canvas', role: 'img', 'aria-label': C.t('boardL') });
+  var boardBox = el('div', { class: 'hn-boardbox' }, [canvas]);
+  var topRow = el('div', { class: 'hn-top ch-above' });
+  var rivalCard = el('div', { class: 'hn-player ch-above' });
+  var youCard = el('div', { class: 'hn-player' });
+  var statusEl = el('div', { class: 'hn-status', role: 'status', 'aria-live': 'polite' });
+  var wrap = el('div', { class: 'hn-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [boardBox]), el('div', { class: 'ch-side' }, [topRow, rivalCard, youCard, statusEl])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'undo', label: C.t('undoMove'), onClick: undo });
+  ctx.button({ icon: 'refresh', label: C.t('newMatch'), onClick: askNew });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------ setup */
+
+  function newGame(mode, level, you) {
+    stopAi();
+    S = E.newState(mode, level, you);
+    S.done = false;
+    S.startedAt = C.now();
+    sel = -1; fx = null; cur = E.THRONE;
+    prefs.mode = S.mode; prefs.level = S.level; prefs.you = S.you; ctx.store.set('prefs', prefs);
+    render();
+    save();
+    maybeAi();
+  }
+  // the side the phone's owner plays: against the computer the chosen one, with two people
+  // whoever's turn it is
+  function botTurn() { return S.mode === 'ai' && S.turn !== S.you; }
+  function busy() { return !S || S.done || botTurn(); }
+  function lastMove() { return S.history.length ? S.history[S.history.length - 1] : null; }
+
+  /* --------------------------------------------------------------- draw */
+
+  function colors() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n, f) { return (cs.getPropertyValue(n) || '').trim() || f; }
+    return {
+      cell: v('--hn-cell', '#E9E2D0'), line: v('--hn-line', '#B9AC8C'), keep: v('--hn-keep', '#D3C7EE'),
+      fill: [null, v('--hn-p1', '#3A3236'), v('--hn-p2', '#FFFDF6'), v('--hn-p2', '#FFFDF6')],
+      rim: [null, v('--hn-p1-rim', '#140F12'), v('--hn-p2-rim', '#7E6A45'), v('--hn-p2-rim', '#7E6A45')],
+      king: v('--hn-king', ACCENT), mark: v('--hn-mark', ACCENT), bad: v('--c-bad', '#C8574B'), text: v('--c-text', '#2C2620')
+    };
+  }
+  // shared by drawing and reading a tap, so a tap lands on the square drawn under it
+  function geo(size) {
+    var pad = Math.max(2, size * 0.012);
+    return { pad: pad, step: (size - pad * 2) / N };
+  }
+  function piece(g, x, y, r, col, v) {
+    g.fillStyle = col.fill[v];
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = col.rim[v]; g.lineWidth = Math.max(1.5, r * 0.14);
+    g.stroke();
+    // the king is a light piece with a coloured heart and a ring, told apart by shape too
+    if (v === 3) {
+      g.fillStyle = col.king;
+      g.beginPath(); g.arc(x, y, r * 0.55, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = col.rim[3]; g.lineWidth = Math.max(1, r * 0.1);
+      g.beginPath(); g.arc(x, y, r * 0.78, 0, Math.PI * 2); g.stroke();
+    }
+  }
+  function drawBoard(g, size, v) {
+    var col = v.col, G = geo(size), step = G.step, i;
+    var X = function (i) { return G.pad + (i % N) * step + step / 2; };
+    var Y = function (i) { return G.pad + Math.floor(i / N) * step + step / 2; };
+    var square = function (i, inset) { g.fillRect(X(i) - step / 2 + inset, Y(i) - step / 2 + inset, step - inset * 2, step - inset * 2); };
+    g.fillStyle = col.cell;
+    g.fillRect(G.pad, G.pad, step * N, step * N);
+    // the throne and the corners, where only the king may stop
+    g.fillStyle = col.keep;
+    square(E.THRONE, 0);
+    for (i = 0; i < 4; i++) square(E.CORNERS[i], 0);
+    g.strokeStyle = col.line; g.lineWidth = Math.max(1, step * 0.05);
+    var keepMark = function (q) {
+      var d = step * 0.22;
+      g.beginPath(); g.moveTo(X(q) - d, Y(q) - d); g.lineTo(X(q) + d, Y(q) + d); g.moveTo(X(q) + d, Y(q) - d); g.lineTo(X(q) - d, Y(q) + d); g.stroke();
+    };
+    if (!v.board[E.THRONE]) keepMark(E.THRONE);
+    for (i = 0; i < 4; i++) if (!v.board[E.CORNERS[i]]) keepMark(E.CORNERS[i]);
+    var last = v.last;
+    if (last) { g.fillStyle = C.alpha(col.mark, 0.28); square(last.from, 0); square(last.to, 0); }
+    if (v.sel >= 0) { g.fillStyle = C.alpha(col.mark, 0.45); square(v.sel, 0); }
+    g.strokeStyle = col.line; g.lineWidth = Math.max(1, step * 0.03);
+    for (i = 0; i <= N; i++) {
+      g.beginPath(); g.moveTo(G.pad + i * step, G.pad); g.lineTo(G.pad + i * step, G.pad + step * N); g.stroke();
+      g.beginPath(); g.moveTo(G.pad, G.pad + i * step); g.lineTo(G.pad + step * N, G.pad + i * step); g.stroke();
+    }
+    var F = v.fx, r = step * 0.38;
+    var cross = function (i) {
+      var d = step * 0.16;
+      g.strokeStyle = col.bad; g.lineWidth = Math.max(2, step * 0.07); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(X(i) - d, Y(i) - d); g.lineTo(X(i) + d, Y(i) + d); g.moveTo(X(i) + d, Y(i) - d); g.lineTo(X(i) - d, Y(i) + d); g.stroke();
+      g.lineCap = 'butt';
+    };
+    // where pieces were just taken, so nobody has to wonder where one went
+    if (last) {
+      for (i = 0; i < last.caps.length; i++) {
+        var q = last.caps[i];
+        if (v.board[q]) continue;
+        if (F && F.gone < 1) {
+          g.globalAlpha = 1 - F.gone;
+          piece(g, X(q), Y(q), r * (1 - 0.5 * F.gone), col, last.kinds[i]);
+          g.globalAlpha = 1;
+        } else cross(q);
+      }
+    }
+    if (v.targets) {
+      g.fillStyle = C.alpha(col.mark, 0.8);
+      for (i = 0; i < v.targets.length; i++) { g.beginPath(); g.arc(X(v.targets[i]), Y(v.targets[i]), step * 0.14, 0, Math.PI * 2); g.fill(); }
+    }
+    for (i = 0; i < N * N; i++) {
+      if (!v.board[i]) continue;
+      var x = X(i), y = Y(i);
+      if (F && F.move < 1 && F.h.to === i) {
+        var k = 1 - Math.pow(1 - F.move, 3);
+        x = X(F.h.from) + (x - X(F.h.from)) * k; y = Y(F.h.from) + (y - Y(F.h.from)) * k;
+      }
+      piece(g, x, y, r, col, v.board[i]);
+    }
+    if (v.cursor >= 0) {
+      g.strokeStyle = col.text; g.lineWidth = Math.max(2, step * 0.07);
+      g.setLineDash([step * 0.16, step * 0.1]);
+      g.strokeRect(X(v.cursor) - step / 2 + 2, Y(v.cursor) - step / 2 + 2, step - 4, step - 4);
+      g.setLineDash([]);
+    }
+  }
+  function draw() {
+    if (!S) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var size = boardBox.clientWidth || 320;
+    var px = Math.round(size * dpr);
+    // both sides: a new canvas is 300×150 (#359)
+    if (canvas.width !== px || canvas.height !== px) { canvas.width = px; canvas.height = px; }
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, size, size);
+    drawBoard(g, size, {
+      col: colors(), board: S.board, sel: sel, targets: sel >= 0 ? E.targets(S.board, sel) : null,
+      last: lastMove(), cursor: kbOn && !S.done ? cur : -1, fx: fxView()
+    });
+  }
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(boardBox);
+  else window.addEventListener('resize', function () { draw(); });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(function () { render(); }, 60); });
+  }
+  // the board is the game's own colours, so the result card keeps them too
+  function cardPaint() {
+    var board = S.board.slice(), col = colors();
+    return function (g, W, H) {
+      var side = Math.min(W, H);
+      g.translate((W - side) / 2, (H - side) / 2);
+      drawBoard(g, side, { col: col, board: board, sel: -1, targets: null, last: null, cursor: -1, fx: null });
+    };
+  }
+
+  /* -------------------------------------------------- players and status */
+
+  function pname(p) {
+    if (S.mode === 'ai') {
+      if (p !== S.you) return C.t('bot') + ' · ' + C.t(S.level);
+      return C.state.profile.name || C.t('you');
+    }
+    // with two people on the phone "You" would point at nobody (#1328)
+    if (p === 1) return C.state.profile.name || C.t('playerN', { n: C.num(1) });
+    return C.players.name(2) || C.t('playerN', { n: C.num(2) });
+  }
+  function sideName(p) { return C.t(p === 1 ? 'darkL' : 'lightL'); }
+  // the bottom card is the phone owner's side; with two people dark sits below
+  function nearSide() { return S.mode === 'ai' ? S.you : 1; }
+  function playerCard(box, p) {
+    var col = colors(), n = E.countOf(S.board, p);
+    box.innerHTML = '';
+    // classList, not className: the rival's row also carries the layout's ch-above (#359)
+    box.classList.toggle('hn-player--on', S.turn === p && !S.done);
+    box.classList.toggle('hn-thinking', S.mode === 'ai' && p !== S.you && S.turn === p && !S.done);
+    box.appendChild(el('div', { class: 'hn-player__dot', style: { background: col.fill[p], 'border-color': col.rim[p] } }));
+    box.appendChild(el('div', { class: 'hn-player__name', text: pname(p) }));
+    box.appendChild(el('div', { class: 'hn-player__what', text: sideName(p) }));
+    box.appendChild(el('div', { class: 'hn-count', text: C.num(n) }));
+  }
+  function whyText(w) {
+    return C.t({ escape: 'whyEscape', king: 'whyKing', ring: 'whyRing', blocked: 'whyBlocked', repeat: 'whyRepeat' }[w] || 'whyBlocked');
+  }
+  function setStatus() {
+    var line, more = '';
+    var last = lastMove();
+    if (S.done && S.result) {
+      line = (S.result.winner ? C.t('playerWon', { n: pname(S.result.winner) }) : C.t('draw')) + ' · ' + whyText(S.result.why);
+    } else {
+      if (botTurn()) line = C.t('thinking');
+      else line = (S.mode === 'ai' ? C.t('yourMove') : C.t('turnOf', { n: pname(S.turn) + ' (' + sideName(S.turn) + ')' })) + ' · ' + C.t(sel >= 0 ? 'toHint' : 'pickHint');
+      var k = E.kingAt(S.board);
+      if (S.mode === 'ai' && last && last.t !== S.you && last.caps.length) more = C.t('lostL', { n: C.num(last.caps.length) });
+      else if (k >= 0 && E.kingRoutes(S.board, k)) more = C.t('kingFree');
+    }
+    statusEl.innerHTML = '';
+    statusEl.appendChild(el('span', { text: line }));
+    if (more) statusEl.appendChild(el('span', { class: 'hn-status__more', text: more }));
+  }
+  function drawPlayers() {
+    var near = nearSide();
+    playerCard(rivalCard, E.other(near));
+    playerCard(youCard, near);
+    setStatus();
+  }
+  function renderTop() {
+    topRow.innerHTML = '';
+    topRow.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: settings,
+      text: S.mode === 'ai' ? C.t('vsBot') + ' · ' + C.t(S.level) : C.t('two') }));
+    var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+    gear.addEventListener('click', settings);
+    topRow.appendChild(gear);
+  }
+  function render() {
+    renderTop();
+    if (S.mode === '2p') { rivalCard.classList.add('ch-tap'); rivalCard.onclick = renameP2; }
+    else { rivalCard.classList.remove('ch-tap'); rivalCard.onclick = null; }
+    drawPlayers();
+    draw();
+  }
+  // #1299: one name for player 2 in every game, kept by the core
+  function renameP2() {
+    C.ui.renamePlayer(2, { placeholder: C.t('playerN', { n: C.num(2) }), onDone: drawPlayers });
+  }
+  function settings() {
+    var o = S ? { mode: S.mode, level: S.level, you: S.you } : { mode: prefs.mode, level: prefs.level, you: prefs.you };
+    var body = el('div', { class: 'ch-col', style: { gap: 'var(--s-3)', 'align-items': 'center' } });
+    function rows() {
+      body.innerHTML = '';
+      body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('modeT') }));
+      body.appendChild(C.ui.segmented([{ value: 'ai', label: C.t('vsBot') }, { value: '2p', label: C.t('two') }], o.mode, function (v) { o.mode = v; rows(); }));
+      if (o.mode === 'ai') {
+        body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('levelT') }));
+        body.appendChild(C.ui.segmented(E.LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), o.level, function (v) { o.level = v; }));
+        body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('sideT') }));
+        body.appendChild(C.ui.segmented([{ value: 2, label: C.t('sideLight') }, { value: 1, label: C.t('sideDark') }], o.you, function (v) { o.you = v; }));
+      }
+      if (S && !S.done && S.history.length) body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('resetWarn') }));
+    }
+    rows();
+    C.ui.modal({
+      title: C.t('settingsT'), closeButton: true, body: [body],
+      actions: [{ label: C.t('cancel') }, { label: C.t('begin'), kind: 'primary', onClick: function () { newGame(o.mode, o.level, o.you); } }]
+    });
+  }
+
+  /* -------------------------------------------------------------- moves */
+
+  function bad() { C.feedback('bad'); }
+  function pick(q) {
+    if (busy() || q < 0 || q >= N * N) return;
+    if (S.board[q] && E.sideOf(S.board[q]) === S.turn) {
+      sel = sel === q ? -1 : q;
+      C.feedback('tap');
+      draw(); setStatus();
+      return;
+    }
+    if (sel >= 0 && E.isLegal(S, { from: sel, to: q })) { play({ from: sel, to: q }, true); return; }
+    bad();
+  }
+  function play(m, byHuman) {
+    var res = E.apply(S, m);
+    if (!res) { bad(); return; }
+    sel = -1;
+    fxStart(lastMove());
+    if (res.caps.length) { C.audio.sfx('pop'); C.haptic(byHuman ? 'success' : 'error'); }
+    else { C.audio.sfx('place'); if (byHuman) C.haptic('tap'); }
+    draw();
+    drawPlayers();
+    if (res.result) { finish(); return; }
+    save();
+    maybeAi();
+  }
+  function maybeAi() {
+    stopAi();
+    if (!S || S.done || !botTurn()) return;
+    drawPlayers();
+    aiTimer = setTimeout(function () {
+      aiTimer = null;
+      if (!S || S.done || !botTurn()) return;
+      var m = E.aiMove(S, S.level, Math.random);
+      if (m) play(m, false);
+    }, 420);
+  }
+  function stopAi() { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } }
+  function undo() {
+    if (!S || S.done) return;
+    stopAi();
+    if (!E.takeBack(S)) { bad(); maybeAi(); return; }
+    sel = -1; fx = null;
+    C.feedback('tap');
+    draw();
+    drawPlayers();
+    save();
+    maybeAi();
+  }
+  function askNew() {
+    function go() { newGame(S.mode, S.level, S.you); }
+    if (!S || S.done || !S.history.length) { go(); return; }
+    C.ui.confirm({ title: C.t('newMatch'), body: C.t('resetWarn'), onOk: go });
+  }
+
+  /* ------------------------------------------------------------- result */
+
+  function finish() {
+    S.done = true;
+    stopAi();
+    sel = -1;
+    draw();
+    drawPlayers();
+    var r = S.result, vsBot = S.mode === 'ai';
+    var won = vsBot && r.winner === S.you, tie = r.winner === 0;
+    var l1 = E.countOf(S.board, 1), l2 = E.countOf(S.board, 2);
+    // with two people there is no opponent level to set the reward by
+    var base = vsBot ? ({ easy: 5, medium: 10, hard: 18 }[S.level] || 10) : 8;
+    var k = vsBot ? (won ? 1 : (tie ? 0.6 : 0.35)) : 0.8;
+    var coins = Math.max(2, Math.round(base * k));
+    var points = Math.max(3, Math.round(won ? base * 4 : base * 1.2 * (tie ? 1.5 : 1)));
+    if (won) {
+      C.achievements.unlock('hnf-win');
+      if (S.level === 'hard') C.achievements.unlock('hnf-hard');
+      if (r.why === 'escape') C.achievements.unlock('hnf-escape');
+      if (r.why === 'king') C.achievements.unlock('hnf-king');
+    }
+    ctx.clearSave();
+    var title = tie ? C.t('draw') : (vsBot ? C.t(won ? 'won' : 'lost') : C.t('playerWon', { n: pname(r.winner) }));
+    var mode = S.mode, level = S.level, you = S.you;
+    var data = {
+      won: vsBot ? won : null,
+      title: title,
+      note: whyText(r.why),
+      timeMs: C.now() - S.startedAt, coins: coins, points: points,
+      lines: [
+        { label: C.t('darkL'), value: C.num(l1) },
+        { label: C.t('lightL'), value: C.num(l2) },
+        { label: C.t('movesL'), value: C.num(S.history.length) }
+      ],
+      shareText: C.shareHead(null) + '\n' + title + ' · ' + whyText(r.why),
+      paint: cardPaint(),
+      onAgain: function () { newGame(mode, level, you); }
+    };
+    // long enough to see the last capture before the card covers it
+    setTimeout(function () { ctx.finish(data); }, C.ui.reduceMotion() ? 150 : 700);
+  }
+
+  /* -------------------------------------------------------------- saves */
+
+  ctx.autosave(function () {
+    if (!S || S.done || !S.history.length) return { inProgress: false };
+    // only the moves: the position is replayed from them, so a damaged save cannot put
+    // pieces where the rules never could
+    return {
+      s: {
+        mode: S.mode, level: S.level, you: S.you, elapsed: C.now() - S.startedAt,
+        moves: S.history.map(function (h) { return [h.from, h.to]; })
+      }
+    };
+  });
+  function save() { ctx.save(); }
+  function restore(v) {
+    if (!v || !Array.isArray(v.moves) || !v.moves.length || E.LEVELS.indexOf(v.level) < 0) return false;
+    if (v.mode !== 'ai' && v.mode !== '2p') return false;
+    var T = E.newState(v.mode, v.level, v.you);
+    for (var i = 0; i < v.moves.length; i++) {
+      var m = v.moves[i];
+      if (!m || !E.apply(T, { from: m[0], to: m[1] })) return false;
+    }
+    if (T.result) return false;
+    S = T;
+    S.done = false;
+    S.startedAt = C.now() - (v.elapsed || 0);
+    return true;
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  canvas.addEventListener('click', function (e) {
+    var r = canvas.getBoundingClientRect(), G = geo(r.width);
+    var c = Math.floor((e.clientX - r.left - G.pad) / G.step), y = Math.floor((e.clientY - r.top - G.pad) / G.step);
+    if (c < 0 || c >= N || y < 0 || y >= N) return;
+    kbOn = false;
+    cur = y * N + c;
+    pick(cur);
+    draw();
+  });
+  window.addEventListener('keydown', function (e) {
+    if (!S || S.done) return;
+    if (document.querySelector('.ch-scrim')) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.key === 'Escape') {
+      if (sel >= 0) { sel = -1; draw(); setStatus(); e.preventDefault(); }
+      return;
+    }
+    // the board is never mirrored, so the arrows stay as they point in every language (#338)
+    var d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+    if (d) {
+      e.preventDefault();
+      if (kbOn) cur = Math.max(0, Math.min(N - 1, Math.floor(cur / N) + d[0])) * N + Math.max(0, Math.min(N - 1, (cur % N) + d[1]));
+      kbOn = true;
+      draw(); return;
+    }
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      if (!kbOn) { kbOn = true; draw(); return; }
+      pick(cur); draw();
+    }
+  });
+  C.onPause(function () { stopAi(); });
+  C.onResume(function () { if (S && !S.done) maybeAi(); });
+
+  /* --------------------------------------------------------------- help */
+
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('rules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('kCursor')), kb('Space / Enter', C.t('kGo')), kb('Esc', C.t('kCancel')), kb('U / Ctrl+Z', C.t('undoMove'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // a 5×3 piece of the board: 1 dark, 2 light, K the king, @ the piece that moves (dark),
+  // # a light piece that is taken, X a corner, . where a piece may go
+  function art(rows) {
+    var s = '<svg viewBox="0 0 200 110" width="100%">';
+    for (var r = 0; r < rows.length; r++) {
+      for (var c = 0; c < rows[r].length; c++) {
+        var x = 25 + c * 30, y = 10 + r * 30, k = rows[r].charAt(c), cx = x + 15, cy = y + 15;
+        s += '<rect x="' + x + '" y="' + y + '" width="30" height="30" fill="var(' + (k === 'X' ? '--hn-keep' : '--hn-cell') + ')" stroke="var(--hn-line)"/>';
+        if (k === '1' || k === '@') s += '<circle cx="' + cx + '" cy="' + cy + '" r="11" fill="var(--hn-p1)" stroke="var(--hn-p1-rim)" stroke-width="2"/>';
+        if (k === '2' || k === '#' || k === 'K') s += '<circle cx="' + cx + '" cy="' + cy + '" r="11" fill="var(--hn-p2)" stroke="var(--hn-p2-rim)" stroke-width="2"/>';
+        if (k === 'K') s += '<circle cx="' + cx + '" cy="' + cy + '" r="6" fill="var(--hn-king)"/>';
+        if (k === '#') s += '<path d="M' + (x + 6) + ' ' + (y + 6) + 'l18 18M' + (x + 24) + ' ' + (y + 6) + 'l-18 18" stroke="var(--c-bad)" stroke-width="3" fill="none"/>';
+        if (k === '@') s += '<circle cx="' + cx + '" cy="' + cy + '" r="14" fill="none" stroke="var(--hn-mark)" stroke-width="3"/>';
+        if (k === '.') s += '<circle cx="' + cx + '" cy="' + cy + '" r="4" fill="var(--hn-mark)"/>';
+      }
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: art(['  .  ', '..@..', '  .  ']) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: art(['     ', ' 1#@ ', 'X#@  ']) },
+    { title: C.t('tutTitle3'), text: C.t('tutText3'), art: art(['X...K', '     ', '     ']) },
+    { title: C.t('tutTitle4'), text: C.t('tutText4'), art: art(['1 2 1', ' 2K2 ', '1 2 1']) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (saved && saved.s && restore(saved.s)) {
+    render();
+    maybeAi();
+  } else newGame(prefs.mode, prefs.level, prefs.you);
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
