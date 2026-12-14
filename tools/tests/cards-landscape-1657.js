@@ -20,6 +20,36 @@ module.exports = function (T) {
       ok(new RegExp('\\.ch-nocq \\.ch-gamemain\\.ch-short\\.ch-wider \\.' + p + '-wrap \\{[^}]*display: grid;[^}]*grid-template-areas: "tcol top" "tcol ').test(h), id + ': the same layout without container queries');
       for (const a of ['top', 'hand', 'status']) ok(new RegExp('\\.' + p + '-' + a + ' \\{ grid-area: ' + a + '; \\}').test(h), id + ': .' + p + '-' + a + ' is placed in its area');
     }
+    // every rule of the old-WebView twin is scoped to the short wide area, and the twin has
+    // the query's rules one for one: a second rule on one line went out unprefixed and hid
+    // the word under the trump and bid box on every screen, portrait and desktop too
+    const PRE = '.ch-nocq .ch-gamemain.ch-short.ch-wider ';
+    const rulesOf = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map(r => r.split('{')).filter(r => r.length === 2)
+      .map(r => [r[0].trim(), r[1].replace(/\s+/g, ' ').trim()]);
+    for (const [id, p] of [['hokm', 'hk'], ['shelem', 'sh']]) {
+      const h = src(id);
+      const q = (h.match(/@container game \(min-aspect-ratio: 3 \/ 2\) and \(max-height: 520px\) \{([\s\S]*?)\n {2}\}/) || ['', ''])[1];
+      const from = h.indexOf('\n  ' + PRE), to = h.indexOf('\n  .' + p + '-top { grid-area: top; }');
+      ok(q && from > 0 && to > from, id + ': the query and its twin are found');
+      if (!(q && from > 0 && to > from)) continue;
+      const twin = rulesOf(h.slice(from, to)), inQ = rulesOf(q);
+      ok(twin.length > 5 && inQ.length === twin.length, id + ': the twin has as many rules as the query (' + inQ.length + ' / ' + twin.length + ')');
+      const loose = twin.filter(r => r[0].split(',').some(s => s.trim().indexOf(PRE) !== 0)).map(r => r[0]);
+      ok(loose.length === 0, id + ': every twin rule is scoped to the short wide area' + (loose.length ? ' (unscoped: ' + loose.join(' | ') + ')' : ''));
+      const same = inQ.every(([sel, body], i) => twin[i] && twin[i][0] === sel.split(',').map(x => PRE + x.trim()).join(', ') &&
+        twin[i][1] === body);
+      ok(same, id + ': each twin rule repeats the query\'s rule, same order and same values');
+    }
+    // the fallback writes the stacked --cw inline from its cq rule; a twin --cw in vh lost to
+    // it, so an old WebView dealt 40px cards beside the table
+    for (const [id, p] of [['hokm', 'hk'], ['shelem', 'sh']]) {
+      ok(new RegExp('\\.ch-nocq \\.ch-gamemain\\.ch-short\\.ch-wider \\.' + p + '-wrap \\{ --cw: clamp\\([^;]*100cqh').test(src(id)), id + ': the twin writes --cw in cq units for the fallback to turn into px');
+    }
+    // "Points −540" beside the name wrapped to three lines and pushed Shelem's status and bid
+    // button below a 640x360 fold: there the word goes and the number stays
+    const sh = src('shelem');
+    ok(/el\('span', \{ class: 'sh-team__p' \}, \[el\('span', \{ class: 'sh-team__l', text: C\.t\('points'\)/.test(sh), 'shelem: the points word has a span of its own');
+    ok((sh.match(/\.sh-team__l \{ display: none; \}/g) || []).length === 2, 'shelem: the short wide area hides the points word, with and without container queries');
     // while a question is asked the status line moves under the cards: under the question it
     // left Hokm's English status 30px and Shelem's put-back button 50px below a 640x360 fold
     const areas = [['hokm', '.hk-wrap--ask', '"tcol top" "tcol hand" "pick hand" "pick status"'],
