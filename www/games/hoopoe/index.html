@@ -16,6 +16,15 @@
   .hd-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; touch-action: none; border-radius: var(--r-lg); direction: ltr; user-select: none; -webkit-user-select: none; }
   .hd-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
   .hd-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  /* #1597: beside the side column the sky fills the slot instead of an upright box between
+     two bars; --hd-wide tells the drawing to widen the view (behind the bird only). Both
+     sides are given, so the box's own aspect-ratio no longer applies */
+  @container game (min-aspect-ratio: 5 / 4) {
+    .hd-wrap > .ch-fit { --fit-ar: 2; }
+    .ch-fit > .hd-box { width: 100%; height: 100%; --hd-wide: 1; }
+  }
+  .ch-nocq .ch-gamemain.ch-wide .hd-wrap > .ch-fit { --fit-ar: 2; }
+  .ch-nocq .ch-gamemain.ch-wide .ch-fit > .hd-box { width: 100%; height: 100%; --hd-wide: 1; }
 </style>
 </head>
 <body>
@@ -108,19 +117,39 @@ function HoopoeEngineFactory() {
     return true;
   }
 
-  // the gates from just behind the bird to past the right edge, in view units
-  function near(S) {
+  // the gates from just behind the bird to past the right edge, in view units; back is how
+  // much more of the sky behind the bird a landscape view shows (#1597)
+  function near(S, back) {
+    back = back > 0 ? back : 0;
     ensure(S, S.score + 4);
     var out = [];
-    for (var i = Math.max(0, S.score - 2); i < S.gates.length; i++) {
+    for (var i = Math.max(0, S.score - 2 - Math.ceil(back / SPACING)); i < S.gates.length; i++) {
       var g = S.gates[i], sx = g.x - S.x;
       if (sx > VW + 10) break;
-      if (sx + GW > -10) out.push({ i: i, x: sx, top: g.c - g.gap / 2, bottom: g.c + g.gap / 2, passed: i < S.score });
+      if (sx + GW > -10 - back) out.push({ i: i, x: sx, top: g.c - g.gap / 2, bottom: g.c + g.gap / 2, passed: i < S.score });
     }
     return out;
   }
 
   function drain(S) { var e = S.ev; S.ev = []; return e; }
+
+  // How a box of W by H pixels shows the view (#1597). Upright, or in a stacked layout, the
+  // VW by VH view is scaled to fit and centred, as it always was. In a landscape layout the
+  // view fills the box at the box's height and grows wider, but only behind the bird: the
+  // bird keeps its distance to the right edge (VW - BX), so a wide screen sees no gate sooner
+  // than an upright one and a flight turned mid-way plays on the same. k scales view units to
+  // pixels, (tx, ty) is where the upright frame's top left corner sits, ox how many view units
+  // of sky lie left of that frame and vw the whole view's width.
+  var WIDE_MAX = 2;
+  function frame(W, H, wide) {
+    var k = Math.min(W / VW, H / VH);
+    if (wide && W / H > VW / VH) {
+      k = H / VH;
+      var vw = Math.min(W / k, VH * WIDE_MAX);
+      return { k: k, tx: (W - vw * k) / 2 + (vw - VW) * k, ty: 0, ox: vw - VW, vw: vw };
+    }
+    return { k: k, tx: (W - VW * k) / 2, ty: (H - VH * k) / 2, ox: 0, vw: VW };
+  }
 
   var KEYS = ['tick', 'x', 'y', 'vy', 'score', 'flaps'];
   function snapshot(S) {
@@ -145,8 +174,8 @@ function HoopoeEngineFactory() {
   return {
     DT: DT, VW: VW, VH: VH, GROUND: GROUND, BX: BX, R: R, GRAV: GRAV, FLAP: FLAP, VMAX: VMAX,
     GW: GW, SPACING: SPACING, FIRST: FIRST, GAP0: GAP0, GAP_MIN: GAP_MIN, SHIFT_MAX: SHIFT_MAX, EDGE: EDGE,
-    V0: V0, V_MAX: V_MAX, GOAL: GOAL,
-    fromSeed: fromSeed, newGame: newGame, step: step, flap: flap, near: near, speed: speed,
+    V0: V0, V_MAX: V_MAX, GOAL: GOAL, WIDE_MAX: WIDE_MAX,
+    fromSeed: fromSeed, newGame: newGame, step: step, flap: flap, near: near, speed: speed, frame: frame,
     gapOf: gapOf, shiftOf: shiftOf, ensure: ensure, drain: drain, snapshot: snapshot, restore: restore
   };
 }
@@ -498,27 +527,29 @@ if (typeof module !== 'undefined') module.exports = HoopoeEngineFactory;
   }
 
   // the landscape scrolls slower the further away it is
-  function backdrop(g, P, dist) {
+  // ox: view units of sky left of the upright frame (#1597), 0 upright. Every loop below
+  // starts on its own grid further left, so the upright picture stays the same.
+  function backdrop(g, P, dist, ox) {
     var i, x, grad = g.createLinearGradient(0, 0, 0, GROUND);
     grad.addColorStop(0, P.sky0); grad.addColorStop(1, P.sky1);
-    g.fillStyle = grad; g.fillRect(0, 0, VW, GROUND);
+    g.fillStyle = grad; g.fillRect(-ox, 0, VW + ox, GROUND);
     g.fillStyle = P.sun; g.beginPath(); g.arc(196, 92, 22, 0, Math.PI * 2); g.fill();
     g.fillStyle = P.cloud;
     for (i = 0; i < 4; i++) {
       x = ((i * 97 - dist * 0.08) % 380 + 380) % 380 - 50;
       var y = 50 + (i * 53) % 110;
-      g.beginPath(); g.ellipse(x, y, 26, 8, 0, 0, Math.PI * 2); g.ellipse(x + 16, y - 5, 16, 7, 0, 0, Math.PI * 2); g.fill();
+      for (var cx0 = x; cx0 > -ox - 60; cx0 -= 380) { g.beginPath(); g.ellipse(cx0, y, 26, 8, 0, 0, Math.PI * 2); g.ellipse(cx0 + 16, y - 5, 16, 7, 0, 0, Math.PI * 2); g.fill(); }
     }
     // far mountains, then a nearer ridge
-    ridge(g, P.far, dist * 0.12, 250, 46, 0.013, 0.031);
-    ridge(g, P.far2, dist * 0.2, 285, 24, 0.021, 0.047);
-    var off = dist * 0.4;
+    ridge(g, P.far, dist * 0.12, 250, 46, 0.013, 0.031, ox);
+    ridge(g, P.far2, dist * 0.2, 285, 24, 0.021, 0.047, ox);
+    var off = dist * 0.4, x0 = -Math.ceil(ox / 6) * 6;
     g.fillStyle = P.hill;
-    g.beginPath(); g.moveTo(0, GROUND);
-    for (x = 0; x <= VW; x += 6) g.lineTo(x, GROUND - 26 - Math.sin((x + off) * 0.02) * 8 - Math.sin((x + off) * 0.047) * 5);
+    g.beginPath(); g.moveTo(x0, GROUND);
+    for (x = x0; x <= VW; x += 6) g.lineTo(x, GROUND - 26 - Math.sin((x + off) * 0.02) * 8 - Math.sin((x + off) * 0.047) * 5);
     g.lineTo(VW, GROUND); g.closePath(); g.fill();
     // cypresses and a garden pavilion on the near hill
-    for (i = -1; i < 6; i++) {
+    for (i = -1 - Math.ceil(ox / 62); i < 6; i++) {
       var cx = i * 62 - (off % 62), base = GROUND - 22;
       var n = Math.floor((off + cx) / 62 + 0.5);
       if ((n % 5 + 5) % 5 === 2) {
@@ -533,22 +564,23 @@ if (typeof module !== 'undefined') module.exports = HoopoeEngineFactory;
       }
     }
   }
-  function ridge(g, col, off, base, amp, f1, f2) {
+  function ridge(g, col, off, base, amp, f1, f2, ox) {
+    var x0 = -Math.ceil(ox / 5) * 5;
     g.fillStyle = col;
-    g.beginPath(); g.moveTo(0, GROUND);
-    for (var x = 0; x <= VW; x += 5) g.lineTo(x, base - amp * (0.6 + 0.4 * Math.sin((x + off) * f1)) - amp * 0.35 * Math.sin((x + off) * f2 + 1));
+    g.beginPath(); g.moveTo(x0, GROUND);
+    for (var x = x0; x <= VW; x += 5) g.lineTo(x, base - amp * (0.6 + 0.4 * Math.sin((x + off) * f1)) - amp * 0.35 * Math.sin((x + off) * f2 + 1));
     g.lineTo(VW, GROUND); g.closePath(); g.fill();
   }
   // a tiled garden path along the ground, moving with the towers
-  function ground(g, P, dist) {
-    g.fillStyle = P.ground; g.fillRect(0, GROUND, VW, VH - GROUND);
-    g.fillStyle = P.path; g.fillRect(0, GROUND, VW, 9);
-    g.fillStyle = P.path2; g.fillRect(0, GROUND + 9, VW, 2);
+  function ground(g, P, dist, ox) {
+    g.fillStyle = P.ground; g.fillRect(-ox, GROUND, VW + ox, VH - GROUND);
+    g.fillStyle = P.path; g.fillRect(-ox, GROUND, VW + ox, 9);
+    g.fillStyle = P.path2; g.fillRect(-ox, GROUND + 9, VW + ox, 2);
     g.fillStyle = P.tile2;
     var off = dist % 18;
-    for (var x = -off; x < VW + 18; x += 18) { g.beginPath(); g.moveTo(x, GROUND + 4.5); g.lineTo(x + 3, GROUND + 1.5); g.lineTo(x + 6, GROUND + 4.5); g.lineTo(x + 3, GROUND + 7.5); g.closePath(); g.fill(); }
+    for (var x = -off - Math.ceil(ox / 18) * 18; x < VW + 18; x += 18) { g.beginPath(); g.moveTo(x, GROUND + 4.5); g.lineTo(x + 3, GROUND + 1.5); g.lineTo(x + 6, GROUND + 4.5); g.lineTo(x + 3, GROUND + 7.5); g.closePath(); g.fill(); }
     g.fillStyle = 'rgba(0,0,0,.06)';
-    for (x = -(dist % 30); x < VW + 30; x += 30) g.fillRect(x, GROUND + 18, 14, 3);
+    for (x = -(dist % 30) - Math.ceil(ox / 30) * 30; x < VW + 30; x += 30) g.fillRect(x, GROUND + 18, 14, 3);
   }
 
   // One brick shaft between y0 and y1, its tiled lip at the gap side. The lip reaches a
@@ -577,8 +609,8 @@ if (typeof module !== 'undefined') module.exports = HoopoeEngineFactory;
     g.fillStyle = P.tile2;
     for (i = 0; i < 6; i++) { var dx = x + 1 + i * 9; g.beginPath(); g.moveTo(dx, ly + 6); g.lineTo(dx + 3, ly + 3.5); g.lineTo(dx + 6, ly + 6); g.lineTo(dx + 3, ly + 8.5); g.closePath(); g.fill(); }
   }
-  function towers(g, P) {
-    E.near(S).forEach(function (t) {
+  function towers(g, P, ox) {
+    E.near(S, ox).forEach(function (t) {
       tower(g, P, t.x, -20, t.top, false);
       tower(g, P, t.x, t.bottom, GROUND, true);
     });
@@ -637,21 +669,24 @@ if (typeof module !== 'undefined') module.exports = HoopoeEngineFactory;
   }
 
   function font() { return getComputedStyle(document.body).fontFamily || 'sans-serif'; }
-  function label(g, P, text, y, size, alpha) {
+  // the words sit in the middle of the whole view, upright or wide
+  function label(g, P, text, y, size, alpha, F) {
+    F = F || { ox: 0, vw: VW };
+    var cx = (VW - F.ox) / 2, mw = F.vw - 16;
     g.globalAlpha = alpha;
     // the canvas is laid out left to right for its coordinates; a Persian or Arabic sentence
     // drawn that way gets its full stop at the wrong end
     g.direction = document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr';
     g.font = '800 ' + size + 'px ' + font(); g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = P.shade; g.strokeText(text, VW / 2, y, VW - 16);
-    g.fillStyle = P.text; g.fillText(text, VW / 2, y, VW - 16);
+    g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = P.shade; g.strokeText(text, cx, y, mw);
+    g.fillStyle = P.text; g.fillText(text, cx, y, mw);
     g.globalAlpha = 1;
   }
 
-  function scene(g, P) {
-    backdrop(g, P, S.x);
-    towers(g, P);
-    ground(g, P, S.x);
+  function scene(g, P, ox) {
+    backdrop(g, P, S.x, ox);
+    towers(g, P, ox);
+    ground(g, P, S.x, ox);
     drawBird(g, P);
   }
 
@@ -663,28 +698,31 @@ if (typeof module !== 'undefined') module.exports = HoopoeEngineFactory;
     // both sides: a new canvas is 300×150 (#359)
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     view.w = W; view.h = H;
-    var g = cv.getContext('2d'), P = palette(dark()), k = Math.min(W / VW, H / VH);
+    var g = cv.getContext('2d'), P = palette(dark());
+    // the landscape layout says so through the box's --hd-wide (#1597)
+    var F = E.frame(W, H, getComputedStyle(box).getPropertyValue('--hd-wide').trim() === '1'), ox = F.ox, cx = (VW - ox) / 2;
+    view.frame = F;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
-    g.translate((W - VW * k) / 2, (H - VH * k) / 2); g.scale(k, k);
+    g.translate(F.tx, F.ty); g.scale(F.k, F.k);
     g.save();
-    rr(g, 0, 0, VW, VH, 14); g.clip();
-    scene(g, P);
+    rr(g, -ox, 0, F.vw, VH, 14); g.clip();
+    scene(g, P, ox);
     // the daily flight shows how far to its last gate
     if (S.goal) {
-      g.fillStyle = P.track; g.fillRect(0, 0, VW, 6);
-      g.fillStyle = P.fill; g.fillRect(0, 0, VW * Math.min(1, S.score / S.goal), 6);
+      g.fillStyle = P.track; g.fillRect(-ox, 0, F.vw, 6);
+      g.fillStyle = P.fill; g.fillRect(-ox, 0, F.vw * Math.min(1, S.score / S.goal), 6);
     }
-    if (!waiting || ended) label(g, P, C.num(S.score), 44, 34, 1);
+    if (!waiting || ended) label(g, P, C.num(S.score), 44, 34, 1, F);
     if (waiting && !ended) {
-      g.fillStyle = P.veil; g.fillRect(0, 0, VW, VH);
+      g.fillStyle = P.veil; g.fillRect(-ox, 0, F.vw, VH);
       // a finger mark under the bird says where to tap
       g.strokeStyle = P.text; g.lineWidth = 3;
-      g.globalAlpha = 0.9; g.beginPath(); g.arc(VW / 2, VH * 0.62, 22, 0, Math.PI * 2); g.stroke();
-      g.globalAlpha = 0.3; g.fillStyle = P.text; g.beginPath(); g.arc(VW / 2, VH * 0.62, 22, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
-      label(g, P, C.t('tapGo'), VH * 0.3, 22, 1);
+      g.globalAlpha = 0.9; g.beginPath(); g.arc(cx, VH * 0.62, 22, 0, Math.PI * 2); g.stroke();
+      g.globalAlpha = 0.3; g.fillStyle = P.text; g.beginPath(); g.arc(cx, VH * 0.62, 22, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+      label(g, P, C.t('tapGo'), VH * 0.3, 22, 1, F);
     }
-    if (pop) label(g, P, pop.text, VH * 0.4 - (1 - Math.min(1, pop.t)) * 10, 26, Math.max(0, Math.min(1, pop.t * 2)));
+    if (pop) label(g, P, pop.text, VH * 0.4 - (1 - Math.min(1, pop.t)) * 10, 26, Math.max(0, Math.min(1, pop.t * 2)), F);
     g.restore();
   }
 
@@ -695,7 +733,7 @@ if (typeof module !== 'undefined') module.exports = HoopoeEngineFactory;
     var k = Math.min(w / VW, h / VH);
     g.save();
     g.translate((w - VW * k) / 2, (h - VH * k) / 2); g.scale(k, k);
-    scene(g, P);
+    scene(g, P, 0);
     g.restore();
   }
 

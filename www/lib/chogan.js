@@ -2612,7 +2612,10 @@
     { id: 'mrs-first', icon: 'sparkle' },
     { id: 'mrs-clean', icon: 'shield' },
     { id: 'mrs-words', icon: 'brain' },
-    { id: 'mrs-all', icon: 'crown' }
+    { id: 'mrs-all', icon: 'crown' },
+    { id: 'xw-win', icon: 'medal' },
+    { id: 'xw-clean', icon: 'star' },
+    { id: 'xw-all', icon: 'crown' }
   ];
 
   // The game an award belongs to, by its id's prefix; null is an award for the whole
@@ -2631,7 +2634,7 @@
     tw: 'towerup', dom: 'dominoes', ws: 'watersort', fb: 'football', wg: 'wrigglers', tri: 'trio',
     fr: 'fourrow', pk: 'peak', tr: 'territories', pw: 'pipes', db: 'doubles', sk: 'storekeeper',
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
-    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', mrs: 'morse',
+    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', mrs: 'morse', xw: 'crossword',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };
@@ -5170,6 +5173,8 @@
       ro.observe(main);
       Array.prototype.forEach.call(main.querySelectorAll('.ch-fit'), function (f) { ro.observe(f); });
     } else window.addEventListener('resize', run);
+    // a game that changes a board's --fit-ar asks for this: no size changes, so nothing fires (#1612)
+    main.addEventListener('ch-refit', run);
     run();
     return run;
   };
@@ -5876,6 +5881,9 @@
         if (!saveFn) return;
         var s = null;
         try { s = saveFn(); } catch (e) { s = null; }
+        // a game with a second mode that saves itself answers { keep: true }: the slot, which
+        // holds the first mode's half-played board, must not be emptied or overwritten (#1612)
+        if (s && s.keep) { if (s.inProgress) hideResultBtn(); return; }
         if (s && s.inProgress !== false) {
           store.set(slot, Object.assign({ inProgress: true, at: Date.now() }, s));
           hideResultBtn(); // دور تازه شروع شده، دکمه‌ی نتیجه‌ی قبلی دیگر معنی ندارد
@@ -5905,7 +5913,8 @@
           points: o.points || 0,
           coins: o.coins || 0
         });
-        ctx.clearSave();
+        // keepSave: the finished game was not the one in the slot (#1612)
+        if (!o.keepSave) ctx.clearSave();
         if (o.won) { audioApi.sfx('win'); Chogan.haptic('win'); ui.confetti(); }
         else { audioApi.sfx('lose'); Chogan.haptic('error'); }
 
