@@ -46,7 +46,7 @@ module.exports = function (T) {
       const kid = { style: {} };
       const fit = { clientWidth: 366, clientHeight: 366, style: {}, firstElementChild: kid,
         parentNode: { classList: { contains: () => false } } };
-      const main = { isConnected: true, clientWidth: 390, clientHeight: 700, classList: { toggle() {} },
+      const main = { isConnected: true, clientWidth: 390, clientHeight: 700, classList: { toggle() {} }, addEventListener() {},
         querySelectorAll: (s) => (s === '.ch-fit' ? [fit] : []) };
       const CSS = { supports: (p, v) => (p === 'aspect-ratio' ? aspect : !/cq/.test(String(v))) };
       const sb = {

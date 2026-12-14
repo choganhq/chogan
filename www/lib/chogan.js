@@ -2094,6 +2094,51 @@
   };
   /* ==== PIANO VOICE END ==== */
 
+  /* ==== SIGNAL TONE START ==== */
+  // Morse Lamp (#1608) needs a steady tone switched on and off on exact times, which the
+  // fire-and-forget SFX table cannot do. 'plan' is [start, length] pairs in seconds from now;
+  // without one the tone holds (a pressed telegraph key) until stop(), never longer than 3s,
+  // so a lost key-up cannot leave it ringing. Null when effects are off.
+  audioApi.signal = function (freq, plan) {
+    if (!state.settings.sfx || !(freq > 0)) return null;
+    if (!AC) ensureAudio();
+    if (!AC) return null;
+    if (AC.state === 'suspended') AC.resume();
+    var t0 = now() + 0.02, held = !plan || !plan.length;
+    var list = held ? [[0, 3]] : plan;
+    var osc = AC.createOscillator(), g = AC.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0, t0);
+    var end = 0;
+    list.forEach(function (p) {
+      var a = t0 + p[0], b = a + p[1];
+      // a short ramp at both ends, or every dot starts and ends with a click
+      g.gain.setValueAtTime(0, a);
+      g.gain.linearRampToValueAtTime(0.3, a + 0.008);
+      g.gain.setValueAtTime(0.3, b - 0.008);
+      g.gain.linearRampToValueAtTime(0, b);
+      end = Math.max(end, b);
+    });
+    osc.connect(g); g.connect(sfxBus);
+    osc.start(t0);
+    osc.stop(end + 0.05);
+    var done = false;
+    return {
+      stop: function () {
+        if (done) return;
+        done = true;
+        try {
+          var t = now();
+          g.gain.cancelScheduledValues(t);
+          g.gain.setTargetAtTime(0, t, 0.006);
+          osc.stop(t + 0.05);
+        } catch (e) { /* a tone that already ended has nothing to stop */ }
+      }
+    };
+  };
+  /* ==== SIGNAL TONE END ==== */
+
   /* =========================================================== لرزش */
 
   var HAPTICS = {
@@ -2568,7 +2613,14 @@
     { id: 'gmr-special', icon: 'sparkle' },
     { id: 'gmr-chain', icon: 'bolt' },
     { id: 'gmr-half', icon: 'medal' },
-    { id: 'gmr-all', icon: 'crown' }
+    { id: 'gmr-all', icon: 'crown' },
+    { id: 'mrs-first', icon: 'sparkle' },
+    { id: 'mrs-clean', icon: 'shield' },
+    { id: 'mrs-words', icon: 'brain' },
+    { id: 'mrs-all', icon: 'crown' },
+    { id: 'xw-win', icon: 'medal' },
+    { id: 'xw-clean', icon: 'star' },
+    { id: 'xw-all', icon: 'crown' }
   ];
 
   // The game an award belongs to, by its id's prefix; null is an award for the whole
@@ -2587,7 +2639,7 @@
     tw: 'towerup', dom: 'dominoes', ws: 'watersort', fb: 'football', wg: 'wrigglers', tri: 'trio',
     fr: 'fourrow', pk: 'peak', tr: 'territories', pw: 'pipes', db: 'doubles', sk: 'storekeeper',
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
-    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows',
+    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };
@@ -5126,6 +5178,8 @@
       ro.observe(main);
       Array.prototype.forEach.call(main.querySelectorAll('.ch-fit'), function (f) { ro.observe(f); });
     } else window.addEventListener('resize', run);
+    // a game that changes a board's --fit-ar asks for this: no size changes, so nothing fires (#1612)
+    main.addEventListener('ch-refit', run);
     run();
     return run;
   };
@@ -5832,6 +5886,9 @@
         if (!saveFn) return;
         var s = null;
         try { s = saveFn(); } catch (e) { s = null; }
+        // a game with a second mode that saves itself answers { keep: true }: the slot, which
+        // holds the first mode's half-played board, must not be emptied or overwritten (#1612)
+        if (s && s.keep) { if (s.inProgress) hideResultBtn(); return; }
         if (s && s.inProgress !== false) {
           store.set(slot, Object.assign({ inProgress: true, at: Date.now() }, s));
           hideResultBtn(); // دور تازه شروع شده، دکمه‌ی نتیجه‌ی قبلی دیگر معنی ندارد
@@ -5861,7 +5918,8 @@
           points: o.points || 0,
           coins: o.coins || 0
         });
-        ctx.clearSave();
+        // keepSave: the finished game was not the one in the slot (#1612)
+        if (!o.keepSave) ctx.clearSave();
         if (o.won) { audioApi.sfx('win'); Chogan.haptic('win'); ui.confetti(); }
         else { audioApi.sfx('lose'); Chogan.haptic('error'); }
 
