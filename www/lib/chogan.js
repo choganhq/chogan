@@ -2094,6 +2094,51 @@
   };
   /* ==== PIANO VOICE END ==== */
 
+  /* ==== SIGNAL TONE START ==== */
+  // Morse Lamp (#1608) needs a steady tone switched on and off on exact times, which the
+  // fire-and-forget SFX table cannot do. 'plan' is [start, length] pairs in seconds from now;
+  // without one the tone holds (a pressed telegraph key) until stop(), never longer than 3s,
+  // so a lost key-up cannot leave it ringing. Null when effects are off.
+  audioApi.signal = function (freq, plan) {
+    if (!state.settings.sfx || !(freq > 0)) return null;
+    if (!AC) ensureAudio();
+    if (!AC) return null;
+    if (AC.state === 'suspended') AC.resume();
+    var t0 = now() + 0.02, held = !plan || !plan.length;
+    var list = held ? [[0, 3]] : plan;
+    var osc = AC.createOscillator(), g = AC.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0, t0);
+    var end = 0;
+    list.forEach(function (p) {
+      var a = t0 + p[0], b = a + p[1];
+      // a short ramp at both ends, or every dot starts and ends with a click
+      g.gain.setValueAtTime(0, a);
+      g.gain.linearRampToValueAtTime(0.3, a + 0.008);
+      g.gain.setValueAtTime(0.3, b - 0.008);
+      g.gain.linearRampToValueAtTime(0, b);
+      end = Math.max(end, b);
+    });
+    osc.connect(g); g.connect(sfxBus);
+    osc.start(t0);
+    osc.stop(end + 0.05);
+    var done = false;
+    return {
+      stop: function () {
+        if (done) return;
+        done = true;
+        try {
+          var t = now();
+          g.gain.cancelScheduledValues(t);
+          g.gain.setTargetAtTime(0, t, 0.006);
+          osc.stop(t + 0.05);
+        } catch (e) { /* a tone that already ended has nothing to stop */ }
+      }
+    };
+  };
+  /* ==== SIGNAL TONE END ==== */
+
   /* =========================================================== لرزش */
 
   var HAPTICS = {
@@ -2564,6 +2609,18 @@
     { id: 'bdg-win', icon: 'flag' },
     { id: 'bdg-first', icon: 'sparkle' },
     { id: 'bdg-daily', icon: 'calendar' },
+    { id: 'gmr-win', icon: 'gem' },
+    { id: 'gmr-special', icon: 'sparkle' },
+    { id: 'gmr-chain', icon: 'bolt' },
+    { id: 'gmr-half', icon: 'medal' },
+    { id: 'gmr-all', icon: 'crown' },
+    { id: 'mrs-first', icon: 'sparkle' },
+    { id: 'mrs-clean', icon: 'shield' },
+    { id: 'mrs-words', icon: 'brain' },
+    { id: 'mrs-all', icon: 'crown' },
+    { id: 'xw-win', icon: 'medal' },
+    { id: 'xw-clean', icon: 'star' },
+    { id: 'xw-all', icon: 'crown' },
     { id: 'tg-win', icon: 'grid' },
     { id: 'tg-pure', icon: 'brain' },
     { id: 'tg-all', icon: 'crown' }
@@ -2585,7 +2642,7 @@
     tw: 'towerup', dom: 'dominoes', ws: 'watersort', fb: 'football', wg: 'wrigglers', tri: 'trio',
     fr: 'fourrow', pk: 'peak', tr: 'territories', pw: 'pipes', db: 'doubles', sk: 'storekeeper',
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
-    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', tg: 'tangram',
+    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };
@@ -4403,6 +4460,22 @@
   global.addEventListener('pointerdown', function () { menuOn = false; menuFrom = null; }, true);
   global.addEventListener('pointerdown', function (e) { touchLast = e.pointerType !== 'mouse'; }, true);
 
+  // #1640: a board reads its tap on pointerdown, so a dialog it opens is on screen before that
+  // touch's click is sent, and the click lands on the dialog: the backdrop closed Shogi's
+  // promotion choice, a button answered it. So a dialog drops the click of the press that
+  // opened it, until a new press starts; a key's or remote's click has detail 0 and passes.
+  // One listener on the window, ahead of the dialog's own: WebView 79 runs a target's
+  // listeners in the order they were added, capture or not.
+  var presses = 0, clickDue = false;
+  global.addEventListener('pointerdown', function () { presses++; clickDue = true; }, true);
+  global.addEventListener('pointercancel', function () { clickDue = false; }, true);
+  global.addEventListener('click', function (e) {
+    clickDue = false;
+    var at = e.detail > 0 && e.target && e.target.closest && e.target.closest('.ch-scrim');
+    if (at && at.chOpenedBy === presses) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
+  ui.openingPress = function () { return clickDue ? presses : null; };
+
   ui.modal = function (o) {
     // #1446: Tile Tunes' tiles kept falling behind its settings window. A gear window pauses the
     // game like help does: most games title it with the core's «settings», a few with their own
@@ -4509,6 +4582,7 @@
       }, true);
     }
     scrim.appendChild(box);
+    scrim.chOpenedBy = ui.openingPress ? ui.openingPress() : null;
     document.body.appendChild(scrim);
     backStack.push(entry);
     function watch() {
@@ -5964,7 +6038,10 @@
     // next block and best of Number Drop and nothing could scroll them out (#1274)
     function afterBarRoom() {
       if (!main) return;
-      main.style.paddingBottom = afterBar ? (afterBar.offsetHeight + parseFloat(getComputedStyle(afterBar).bottom) + 8) + 'px' : '';
+      // The bar's bottom counts from the screen's edge, the game area ends above the navigation
+      // bar's room on .ch-gameroot (#1623): without this the room was left twice
+      var below = main.parentNode ? parseFloat(getComputedStyle(main.parentNode).paddingBottom) || 0 : 0;
+      main.style.paddingBottom = afterBar ? Math.max(0, afterBar.offsetHeight + parseFloat(getComputedStyle(afterBar).bottom) + 8 - below) + 'px' : '';
       window.dispatchEvent(new Event('resize'));
     }
     // Closing the result with X keeps the finished board in view, but in Way Out that
