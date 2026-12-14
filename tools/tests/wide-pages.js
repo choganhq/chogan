@@ -115,5 +115,24 @@ module.exports = function (T) {
     ok(!!old && !!now && old.match(/(\d+)px/)[1] === now.match(/(\d+)px/)[1], 'both have the same column width');
   }
 
-  return { testScreensUseWidth, testLangPickerOldWebView };
+  // a dot for every game, done or not, made each day cell several times taller than wide
+  function testDailyDotsOnlyWhenWon() {
+    head('Daily calendar draws only finished games (#1642)');
+    const page = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');
+    const from = page.indexOf("var dots = el('div', { class: 'ch-day__dots' });");
+    const src = page.slice(from, page.indexOf('var b = el(', from));
+    ok(from > 0 && src.length > 0, 'the day cell code is there');
+    const run = (won) => {
+      const el = (tag, a) => ({ cls: a.class, text: a.text, children: [], appendChild(n) { this.children.push(n); } });
+      const DGs = Array.from({ length: 120 }, (_, i) => ({ id: 'g' + i }));
+      const rec = {};
+      DGs.slice(0, won).forEach((g) => { rec[g.id] = 1; });
+      return vm.runInNewContext('(function () {' + src + 'return dots; })()', { el, DGs, rec, C: { num: String } });
+    };
+    ok(run(0).children.length === 0, 'an empty day has no dots');
+    ok(run(3).children.length === 3, 'three wins are three dots');
+    ok(run(40).cls === 'ch-day__count' && run(40).text === '40', 'many wins are a number');
+  }
+
+  return { testScreensUseWidth, testLangPickerOldWebView, testDailyDotsOnlyWhenWon };
 };
