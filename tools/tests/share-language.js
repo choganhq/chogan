@@ -132,10 +132,10 @@ module.exports = function (T) {
       ['template', 0, { pts: 120, daily: null }, 'en', 'Chogan · Sample Game\nScore 120'],
       ['hop', 0, { dailyDate: '2026-12-04', m: 42 }, 'en', 'Chogan · Hop\nDaily 2026-12-04\n42 m'],
       ['hop', 0, { dailyDate: '2026-12-04', m: 42 }, 'fa', 'چوگان · جهش\nروزانه 2026-12-04\n۴۲ متر'],
-      ['klondike', 0, { S: { daily: null, hist: { length: 87 } }, ms: 125000 }, 'en', 'Chogan · Klondike\n87 moves · 2:05'],
+      ['klondike', 0, { S: { daily: null, hist: { length: 87 } }, ms: 125000 }, 'en', 'Chogan · Klondike\nMoves: 87 · 2:05'],
       ['simon', 0, { dailyDate: null, n: 9 }, 'de', 'Chogan · Echo\nRunde 9'],
       ['towerup', 0, { dailyDate: null, h: 14 }, 'en', 'Chogan · Tower Up\nHeight 14'],
-      ['peg', 0, { S: { daily: null }, res: { centre: false, pegs: 3 } }, 'en', 'Chogan · Peg Solitaire\n3 pegs left']
+      ['peg', 0, { S: { daily: null }, res: { centre: false, pegs: 3 } }, 'en', 'Chogan · Peg Solitaire\nPegs left: 3']
     ];
     let ran = 0;
     for (const [g, n, vars, lang, want] of cases) {
