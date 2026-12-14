@@ -5121,6 +5121,8 @@
       ro.observe(main);
       Array.prototype.forEach.call(main.querySelectorAll('.ch-fit'), function (f) { ro.observe(f); });
     } else window.addEventListener('resize', run);
+    // a game that changes a board's --fit-ar asks for this: no size changes, so nothing fires (#1612)
+    main.addEventListener('ch-refit', run);
     run();
     return run;
   };
