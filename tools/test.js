@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const crypto = require('crypto');
 const os = require('os');
 const { spawnSync, spawn } = require('child_process');
 const { Worker, isMainThread, workerData } = require('worker_threads');
@@ -37,7 +38,7 @@ let checks = 0;
 // is no longer raised in each pull request, where it made every new-game PR conflict
 // with the last (#493); it is raised at release time. Lowering it means checks were
 // removed on purpose and must be said in the PR.
-const MIN_CHECKS = 24480;
+const MIN_CHECKS = 24921;
 
 function ok(cond, msg) {
   checks++;
@@ -4174,6 +4175,14 @@ function testWayOutPromises() {
   ok(fallback === 0 && slow === 0, 'no level up to 300 needs the fallback board or more than 60 ms (500 ms past level 40) (' + fallback + ' fallbacks, ' + slow + ' slow)');
   const a = E.generate(20, rng(20261017)), b = E.generate(20, rng(20261017));
   ok(JSON.stringify(a) === JSON.stringify(b), 'the daily board (level 20 from the day\'s seed) is the same on every device');
+  // #1626 made deep levels faster; a faster generator must still draw the very same boards.
+  // [level, seed, hash of size, holes, arrows and removal order], recorded before that change.
+  const pins = [[45, 5895, '8ee449770592aebc'], [48, 6288, '0d2c45aa7adfe057'], [80, 10480, 'f56153d6d635d6c3'], [100, 13107, 'e2c539ae2dffb19f'], [150, 19657, '58b5d57b9ae87d3a'], [213, 27910, '34b4d43d141befb4'], [300, 39300, 'ce43c3f6e2359895']];
+  const moved = pins.filter(([lv, seed, want]) => {
+    const S = E.generate(lv, rng(seed));
+    return crypto.createHash('sha256').update(JSON.stringify([S.w, S.h, S.hole, S.arrows, S.order])).digest('hex').slice(0, 16) !== want;
+  }).map(([lv]) => lv);
+  ok(pins.length === 7 && !moved.length, 'deep levels keep their boards, cell for cell (changed: ' + (moved.join(' ') || 'none') + ')');
 }
 
 // Owner feedback (#229): the heads had sharp corners and the accent was a loud magenta
@@ -4181,7 +4190,7 @@ function testWayOutLook() {
   head('Way Out look');
   const page = fs.readFileSync(path.join(ROOT, 'www/games/wayout/index.html'), 'utf8');
   const icon = fs.readFileSync(path.join(ROOT, 'www/games/wayout/icon.svg'), 'utf8');
-  ok(/\.wo-head path \{[^}]*stroke: var\(--game\); stroke-width: [1-4]; stroke-linejoin: round;/.test(page), 'board heads have only slightly rounded corners (a stroke of at most 4)');
+  ok(/\.wo-head path \{[^}]*stroke: var\(--wo-c, var\(--game\)\); stroke-width: [1-4]; stroke-linejoin: round;/.test(page), 'board heads have only slightly rounded corners (a stroke of at most 4)');
   // A fully rounded, narrow head on a short straight arrow stopped reading as an arrow:
   // the head must be clearly wider than the 13-unit body and wider than it is long
   const tri = page.match(/var tri = 'M' \+ \(hx \+ dx \* (\d+)\)[^\n]*\(hx - dx \* (\d+) \+ px \* (\d+)\)/);
@@ -12641,38 +12650,16 @@ function testKeyboardNav() {
   ok(cardLine.length > 0, 'game card class line found in the menu');
   ok(/tabindex: '0'/.test(cardLine) && /ch-kbnav/.test(cardLine), 'game cards take keyboard focus and join arrow navigation');
 
-  const at = menu.indexOf('function kbStep(from, key) {');
-  ok(at > 0, 'kbStep found in the menu');
-  let depth = 0, end = at;
-  for (let i = menu.indexOf('{', at); at > 0 && i < menu.length; i++) {
-    if (menu[i] === '{') depth++;
-    else if (menu[i] === '}' && --depth === 0) { end = i + 1; break; }
-  }
-  // A two-column grid of 100x80 cards, plus a wide hero above it
-  const box = (name, left, top, w, h) => ({ name, getBoundingClientRect: () => ({ left, top, width: w, height: h }) });
-  const hero = box('hero', 0, 0, 210, 60);
-  const a = box('a', 0, 100, 100, 80), b = box('b', 110, 100, 100, 80);
-  const c = box('c', 0, 190, 100, 80), d = box('d', 110, 190, 100, 80);
-  const all = [hero, a, b, c, d];
-  const app = { querySelectorAll: () => all };
-  let kbStep = () => undefined;
-  try { if (at > 0) kbStep = vm.runInNewContext('(function (app) { ' + menu.slice(at, end) + ' return kbStep; })', {})(app); }
-  catch (e) { ok(false, 'kbStep did not run: ' + e.message); }
-  const name = (n) => (n ? n.name : 'none');
-  ok(name(kbStep(a, 'ArrowRight')) === 'b', 'right from the first card is its row neighbour');
-  ok(name(kbStep(b, 'ArrowLeft')) === 'a', 'left goes back along the row');
-  ok(name(kbStep(a, 'ArrowDown')) === 'c', 'down stays in the same column');
-  ok(name(kbStep(d, 'ArrowUp')) === 'b', 'up stays in the same column');
-  ok(name(kbStep(a, 'ArrowUp')) === 'hero', 'up from the top row reaches the daily card');
-  ok(name(kbStep(c, 'ArrowDown')) === 'none', 'down from the last row stays put');
+  // the menu's kbStep (arrows over the cards) is checked in tools/tests/tvfocus.js since #1592
 
   // Escape and Backspace leave a game only if no game listener used the key
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
   const backAt = core.indexOf("if (e.key !== 'Escape' && e.key !== 'Backspace') return;");
   ok(backAt >= 0, 'the game bar listens for Escape and Backspace');
   const back = backAt >= 0 ? core.slice(backAt) : '';
-  ok(/if \(!e\.defaultPrevented && !document\.querySelector\('\.ch-scrim'\)\) backBtn\.click\(\);/.test(back.slice(0, 900)),
-    'it goes back only when the key was not consumed and no dialog is open');
+  // #1593: a kept key leaves on the second press (ui.backAgain, tools/tests/tvfocus.js)
+  ok(/\.ch-scrim'\)\) \{ ui\.backAgain\(false\); return; \}[\s\S]*if \(ui\.backAgain\(e\.defaultPrevented, Date\.now\(\)\)\) backBtn\.click\(\);/.test(back.slice(0, 900)),
+    'it goes back only when no dialog is open, and a consumed key only on a second press');
   // Every game that gives Escape or Backspace a meaning must consume it, or the
   // same press would also leave the game
   const games = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games;

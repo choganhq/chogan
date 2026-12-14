@@ -4140,7 +4140,9 @@
   var backStack = [];
   Chogan.dismissTop = function () {
     var top = backStack[backStack.length - 1];
-    if (!top || !top.run) return false;
+    // #1596: no dialog, but the Menu key put the focus on the bar: Back returns to the game
+    if (!top) return !!(ui.menuBack && ui.menuBack());
+    if (!top.run) return false;
     top.run();
     return true;
   };
@@ -4169,6 +4171,248 @@
     });
     return best;
   };
+
+  // The nearest of `nodes` from `from` in the arrow's direction: distance along the arrow plus
+  // twice the distance across it. The menu's arrows use it (#1210) and so do the games' (#1592).
+  ui.kbStep = function (from, key, nodes) {
+    var dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key];
+    var a = from.getBoundingClientRect();
+    var ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+    var best = null, bestScore = Infinity;
+    Array.prototype.forEach.call(nodes, function (n) {
+      if (n === from) return;
+      var b = n.getBoundingClientRect();
+      var dx = b.left + b.width / 2 - ax, dy = b.top + b.height / 2 - ay;
+      var along = dx * dir[0] + dy * dir[1];
+      if (along < 2) return;
+      var score = along + 2 * Math.abs(dx * dir[1] + dy * dir[0]);
+      if (score < bestScore) { bestScore = score; best = n; }
+    });
+    return best;
+  };
+
+  // WebViews before Chrome 86 throw a SyntaxError on ':focus-visible' (#1313). They have no mouse
+  // focus to tell apart, so the focus counts as the keyboard's there.
+  function focusVisible(n) { try { return n.matches(':focus-visible'); } catch (e) { return true; } }
+
+  // #1592 (Android TV): in 105 of 119 games the arrows never left the board, so a remote could
+  // not reach the back button, the gear or a game's own buttons; only Tab could. The controls an
+  // arrow moves over are the game's page and the bar that opens after a finish.
+  var KB_CONTROLS = 'button, select, input:not([type="file"]), textarea, a[href], [tabindex="0"]';
+  ui.gameControls = function (roots) {
+    var out = [];
+    Array.prototype.forEach.call(roots, function (r) {
+      Array.prototype.forEach.call(r.querySelectorAll(KB_CONTROLS), function (n) {
+        if (n.disabled || n.tabIndex < 0 || !n.getClientRects().length) return;
+        if (global.getComputedStyle && global.getComputedStyle(n).visibility === 'hidden') return;
+        out.push(n);
+      });
+    });
+    return out;
+  };
+  // Where an arrow the game did not use moves the focus. Nothing focused yet: the game's first
+  // control (the bar's when the page has none), as the menu's first press lands on a card.
+  // Sideways stays in the row, so right at the end of a row does not jump to a control
+  // higher up (the menu's #1436); up and down go to the nearest control that way.
+  ui.gameStep = function (roots, from, key) {
+    var page = ui.gameControls(roots);
+    if (!page.length) return null;
+    var inside = !!from && Array.prototype.some.call(roots, function (r) { return r.contains(from); });
+    if (!inside) {
+      var main = roots[0] && roots[0].querySelector && roots[0].querySelector('.ch-gamemain');
+      return page.filter(function (n) { return main && main.contains(n); })[0] || page[0];
+    }
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      var f = from.getBoundingClientRect();
+      page = page.filter(function (n) { var b = n.getBoundingClientRect(); return b.top < f.bottom && b.bottom > f.top; });
+    }
+    return ui.kbStep(from, key, page);
+  };
+  // The control the core's arrows put the focus on keeps the arrows that follow (kbOwned):
+  // Minesweeper sends every arrow to its board, so from the size buttons above it the next
+  // arrow pulled the focus straight back into the grid. Controls a game walks itself (its
+  // cells, in `walked`) stay the game's.
+  var kbOwned = null;
+  var walked = typeof WeakSet === 'function' ? new WeakSet() : { add: function () {}, has: function () { return false; } };
+  function kbFocus(to) {
+    to.focus();
+    kbOwned = walked.has(to) ? null : to;
+    // the ring for WebViews without :focus-visible (#1313), gone with the focus
+    to.classList.add('ch-kbfocus');
+    to.addEventListener('blur', function () { to.classList.remove('ch-kbfocus'); if (kbOwned === to) kbOwned = null; }, { once: true });
+    if (to.scrollIntoView) to.scrollIntoView({ block: 'nearest' });
+  }
+  function kbRoots() { return document.querySelectorAll('.ch-gameroot, .ch-afterbar'); }
+
+  // #1594 (Android TV): OK on a button that the game then rebuilds (Hit, a hand's tiles) or
+  // disables (Take while the bots play) dropped the focus to the page, so the next OK did
+  // nothing and a remote player had to find the button again with the arrows after every move.
+  // `box` holds the game's buttons (`only`: a selector, when it holds buttons that must not
+  // count); the returned function is called after the game redrew them and puts the focus back
+  // on the same place (the nearest enabled button when that one is disabled now), but only if an
+  // OK on one of them lost it. A touch, or the focus being somewhere else, leaves it alone.
+  ui.keyFocus = function (box, only) {
+    var at = -1;
+    function all() { return Array.prototype.slice.call(box.querySelectorAll(only || 'button')); }
+    box.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('button') : null;
+      at = b && e.detail === 0 ? all().indexOf(b) : -1;
+    }, true);
+    box.addEventListener('pointerdown', function () { at = -1; }, true);
+    return function () {
+      var cur = document.activeElement;
+      // a button just disabled or hidden still counts as focused until the browser looks again
+      var lost = !cur || cur === document.body || cur.disabled || !cur.getClientRects().length;
+      if (at < 0 || !lost || document.querySelector('.ch-scrim')) return false;
+      var best = null, bd = Infinity;
+      all().forEach(function (n, i) {
+        if (n.disabled || n.tabIndex < 0 || !n.getClientRects().length) return;
+        var d = Math.abs(i - at);
+        if (d < bd) { bd = d; best = n; }
+      });
+      if (!best) return false;
+      kbFocus(best);
+      return true;
+    };
+  };
+
+  // #1593: a game that keeps Escape or Backspace for itself (a pause, a selection, a cell to
+  // erase) left a keyboard or remote player no way out. The press it keeps is remembered here;
+  // a second Back press right after it leaves anyway. Any other key or a touch in between
+  // starts over, so erasing two cells with a move between them stays in Sudoku.
+  var BACK_AGAIN_MS = 1500;
+  var backKeptAt = 0;
+  ui.backAgain = function (kept, now) {
+    if (!kept) { backKeptAt = 0; return true; }
+    if (backKeptAt && now - backKeptAt <= BACK_AGAIN_MS) { backKeptAt = 0; return true; }
+    backKeptAt = now;
+    return false;
+  };
+  // #1596 (Android TV): about half the games (Reversi, Go, Sudoku, Chess, Shogi, Maze, Darts…)
+  // move their own cursor with every arrow, so the arrows never reached the bar and a remote
+  // could not open the gear or the help. The remote's Menu key (key 'ContextMenu') takes the
+  // focus to the bar, and so does a Back the game had nothing to close (the owner, 2026-12-13:
+  // most remotes have no Menu key). Until Menu, a Down past the last control or a touch gives it
+  // back, the arrows walk the bar and the game's buttons and the game's cursor stays where it
+  // was; Back on the bar leaves the game.
+  var menuOn = false, menuFrom = null, gameBack = null, touchLast = null;
+  function menuLive() {
+    var at = document.activeElement;
+    if (!menuOn || !at || document.querySelector('.ch-scrim')) return false;
+    return Array.prototype.some.call(kbRoots(), function (r) { return r.contains(at); });
+  }
+  function menuLeave() {
+    var back = menuFrom, at = document.activeElement;
+    menuOn = false; menuFrom = null; kbOwned = null;
+    // a game that listens on its own focused board gets its focus back, the others the page
+    if (back && back !== at && document.documentElement.contains(back) && back.focus) back.focus();
+    else if (at && at.blur) at.blur();
+  }
+  function menuEnter(to) {
+    var at = document.activeElement;
+    menuFrom = at && at !== document.body && !(at.closest && at.closest('.ch-gamebar')) ? at : null;
+    menuOn = true;
+    kbFocus(to);
+    return true;
+  }
+  ui.menuKey = function () {
+    if (document.querySelector('.ch-scrim')) return false;
+    if (menuLive()) { menuLeave(); return true; }
+    var page = ui.gameControls(kbRoots());
+    var bar = page.filter(function (n) { return !!n.closest('.ch-gamebar'); });
+    var to = bar[0] || page[0];
+    return to ? menuEnter(to) : false;
+  };
+  // A Back the game did not keep, with no kept Back just before it, goes to the bar's own Back
+  // button first. One that is not on screen (a shortcut's game has none) leaves as before, so
+  // two presses always leave.
+  function backToBar() {
+    if (!gameBack || menuLive() || document.querySelector('.ch-scrim')) return false;
+    if (ui.gameControls(kbRoots()).indexOf(gameBack) < 0) return false;
+    return menuEnter(gameBack);
+  }
+  ui.backToBar = function (kept, now) {
+    if (kept || (backKeptAt && now - backKeptAt <= BACK_AGAIN_MS)) return false;
+    if (!backToBar()) return false;
+    backKeptAt = 0;
+    return true;
+  };
+  // On a phone the system Back leaves at once, as before: a ring on the bar after a swipe would
+  // only cost a second swipe. The D-pad's keys mark a remote; before any input, a touch screen.
+  function touchFirst() {
+    if (touchLast !== null) return touchLast;
+    try { return !!(global.matchMedia && global.matchMedia('(pointer: coarse)').matches); } catch (e) { return false; }
+  }
+  // Android's hardware Back asks Chogan.dismissTop first: false lets the app go back (leave)
+  ui.menuBack = function () {
+    if (menuLive()) { menuOn = false; menuFrom = null; return false; }
+    if (touchFirst()) return false;
+    return backToBar();
+  };
+  // In the capture phase, before any game: Pet Game swallows every key on its way down.
+  global.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' && e.key !== 'Backspace' && !e.repeat) backKeptAt = 0;
+    var plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (e.key === 'ContextMenu' && plain && !e.shiftKey) {
+      if (e.repeat ? menuLive() : ui.menuKey()) { e.preventDefault(); e.stopImmediatePropagation(); }
+      return;
+    }
+    if (/^(Arrow(Left|Right|Up|Down)|Enter)$/.test(e.key)) touchLast = false;
+    var field = document.activeElement, tag = field && field.tagName;
+    if ((e.key === 'Escape' || e.key === 'Backspace') && plain && !e.shiftKey && menuLive() &&
+      !(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || field.isContentEditable)) {
+      backKeptAt = 0;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      // a held Back must not leave by its repeats: only a second press does
+      if (e.repeat) return;
+      if (!gameBack) { menuLeave(); return; }
+      menuOn = false; menuFrom = null;
+      gameBack.click();
+      return;
+    }
+    // #1596: after the Menu key every arrow is the core's, whatever the game does with them
+    if (/^Arrow(Left|Right|Up|Down)$/.test(e.key) && plain && menuLive()) {
+      var from = document.activeElement, next = ui.gameStep(kbRoots(), from, e.key);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (next) kbFocus(next);
+      else if (e.key === 'ArrowDown') menuLeave();
+      return;
+    }
+    // #1592: Breakout and Ping Pong steer with left and right, so an arrow that reached the
+    // game bar could not move along it. No game has a cursor in the bar: while the keyboard is
+    // there the arrows are the bar's, and down past the page's last control hands them back.
+    // The same holds on a control the core's arrows reached, until an arrow finds nothing
+    // further that way: that one is the game's again.
+    if (/^Arrow(Left|Right|Up|Down)$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var at = document.activeElement;
+      if (!at || !at.closest || document.querySelector('.ch-scrim') || !focusVisible(at)) return;
+      var inBar = !!at.closest('.ch-gamebar');
+      if (!inBar && at !== kbOwned) return;
+      var to = ui.gameStep(kbRoots(), at, e.key);
+      if (!to && !inBar) { kbOwned = null; return; }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (to) kbFocus(to);
+      else if (e.key === 'ArrowDown') at.blur();
+      return;
+    }
+    // #1592: OK on a TV remote is Enter. On a button the arrows reached it presses that button;
+    // most games kept Enter for themselves (a move, a launch), so the press never arrived.
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    var n = document.activeElement;
+    if (!n || !n.closest || !(n.tagName === 'BUTTON' || (n.tagName === 'A' && n.hasAttribute('href')))) return;
+    if (!n.closest('.ch-gameroot, .ch-afterbar') || document.querySelector('.ch-scrim')) return;
+    if (!focusVisible(n)) return;
+    e.stopImmediatePropagation();
+    // a pressed button has done its job: the arrows after it are the game's (a match starts)
+    kbOwned = null;
+  }, true);
+  global.addEventListener('pointerdown', function () { backKeptAt = 0; kbOwned = null; }, true);
+  // #1596: a touch ends the Menu key's walk too
+  global.addEventListener('pointerdown', function () { menuOn = false; menuFrom = null; }, true);
+  global.addEventListener('pointerdown', function (e) { touchLast = e.pointerType !== 'mouse'; }, true);
 
   ui.modal = function (o) {
     // #1446: Tile Tunes' tiles kept falling behind its settings window. A gear window pauses the
@@ -4891,6 +5135,8 @@
       ro.observe(main);
       Array.prototype.forEach.call(main.querySelectorAll('.ch-fit'), function (f) { ro.observe(f); });
     } else window.addEventListener('resize', run);
+    // a game that changes a board's --fit-ar asks for this: no size changes, so nothing fires (#1612)
+    main.addEventListener('ch-refit', run);
     run();
     return run;
   };
@@ -5470,6 +5716,8 @@
     // بازگشت در راست‌چین رو به راست است، مثل پیکان‌های منو (#107)
     var backBtn = el('button', { class: 'ch-iconbtn ch-iconbtn--plain', type: 'button', 'aria-label': Chogan.t('back') }, [Chogan.icon(Chogan.isRtl() ? 'forward' : 'back', 22)]);
     backBtn.addEventListener('click', function () { Chogan.feedback('tap'); ctx.save(); Chogan.back(); });
+    // #1596: Back on the bar presses this button; a shortcut's game has none
+    if (!standalone) gameBack = backBtn;
     // Keyboard players had no way back to the menu but Tab to this button (#206).
     // Escape and Backspace also undo a selection or erase a cell in some games,
     // so the check waits until every game listener has run and leaves the key
@@ -5480,9 +5728,44 @@
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
       var tg = e.target, tag = tg && tg.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
-      if (document.querySelector('.ch-scrim')) return;
+      if (document.querySelector('.ch-scrim')) { ui.backAgain(false); return; }
       setTimeout(function () {
-        if (!e.defaultPrevented && !document.querySelector('.ch-scrim')) backBtn.click();
+        // a press the game kept opened a dialog (a pause window): that dialog's Escape is next
+        if (document.querySelector('.ch-scrim')) { ui.backAgain(false); return; }
+        // #1596: a Back the game had nothing to close for goes to the bar first (ui.backToBar)
+        if (ui.backToBar(e.defaultPrevented, Date.now())) return;
+        if (ui.backAgain(e.defaultPrevented, Date.now())) backBtn.click();
+      }, 0);
+    });
+
+    // #1592: an arrow no game listener used moves the focus over the game's controls, as in
+    // the menu; a game with its own cursor (Chess, Sudoku) keeps its arrows. A text field or a
+    // slider keeps them too, and so does a button the mouse focused (the page scrolls, as before).
+    // Minesweeper, Flood and the other grids walk the real focus over their cells and stop at the
+    // edge, so the bar was out of reach there: once a game has moved the focus itself, an arrow
+    // it took without moving it is the edge, and the core carries on from there.
+    // The focus is read before any game listener runs: a game that listens before this one
+    // would already have moved it.
+    var walks = false, arrowFrom = null;
+    global.addEventListener('keydown', function () { arrowFrom = document.activeElement; }, true);
+    global.addEventListener('keydown', function (e) {
+      if (!/^Arrow(Left|Right|Up|Down)$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('.ch-scrim')) return;
+      var cur = arrowFrom;
+      if (cur && (cur.isContentEditable || /^(TEXTAREA|SELECT)$/.test(cur.tagName) ||
+        (cur.tagName === 'INPUT' && !/^(button|submit|reset|checkbox|radio|color|image)$/.test(cur.type)))) return;
+      var roots = kbRoots();
+      var inside = !!cur && Array.prototype.some.call(roots, function (r) { return r.contains(cur); });
+      if (inside && !focusVisible(cur)) return;
+      setTimeout(function () {
+        if (document.querySelector('.ch-scrim')) return;
+        var now = document.activeElement;
+        if (e.defaultPrevented) {
+          if (now !== cur) { if (now && Array.prototype.some.call(roots, function (r) { return r.contains(now); })) { walks = true; walked.add(now); } return; }
+          if (!walks || !inside) return;
+        }
+        var to = ui.gameStep(roots, inside ? cur : null, e.key);
+        if (to && to !== document.activeElement) kbFocus(to);
       }, 0);
     });
 
@@ -5560,6 +5843,9 @@
         if (!saveFn) return;
         var s = null;
         try { s = saveFn(); } catch (e) { s = null; }
+        // a game with a second mode that saves itself answers { keep: true }: the slot, which
+        // holds the first mode's half-played board, must not be emptied or overwritten (#1612)
+        if (s && s.keep) { if (s.inProgress) hideResultBtn(); return; }
         if (s && s.inProgress !== false) {
           store.set(slot, Object.assign({ inProgress: true, at: Date.now() }, s));
           hideResultBtn(); // دور تازه شروع شده، دکمه‌ی نتیجه‌ی قبلی دیگر معنی ندارد
@@ -5589,7 +5875,8 @@
           points: o.points || 0,
           coins: o.coins || 0
         });
-        ctx.clearSave();
+        // keepSave: the finished game was not the one in the slot (#1612)
+        if (!o.keepSave) ctx.clearSave();
         if (o.won) { audioApi.sfx('win'); Chogan.haptic('win'); ui.confetti(); }
         else { audioApi.sfx('lose'); Chogan.haptic('error'); }
 
