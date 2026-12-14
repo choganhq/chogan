@@ -46,6 +46,25 @@ module.exports = function (T) {
     ok(lane === slots.length, 'the lane and its pins sit at the canvas\'s centre exactly as drawn before');
     ok(tried >= 20 && throws === tried, 'the same swipe on the lane makes the same throw, wide or not (' + throws + '/' + tried + ')');
 
+    // a swipe that starts on a neighbouring lane throws nothing (#1597 review: at x = 12% of a
+    // wide canvas a straight swipe bowled into the gutter)
+    const inOwn = fn(/  function inOwnLane\([\s\S]*?\n  \}/);
+    ok(inOwn.length > 0, 'a touch is checked against our own lane (inOwnLane)');
+    if (inOwn) {
+      vm.runInNewContext(inOwn + '\nthis.inOwnLane = inOwnLane;', sb);
+      let upright = 0, wideOk = 0;
+      slots.forEach(([W, H]) => {
+        const U = sb.laneView(W, H, false), V = sb.laneView(W, H, true), l = (V.w - V.lw) / 2;
+        if ([0, 0.12, 0.5, 0.88, 1].every((f) => sb.inOwnLane(U, U.w * f))) upright++;
+        const side = l >= 2 ? [l - 1, l / 2, V.w - l / 2, V.w - l + 1].every((x) => !sb.inOwnLane(V, x)) : true;
+        if (side && [l, l + V.lw / 2, l + V.lw].every((x) => sb.inOwnLane(V, x))) wideOk++;
+      });
+      const V = sb.laneView(1250 - 300, 750 - 80, true);
+      ok(upright === slots.length, 'upright every point of the canvas is our lane, as before');
+      ok(wideOk === slots.length && V.w > V.lw && !sb.inOwnLane(V, V.w * 0.12), 'wide, only our lane starts a throw, not the lanes drawn beside it');
+    }
+    ok(/var at = local\(e\);\s*if \(!inOwnLane\(shown \|\| view\(\), at\[0\]\)\) return;/.test(html), 'a pointerdown outside our lane is ignored');
+
     // the page
     const cq = (css.match(/@container game \(min-aspect-ratio: 5 \/ 4\) \{([\s\S]*?)\n  \}/) || [])[1] || '';
     ok(/\.bw-wrap > \.ch-fit\s*\{\s*--fit-ar:\s*2;/.test(cq) && /\.ch-fit > \.bw-lanebox\s*\{\s*--bw-wide:\s*1;/.test(cq), 'beside the side column the slot is wide and marked --bw-wide');
