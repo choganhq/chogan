@@ -4600,8 +4600,24 @@
     // is often "start over", and Enter must not wipe a game by default.
     var focusable = (o.focusPrimary && box.querySelector('.ch-modal__actions .ch-btn--primary')) ||
       box.querySelector('.ch-modal__actions button') || box.querySelector('button, [tabindex], input');
-    if (focusable) setTimeout(function () { focusable.focus(); }, 40);
+    if (focusable) setTimeout(function () { ui.focusKeep(focusable, [box, scrim]); }, 40);
     return { close: close, box: box };
+  };
+
+  // #1649: focusing the action button pulled it into view, so a tall dialog (Shogi's or
+  // Morse's help, Star Raid's stages) opened scrolled to its end and the player met the last
+  // line of the rules first. preventScroll keeps the dialog at its top; WebView 79 and some
+  // TV engines ignore the option, so the scroll positions are put back by hand as well. The
+  // button still holds the focus: Enter works at once, and an arrow with no control in its
+  // direction is left to the browser, which scrolls the dialog towards the text and the button.
+  ui.focusKeep = function (node, keep) {
+    var tops = (keep || []).map(function (n) { return n ? [n, n.scrollTop, n.scrollLeft] : null; });
+    try { node.focus({ preventScroll: true }); } catch (e) { node.focus(); }
+    tops.forEach(function (t) {
+      if (!t) return;
+      if (t[0].scrollTop !== t[1]) t[0].scrollTop = t[1];
+      if (t[0].scrollLeft !== t[2]) t[0].scrollLeft = t[2];
+    });
   };
 
   ui.confirm = function (o) {
