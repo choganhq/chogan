@@ -5961,7 +5961,10 @@
     // next block and best of Number Drop and nothing could scroll them out (#1274)
     function afterBarRoom() {
       if (!main) return;
-      main.style.paddingBottom = afterBar ? (afterBar.offsetHeight + parseFloat(getComputedStyle(afterBar).bottom) + 8) + 'px' : '';
+      // The bar's bottom counts from the screen's edge, the game area ends above the navigation
+      // bar's room on .ch-gameroot (#1623): without this the room was left twice
+      var below = main.parentNode ? parseFloat(getComputedStyle(main.parentNode).paddingBottom) || 0 : 0;
+      main.style.paddingBottom = afterBar ? Math.max(0, afterBar.offsetHeight + parseFloat(getComputedStyle(afterBar).bottom) + 8 - below) + 'px' : '';
       window.dispatchEvent(new Event('resize'));
     }
     // Closing the result with X keeps the finished board in view, but in Way Out that
