@@ -10802,7 +10802,7 @@ function testNoContainerQueries() {
   const cqRules = (bare.match(/[^{}]*\{[^{}]*\dcq[wh]\b[^{}]*\}/g) || []).map((r) => r.trim().split('{')[0].trim());
   ok(cqRules.length >= 3 && cqRules.every((sel) => ['.ch-fit', '.ch-fit > *', '.ch-split', '.ch-split > .ch-fit'].includes(sel)),
     'only the board slot, the board and the split layout use cq units in chogan.css, which the fallback covers (' + cqRules.join(' | ') + ')');
-  ok(/\.cs-top \.ch-seg \{ max-width: 100%; \}/.test(chess) && /\.cs-top \.ch-seg button \{ min-width: 0; padding-inline: 10px; white-space: normal;/.test(chess),
+  ok(/\.cs-top \.ch-seg \{ max-width: 100%; \}/.test(chess) && /\.cs-top \.ch-seg button \{ min-width: 44px; padding-inline: 10px; white-space: normal;/.test(chess),
     'the chess mode switch fits the side column of a phone turned sideways');
 }
 

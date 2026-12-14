@@ -48,6 +48,18 @@ module.exports = function (T) {
     ok(lying.test(mahjong) && /side \? mainH - 24 - 12/.test(mahjong), 'Mahjong stands its rows beside the board and sizes the board for it');
     ok(lying.test(mines) && /side \? 0 : wrap\.offsetHeight/.test(mines), 'Minesweeper stands its rows beside the board and sizes the board for it');
     ok(/\.ch-nocq [^{]*\.bg-top \.ch-seg \{ flex-wrap: wrap;/.test(read('www/games/backgammon/index.html')), "Backgammon's levels wrap in the side column");
+
+    // #1660: width. A real width, since a wider ::after would take the neighbour's taps
+    ok(/\n\.ch-seg button \{[^}]*min-width: 44px;/.test(css), 'a segmented button is at least 44px wide');
+    const games = fs.readdirSync(path.join(ROOT, 'www/games'));
+    ok(games.length > 0, 'there are games to check for narrower segmented buttons');
+    const narrower = games.filter((g) => (read('www/games/' + g + '/index.html').match(/[^{}]+\{[^{}]*\}/g) || []).some((r) => {
+      const [names, body] = r.split('{');
+      const w = /(?:^|[;\s])min-width: (\d+)/.exec(body);
+      return /\.ch-seg button(?![\w-]|::)/.test(names) && w && +w[1] < 44;
+    }));
+    ok(!narrower.length, 'no game lets a segmented button under 44px wide: ' + narrower.join(', '));
+    ok(/\.cb-top \.ch-seg button \{ min-width: 50px; \}/.test(read('www/games/mastermind/index.html')), "Mastermind's zoomed-down levels are still 44px wide");
   }
   return { testTouchTargets };
 };
