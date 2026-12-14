@@ -20,6 +20,16 @@ module.exports = function (T) {
       ok(new RegExp('\\.ch-nocq \\.ch-gamemain\\.ch-short\\.ch-wider \\.' + p + '-wrap \\{[^}]*display: grid;[^}]*grid-template-areas: "tcol top" "tcol ').test(h), id + ': the same layout without container queries');
       for (const a of ['top', 'hand', 'status']) ok(new RegExp('\\.' + p + '-' + a + ' \\{ grid-area: ' + a + '; \\}').test(h), id + ': .' + p + '-' + a + ' is placed in its area');
     }
+    // while a question is asked the status line moves under the cards: under the question it
+    // left Hokm's English status 30px and Shelem's put-back button 50px below a 640x360 fold
+    const areas = [['hokm', '.hk-wrap--ask', '"tcol top" "tcol hand" "pick hand" "pick status"'],
+      ['shelem', '.sh-wrap--ask', '"top hand" "tcol hand" "tcol ask" "status ask"'],
+      ['shelem', '.sh-wrap--bury', '"top hand" "tcol hand" "ask hand" "ask status"']];
+    for (const [id, sel, a] of areas) {
+      const h = src(id), esc = sel.replace(/[.-]/g, '\\$&');
+      const n = (h.match(new RegExp(esc + ' \\{ grid-template-areas: ' + a.replace(/"/g, '"') + '; \\}', 'g')) || []).length;
+      ok(n === 2, id + ': ' + sel + ' places its rows as ' + a + ', with and without container queries (' + n + ' rules)');
+    }
     // the fallback, run for real on a fake game area: short is 520px or less
     const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
     const at = core.indexOf('  ui.hasContainerQueries = function');
