@@ -1,0 +1,1136 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>تانگرام — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* the picture is 14 units wide and 17 high: ten rows for the shape, the rest for the pieces */
+  .tg-wrap > .ch-fit { --fit-ar: 0.8235; }
+  .ch-fit > .tg-box { position: relative; aspect-ratio: var(--fit-ar); }
+  /* touch-action none: a drag moves a piece, never the page */
+  .tg-svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; border-radius: var(--r-lg); box-shadow: var(--sh-2); outline: none; }
+  .tg-bg { fill: var(--c-surface-2); }
+  .tg-tray { fill: var(--c-text); fill-opacity: .05; }
+  /* the shape is drawn from its seven parts; a stroke of the same colour closes the hairline seams between them */
+  .tg-sil { fill: var(--c-text); stroke: var(--c-text); stroke-width: .06; stroke-linejoin: round; }
+  .tg-silg { opacity: .3; }
+  .tg-piece { stroke: #10141F; stroke-opacity: .55; stroke-width: .05; stroke-linejoin: round; cursor: grab; }
+  .tg-sel .tg-piece { stroke: var(--c-text); stroke-opacity: 1; stroke-width: .13; }
+  .tg-drag { will-change: transform; }
+  .tg-drag .tg-piece { cursor: grabbing; }
+  .tg-hint .tg-piece { animation: tg-pulse 1s ease-in-out 3; }
+  @keyframes tg-pulse { 50% { opacity: .45; } }
+  .tg-win { animation: tg-pop .6s ease-out; transform-box: fill-box; transform-origin: center; }
+  @keyframes tg-pop { 40% { transform: scale(1.05); } }
+  @media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .tg-hint .tg-piece, :root:not([data-motion="on"]) .tg-win { animation: none; } }
+  :root[data-motion="off"] .tg-hint .tg-piece, :root[data-motion="off"] .tg-win { animation: none; }
+  .tg-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; min-height: 40px; }
+  .tg-lvbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px; border: 0; border-radius: 999px;
+    background: var(--c-surface); color: var(--c-text); box-shadow: var(--sh-1); font: inherit; font-weight: 700; cursor: pointer; }
+  .tg-info { display: flex; justify-content: center; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; font-weight: 700;
+    color: var(--c-text-dim); font-variant-numeric: tabular-nums; min-height: 28px; }
+  /* the line under the board keeps its room, so nothing jumps when a message appears */
+  .tg-msg { display: flex; justify-content: center; align-items: center; text-align: center; min-height: 40px; font-weight: 700; color: var(--c-text-dim); }
+  .tg-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
+  .tg-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 2px; border: 0;
+    border-radius: var(--r-md, 12px); background: var(--c-surface); color: var(--c-text); box-shadow: var(--sh-1); font: inherit; font-size: .78rem;
+    cursor: pointer; touch-action: manipulation; }
+  .tg-tool:active { transform: scale(.94); }
+  .tg-tool svg { width: 20px; height: 20px; pointer-events: none; }
+  .tg-tool span { pointer-events: none; }
+  .tg-levels h3 { margin: var(--s-3) 0 var(--s-2); }
+  .tg-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); }
+  .tg-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
+    border: 2px solid transparent; border-radius: var(--r-md); background: var(--c-surface-2); color: var(--c-text); cursor: pointer; font: inherit;
+    touch-action: manipulation; }
+  .tg-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .tg-lv--on { border-color: var(--game); }
+  .tg-lv--done { background: var(--game-soft); }
+  .tg-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+  @container game (min-aspect-ratio: 5 / 4) {
+    .tg-wrap.ch-split > .ch-side { justify-content: safe center; gap: var(--s-2); }
+    .tg-tools { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+
+<script>
+/* ==== ENGINE START ==== */
+function TangramEngineFactory() {
+  'use strict';
+  // The board is a lattice of unit cells, each cut along both diagonals into four quarters
+  // (0 top, 1 right, 2 bottom, 3 left). In the classic seven-piece square, laid flat, every
+  // piece edge runs along a cell side or a cell diagonal, so every piece is a set of whole
+  // quarters at whole-number positions, and it stays one in all eight quarter turns and
+  // mirrors. A silhouette is a set of 64 quarters (area 16); it is solved when the seven
+  // pieces cover it exactly, nothing outside and nothing twice.
+  var BW = 14, BH = 17, SIL_H = 10, AREA = 64, MAX_HIST = 300;
+  var POLY = {
+    L: [[0, 0], [4, 0], [2, 2]],          // large triangle, twice
+    M: [[0, 0], [2, 0], [0, 2]],          // medium triangle
+    S: [[0, 0], [2, 0], [1, 1]],          // small triangle, twice
+    Q: [[1, 0], [2, 1], [1, 2], [0, 1]],  // square
+    P: [[0, 0], [2, 0], [3, 1], [1, 1]]   // parallelogram, the one piece a mirror changes
+  };
+  var KINDS = ['L', 'L', 'M', 'S', 'S', 'Q', 'P'];
+  var COUNT = { L: 2, M: 1, S: 2, Q: 1, P: 1 };
+  // where each piece waits under the silhouette, flat, in the order of KINDS
+  var TRAY = [[0, 0, 11], [0, 5, 11], [0, 10, 11], [0, 3, 14], [0, 6, 14], [0, 0, 14], [0, 9, 14]];
+
+  // Our own silhouettes, five-by-three rows to a group: easy, medium, hard. Each is written
+  // as one answer, so the shape is the union of that answer; tools/tests/tangram.js solves
+  // every one again from the shape alone. Easy ones have many answers, hard ones one or two.
+  var GROUPS = [
+    [
+      '000300222130212021403', '202242220340033041022', '121341312012211000501', '331311213101121010103', '320340120123112001132',
+      '021150101321242022433', '202300342024121010531', '032203250222023033431', '232003030222140031120', '302213111311101012000',
+      '301203112211021000131', '013200131143232034412', '010221001202052011041', '300202111331004032000', '321101110233142031424'
+    ],
+    [
+      '121001312220014024501', '100320231234031023020', '300211113333011003000', '001212301003131040541', '002122320313225014502',
+      '012210010030100040442', '000311222130300021414', '202220020110033001022', '102320120333002032123', '321100036235133024525',
+      '211003120320133024110', '121100302321334020523', '110330241202010000433', '130010310012233022003', '201023243301242000003'
+    ],
+    [
+      '312001214200131022501', '012220140133213002142', '022202233231004020414', '310212014131102020424', '220022242322011001410',
+      '310021232103213022101', '130212024012125002411', '040202020241121030531', '221001301220030040052', '001301203222140031420',
+      '203023241231003040422', '010130351222200011023', '102320304020223032110', '301203125100023033005', '002210222041010000542'
+    ]
+  ];
+  var LEVELS = [], GROUP = [];
+  GROUPS.forEach(function (g, gi) { g.forEach(function (s) { LEVELS.push(s); GROUP.push(gi); }); });
+
+  function inside(pts, x, y) {
+    var sign = 0;
+    for (var i = 0; i < pts.length; i++) {
+      var a = pts[i], b = pts[(i + 1) % pts.length];
+      var cr = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+      if (cr === 0) return false;
+      var s = cr > 0 ? 1 : -1;
+      if (sign && s !== sign) return false;
+      sign = s;
+    }
+    return true;
+  }
+  // the centre of each quarter of cell (0, 0)
+  var QC = [[0.5, 1 / 6], [5 / 6, 0.5], [0.5, 5 / 6], [1 / 6, 0.5]];
+
+  // o is 0 to 7: bit 4 mirrors left to right first, then o & 3 quarter turns clockwise
+  var SH = {};
+  Object.keys(POLY).forEach(function (k) {
+    SH[k] = [];
+    var seen = {};
+    for (var o = 0; o < 8; o++) {
+      var pts = POLY[k].map(function (p) {
+        var x = (o & 4) ? -p[0] : p[0], y = p[1];
+        for (var r = 0; r < (o & 3); r++) { var t = x; x = -y; y = t; }
+        return [x, y];
+      });
+      var mx = Math.min.apply(null, pts.map(function (p) { return p[0]; })), my = Math.min.apply(null, pts.map(function (p) { return p[1]; }));
+      pts = pts.map(function (p) { return [p[0] - mx, p[1] - my]; });
+      var w = Math.max.apply(null, pts.map(function (p) { return p[0]; })), h = Math.max.apply(null, pts.map(function (p) { return p[1]; }));
+      var q = [];
+      for (var cy = 0; cy < h; cy++) for (var cx = 0; cx < w; cx++) for (var qi = 0; qi < 4; qi++) {
+        if (inside(pts, cx + QC[qi][0], cy + QC[qi][1])) q.push([cx, cy, qi]);
+      }
+      var key = q.map(function (c) { return c.join(','); }).join(' ');
+      SH[k].push({ pts: pts, w: w, h: h, q: q, uniq: !seen[key], key: key });
+      seen[key] = 1;
+    }
+  });
+
+  function id(cx, cy, q) { return (cy * BW + cx) * 4 + q; }
+  function shape(i, o) { return SH[KINDS[i]][o]; }
+  function clampPos(i, o, x, y) {
+    var s = shape(i, o);
+    return [Math.max(0, Math.min(BW - s.w, x)), Math.max(0, Math.min(BH - s.h, y))];
+  }
+  function quarters(kind, o, x, y) {
+    return SH[kind][o].q.map(function (c) { return id(x + c[0], y + c[1], c[2]); });
+  }
+
+  // A level is 21 characters: for each piece in the order of KINDS its turn (0 to 7) and
+  // its column and row in base 36, measured from the silhouette's own corner
+  function decode(str) {
+    if (typeof str !== 'string' || str.length !== 21) return null;
+    var pl = [];
+    for (var i = 0; i < 7; i++) {
+      var o = parseInt(str[3 * i], 10), x = parseInt(str[3 * i + 1], 36), y = parseInt(str[3 * i + 2], 36);
+      if (!(o >= 0 && o < 8) || !(x >= 0) || !(y >= 0)) return null;
+      pl.push([o, x, y]);
+    }
+    var w = 0, h = 0;
+    pl.forEach(function (p, i) { var s = shape(i, p[0]); w = Math.max(w, p[1] + s.w); h = Math.max(h, p[2] + s.h); });
+    if (w > BW || h > SIL_H) return null;
+    var ox = Math.floor((BW - w) / 2), oy = Math.floor((SIL_H - h) / 2);
+    var sol = pl.map(function (p) { return [p[0], p[1] + ox, p[2] + oy]; });
+    var cells = {}, n = 0, clash = false;
+    sol.forEach(function (p, i) {
+      quarters(KINDS[i], p[0], p[1], p[2]).forEach(function (q) { if (cells[q]) clash = true; cells[q] = 1; n++; });
+    });
+    if (clash || n !== AREA) return null;
+    return { cells: cells, list: Object.keys(cells).map(Number).sort(function (a, b) { return a - b; }), sol: sol, w: w, h: h, ox: ox, oy: oy };
+  }
+
+  // Exact cover by search: take the uncovered quarter with the fewest pieces that could
+  // still cover it, try each. Two pieces of a kind are one choice, so a count is of real
+  // arrangements. limit stops the count; the first solution found is kept.
+  function solve(list, limit, kinds) {
+    limit = limit || 1;
+    var need = {}, i;
+    for (i = 0; i < list.length; i++) need[list[i]] = 1;
+    var left = kinds ? Object.assign({}, kinds) : Object.assign({}, COUNT);
+    var area = 0;
+    Object.keys(left).forEach(function (k) { area += left[k] * SH[k][0].q.length; });
+    if (area !== list.length) return { count: 0, first: null };
+    var by = {};
+    list.forEach(function (q) { by[q] = []; });
+    Object.keys(SH).forEach(function (k) {
+      if (!left[k]) return;
+      SH[k].forEach(function (s, o) {
+        if (!s.uniq) return;
+        for (var y = 0; y + s.h <= BH; y++) for (var x = 0; x + s.w <= BW; x++) {
+          var ids = quarters(k, o, x, y), ok = true;
+          for (var j = 0; j < ids.length; j++) if (!need[ids[j]]) { ok = false; break; }
+          if (!ok) continue;
+          var pl = { k: k, o: o, x: x, y: y, ids: ids };
+          ids.forEach(function (q) { by[q].push(pl); });
+        }
+      });
+    });
+    var used = {}, path = [], count = 0, first = null;
+    function free(pl) {
+      if (!left[pl.k]) return false;
+      for (var j = 0; j < pl.ids.length; j++) if (used[pl.ids[j]]) return false;
+      return true;
+    }
+    function go(done) {
+      if (count >= limit) return;
+      if (done === list.length) { count++; if (!first) first = path.slice(); return; }
+      var best = null, bestN = 1e9;
+      for (var a = 0; a < list.length; a++) {
+        var q = list[a];
+        if (used[q]) continue;
+        var n = 0, c = by[q];
+        for (var b = 0; b < c.length; b++) if (free(c[b])) n++;
+        if (n < bestN) { bestN = n; best = q; if (!n) return; }
+      }
+      var cand = by[best];
+      for (var d = 0; d < cand.length; d++) {
+        var pl = cand[d];
+        if (!free(pl)) continue;
+        left[pl.k]--; pl.ids.forEach(function (q) { used[q] = 1; }); path.push(pl);
+        go(done + pl.ids.length);
+        path.pop(); pl.ids.forEach(function (q) { used[q] = 0; }); left[pl.k]++;
+        if (count >= limit) return;
+      }
+    }
+    go(0);
+    return { count: count, first: first };
+  }
+
+  function level(lv) { return lv >= 0 && lv < LEVELS.length ? decode(LEVELS[lv]) : null; }
+  function newGame(lv) {
+    if (!level(lv)) return null;
+    return { lv: lv, p: TRAY.map(function (t) { return t.slice(); }), hints: 0, moves: 0, hist: [] };
+  }
+  function cover(S) {
+    var cnt = {};
+    S.p.forEach(function (p, i) { quarters(KINDS[i], p[0], p[1], p[2]).forEach(function (q) { cnt[q] = (cnt[q] || 0) + 1; }); });
+    return cnt;
+  }
+  function solved(S, L) {
+    var cnt = cover(S), n = 0;
+    for (var q in cnt) { if (cnt[q] !== 1 || !L.cells[q]) return false; n++; }
+    return n === AREA;
+  }
+  // how many of the silhouette's quarters are filled once, for the progress line
+  function filled(S, L) {
+    var cnt = cover(S), n = 0;
+    for (var q in cnt) if (cnt[q] === 1 && L.cells[q]) n++;
+    return n;
+  }
+  function setPiece(S, i, o, x, y) {
+    var c = clampPos(i, o, x, y), p = S.p[i];
+    if (p[0] === o && p[1] === c[0] && p[2] === c[1]) return false;
+    S.hist.push([i, p[0], p[1], p[2]]);
+    if (S.hist.length > MAX_HIST) S.hist.shift();
+    S.p[i] = [o, c[0], c[1]];
+    S.moves++;
+    return true;
+  }
+  // a step marked with a fifth 1 was made together with the one before it (a hint moving pieces
+  // away and placing one); undo takes back the whole set, or the pieces sent away stayed in the tray
+  function undo(S) {
+    var h = S.hist.pop(), first = h ? h[0] : -1;
+    while (h) {
+      S.p[h[0]] = [h[1], h[2], h[3]];
+      h = h[4] === 1 ? S.hist.pop() : null;
+    }
+    return first;
+  }
+  // a quarter turn clockwise, or a mirror left to right, about the piece's middle
+  function turned(o, how) {
+    var r = o & 3, f = o >> 2;
+    if (how === 'flip') return ((4 - r) & 3) | ((1 - f) << 2);
+    return ((r + 1) & 3) | (f << 2);
+  }
+  function turn(S, i, how) {
+    var p = S.p[i], s = shape(i, p[0]), o = turned(p[0], how), t = shape(i, o);
+    var cx = p[1] + s.w / 2, cy = p[2] + s.h / 2;
+    return setPiece(S, i, o, Math.round(cx - t.w / 2), Math.round(cy - t.h / 2));
+  }
+  // Where a piece let go at a fractional spot lands: of the four whole spots around it,
+  // the one that fills most free quarters of the silhouette, else the nearest
+  function snap(S, L, i, o, fx, fy) {
+    var cnt = cover(S), mine = quarters(KINDS[i], S.p[i][0], S.p[i][1], S.p[i][2]);
+    mine.forEach(function (q) { cnt[q]--; });
+    var best = null;
+    [[Math.floor(fx), Math.floor(fy)], [Math.ceil(fx), Math.floor(fy)], [Math.floor(fx), Math.ceil(fy)], [Math.ceil(fx), Math.ceil(fy)]].forEach(function (c) {
+      c = clampPos(i, o, c[0], c[1]);
+      var score = 0;
+      quarters(KINDS[i], o, c[0], c[1]).forEach(function (q) { if (L.cells[q]) score += cnt[q] > 0 ? -1 : 1; });
+      var d = Math.abs(c[0] - fx) + Math.abs(c[1] - fy);
+      if (!best || score > best.score || (score === best.score && d < best.d)) best = { x: c[0], y: c[1], score: score, d: d };
+    });
+    return [best.x, best.y];
+  }
+  // A hint puts one more piece where it belongs. Pieces already lying wholly inside the
+  // silhouette without overlap stay if the rest can still be finished around them;
+  // otherwise the level's own answer is used and whatever is in the way goes back.
+  function hint(S, L) {
+    var cnt = cover(S), keep = [], rest = {}, k;
+    for (k in L.cells) rest[k] = 1;
+    var kinds = Object.assign({}, COUNT);
+    S.p.forEach(function (p, i) {
+      var ids = quarters(KINDS[i], p[0], p[1], p[2]);
+      if (ids.every(function (q) { return L.cells[q] && cnt[q] === 1; })) { keep.push(i); kinds[KINDS[i]]--; ids.forEach(function (q) { delete rest[q]; }); }
+    });
+    if (keep.length === 7) return null;
+    var r = solve(Object.keys(rest).map(Number), 1, kinds);
+    if (r.first) {
+      var pl = r.first[0];
+      for (var i = 0; i < 7; i++) if (KINDS[i] === pl.k && keep.indexOf(i) < 0) {
+        // a stray piece half on that spot goes back to the tray, or the hint changes nothing
+        // and the next one repeats it (found by the random-mess test)
+        var mine = {}, off = [];
+        pl.ids.forEach(function (q) { mine[q] = 1; });
+        S.p.forEach(function (p, b) {
+          if (b !== i && keep.indexOf(b) < 0 && quarters(KINDS[b], p[0], p[1], p[2]).some(function (q) { return mine[q]; })) off.push(b);
+        });
+        return { i: i, o: pl.o, x: pl.x, y: pl.y, away: off };
+      }
+    }
+    // the stored answer: the first of its pieces not yet in place, and the pieces lying on it
+    var at = L.sol.map(function (s, j) { return quarters(KINDS[j], s[0], s[1], s[2]).sort().join(); });
+    var matched = {}, taken = {};
+    S.p.forEach(function (p, i) {
+      var key = quarters(KINDS[i], p[0], p[1], p[2]).sort().join();
+      for (var j = 0; j < 7; j++) if (!matched[j] && KINDS[j] === KINDS[i] && at[j] === key) { matched[j] = 1; taken[i] = 1; return; }
+    });
+    for (var j = 0; j < 7; j++) {
+      if (matched[j]) continue;
+      var pick = -1;
+      for (var a = 0; a < 7; a++) if (KINDS[a] === KINDS[j] && !taken[a]) { pick = a; break; }
+      var spot = {};
+      quarters(KINDS[j], L.sol[j][0], L.sol[j][1], L.sol[j][2]).forEach(function (q) { spot[q] = 1; });
+      var away = [];
+      S.p.forEach(function (p, b) {
+        if (b === pick || taken[b]) return;
+        if (quarters(KINDS[b], p[0], p[1], p[2]).some(function (q) { return spot[q]; })) away.push(b);
+      });
+      return { i: pick, o: L.sol[j][0], x: L.sol[j][1], y: L.sol[j][2], away: away };
+    }
+    return null;
+  }
+  function applyHint(S, h) {
+    if (!h) return false;
+    var n = 0;
+    h.away.forEach(function (b) { if (setPiece(S, b, TRAY[b][0], TRAY[b][1], TRAY[b][2])) n++; });
+    if (setPiece(S, h.i, h.o, h.x, h.y)) n++;
+    for (var k = S.hist.length - n + 1; k < S.hist.length; k++) if (k >= 0) S.hist[k][4] = 1;
+    S.hints++;
+    return true;
+  }
+  function stars(S) { return S.hints === 0 ? 3 : S.hints <= 2 ? 2 : 1; }
+  // the next shape not yet filled, after lv and then from the start; none left, the next one in order
+  function nextShape(done, lv) {
+    for (var k = 1; k <= LEVELS.length; k++) { var j = (lv + k) % LEVELS.length; if (!done[j]) return j; }
+    return (lv + 1) % LEVELS.length;
+  }
+
+  function isInt(v, lo, hi) { return typeof v === 'number' && v % 1 === 0 && v >= lo && v <= hi; }
+  function validPiece(i, p) {
+    if (!Array.isArray(p) || p.length !== 3 || !isInt(p[0], 0, 7)) return false;
+    var s = shape(i, p[0]);
+    return isInt(p[1], 0, BW - s.w) && isInt(p[2], 0, BH - s.h);
+  }
+  function valid(S) {
+    if (!S || typeof S !== 'object' || !isInt(S.lv, 0, LEVELS.length - 1)) return false;
+    if (!Array.isArray(S.p) || S.p.length !== 7 || !S.p.every(function (p, i) { return validPiece(i, p); })) return false;
+    if (!isInt(S.hints, 0, 1e6) || !isInt(S.moves, 0, 1e9) || !Array.isArray(S.hist) || S.hist.length > MAX_HIST) return false;
+    return S.hist.every(function (h) { return Array.isArray(h) && (h.length === 4 || (h.length === 5 && h[4] === 1)) && isInt(h[0], 0, 6) && validPiece(h[0], h.slice(1, 4)); });
+  }
+
+  var api = {
+    BW: BW, BH: BH, SIL_H: SIL_H, AREA: AREA, KINDS: KINDS, COUNT: COUNT, TRAY: TRAY, SH: SH, POLY: POLY, LEVELS: LEVELS, GROUP: GROUP, level: level,
+    id: id, shape: shape, quarters: quarters, decode: decode, solve: solve, newGame: newGame, cover: cover,
+    solved: solved, filled: filled, setPiece: setPiece, undo: undo, turned: turned, turn: turn, snap: snap,
+    hint: hint, applyHint: applyHint, stars: stars, nextShape: nextShape, valid: valid
+  };
+  if (typeof self !== 'undefined') self.TangramEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = TangramEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = TangramEngineFactory();
+  var ACCENT = '#906602';
+  C.boot({});
+  var ctx = C.game({
+    id: 'tangram',
+    name: { fa: 'تانگرام', en: 'Tangram', zh: '七巧板', de: 'Tangram', es: 'Tangram', pl: 'Tangram', fr: 'Tangram', ar: 'تانغرام', hi: 'टैनग्राम', ru: 'Танграм', pt: 'Tangram', it: 'Tangram', el: 'Τάνγκραμ', ca: 'Tangram' },
+    accent: ACCENT,
+    mood: 'menu',
+    strings: {
+      fa: {
+        tgBoard: 'صفحه‌ی تانگرام',
+        tgLevel: 'شکل {n}',
+        tgLevels: 'شکل‌ها',
+        tgTurn: 'چرخش',
+        tgFlip: 'وارونه',
+        tgFilled: '{n}٪ پر شده',
+        tgPick: 'اول یک تکه را انتخاب کن',
+        tgWon: 'شکل کامل شد!',
+        tgHintsLbl: 'راهنمایی‌ها',
+        tgMoves: 'حرکت‌ها',
+        tgShape: 'شکل',
+        tgAllDone: 'همه‌ی شکل‌ها را پر کردی',
+        tgHinted: 'یک تکه سر جایش رفت',
+        tgRules: 'هفت تکه را بکش و روی سایه بگذار تا تمامش را بپوشانند، بی‌آنکه تکه‌ای روی دیگری یا بیرون سایه بیفتد. لمس اول تکه را برمی‌دارد، لمس بعدی آن را می‌چرخاند و دکمه‌ی وارونه آن را آینه‌ای می‌کند.',
+        tgKeyPick: 'انتخاب تکه',
+        tgKeyMove: 'جابه‌جا کردن تکه',
+        tgKeyDrop: 'رها کردن انتخاب',
+        tutTitle1: 'سایه را بپوشان',
+        tutText1: 'هفت تکه را از پایین بکش و روی سایه‌ی بالا بگذار. وقتی سایه بی‌کم‌وکاست پر شد، شکل تمام است.',
+        tutTitle2: 'بچرخان و وارونه کن',
+        tutText2: 'لمس اول تکه را برمی‌دارد و هر لمس کوتاه بعدی آن را یک ربع می‌چرخاند. دکمه‌ی وارونه، تکه‌ی انتخاب‌شده را آینه‌ای می‌کند.',
+        tutTitle3: 'نه روی هم، نه بیرون',
+        tutText3: 'تکه‌ها نباید روی هم بیفتند یا از سایه بیرون بزنند. شکل‌های آسان چند راه دارند و شکل‌های سخت فقط یکی دو راه.'
+      },
+      en: {
+        tgBoard: 'Tangram board',
+        tgLevel: 'Shape {n}',
+        tgLevels: 'Shapes',
+        tgTurn: 'Turn',
+        tgFlip: 'Flip',
+        tgFilled: '{n}% filled',
+        tgPick: 'Pick a piece first',
+        tgWon: 'Shape filled!',
+        tgHintsLbl: 'Hints used',
+        tgMoves: 'Moves',
+        tgShape: 'Shape',
+        tgAllDone: 'You have filled every shape',
+        tgHinted: 'One piece went to its place',
+        tgRules: 'Drag the seven pieces onto the shadow until they cover all of it, with no piece over another or outside it. A first tap picks a piece, the next tap turns it, and Flip mirrors it.',
+        tgKeyPick: 'Pick a piece',
+        tgKeyMove: 'Move the piece',
+        tgKeyDrop: 'Let go of the piece',
+        tutTitle1: 'Cover the shadow',
+        tutText1: 'Drag the seven pieces up from the bottom onto the shadow. When the shadow is filled exactly, the shape is done.',
+        tutTitle2: 'Turn and flip',
+        tutText2: 'A first tap picks a piece; each short tap after that turns it a quarter. The Flip button mirrors the piece you picked.',
+        tutTitle3: 'No overlaps, nothing outside',
+        tutText3: 'Pieces must not lie on each other or stick out of the shadow. Easy shapes have many answers, hard ones only one or two.'
+      },
+      zh: {
+        tgBoard: '七巧板棋盘',
+        tgLevel: '图形 {n}',
+        tgLevels: '图形',
+        tgTurn: '旋转',
+        tgFlip: '翻转',
+        tgFilled: '已填 {n}%',
+        tgPick: '先选一块',
+        tgWon: '图形拼好了！',
+        tgHintsLbl: '使用提示',
+        tgMoves: '步数',
+        tgShape: '图形',
+        tgAllDone: '所有图形都拼好了',
+        tgHinted: '一块已放到位',
+        tgRules: '把七块拖到影子上，直到完全盖住它，不能重叠，也不能超出影子。轻点一块先选中它，再点一次可旋转，“翻转”可把它镜像。',
+        tgKeyPick: '选一块',
+        tgKeyMove: '移动这一块',
+        tgKeyDrop: '取消选择',
+        tutTitle1: '盖住影子',
+        tutText1: '把下方的七块拖到上方的影子上。影子正好被填满，图形就完成了。',
+        tutTitle2: '旋转与翻转',
+        tutText2: '第一次轻点选中一块，之后每轻点一次，它转四分之一圈。“翻转”按钮把选中的那块镜像过来。',
+        tutTitle3: '不重叠，不出界',
+        tutText3: '各块不能互相压住，也不能伸出影子。简单的图形有很多解法，难的只有一两种。'
+      },
+      de: {
+        tgBoard: 'Tangram-Brett',
+        tgLevel: 'Form {n}',
+        tgLevels: 'Formen',
+        tgTurn: 'Drehen',
+        tgFlip: 'Spiegeln',
+        tgFilled: '{n} % gefüllt',
+        tgPick: 'Wähle zuerst ein Teil',
+        tgWon: 'Form gefüllt!',
+        tgHintsLbl: 'Tipps genutzt',
+        tgMoves: 'Züge',
+        tgShape: 'Form',
+        tgAllDone: 'Du hast jede Form gefüllt',
+        tgHinted: 'Ein Teil liegt jetzt richtig',
+        tgRules: 'Zieh die sieben Teile auf den Schatten, bis sie ihn ganz bedecken, ohne dass ein Teil auf einem anderen oder außerhalb liegt. Erstes Tippen wählt ein Teil, jedes weitere dreht es, Spiegeln dreht es um.',
+        tgKeyPick: 'Teil wählen',
+        tgKeyMove: 'Teil verschieben',
+        tgKeyDrop: 'Teil loslassen',
+        tutTitle1: 'Bedecke den Schatten',
+        tutText1: 'Zieh die sieben Teile von unten auf den Schatten oben. Ist der Schatten genau gefüllt, ist die Form fertig.',
+        tutTitle2: 'Drehen und spiegeln',
+        tutText2: 'Das erste Tippen wählt ein Teil, jedes weitere kurze Tippen dreht es um eine Vierteldrehung. Die Taste Spiegeln dreht das gewählte Teil um.',
+        tutTitle3: 'Nichts doppelt, nichts draußen',
+        tutText3: 'Teile dürfen nicht aufeinander liegen oder über den Schatten ragen. Leichte Formen haben viele Lösungen, schwere nur eine oder zwei.'
+      },
+      es: {
+        tgBoard: 'Tablero de tangram',
+        tgLevel: 'Figura {n}',
+        tgLevels: 'Figuras',
+        tgTurn: 'Girar',
+        tgFlip: 'Voltear',
+        tgFilled: '{n} % lleno',
+        tgPick: 'Elige primero una pieza',
+        tgWon: '¡Figura completa!',
+        tgHintsLbl: 'Pistas usadas',
+        tgMoves: 'Movimientos',
+        tgShape: 'Figura',
+        tgAllDone: 'Has llenado todas las figuras',
+        tgHinted: 'Una pieza fue a su sitio',
+        tgRules: 'Arrastra las siete piezas sobre la sombra hasta cubrirla entera, sin piezas encima de otras ni fuera de ella. El primer toque elige una pieza, el siguiente la gira y Voltear la refleja.',
+        tgKeyPick: 'Elegir una pieza',
+        tgKeyMove: 'Mover la pieza',
+        tgKeyDrop: 'Soltar la pieza',
+        tutTitle1: 'Cubre la sombra',
+        tutText1: 'Arrastra las siete piezas desde abajo hasta la sombra de arriba. Cuando la sombra queda llena del todo, la figura está hecha.',
+        tutTitle2: 'Gira y voltea',
+        tutText2: 'El primer toque elige una pieza; cada toque corto después la gira un cuarto de vuelta. El botón Voltear refleja la pieza elegida.',
+        tutTitle3: 'Sin encimar, sin salirse',
+        tutText3: 'Las piezas no pueden quedar unas sobre otras ni salirse de la sombra. Las figuras fáciles tienen muchas soluciones; las difíciles, una o dos.'
+      },
+      pl: {
+        tgBoard: 'Plansza tangramu',
+        tgLevel: 'Kształt {n}',
+        tgLevels: 'Kształty',
+        tgTurn: 'Obróć',
+        tgFlip: 'Odbij',
+        tgFilled: 'Wypełniono {n}%',
+        tgPick: 'Najpierw wybierz element',
+        tgWon: 'Kształt wypełniony!',
+        tgHintsLbl: 'Użyte podpowiedzi',
+        tgMoves: 'Ruchy',
+        tgShape: 'Kształt',
+        tgAllDone: 'Wypełniono wszystkie kształty',
+        tgHinted: 'Jeden element trafił na miejsce',
+        tgRules: 'Przeciągnij siedem elementów na cień, aż zakryją go całkowicie, bez nakładania się i wystawania poza cień. Pierwsze dotknięcie wybiera element, kolejne go obraca, a Odbij tworzy jego lustrzane odbicie.',
+        tgKeyPick: 'Wybierz element',
+        tgKeyMove: 'Przesuń element',
+        tgKeyDrop: 'Puść element',
+        tutTitle1: 'Zakryj cień',
+        tutText1: 'Przeciągnij siedem elementów z dołu na cień u góry. Gdy cień jest dokładnie wypełniony, kształt jest gotowy.',
+        tutTitle2: 'Obracaj i odbijaj',
+        tutText2: 'Pierwsze dotknięcie wybiera element, a każde kolejne krótkie dotknięcie obraca go o ćwierć obrotu. Przycisk Odbij odwraca wybrany element.',
+        tutTitle3: 'Bez nakładania, bez wystawania',
+        tutText3: 'Elementy nie mogą leżeć na sobie ani wystawać poza cień. Łatwe kształty mają wiele rozwiązań, trudne tylko jedno lub dwa.'
+      },
+      fr: {
+        tgBoard: 'Plateau de tangram',
+        tgLevel: 'Forme {n}',
+        tgLevels: 'Formes',
+        tgTurn: 'Tourner',
+        tgFlip: 'Retourner',
+        tgFilled: '{n} % rempli',
+        tgPick: 'Choisis d’abord une pièce',
+        tgWon: 'Forme remplie !',
+        tgHintsLbl: 'Indices utilisés',
+        tgMoves: 'Coups',
+        tgShape: 'Forme',
+        tgAllDone: 'Tu as rempli toutes les formes',
+        tgHinted: 'Une pièce a rejoint sa place',
+        tgRules: 'Fais glisser les sept pièces sur l’ombre jusqu’à la couvrir entièrement, sans pièce sur une autre ni en dehors. Un premier toucher choisit une pièce, le suivant la tourne, et Retourner la met en miroir.',
+        tgKeyPick: 'Choisir une pièce',
+        tgKeyMove: 'Déplacer la pièce',
+        tgKeyDrop: 'Lâcher la pièce',
+        tutTitle1: 'Couvre l’ombre',
+        tutText1: 'Fais glisser les sept pièces du bas vers l’ombre du haut. Quand l’ombre est remplie exactement, la forme est finie.',
+        tutTitle2: 'Tourner et retourner',
+        tutText2: 'Un premier toucher choisit une pièce ; chaque toucher bref ensuite la tourne d’un quart de tour. Le bouton Retourner met en miroir la pièce choisie.',
+        tutTitle3: 'Ni chevauchement, ni débord',
+        tutText3: 'Les pièces ne doivent ni se chevaucher ni dépasser de l’ombre. Les formes faciles ont beaucoup de solutions, les difficiles une ou deux.'
+      },
+      ar: {
+        tgBoard: 'لوحة التانغرام',
+        tgLevel: 'الشكل {n}',
+        tgLevels: 'الأشكال',
+        tgTurn: 'تدوير',
+        tgFlip: 'قلب',
+        tgFilled: 'امتلأ {n}٪',
+        tgPick: 'اختر قطعة أولًا',
+        tgWon: 'اكتمل الشكل!',
+        tgHintsLbl: 'التلميحات المستخدمة',
+        tgMoves: 'الحركات',
+        tgShape: 'الشكل',
+        tgAllDone: 'ملأت كل الأشكال',
+        tgHinted: 'ذهبت قطعة إلى مكانها',
+        tgRules: 'اسحب القطع السبع فوق الظل حتى تغطيه كله، دون أن تقع قطعة فوق أخرى أو خارجه. اللمسة الأولى تختار القطعة والتالية تديرها، وزر القلب يعكسها كالمرآة.',
+        tgKeyPick: 'اختيار قطعة',
+        tgKeyMove: 'تحريك القطعة',
+        tgKeyDrop: 'ترك القطعة',
+        tutTitle1: 'غطِّ الظل',
+        tutText1: 'اسحب القطع السبع من الأسفل إلى الظل في الأعلى. حين يمتلئ الظل تمامًا يكتمل الشكل.',
+        tutTitle2: 'أدر واقلب',
+        tutText2: 'اللمسة الأولى تختار القطعة، وكل لمسة قصيرة بعدها تديرها ربع دورة. زر القلب يعكس القطعة المختارة.',
+        tutTitle3: 'لا تراكب ولا خروج',
+        tutText3: 'لا يجوز أن تقع القطع فوق بعضها أو تبرز خارج الظل. للأشكال السهلة حلول كثيرة، وللصعبة حل أو حلان فقط.'
+      },
+      hi: {
+        tgBoard: 'टैनग्राम बोर्ड',
+        tgLevel: 'आकार {n}',
+        tgLevels: 'आकार',
+        tgTurn: 'घुमाएँ',
+        tgFlip: 'पलटें',
+        tgFilled: '{n}% भरा',
+        tgPick: 'पहले एक टुकड़ा चुनें',
+        tgWon: 'आकार भर गया!',
+        tgHintsLbl: 'इस्तेमाल किए संकेत',
+        tgMoves: 'चालें',
+        tgShape: 'आकार',
+        tgAllDone: 'आपने हर आकार भर दिया',
+        tgHinted: 'एक टुकड़ा अपनी जगह पहुँचा',
+        tgRules: 'सातों टुकड़ों को छाया पर खींचें, जब तक वह पूरी ढक न जाए, बिना किसी टुकड़े को दूसरे पर या बाहर रखे। पहला टैप टुकड़ा चुनता है, अगला टैप उसे घुमाता है, और पलटें उसका दर्पण रूप बनाता है।',
+        tgKeyPick: 'टुकड़ा चुनें',
+        tgKeyMove: 'टुकड़ा खिसकाएँ',
+        tgKeyDrop: 'टुकड़ा छोड़ें',
+        tutTitle1: 'छाया ढकें',
+        tutText1: 'नीचे से सातों टुकड़े ऊपर की छाया पर खींचें। जब छाया ठीक-ठीक भर जाए, आकार पूरा हो जाता है।',
+        tutTitle2: 'घुमाएँ और पलटें',
+        tutText2: 'पहला टैप टुकड़ा चुनता है; उसके बाद हर हल्का टैप उसे चौथाई घुमाता है। पलटें बटन चुने हुए टुकड़े का दर्पण रूप बनाता है।',
+        tutTitle3: 'न ऊपर-नीचे, न बाहर',
+        tutText3: 'टुकड़े एक-दूसरे पर नहीं आ सकते, न छाया से बाहर निकल सकते हैं। आसान आकारों के कई हल हैं, कठिन के सिर्फ़ एक या दो।'
+      },
+      ru: {
+        tgBoard: 'Поле танграма',
+        tgLevel: 'Фигура {n}',
+        tgLevels: 'Фигуры',
+        tgTurn: 'Повернуть',
+        tgFlip: 'Отразить',
+        tgFilled: 'Заполнено {n}%',
+        tgPick: 'Сначала выберите деталь',
+        tgWon: 'Фигура собрана!',
+        tgHintsLbl: 'Подсказок',
+        tgMoves: 'Ходы',
+        tgShape: 'Фигура',
+        tgAllDone: 'Вы собрали все фигуры',
+        tgHinted: 'Одна деталь встала на место',
+        tgRules: 'Перетащите семь деталей на тень, чтобы закрыть её целиком: детали не должны лежать друг на друге или выходить за край. Первое касание выбирает деталь, следующее поворачивает её, а «Отразить» переворачивает её зеркально.',
+        tgKeyPick: 'Выбрать деталь',
+        tgKeyMove: 'Сдвинуть деталь',
+        tgKeyDrop: 'Отпустить деталь',
+        tutTitle1: 'Закройте тень',
+        tutText1: 'Перетащите семь деталей снизу на тень наверху. Когда тень заполнена точно, фигура готова.',
+        tutTitle2: 'Поворот и отражение',
+        tutText2: 'Первое касание выбирает деталь, а каждое следующее короткое касание поворачивает её на четверть оборота. Кнопка «Отразить» зеркально переворачивает выбранную деталь.',
+        tutTitle3: 'Без наложений и выступов',
+        tutText3: 'Детали не должны лежать друг на друге или выступать за тень. У лёгких фигур много решений, у трудных — одно-два.'
+      },
+      pt: {
+        tgBoard: 'Tabuleiro de tangram',
+        tgLevel: 'Forma {n}',
+        tgLevels: 'Formas',
+        tgTurn: 'Girar',
+        tgFlip: 'Espelhar',
+        tgFilled: '{n}% preenchido',
+        tgPick: 'Escolha uma peça primeiro',
+        tgWon: 'Forma preenchida!',
+        tgHintsLbl: 'Dicas usadas',
+        tgMoves: 'Jogadas',
+        tgShape: 'Forma',
+        tgAllDone: 'Você preencheu todas as formas',
+        tgHinted: 'Uma peça foi para o lugar',
+        tgRules: 'Arraste as sete peças sobre a sombra até cobri-la toda, sem peça sobre outra nem para fora. O primeiro toque escolhe a peça, o seguinte a gira, e Espelhar a inverte.',
+        tgKeyPick: 'Escolher uma peça',
+        tgKeyMove: 'Mover a peça',
+        tgKeyDrop: 'Soltar a peça',
+        tutTitle1: 'Cubra a sombra',
+        tutText1: 'Arraste as sete peças de baixo para a sombra de cima. Quando a sombra fica preenchida por inteiro, a forma está pronta.',
+        tutTitle2: 'Gire e espelhe',
+        tutText2: 'O primeiro toque escolhe uma peça; cada toque curto depois a gira um quarto de volta. O botão Espelhar inverte a peça escolhida.',
+        tutTitle3: 'Sem sobrepor, sem sobrar',
+        tutText3: 'As peças não podem ficar umas sobre as outras nem sair da sombra. Formas fáceis têm muitas soluções; as difíceis, só uma ou duas.'
+      },
+      it: {
+        tgBoard: 'Tavola del tangram',
+        tgLevel: 'Figura {n}',
+        tgLevels: 'Figure',
+        tgTurn: 'Ruota',
+        tgFlip: 'Rifletti',
+        tgFilled: '{n}% riempito',
+        tgPick: 'Scegli prima un pezzo',
+        tgWon: 'Figura completata!',
+        tgHintsLbl: 'Suggerimenti usati',
+        tgMoves: 'Mosse',
+        tgShape: 'Figura',
+        tgAllDone: 'Hai riempito tutte le figure',
+        tgHinted: 'Un pezzo è andato al suo posto',
+        tgRules: 'Trascina i sette pezzi sull’ombra finché la coprono tutta, senza pezzi sovrapposti o fuori. Il primo tocco sceglie un pezzo, il successivo lo ruota, e Rifletti lo specchia.',
+        tgKeyPick: 'Scegli un pezzo',
+        tgKeyMove: 'Sposta il pezzo',
+        tgKeyDrop: 'Lascia il pezzo',
+        tutTitle1: 'Copri l’ombra',
+        tutText1: 'Trascina i sette pezzi dal basso sull’ombra in alto. Quando l’ombra è riempita esattamente, la figura è fatta.',
+        tutTitle2: 'Ruota e rifletti',
+        tutText2: 'Il primo tocco sceglie un pezzo; ogni tocco breve dopo lo ruota di un quarto. Il pulsante Rifletti specchia il pezzo scelto.',
+        tutTitle3: 'Niente sovrapposizioni, niente fuori',
+        tutText3: 'I pezzi non possono stare uno sull’altro né uscire dall’ombra. Le figure facili hanno molte soluzioni, quelle difficili una o due.'
+      },
+      el: {
+        tgBoard: 'Ταμπλό τάνγκραμ',
+        tgLevel: 'Σχήμα {n}',
+        tgLevels: 'Σχήματα',
+        tgTurn: 'Στροφή',
+        tgFlip: 'Αναστροφή',
+        tgFilled: '{n}% γεμάτο',
+        tgPick: 'Διάλεξε πρώτα ένα κομμάτι',
+        tgWon: 'Το σχήμα γέμισε!',
+        tgHintsLbl: 'Βοήθειες',
+        tgMoves: 'Κινήσεις',
+        tgShape: 'Σχήμα',
+        tgAllDone: 'Γέμισες όλα τα σχήματα',
+        tgHinted: 'Ένα κομμάτι πήγε στη θέση του',
+        tgRules: 'Σύρε τα επτά κομμάτια πάνω στη σκιά ώσπου να την καλύψουν όλη, χωρίς κομμάτι πάνω σε άλλο ή έξω από αυτήν. Το πρώτο άγγιγμα διαλέγει ένα κομμάτι, το επόμενο το στρίβει και η Αναστροφή το καθρεφτίζει.',
+        tgKeyPick: 'Διάλεξε κομμάτι',
+        tgKeyMove: 'Μετακίνησε το κομμάτι',
+        tgKeyDrop: 'Άφησε το κομμάτι',
+        tutTitle1: 'Κάλυψε τη σκιά',
+        tutText1: 'Σύρε τα επτά κομμάτια από κάτω πάνω στη σκιά. Όταν η σκιά γεμίσει ακριβώς, το σχήμα τελείωσε.',
+        tutTitle2: 'Στρίψε και αναποδογύρισε',
+        tutText2: 'Το πρώτο άγγιγμα διαλέγει ένα κομμάτι· κάθε σύντομο άγγιγμα μετά το στρίβει κατά ένα τέταρτο. Το κουμπί Αναστροφή καθρεφτίζει το επιλεγμένο κομμάτι.',
+        tutTitle3: 'Ούτε επικαλύψεις ούτε έξω',
+        tutText3: 'Τα κομμάτια δεν πρέπει να πέφτουν το ένα πάνω στο άλλο ή να βγαίνουν από τη σκιά. Τα εύκολα σχήματα έχουν πολλές λύσεις, τα δύσκολα μία ή δύο.'
+      },
+      ca: {
+        tgBoard: 'Tauler de tangram',
+        tgLevel: 'Figura {n}',
+        tgLevels: 'Figures',
+        tgTurn: 'Girar',
+        tgFlip: 'Capgirar',
+        tgFilled: '{n} % omplert',
+        tgPick: 'Tria primer una peça',
+        tgWon: 'Figura completa!',
+        tgHintsLbl: 'Pistes usades',
+        tgMoves: 'Moviments',
+        tgShape: 'Figura',
+        tgAllDone: 'Has omplert totes les figures',
+        tgHinted: 'Una peça ha anat al seu lloc',
+        tgRules: 'Arrossega les set peces damunt l’ombra fins a cobrir-la tota, sense peces les unes sobre les altres ni a fora. El primer toc tria una peça, el següent la gira, i Capgirar la reflecteix.',
+        tgKeyPick: 'Triar una peça',
+        tgKeyMove: 'Moure la peça',
+        tgKeyDrop: 'Deixar la peça',
+        tutTitle1: 'Cobreix l’ombra',
+        tutText1: 'Arrossega les set peces de baix fins a l’ombra de dalt. Quan l’ombra queda plena del tot, la figura està feta.',
+        tutTitle2: 'Gira i capgira',
+        tutText2: 'El primer toc tria una peça; cada toc curt després la gira un quart de volta. El botó Capgirar reflecteix la peça triada.',
+        tutTitle3: 'Sense trepitjar-se, sense sortir',
+        tutText3: 'Les peces no poden quedar les unes sobre les altres ni sortir de l’ombra. Les figures fàcils tenen moltes solucions; les difícils, una o dues.'
+      }
+    }
+  });
+
+  var NS = 'http://www.w3.org/2000/svg';
+  var N = E.LEVELS.length;
+  // Seven fills that stay apart on a light and on a dark page; the two large triangles and the two small ones differ too
+  var FILL = ['#2F6FE2', '#2E9E50', '#F2C12E', '#D83A32', '#F08A26', '#8B52D8', '#F27FB5'];
+  var GROUP_KEY = ['easy', 'medium', 'hard'];
+  // a press that moves less than this, in board units, is a tap: it picks the piece, or turns the picked one
+  var TAP_SLOP = 0.25;
+
+  function cleanLevel(v) { return typeof v === 'number' && v % 1 === 0 && v >= 0 && v < N ? v : 0; }
+  // stars per shape, by its index; damaged entries are dropped rather than trusted
+  function cleanStars(v) {
+    var o = {};
+    if (v && typeof v === 'object') Object.keys(v).forEach(function (k) {
+      var i = Number(k), s = v[k];
+      if (i % 1 === 0 && i >= 0 && i < N && (s === 1 || s === 2 || s === 3)) o[i] = s;
+    });
+    return o;
+  }
+  var level = cleanLevel(ctx.store.get('level', 0));
+  var stars = cleanStars(ctx.store.get('stars', {}));
+
+  var S = null, L = null, sel = -1, z = [0, 1, 2, 3, 4, 5, 6], ended = false, celebrate = false, hintPiece = -1, hintTimer = 0, msgTimer = 0;
+  var drag = null;
+
+  var lvBtn = el('button', { class: 'tg-lvbtn', type: 'button' });
+  lvBtn.addEventListener('click', function () { showLevels(); });
+  var topRow = el('div', { class: 'tg-top ch-above' }, [lvBtn]);
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'tg-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('tabindex', '0');
+  svg.setAttribute('dir', 'ltr');
+  svg.setAttribute('viewBox', '-0.25 -0.25 ' + (E.BW + 0.5) + ' ' + (E.BH + 0.5));
+  var box = el('div', { class: 'tg-box' }, [svg]);
+  var info = el('div', { class: 'tg-info' });
+  var msg = el('div', { class: 'tg-msg', role: 'status', 'aria-live': 'polite' });
+  var tools = el('div', { class: 'tg-tools' });
+  function flipIcon() {
+    var s = document.createElementNS(NS, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = '<path d="M12 3v18M9 6L3 18h6zM15 6l6 12h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+    return s;
+  }
+  [[C.icon('rotate', 20), 'tgTurn', function () { turnSel('rot'); }], [flipIcon(), 'tgFlip', function () { turnSel('flip'); }],
+    [C.icon('undo', 20), 'undo', function () { undo(); }], [C.icon('bulb', 20), 'hint', function () { hint(); }]].forEach(function (t) {
+    var b = el('button', { class: 'tg-tool', type: 'button', 'aria-label': C.t(t[1]) }, [t[0], el('span', { text: C.t(t[1]) })]);
+    b.addEventListener('click', t[2]);
+    tools.appendChild(b);
+  });
+  var wrap = el('div', { class: 'tg-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [topRow, info, msg, tools])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () { askRestart(); } });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* --------------------------------------------------------------- game */
+
+  function startLevel(lv) {
+    level = cleanLevel(lv);
+    ctx.store.set('level', level);
+    S = E.newGame(level); L = E.level(level);
+    z = [0, 1, 2, 3, 4, 5, 6];
+    resetView(); paint(); ctx.save();
+  }
+  function resetView() { ended = false; celebrate = false; sel = -1; drag = null; clearHint(); say(''); }
+  function clearHint() { hintPiece = -1; if (hintTimer) { clearTimeout(hintTimer); hintTimer = 0; } }
+  function say(text, ms) {
+    if (msgTimer) { clearTimeout(msgTimer); msgTimer = 0; }
+    msg.textContent = text || '';
+    if (text && ms) msgTimer = setTimeout(function () { msgTimer = 0; msg.textContent = ''; }, ms);
+  }
+  function toTop(i) { z.splice(z.indexOf(i), 1); z.push(i); }
+  function touched() { return S && S.moves > 0; }
+  function after(changed) {
+    if (!changed) return;
+    paint(); ctx.save();
+    if (E.solved(S, L)) win();
+  }
+  function select(i) { sel = i; if (i >= 0) toTop(i); }
+  function turnSel(how) {
+    if (!S || ended) return;
+    if (sel < 0) { C.feedback('bad'); say(C.t('tgPick'), 2200); return; }
+    clearHint();
+    C.feedback('tap');
+    after(E.turn(S, sel, how));
+  }
+  function nudge(dx, dy) {
+    if (sel < 0) { say(C.t('tgPick'), 2200); return; }
+    var p = S.p[sel];
+    clearHint();
+    if (E.setPiece(S, sel, p[0], p[1] + dx, p[2] + dy)) { C.feedback('tap'); after(true); }
+  }
+  function undo() {
+    if (!S || ended) return;
+    clearHint();
+    var i = E.undo(S);
+    if (i >= 0) { select(i); C.feedback('tap'); paint(); ctx.save(); }
+  }
+  function hint() {
+    if (!S || ended) return;
+    var h = E.hint(S, L);
+    if (!h) return;
+    clearHint();
+    E.applyHint(S, h);
+    select(h.i); hintPiece = h.i;
+    hintTimer = setTimeout(function () { hintTimer = 0; hintPiece = -1; paint(); }, 3200);
+    C.feedback('place');
+    say(C.t('tgHinted'), 2500);
+    after(true);
+  }
+  function askRestart() {
+    if (!S || ended) return;
+    if (!touched()) return;
+    C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { startLevel(level); } });
+  }
+
+  function win() {
+    ended = true; celebrate = true; sel = -1; clearHint();
+    var st = E.stars(S), lv = S.lv;
+    if (!stars[lv] || st > stars[lv]) stars[lv] = st;
+    ctx.store.set('stars', stars);
+    // the save is cleared here, so the kept shape must already be the next one: left at lv,
+    // closing the app on the result window reopened the shape just filled, empty
+    ctx.store.set('level', E.nextShape(stars, lv));
+    ctx.clearSave();
+    C.feedback('good');
+    paint();
+    setTimeout(function () { finish(st, lv); }, C.ui.reduceMotion() ? 0 : 700);
+  }
+  function finish(st, lv) {
+    var g = E.GROUP[lv];
+    C.achievements.unlock('tg-win');
+    if (g === 2 && S.hints === 0) C.achievements.unlock('tg-pure');
+    var all = true;
+    for (var i = 0; i < N; i++) if (!stars[i]) { all = false; break; }
+    if (all) C.achievements.unlock('tg-all');
+    var nxt = E.nextShape(stars, lv);
+    ctx.finish({
+      won: true, title: C.t('tgWon'), stars: st, coins: 1 + g + st, points: 10 * (g + 1) + st * 5,
+      note: all ? C.t('tgAllDone') : undefined,
+      lines: [
+        { label: C.t('tgShape'), value: C.num(lv + 1) + ' · ' + C.t(GROUP_KEY[g]) },
+        { label: C.t('tgMoves'), value: C.num(S.moves) },
+        { label: C.t('tgHintsLbl'), value: C.num(S.hints) }
+      ],
+      shareText: C.shareHead(null, C.t('tgLevel', { n: C.num(lv + 1) })) + ' ' + new Array(st + 1).join('⭐'),
+      againLabel: C.t('next'), onAgain: function () { startLevel(nxt); }
+    });
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  function pts(i, o, x, y) {
+    return E.shape(i, o).pts.map(function (q) { return (q[0] + x) + ',' + (q[1] + y); }).join(' ');
+  }
+  var gEls = [];
+  function paint() {
+    var s = '<rect class="tg-bg" x="-0.25" y="-0.25" width="' + (E.BW + 0.5) + '" height="' + (E.BH + 0.5) + '"/>';
+    s += '<rect class="tg-tray" x="-0.25" y="' + (E.SIL_H + 0.5) + '" width="' + (E.BW + 0.5) + '" height="' + (E.BH - E.SIL_H - 0.25) + '"/>';
+    s += '<g class="tg-silg">';
+    L.sol.forEach(function (p, i) { s += '<polygon class="tg-sil" points="' + pts(i, p[0], p[1], p[2]) + '"/>'; });
+    s += '</g>';
+    z.forEach(function (i) {
+      var p = S.p[i], cls = (i === sel ? ' tg-sel' : '') + (i === hintPiece ? ' tg-hint' : '') + (celebrate ? ' tg-win' : '');
+      s += '<g data-i="' + i + '" class="tg-g' + cls + '"><polygon class="tg-piece" fill="' + FILL[i] + '" points="' + pts(i, p[0], p[1], p[2]) + '"/></g>';
+    });
+    svg.innerHTML = s;
+    gEls = [];
+    Array.prototype.forEach.call(svg.querySelectorAll('.tg-g'), function (g) { gEls[Number(g.getAttribute('data-i'))] = g; });
+    var pct = Math.round(100 * E.filled(S, L) / E.AREA);
+    svg.setAttribute('aria-label', C.t('tgBoard') + '. ' + C.t('tgFilled', { n: C.num(pct) }));
+    lvBtn.textContent = '';
+    lvBtn.appendChild(C.icon('list', 18));
+    lvBtn.appendChild(el('span', { text: C.t('tgLevel', { n: C.num(S.lv + 1) }) + ' · ' + C.t(GROUP_KEY[E.GROUP[S.lv]]) }));
+    info.textContent = '';
+    info.appendChild(el('span', { class: 'ch-badge', text: C.t('tgFilled', { n: C.num(pct) }) }));
+    info.appendChild(el('span', { text: C.t('tgMoves') + ': ' + C.num(S.moves) }));
+    if (stars[S.lv]) info.appendChild(el('span', { text: new Array(stars[S.lv] + 1).join('★') }));
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  function boardPt(e) {
+    var m = svg.getScreenCTM();
+    if (!m || !svg.createSVGPoint) return null;
+    var pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    var r = pt.matrixTransform(m.inverse());
+    return [r.x, r.y];
+  }
+  function within(poly, x, y) {
+    var c = false;
+    for (var a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+      var pa = poly[a], pb = poly[b];
+      if ((pa[1] > y) !== (pb[1] > y) && x < (pb[0] - pa[0]) * (y - pa[1]) / (pb[1] - pa[1]) + pa[0]) c = !c;
+    }
+    return c;
+  }
+  // the top piece under the point; a near miss on a thin tip still counts, so small pieces are easy to catch
+  function pieceAt(x, y) {
+    var tries = [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]];
+    for (var t = 0; t < tries.length; t++) {
+      for (var k = z.length - 1; k >= 0; k--) {
+        var i = z[k], p = S.p[i];
+        var poly = E.shape(i, p[0]).pts.map(function (q) { return [q[0] + p[1], q[1] + p[2]]; });
+        if (within(poly, x + tries[t][0], y + tries[t][1])) return i;
+      }
+    }
+    return -1;
+  }
+  svg.addEventListener('pointerdown', function (e) {
+    if (!S || ended || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    var at = boardPt(e);
+    if (!at) return;
+    e.preventDefault();
+    var i = pieceAt(at[0], at[1]);
+    if (i < 0) { if (sel >= 0) { sel = -1; paint(); } return; }
+    clearHint();
+    var was = sel;
+    select(i);
+    drag = { i: i, id: e.pointerId, x0: at[0], y0: at[1], moved: false, wasSel: was === i, dx: 0, dy: 0 };
+    try { svg.setPointerCapture(e.pointerId); } catch (err) { /* an old WebView without capture still gets the moves on the svg */ }
+    paint();
+    gEls[i].classList.add('tg-drag');
+    C.feedback('select');
+  });
+  svg.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var at = boardPt(e);
+    if (!at) return;
+    drag.dx = at[0] - drag.x0; drag.dy = at[1] - drag.y0;
+    if (!drag.moved && Math.abs(drag.dx) + Math.abs(drag.dy) < TAP_SLOP) return;
+    drag.moved = true;
+    gEls[drag.i].setAttribute('transform', 'translate(' + drag.dx.toFixed(3) + ' ' + drag.dy.toFixed(3) + ')');
+  });
+  function endDrag(e, cancel) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var d = drag;
+    drag = null;
+    if (cancel) { paint(); return; }
+    var p = S.p[d.i];
+    if (d.moved) {
+      var spot = E.snap(S, L, d.i, p[0], p[1] + d.dx, p[2] + d.dy);
+      if (E.setPiece(S, d.i, p[0], spot[0], spot[1])) { C.feedback('place'); after(true); } else paint();
+    } else {
+      // a tap on the picked piece turns it; the first tap only picks it. Turning at once made a
+      // piece in the tray turn when the player only wanted it chosen, to flip it or to drag it
+      if (!d.wasSel) { paint(); return; }
+      C.feedback('tap');
+      if (!E.turn(S, d.i, 'rot')) paint(); else after(true);
+    }
+  }
+  svg.addEventListener('pointerup', function (e) { endDrag(e, false); });
+  svg.addEventListener('pointercancel', function (e) { endDrag(e, true); });
+  svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // Keyboard: 1 to 7 pick a piece, arrows move it (the board is a picture, so left is left in Persian too),
+  // R turns, F flips, H hints, U or Ctrl+Z undoes, Esc lets go
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim')) return;
+    if (!S) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey || ended) return;
+    var ae = document.activeElement;
+    if (ae && ae.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
+    var k = e.key;
+    if (/^[1-7]$/.test(k)) { e.preventDefault(); select(Number(k) - 1); C.feedback('select'); paint(); return; }
+    var mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+    if (mv) { e.preventDefault(); nudge(mv[0], mv[1]); return; }
+    if (k === 'Escape') { if (sel >= 0) { sel = -1; paint(); } return; }
+    if (C.keyIs(e, 'r') || k === ' ') { e.preventDefault(); turnSel('rot'); return; }
+    if (C.keyIs(e, 'f')) { e.preventDefault(); turnSel('flip'); return; }
+    if (C.keyIs(e, 'h')) { e.preventDefault(); hint(); }
+  });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function showLevels() {
+    if (!S) return;
+    var m = null, on = null, body = el('div', { class: 'tg-levels' });
+    [0, 1, 2].forEach(function (g) {
+      body.appendChild(el('h3', { text: C.t(GROUP_KEY[g]) }));
+      var grid = el('div', { class: 'tg-grid' });
+      for (var i = 0; i < N; i++) {
+        if (E.GROUP[i] !== g) continue;
+        (function (lv) {
+          var st = stars[lv] || 0, kids = [el('b', { text: C.num(lv + 1) })];
+          if (st) {
+            var row = el('span', { class: 'tg-lv__stars' });
+            for (var k = 1; k <= 3; k++) {
+              var ic = C.icon('star', 11);
+              if (k <= st) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+              row.appendChild(ic);
+            }
+            kids.push(row);
+          }
+          var b = el('button', { class: 'tg-lv' + (lv === S.lv ? ' tg-lv--on' : '') + (st ? ' tg-lv--done' : ''), type: 'button',
+            'aria-label': C.t('tgLevel', { n: C.num(lv + 1) }) }, kids);
+          if (lv === S.lv) on = b;
+          b.addEventListener('click', function () { if (m) m.close(); pickLevel(lv); });
+          grid.appendChild(b);
+        })(i);
+      }
+      body.appendChild(grid);
+    });
+    m = C.ui.modal({ title: C.t('tgLevels'), body: [body], actions: [{ label: C.t('cancel') }] });
+    if (on && on.scrollIntoView) setTimeout(function () { on.scrollIntoView({ block: 'center' }); }, 60);
+  }
+  function pickLevel(lv) {
+    if (lv === S.lv && !ended) return;
+    if (ended || !touched()) { startLevel(lv); return; }
+    C.ui.confirm({ title: C.t('tgLevels'), body: C.t('resetWarn'), onOk: function () { startLevel(lv); } });
+  }
+
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('tgRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('1 … 7', C.t('tgKeyPick')), kb('← → ↑ ↓', C.t('tgKeyMove')), kb('R / Space', C.t('tgTurn')), kb('F', C.t('tgFlip')),
+          kb('U / Ctrl+Z', C.t('undo')), kb('H', C.t('hint')), kb('Esc', C.t('tgKeyDrop'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // Tutorial pictures, drawn from the real pieces: the shadow of a square, then pieces on it
+  function tArt(step) {
+    var sq = E.decode(E.LEVELS[0]), s = '<svg viewBox="-1 -0.5 16 6" width="100%" aria-hidden="true"><rect x="-1" y="-0.5" width="16" height="6" rx=".6" fill="#F3E9CF"/>';
+    function poly(i, o, x, y, fill, op) { return '<polygon points="' + pts(i, o, x, y) + '" fill="' + fill + '"' + (op ? ' fill-opacity="' + op + '"' : '') + ' stroke="#10141F" stroke-opacity=".5" stroke-width=".05"/>'; }
+    var ox = -sq.ox + 1, oy = -sq.oy;
+    sq.sol.forEach(function (p, i) { s += poly(i, p[0], p[1] + ox, p[2] + oy, '#10141F', '.3').replace('stroke-opacity=".5"', 'stroke-opacity="0"'); });
+    if (step === 1) {
+      [0, 2, 5].forEach(function (i) { var p = sq.sol[i]; s += poly(i, p[0], p[1] + ox, p[2] + oy, FILL[i]); });
+      s += poly(6, 0, 9, 3, FILL[6]);
+      s += '<path d="M9.2 2.6L6.6 1.6M6.6 1.6l.9-.2M6.6 1.6l.5.7" fill="none" stroke="' + ACCENT + '" stroke-width=".18" stroke-linecap="round"/>';
+    } else if (step === 2) {
+      s += poly(6, 0, 7, 1, FILL[6]) + poly(6, 4, 11, 1, FILL[6]);
+      s += '<path d="M10.1 1.5h.6M10.4 1.2l.3.3-.3.3" fill="none" stroke="' + ACCENT + '" stroke-width=".14" stroke-linecap="round"/>';
+    } else {
+      sq.sol.forEach(function (p, i) { s += poly(i, p[0], p[1] + ox, p[2] + oy, FILL[i]); });
+      s += '<path d="M8 2l1 1 2-2" fill="none" stroke="#2E9E50" stroke-width=".3" stroke-linecap="round" stroke-linejoin="round"/>';
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: tArt(1) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: tArt(2) },
+    { title: C.t('tutTitle3'), text: C.t('tutText3'), art: tArt(3) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after every move and when the app goes away; z is the order the pieces lie in
+  ctx.autosave(function () {
+    if (!S || ended) return { inProgress: false };
+    return { game: S, z: z };
+  });
+  var saved = ctx.loadSave();
+  if (saved && saved.game && E.valid(saved.game)) {
+    S = saved.game; level = S.lv; L = E.level(level);
+    if (Array.isArray(saved.z) && saved.z.length === 7 && saved.z.slice().sort().join() === '0,1,2,3,4,5,6') z = saved.z;
+    resetView(); paint();
+  } else startLevel(level);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) ctx.save(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S) paint(); });
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
