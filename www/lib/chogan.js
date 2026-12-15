@@ -352,6 +352,7 @@
     keepAwake: true,     // keep the screen on while a game is open (#1137)
     seasonal: true,      // menu decorations for Christmas, Yalda, Nowruz, Chinese New Year and Diwali (#1407), Easter, Tirgan, Mid-Autumn and Halloween (#1416)
     dailyBanner: true,   // the Daily Challenge card at the top of the games menu (#1669)
+    slimBar: false,      // a thinner bar on top of the games, for small screens (#1671)
     cardBack: 'carpet',  // carpet | termeh, shared by every card game (#181)
     cardSpeed: 'normal', // slow | normal | fast: the pace of every card game (#425)
     pinned: [],          // game ids pinned to the top of the menu, in pin order (#193)
@@ -1417,6 +1418,12 @@
     var m = state.settings.motion;
     if (m === 'on' || m === 'off') document.documentElement.setAttribute('data-motion', m);
     else document.documentElement.removeAttribute('data-motion');
+  };
+  // #1671: on a small phone the bar above a game takes room the board needs; the player can
+  // trade its title and padding for a few more pixels of board. Off by default.
+  Chogan.applySlimBar = function () {
+    if (state.settings.slimBar === true) document.documentElement.setAttribute('data-slimbar', '');
+    else document.documentElement.removeAttribute('data-slimbar');
   };
   Chogan.setMotion = function (m) {
     state.settings.motion = m;
@@ -6176,6 +6183,7 @@
     if (!Chogan.pageTitle) Chogan.pageTitle = function () { return Chogan.t('appName'); };
     Chogan.applyLang();
     Chogan.applyPattern();
+    Chogan.applySlimBar();
     Chogan.applyColors(); // before applyTheme, which reads the palette's background for the bar
     Chogan.applyTheme();
     Chogan.applyMotion();
