@@ -153,6 +153,10 @@ module.exports = function (T) {
       }
     const need = +(/tot >= (\d+)\) C\.achievements\.unlock\('hm-big'\)/.exec(html) || [])[1];
     ok(need > 0 && need <= best, 'Village elder asks for ' + need + ' points and 12 buildings can score ' + best);
+    // every language's text names the same number (the Persian one uses Persian digits)
+    const bigLine = (core.match(/id: 'hm-big'[^\n]*/) || [''])[0];
+    const faNeed = String(need).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+    ok(bigLine.indexOf('dfa:') > 0 && new RegExp("dfa: '[^']*" + faNeed + "[^']*'").test(bigLine), 'its Persian text names the same score');
     ok(new RegExp('id: \'hm-big\'[^\n]*den: \'Score ' + need + ' or more in Hamlet\'').test(core), 'its English text names the same score');
     ok(/C\.feedback\('clack'\)/.test(html) && /C\.ui\.fly\(/.test(html) && /C\.ui\.burst\(/.test(html) && /reduceMotion\(\)/.test(html),
       'dice clack and tumble in, buildings arrive from the dice (not in reduced motion)');
