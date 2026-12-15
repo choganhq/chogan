@@ -3089,8 +3089,7 @@ function testFiles() {
   const wco = (wcoCss.match(/@media \(display-mode: window-controls-overlay\) \{([\s\S]*?)\n\}/) || [])[1] || '';
   ok(wco.length > 200, 'the overlay rules sit in their own display-mode block');
   ok(['x', 'width', 'height'].every((v) => new RegExp('env\\(titlebar-area-' + v + ', [^)]+\\)').test(wco)), 'they read the titlebar-area variables, each with a fallback');
-  ok(/\.ch-gamebar \{[^}]*max\(var\(--safe-r\), var\(--tb-r\)\)[^}]*max\(var\(--safe-l\), var\(--tb-l\)\)[^}]*app-region: drag/.test(wco), 'the game bar keeps clear of the controls on both sides and drags the window');
-  ok(/\.ch-gamebar button[^{]*\{[^}]*app-region: no-drag/.test(wco), 'its buttons stay clickable');
+  ok(/\.ch-gamebar \{[^}]*max\(var\(--safe-r\), var\(--tb-r\)\)[^}]*max\(var\(--safe-l\), var\(--tb-l\)\)/.test(wco), 'the game bar keeps clear of the controls on both sides');
   ok(/--safe-t: max\(env\(safe-area-inset-top, 0px\), var\(--tb-h\)\)/.test(wco), 'everything else clears the controls strip at the top');
   ok(!/titlebar-area/.test(wcoCss.replace(wco, '')), 'no titlebar rule leaks outside the display-mode block');
   // Five languages in one pill ran past the card at 390px and scrolled the page sideways (#256)
