@@ -59,11 +59,18 @@ namespace Chogan
                     var env = await CoreWebView2Environment.CreateAsync(null, data);
                     await view.EnsureCoreWebView2Async(env);
                 }
-                catch (Exception)
+                catch (WebView2RuntimeNotFoundException)
                 {
-                    // Missing runtime is the one failure a player can fix.
                     if (MessageBox.Show("Chogan needs the Microsoft Edge WebView2 runtime, which is missing.\n\nOpen the download page?", "Chogan", MessageBoxButtons.YesNo) == DialogResult.Yes)
                         Process.Start(new ProcessStartInfo(RuntimeUrl) { UseShellExecute = true });
+                    Close();
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    // Any other failure (a missing DLL, a locked profile folder) used to be reported as
+                    // a missing runtime, which sent a tester to install what was already there.
+                    MessageBox.Show("Chogan could not start its web view.\n\n" + ex.GetType().Name + ": " + ex.Message, "Chogan");
                     Close();
                     return;
                 }
