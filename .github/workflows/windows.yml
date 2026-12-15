@@ -1,7 +1,7 @@
 name: Windows app
 
 # A small WebView2 window around the web app (#1675). Runs on the same tags as the Android
-# release and attaches a zip to the same GitHub Release; manual runs only upload an artifact.
+# release and attaches the exe to the same GitHub Release; manual runs only upload an artifact.
 on:
   push:
     tags:
@@ -45,30 +45,40 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for f in Chogan.exe Microsoft.Web.WebView2.Core.dll Microsoft.Web.WebView2.WinForms.dll; do
-            [ -s "out/$f" ] || { echo "missing $f"; exit 1; }
-          done
-          ls out/WebView2Loader.dll >/dev/null
-          # The loader must be the 64-bit one (x64 exe): check the PE machine type, 0x8664.
+          [ -s out/Chogan.exe ] || { echo "missing Chogan.exe"; exit 1; }
+          # The WebView2 DLLs must be inside the exe, as resources.
           python3 - <<'PY'
+          d = open('out/Chogan.exe', 'rb').read()
+          for n in (b'Microsoft.Web.WebView2.Core.dll', b'Microsoft.Web.WebView2.WinForms.dll', b'WebView2Loader.dll'):
+              assert n in d, n
           import struct
-          d = open('out/WebView2Loader.dll','rb').read()
           m = struct.unpack_from('<H', d, struct.unpack_from('<I', d, 0x3c)[0] + 4)[0]
           assert m == 0x8664, hex(m)
-          e = open('out/Chogan.exe','rb').read()
-          m = struct.unpack_from('<H', e, struct.unpack_from('<I', e, 0x3c)[0] + 4)[0]
-          print('exe machine', hex(m))
+          print('exe size', len(d), 'machine', hex(m))
           PY
 
-      - name: Zip
+      # The exe runs alone, from an empty folder, exactly as a player's download would. The runner
+      # has the WebView2 runtime; the test opens the production web app and waits for it to load.
+      - name: Run it alone from an empty folder
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p pack/Chogan
-          cp out/Chogan.exe out/*.dll pack/Chogan/
-          [ -d out/runtimes ] && cp -r out/runtimes pack/Chogan/ || true
-          ZIP="chogan-windows-${VERSION}.zip"
-          (cd pack && 7z a -tzip "../$ZIP" Chogan >/dev/null)
+          mkdir -p alone
+          cp out/Chogan.exe alone/
+          RESULT="$PWD/selftest.txt"
+          rm -f "$RESULT"
+          (cd alone && ./Chogan.exe --selftest "$(cygpath -w "$RESULT")") &
+          for i in $(seq 1 90); do [ -s "$RESULT" ] && break; sleep 1; done
+          [ -s "$RESULT" ] || { echo "the app wrote no result in 90s"; exit 1; }
+          cat "$RESULT"; echo
+          grep -q '^OK' "$RESULT"
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="chogan-windows-${VERSION}.exe"
+          cp out/Chogan.exe "$ZIP"
           sha256sum "$ZIP" | tee "$ZIP.sha256"
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
 
