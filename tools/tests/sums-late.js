@@ -113,6 +113,15 @@ location.replace('/games/sums/index.html');
         var c = cells()[${keepI}].className;
         return { status: status(), gone: /gone/.test(c), kept: /kept/.test(c), miss: /miss/.test(c), toasts: toasts() };
       })()`;
+      // ring-finished-lines on, instant feedback off: erasing every extra number must not make the game ring the rest
+      const SCRIPT_RING = `(async function () {
+        ${HELPERS}
+        var KEEP = ${JSON.stringify(P.keep)};
+        for (var i = 0; i < 25; i++) { if (!KEEP[i]) { erase(i); await wait(20); } }
+        await wait(150);
+        var ringed = 0; for (var j = 0; j < 25; j++) if (state(j) === 1) ringed++;
+        return { ringed: ringed };
+      })()`;
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sums-late-root-'));
       for (const e of fs.readdirSync(path.join(ROOT, 'www'))) fs.symlinkSync(path.join(ROOT, 'www', e), path.join(root, e));
       let seed = '';
@@ -128,6 +137,10 @@ location.replace('/games/sums/index.html');
           ok(/: 1$/.test(v.afterFull.status) && v.afterFull.miss === 1, 'off: once every number is decided the wrong one is counted and marked (' + JSON.stringify(v.afterFull) + ')');
           ok(/1/.test(v.afterFull.text) && v.afterFull.toasts >= 1, 'off: the judgment says how many were wrong (' + v.afterFull.text + ')');
         }
+        seed = mkSeed({ n: 5, late: true, autoRing: true });
+        const ring = await drive(chrome, srv.address().port, SCRIPT_RING);
+        ok(!ring.error && ring.value, 'Sums played with instant feedback off and auto-ring on' + (ring.error ? ': ' + ring.error : ''));
+        if (ring.value) ok(ring.value.ringed === 0, 'off: auto-ring does not ring the finished lines, it would say the erasures were right (' + ring.value.ringed + ' ringed)');
         seed = mkSeed({ n: 5 });
         const live = await drive(chrome, srv.address().port, SCRIPT_LIVE);
         ok(!live.error && live.value, 'Sums played with the default settings' + (live.error ? ': ' + live.error : ''));
