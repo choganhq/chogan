@@ -20,7 +20,7 @@ location.replace('/games/${G.id}/index.html');
 </script>`;
 
   const measure = () => `(function () {
-    var main = document.querySelector('.ch-gamemain'), b = document.querySelector('${G.board}'), st = document.querySelector('.ch-side');
+    var main = document.querySelector('.ch-gamemain'), b = document.querySelector('${G.board}'), st = document.querySelector('[role="status"]');
     if (!main || !b || !st) return null;
     var mr = main.getBoundingClientRect(), r = b.getBoundingClientRect(), s = st.getBoundingClientRect();
     return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, mt: mr.top, mb: mr.bottom, sTop: s.top, sBottom: s.bottom, beside: s.left >= r.right - 1 || s.right <= r.left + 1,
