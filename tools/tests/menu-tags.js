@@ -17,6 +17,11 @@ module.exports = function (T) {
     ok(find('خودرو') === 'circuit,hillrider,twinlanes', '«خودرو» finds them too');
     const all3 = (q) => ['circuit', 'hillrider', 'twinlanes'].every((id) => find(q).split(',').includes(id));
     ok(['машина', 'voiture', 'coche', '汽车'].every(all3), 'other languages\' words find them as well');
+    // #1694: players look for these games under other words
+    const has = (q, id) => find(q).split(',').includes(id);
+    ok(['labyrinth', 'مارپیچ', 'ماز'].every((q) => has(q, 'maze')), 'labyrinth / مارپیچ / ماز find Maze');
+    ok(['keyboard', 'organ', 'کیبرد', 'ارگ'].every((q) => has(q, 'piano')), 'keyboard / organ / کیبرد / ارگ find Piano');
+    ok(['piano', 'پیانو'].every((q) => has(q, 'tiletunes')), 'piano / پیانو find TileTunes');
     // a tag list is per language, so a missing language would leave its players without it
     const tagged = games.filter((g) => g.tags);
     ok(tagged.length >= 3, 'some games carry tags (' + tagged.length + ')');
