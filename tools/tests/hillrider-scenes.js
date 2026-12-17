@@ -104,7 +104,7 @@ module.exports = function (T) {
     ok(E.look('night', false).pedal === 'rgba(255,255,255,' && E.look('night', true).text === E.look('night', false).text, 'night keeps light digits and pedals in both themes');
 
     // #1498, #1497: sunny stays daylight in a dark theme with a sun and clouds; Greek weather words fit one row
-    ok(/sc === 'sun' \? false : dark\(\)/.test(html) && /function daySky\(/.test(html) && /else if \(S\.scene === 'sun'\) daySky\(/.test(html), 'sunny is always the daylight palette and draws a sun and clouds (#1498)');
+    ok(/sc === 'sun' \? false : dark\(\)/.test(html) && /function daySky\(/.test(html) && /else if \(lookOf\(\) === 'sun'\) daySky\(/.test(html), 'sunny is always the daylight palette and draws a sun and clouds (#1498)');
     ok(/scSun: 'Ήλιος', scSnow: 'Χιόνι', scRain: 'Βροχή', scNight: 'Νύχτα'/.test(html), 'the Greek weather words are the short ones (#1497)');
 
     const ms = Date.now() - t0;
