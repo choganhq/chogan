@@ -68,7 +68,7 @@ module.exports = function (T) {
       // shown clocks: maze, minesweeper, nonogram, sudoku, trio, mahjong. The rest repeat a held
       // button (eightball, gorillas, snooker, tanks) or restart a dropped frame loop.
       eightball: 1, gorillas: 1, mahjong: 1, maze: 1, minesweeper: 1, nonogram: 1, pachisi: 1, snooker: 1,
-      starraid: 1, sudoku: 1, mathdoku: 1, tanks: 1, trio: 1, wayout: 1, wordfall: 1, wrigglers: 1
+      starraid: 1, sudoku: 1, mathdoku: 1, tanks: 1, trio: 1, wayout: 1, wordfall: 1, wrigglers: 1, yut: 1
     };
     const PERF = {
       // shown: tower-defence's countdown to the next wave. The rest are animation, bot and input times.
@@ -77,7 +77,7 @@ module.exports = function (T) {
       fourrow: 2, freecell: 4, go: 1, gomoku: 1, gorillas: 6, hillside: 2, honeycomb: 6, klondike: 1,
       lander: 2, ludo: 4, morris: 3, nonogram: 3, pachinko: 4, pachisi: 4, pegfall: 1, petals: 3, pushout: 3,
       reversi: 2, snooker: 3, spider: 1, spinner: 1, starraid: 3, storekeeper: 3, tanks: 6,
-      tiletunes: 3, 'tower-defence': 7, towerup: 4, wordfall: 1, wrigglers: 2
+      tiletunes: 3, 'tower-defence': 7, towerup: 4, wordfall: 1, wrigglers: 2, yut: 4
     };
     // A frame or timeout loop can show a clock too, so the places a time is formatted are counted
     // as well: a new one is either a result (add it here) or a clock (also run it below).
