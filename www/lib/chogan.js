@@ -106,8 +106,9 @@
   // Weather of a daily road (#1704): sun, rain, snow or night, worked out from the date alone,
   // so every player gets the same one and the scores stay comparable. It starts on
   // WEATHER_FROM: a day before it keeps its sunny road, because a score already saved for
-  // that day was driven in the sun and a replay must not be a different road.
-  var WEATHER_FROM = '2026-12-21';
+  // that day was driven in the sun and a replay must not be a different road. A Saturday, the
+  // day a league season starts, so no season mixes sunny and weather days.
+  var WEATHER_FROM = '2026-12-26';
   Chogan.WEATHER_FROM = WEATHER_FROM;
   Chogan.dailyWeather = function (gameId, date) {
     var key = typeof date === 'string' ? date : dateKey(date);
