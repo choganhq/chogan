@@ -11,7 +11,7 @@ module.exports = function (T) {
 
   // Opponent level named easy/medium/hard; numeric levels (1 easy, 2 middle, 3 hard) apart.
   // motorush keeps its level as prefs.diff.
-  const WORD = ['airhockey', 'apiary', 'backgammon', 'battleship', 'bowling', 'carrom', 'chain', 'checkers',
+  const WORD = ['aadupuli', 'airhockey', 'apiary', 'backgammon', 'battleship', 'bowling', 'carrom', 'chain', 'checkers',
     'circuit', 'corners', 'corridor', 'crazyeights', 'darts', 'dicelands', 'dominoes', 'dots', 'durak',
     'eightball', 'football', 'fourfold', 'fourrow', 'ginrummy', 'go', 'gomoku', 'gorillas', 'hex',
     'hillrider', 'hillside', 'hnefatafl', 'hokm', 'hues', 'koikoi', 'latrunculi', 'linkup', 'ludo', 'mancala', 'morris', 'motorush', 'pachisi',
