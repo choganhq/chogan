@@ -10,6 +10,20 @@
   var NS = 'chogan';
   var APP = 'app';
 
+  /* #1525: under Samsung DeX the Android app drew every canvas with too few pixels (it looked
+     smaller and blurrier than Chrome in the same window). Games read devicePixelRatio to size
+     their canvas backing, so on Android a ratio below 2 is reported as 2: a little more fill
+     work on a 1x screen, never a blurry board. Real ratios of 2 or more are left alone. */
+  function raiseDensity(win, ua, min) {
+    try {
+      var real = win.devicePixelRatio;
+      if (!/Android/.test(ua || '') || !(real > 0) || real >= min) return false;
+      Object.defineProperty(win, 'devicePixelRatio', { configurable: true, get: function () { return min; } });
+      return true;
+    } catch (e) { return false; }
+  }
+  raiseDensity(global, global.navigator && global.navigator.userAgent, 2);
+
   /* ======================================================= ابزار کوچک */
 
   function el(tag, props, kids) {
@@ -2609,6 +2623,9 @@
     { id: 'xq-win', icon: 'crown' },
     { id: 'xq-fast', icon: 'bolt' },
     { id: 'xq-clean', icon: 'sparkle' },
+    { id: 'jn-win', icon: 'medal' },
+    { id: 'jn-hard', icon: 'crown' },
+    { id: 'jn-count', icon: 'star' },
     { id: 'pet-hundred', icon: 'star' },
     { id: 'md-win', icon: 'grid' },
     { id: 'md-expert', icon: 'brain' },
@@ -2668,7 +2685,7 @@
     bd: 'blockdrop', gk: 'gomoku', go: 'go', wo: 'wayout', bj: 'blackjack', eb: 'eightball', sn: 'snooker',
     gl: 'gridlock', cr: 'chain', lu: 'ludo', sl: 'snakes', dr: 'darts', bw: 'bowling', sp: 'sliding',
     jg: 'jigsaw', ck: 'checkers', kl: 'klondike', ce: 'crazyeights', gr: 'ginrummy', sh: 'shelem',
-    spi: 'spider', pr: 'pairs', gor: 'gorillas', hop: 'hop', tnk: 'tanks', xq: 'xiangqi', pp: 'pingpong',
+    spi: 'spider', pr: 'pairs', gor: 'gorillas', hop: 'hop', tnk: 'tanks', xq: 'xiangqi', jn: 'janggi', pp: 'pingpong',
     air: 'airhockey', smn: 'simon', lit: 'lights', cor: 'corridor', lnk: 'linkup', sum: 'sums',
     tw: 'towerup', dom: 'dominoes', ws: 'watersort', fb: 'football', wg: 'wrigglers', tri: 'trio',
     fr: 'fourrow', pk: 'peak', tr: 'territories', pw: 'pipes', db: 'doubles', sk: 'storekeeper',
