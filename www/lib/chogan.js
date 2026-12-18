@@ -2310,6 +2310,16 @@
     { id: 'lu-win', icon: 'medal' },
     { id: 'lu-hard', icon: 'brain' },
     { id: 'lu-hunter', icon: 'bolt' },
+    { id: 'pa-win', icon: 'medal' },
+    { id: 'pa-hard', icon: 'brain' },
+    { id: 'pa-hunter', icon: 'bolt' },
+    { id: 'yu-win', icon: 'medal' },
+    { id: 'yu-hard', icon: 'brain' },
+    { id: 'yu-hunter', icon: 'bolt' },
+    { id: 'lm-win', icon: 'medal' },
+    { id: 'lm-gems', icon: 'gem' },
+    { id: 'lm-stars3', icon: 'star' },
+    { id: 'lm-journey', icon: 'crown' },
     { id: 'sl-win', icon: 'medal' },
     { id: 'sl-ladder', icon: 'star' },
     { id: 'sl-snake', icon: 'flame' },
@@ -2626,6 +2636,9 @@
     { id: 'jn-win', icon: 'medal' },
     { id: 'jn-hard', icon: 'crown' },
     { id: 'jn-count', icon: 'star' },
+    { id: 'st-win', icon: 'medal' },
+    { id: 'st-hard', icon: 'crown' },
+    { id: 'st-promote', icon: 'star' },
     { id: 'pet-hundred', icon: 'star' },
     { id: 'md-win', icon: 'grid' },
     { id: 'md-expert', icon: 'brain' },
@@ -2671,7 +2684,11 @@
     { id: 'hnf-win', icon: 'medal' },
     { id: 'hnf-escape', icon: 'flag' },
     { id: 'hnf-king', icon: 'shield' },
-    { id: 'hnf-hard', icon: 'crown' }
+    { id: 'hnf-hard', icon: 'crown' },
+    { id: 'adp-win', icon: 'medal' },
+    { id: 'adp-hard', icon: 'crown' },
+    { id: 'adp-goats', icon: 'shield' },
+    { id: 'adp-tigers', icon: 'flag' }
   ];
 
   // The game an award belongs to, by its id's prefix; null is an award for the whole
@@ -2690,7 +2707,7 @@
     tw: 'towerup', dom: 'dominoes', ws: 'watersort', fb: 'football', wg: 'wrigglers', tri: 'trio',
     fr: 'fourrow', pk: 'peak', tr: 'territories', pw: 'pipes', db: 'doubles', sk: 'storekeeper',
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
-    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl',
+    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', st: 'sittuyin',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };

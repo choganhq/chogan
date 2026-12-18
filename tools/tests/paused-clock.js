@@ -30,7 +30,7 @@ module.exports = function (T) {
     // the wall clock; the paused clock under them would take the pause off twice.
     const OWN = ['blockdrop', 'bridges', 'crazyeights', 'durak', 'freecell', 'ginrummy', 'gridlock', 'hues',
       'jigsaw', 'janggi', 'klondike', 'koikoi', 'maze', 'minesweeper', 'nainjaune', 'pairs', 'peak', 'petals',
-      'quilt', 'shogi', 'sliding', 'speed', 'spider', 'sudoku', 'mathdoku', 'wayout', 'wordfall', 'xiangqi'];
+      'quilt', 'shogi', 'sittuyin', 'sliding', 'speed', 'spider', 'sudoku', 'mathdoku', 'wayout', 'wordfall', 'xiangqi'];
     // Every place a game reads the wall clock, counted. A search for clock-like names let a new
     // `var t0 = Date.now()` clock through, and so did a pause hook that never stopped the shown
     // countdown (#1382). Play time uses C.now(). A new read that is not play time (a bot's
@@ -41,7 +41,7 @@ module.exports = function (T) {
       fourrow: 2, freecell: 6, ginrummy: 7, gridlock: 10, hillside: 2, hop: 2, hues: 7, jigsaw: 6, janggi: 6,
       klondike: 6, koikoi: 6, maze: 2, minesweeper: 7, motorush: 5, muncher: 1, nainjaune: 7,
       nonogram: 2, numberdrop: 2, pairs: 7, peak: 6, petals: 5, piano: 6, pipes: 2, quilt: 3, senet: 2,
-      shogi: 8, sliding: 7, speed: 6, spider: 6, sudoku: 4, mathdoku: 3, tanks: 1, ur: 2, wayout: 14, wordfall: 3,
+      shogi: 8, sittuyin: 7, sliding: 7, speed: 6, spider: 6, sudoku: 4, mathdoku: 3, tanks: 1, ur: 2, wayout: 14, wordfall: 3,
       xiangqi: 6
     };
     const games = T.games();
@@ -67,24 +67,24 @@ module.exports = function (T) {
     const TICKERS = {
       // shown clocks: maze, minesweeper, nonogram, sudoku, trio, mahjong. The rest repeat a held
       // button (eightball, gorillas, snooker, tanks) or restart a dropped frame loop.
-      eightball: 1, gorillas: 1, mahjong: 1, maze: 1, minesweeper: 1, nonogram: 1, snooker: 1,
-      starraid: 1, sudoku: 1, mathdoku: 1, tanks: 1, trio: 1, wayout: 1, wordfall: 1, wrigglers: 1
+      eightball: 1, gorillas: 1, mahjong: 1, maze: 1, minesweeper: 1, nonogram: 1, pachisi: 1, snooker: 1,
+      starraid: 1, sudoku: 1, mathdoku: 1, tanks: 1, trio: 1, wayout: 1, wordfall: 1, wrigglers: 1, yut: 1
     };
     const PERF = {
       // shown: tower-defence's countdown to the next wave. The rest are animation, bot and input times.
       airhockey: 2, apiary: 2, backgammon: 2, battleship: 2, blockdrop: 11, bowling: 2, breakout: 5,
       carrom: 2, chain: 4, checkers: 2, claw: 3, darts: 5, dicelands: 4, eightball: 3, football: 5,
       fourrow: 2, freecell: 4, go: 1, gomoku: 1, gorillas: 6, hillside: 2, honeycomb: 6, klondike: 1,
-      lander: 2, ludo: 4, morris: 3, nonogram: 3, pachinko: 4, pegfall: 1, petals: 3, pushout: 3,
+      lander: 2, ludo: 4, morris: 3, nonogram: 3, pachinko: 4, pachisi: 4, pegfall: 1, petals: 3, pushout: 3,
       reversi: 2, snooker: 3, spider: 1, spinner: 1, starraid: 3, storekeeper: 3, tanks: 6,
-      tiletunes: 3, 'tower-defence': 7, towerup: 4, wordfall: 1, wrigglers: 2
+      tiletunes: 3, 'tower-defence': 7, towerup: 4, wordfall: 1, wrigglers: 2, yut: 4
     };
     // A frame or timeout loop can show a clock too, so the places a time is formatted are counted
     // as well: a new one is either a result (add it here) or a clock (also run it below).
     const TIMES = {
       blockdrop: 5, bridges: 3, dominoes: 1, freecell: 2, gridlock: 2, hillrider: 1, janggi: 1, jigsaw: 4,
       klondike: 2, lights: 1, mahjong: 4, maze: 3, minesweeper: 7, nonogram: 5, pairs: 1,
-      pipes: 1, shogi: 1, sliding: 2, spider: 2, storekeeper: 1, sudoku: 4, mathdoku: 4, sums: 1,
+      pipes: 1, shogi: 1, sittuyin: 1, sliding: 2, spider: 2, storekeeper: 1, sudoku: 4, mathdoku: 4, sums: 1,
       territories: 1, trio: 5, watersort: 1, wayout: 5, xiangqi: 1, pyramid: 1, wordsearch: 2, gemrows: 1,
       // crossword: the finish card and its share text, no running clock
       crossword: 2
