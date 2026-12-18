@@ -5970,6 +5970,7 @@
         }, [Chogan.icon(o.icon, 22)]);
         var onClick = o.icon === 'help' ? asReading(o.onClick) : o.onClick;
         b.addEventListener('click', function () { Chogan.feedback('tap'); onClick(b); });
+        if (o.icon === 'help') helpButton = b;
         bar.appendChild(b);
         return b;
       },
@@ -6720,6 +6721,27 @@
     if (/^[a-z]$/i.test(key)) return key.toLowerCase() === letter;
     return !!e && e.code === 'Key' + letter.toUpperCase();
   };
+
+  // #1715: «?» (also the Persian «؟») and F1 open the game's help once, from here, so no game
+  // copies it. The game bar's help button is the one thing every game already has; the key
+  // clicks it. A window already open keeps the key (Escape closes it), and typing in a field
+  // is left alone, or a «?» in a name box would pop the rules up.
+  var helpButton = null;
+  Chogan.helpKey = function (e) {
+    if (!e || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return false;
+    var f1 = e.key === 'F1';
+    if (!f1 && e.key !== '?' && e.key !== '\u061F') return false;
+    // the browser's own help page must never open over a game
+    if (f1) e.preventDefault();
+    if (e.repeat) return false;
+    var t = e.target;
+    if (!f1 && t && t.nodeType === 1 && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return false;
+    if (!helpButton || !helpButton.isConnected || document.querySelector('.ch-scrim')) return false;
+    e.preventDefault();
+    helpButton.click();
+    return true;
+  };
+  document.addEventListener('keydown', function (e) { Chogan.helpKey(e); });
 
   Chogan.undoKey = function (e) {
     if (!e || e.altKey) return false;
