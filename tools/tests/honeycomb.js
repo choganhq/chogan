@@ -269,7 +269,7 @@ module.exports = function (T) {
     ok(!!gm && gm.cat === 'puzzle' && gm.people === 1 && gm.daily === undefined && list.filter((g) => g.id === 'honeycomb').length === 1, 'Honeycomb is listed once as a one-player puzzle with a daily game');
     ok(!!gm && LOCALE_CODES.every((l) => gm.name[l] && gm.summary[l] && html.indexOf(l + ": '" + gm.name[l] + "'") > 0), 'its name and summary exist in every language, and the page uses the same names');
     // Yoté (#1711) is brown too; its own test holds it apart from the games of its category
-    const others = list.filter((g) => g.id !== 'honeycomb' && g.id !== 'yote');
+    const others = list.filter((g) => g.id !== 'yote' && g.id !== 'honeycomb');
     ok(!!gm && LOCALE_CODES.every((l) => others.every((g) => g.name[l].toLowerCase() !== gm.name[l].toLowerCase())), 'no other game has the same name in any language');
     const icon = fs.readFileSync(path.join(ROOT, 'www/games/honeycomb/icon.svg'), 'utf8');
     ok(!!gm && icon.indexOf('<rect width="96" height="96" rx="22" fill="' + gm.soft + '"/>') >= 0, 'the icon sits on the game\'s soft tint');
