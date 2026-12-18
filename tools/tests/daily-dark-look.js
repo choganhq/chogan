@@ -18,7 +18,8 @@ module.exports = function (T) {
     // the ride itself: the real scene stays sunny, so no night fade, no short view, no extra gap
     const day = M.fromSeed(1698, true, 'medium', 'sunny');
     ok(day.scene === 'sunny' && M.SCENES[day.scene].view === 0 && M.SCENES[day.scene].react === 0 && M.SCENES[day.scene].grip === 1, 'the daily ride keeps the sunny scene: full view, no extra gap, full grip');
-    ok(JSON.stringify(M.snapshot(M.fromSeed(1698, true, 'medium', 'night'))) === JSON.stringify(M.snapshot(day)), 'the daily road is the same whatever scene is asked for');
+    // since #1704 the daily's real scene is the day's weather; a sunny day is what the dark look repaints
+    ok(M.fromSeed(1698, true, 'medium', 'night').scene === 'night', 'a daily ride with night weather really is night');
     // Hillrider
     ok(H.lookScene('sun', true, true) === 'night', 'Hillrider daily on the dark theme is painted as night');
     ok(H.lookScene('sun', true, false) === 'sun', 'Hillrider daily on the light theme stays sunny');
