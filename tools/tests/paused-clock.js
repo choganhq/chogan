@@ -29,7 +29,7 @@ module.exports = function (T) {
     // These shift their start (or stop their ticker) inside their own onPause/onResume, so they keep
     // the wall clock; the paused clock under them would take the pause off twice.
     const OWN = ['blockdrop', 'bridges', 'crazyeights', 'durak', 'freecell', 'ginrummy', 'gridlock', 'hues',
-      'jigsaw', 'klondike', 'koikoi', 'maze', 'minesweeper', 'nainjaune', 'pairs', 'peak', 'petals',
+      'jigsaw', 'janggi', 'klondike', 'koikoi', 'maze', 'minesweeper', 'nainjaune', 'pairs', 'peak', 'petals',
       'quilt', 'shogi', 'sliding', 'speed', 'spider', 'sudoku', 'mathdoku', 'wayout', 'wordfall', 'xiangqi'];
     // Every place a game reads the wall clock, counted. A search for clock-like names let a new
     // `var t0 = Date.now()` clock through, and so did a pause hook that never stopped the shown
@@ -38,7 +38,7 @@ module.exports = function (T) {
     // here only after checking that no shown clock runs while the game is paused.
     const WALL = {
       apiary: 2, blockdrop: 4, bridges: 4, chess: 3, corners: 3, crazyeights: 7, durak: 6, fourfold: 2,
-      fourrow: 2, freecell: 6, ginrummy: 7, gridlock: 10, hillside: 2, hop: 2, hues: 7, jigsaw: 6,
+      fourrow: 2, freecell: 6, ginrummy: 7, gridlock: 10, hillside: 2, hop: 2, hues: 7, jigsaw: 6, janggi: 6,
       klondike: 6, koikoi: 6, maze: 2, minesweeper: 7, motorush: 5, muncher: 1, nainjaune: 7,
       nonogram: 2, numberdrop: 2, pairs: 7, peak: 6, petals: 5, piano: 6, pipes: 2, quilt: 3, senet: 2,
       shogi: 8, sliding: 7, speed: 6, spider: 6, sudoku: 4, mathdoku: 3, tanks: 1, ur: 2, wayout: 14, wordfall: 3,
@@ -82,7 +82,7 @@ module.exports = function (T) {
     // A frame or timeout loop can show a clock too, so the places a time is formatted are counted
     // as well: a new one is either a result (add it here) or a clock (also run it below).
     const TIMES = {
-      blockdrop: 5, bridges: 3, dominoes: 1, freecell: 2, gridlock: 2, hillrider: 1, jigsaw: 4,
+      blockdrop: 5, bridges: 3, dominoes: 1, freecell: 2, gridlock: 2, hillrider: 1, janggi: 1, jigsaw: 4,
       klondike: 2, lights: 1, mahjong: 4, maze: 3, minesweeper: 7, nonogram: 5, pairs: 1,
       pipes: 1, shogi: 1, sliding: 2, spider: 2, storekeeper: 1, sudoku: 4, mathdoku: 4, sums: 1,
       territories: 1, trio: 5, watersort: 1, wayout: 5, xiangqi: 1, pyramid: 1, wordsearch: 2, gemrows: 1,
