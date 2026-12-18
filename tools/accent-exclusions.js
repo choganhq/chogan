@@ -1,0 +1,37 @@
+'use strict';
+// Per-game accent guards, moved out of tools/test.js (#1726): that file sat at its
+// 1,000,000-byte cap, so every new game's "ΔE >= 15 from every other game" check blocked
+// on size. A new game adds ONE entry here and calls accentGuard() from its test group.
+//
+// Key: the game under test. Value: the ids left out of the comparison (always the game
+// itself; the last one is the game itself). Gorillas and Peak also skip Lantern, whose
+// accent they were drawn beside.
+// tools/tests/petals.js and quilt.js read this table (ACCENT_GUARDS) to learn which games
+// ask ΔE 15 of every accent, so a game listed here counts as one guard line for them.
+const ACCENT_EXCLUDE = {
+  snakes: ['snakes'], sliding: ['sliding'], checkers: ['checkers'], jigsaw: ['jigsaw'],
+  darts: ['darts'], bowling: ['bowling'], ginrummy: ['ginrummy'], spider: ['spider'],
+  pairs: ['pairs'], gorillas: ['lantern', 'gorillas'], hop: ['hop'], football: ['football'],
+  fourrow: ['fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['xiangqi'],
+  shelem: ['shelem'],
+};
+
+// The ids the guard lines name, in the shape the readers used to parse out of the source.
+const ACCENT_GUARDS = Object.values(ACCENT_EXCLUDE).map((ids) => ids[ids.length - 1]);
+
+// opts.minOthers: the comparison must cover more games than this (football).
+// opts.html: the page source; the listed accent must match the one it draws with.
+function accentGuard(ok, games, gm, dE, lum, key, opts) {
+  opts = opts || {};
+  const skip = ACCENT_EXCLUDE[key];
+  if (!skip) throw new Error('no accent exclusion listed for ' + key);
+  const others = games.filter((g) => !skip.includes(g.id));
+  const near = others.map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
+  const html = opts.html;
+  const matches = html === undefined || html.indexOf("accent: '" + gm.color + "'") > 0;
+  ok((opts.minOthers === undefined || others.length > opts.minOthers) && near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5 && matches,
+    'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ')' +
+    (html === undefined ? ' and keeps white text at 4.5:1' : ', keeps white text at 4.5:1 and matches the page'));
+}
+
+module.exports = { ACCENT_EXCLUDE, ACCENT_GUARDS, accentGuard };

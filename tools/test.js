@@ -12,6 +12,7 @@ const crypto = require('crypto');
 const os = require('os');
 const { spawnSync, spawn } = require('child_process');
 const { Worker, isMainThread, workerData } = require('worker_threads');
+const { accentGuard } = require('./accent-exclusions');
 
 const ROOT = path.join(__dirname, '..');
 // One test run at a time on a machine (#1375)
@@ -6534,8 +6535,7 @@ function testSnakes() {
   };
   const dE = (a, b) => { const A = lab(a), B = lab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const near = games.filter((g) => g.id !== 'snakes').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'snakes');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
   ok(['sl-win', 'sl-ladder', 'sl-snake'].every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0), 'the three Snakes and Ladders awards exist and are unlocked');
   ok(/ctx\.autosave\(/.test(html) && /ctx\.tutorialIfNew\(TUT\)/.test(html) && /G\.roll = v;\s*\/\/[^\n]*\n[^\n]*\n\s*save\(\);/.test(html), 'the game autosaves, also the moment the die lands, and shows its tutorial once');
@@ -6669,8 +6669,7 @@ function testSliding() {
   };
   const dE = (a, b) => { const A = lab(a), B = lab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const nearest = games.filter((x) => x.id !== 'sliding').map((x) => [x.id, dE(x.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(nearest[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + nearest[0] + ', ' + nearest[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'sliding');
   const core = awardCore();
   ok(['sp-win', 'sp-five', 'sp-tidy'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Sliding Puzzle awards exist in every language and are unlocked');
   ok(/C\.daily\('sliding', daily\)\.rng/.test(html) && /newGame\(E\.DAILY_SIZE, dailyDate\)/.test(html) && /C\.stats\.daily\('sliding', S\.daily/.test(html), 'the daily tray comes from the day\'s seed and its moves are recorded');
@@ -6857,8 +6856,7 @@ function testCheckers() {
   };
   const dE = (a, b) => { const A = lab(a), Bb = lab(b); return Math.hypot(A[0] - Bb[0], A[1] - Bb[1], A[2] - Bb[2]); };
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const near = games.filter((g) => g.id !== 'checkers').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'checkers');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
   ok(['ck-win', 'ck-hard', 'ck-clean'].every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0), 'the three checkers awards exist and are unlocked');
   ok(/class: 'ck-wrap ch-split'/.test(html) && /class: 'ch-fit'/.test(html) && /cv\.width !== px \|\| cv\.height !== px/.test(html), 'the board fills the screen with the core layout (#359) and checks both canvas sides');
@@ -7068,8 +7066,7 @@ function testJigsaw() {
   };
   const dE = (a, b) => { const A = lab(a), B = lab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const nearest = games.filter((x) => x.id !== 'jigsaw').map((x) => [x.id, dE(x.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(nearest[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + nearest[0] + ', ' + nearest[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'jigsaw');
   const core = awardCore();
   ok(['jg-win', 'jg-48', 'jg-clean'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Jigsaw awards exist in every language and are unlocked');
   ok(/C\.daily\('jigsaw', daily\)/.test(html) && /newGame\(E\.DAILY_COUNT, dailyDate\)/.test(html) && /C\.stats\.daily\('jigsaw', S\.daily/.test(html), 'the daily picture and cut come from the day\'s seed and the time is recorded');
@@ -7351,8 +7348,7 @@ function testDarts() {
   };
   const dE = (a, b) => { const A = lab(a), B = lab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const near = games.filter((g) => g.id !== 'darts').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'darts');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
   ok(['dr-win', 'dr-hard', 'dt-180'].every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0), 'the three darts awards exist and are unlocked');
   // The reporter asked for real sounds: a whoosh on the throw and a thud on the board, from the core
@@ -7463,8 +7459,7 @@ function testBowling() {
   };
   const dE = (a, b) => { const A = lab(a), B = lab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const nearest = games.filter((x) => x.id !== 'bowling').map((x) => [x.id, dE(x.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(nearest[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + nearest[0] + ', ' + nearest[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'bowling');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
   ok(['bw-win', 'bw-hard', 'bw-turkey'].every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0), 'the three bowling awards exist and are unlocked');
   // The reporter asked for the sound of the ball rolling and of the pins
@@ -9739,8 +9734,7 @@ function testGinRummy() {
   };
   const dE = (a, b) => { const A = lab(a), B = lab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
   const lum = (x) => rgb(x).map((v) => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
-  const near = games.filter((g) => g.id !== 'ginrummy').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'ginrummy');
   const core = awardCore();
   ok(['gr-win', 'gr-gin', 'gr-under'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Gin Rummy awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 12000, 'the Gin Rummy tests finish in under 12 s (' + (Date.now() - t0) + ' ms)');
@@ -10247,8 +10241,7 @@ function testSpider() {
   };
   const dE = (a, b) => { const P = lab(a), Q = lab(b); return Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]); };
   const lum = (x) => rgb(x).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const near = games.filter((g) => g.id !== 'spider').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'spider');
   const core = awardCore();
   ok(['spi-win', 'spi-two', 'spi-four'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Spider awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 15000, 'the Spider tests finish in under 15 s (' + (Date.now() - t0) + ' ms)');
@@ -10356,8 +10349,7 @@ function testPairs() {
   };
   const dE = (p, q) => { const P = lab(p), Q = lab(q); return Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]); };
   const lum = (h) => rgb(h).map(lin).reduce((acc, c, i) => acc + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const near = games.filter((g) => g.id !== 'pairs').map((g) => [g.id, dE(g.color, gm.color)]).sort((p, q) => p[1] - q[1])[0];
-  ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'pairs');
   // the pictures sit on an ivory face in both themes: each keeps 3:1 against it
   const face = lum('#EFE6D6');
   const weak = cols.filter((c) => (face + 0.05) / (lum(c) + 0.05) < 3);
@@ -10593,8 +10585,7 @@ function testGorillas() {
   };
   const dE = (p, q) => { const P = lab(p), Q = lab(q); return Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]); };
   const lum = (h) => rgb(h).map(lin).reduce((acc, c, i) => acc + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const near = games.filter((g) => g.id !== 'lantern' && g.id !== 'gorillas').map((g) => [g.id, dE(g.color, gm.color)]).sort((p, q) => p[1] - q[1])[0];
-  ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'gorillas');
   const core = awardCore();
   ok(['gor-win', 'gor-hard', 'gor-sharp'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Gorillas awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 15000, 'the Gorillas tests finish in under 15 s (' + (Date.now() - t0) + ' ms)');
@@ -10704,8 +10695,7 @@ function testHop() {
   };
   const dE = (p, q) => { const P = lab(p), Q = lab(q); return Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]); };
   const lum = (h) => rgb(h).map(lin).reduce((acc, c, i) => acc + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const near = games.filter((g) => g.id !== 'hop').map((g) => [g.id, dE(g.color, gm.color)]).sort((p, q) => p[1] - q[1])[0];
-  ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'hop');
   const core = awardCore();
   ok(['hop-500', 'hop-2k', 'hop-summit'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Hop awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 10000, 'the Hop tests finish in under 10 s (' + (Date.now() - t0) + ' ms)');
@@ -11445,9 +11435,7 @@ function testFootball() {
   };
   const dE = (a, b) => { const A = lab(a), B = lab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const others = games.filter((x) => x.id !== 'football').map((x) => [x.id, x.color]);
-  const near = others.map(([id, c]) => [id, dE(c, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(others.length > 40 && near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'football', { minOthers: 40 });
   ok(/C\.daily\('football', G\.daily \+ '\|t' \+ G\.M\.turns\)\.rng/.test(html) && /level: daily \? 'medium' : o\.level/.test(html) && /winTo: daily \? 3 : o\.winTo/.test(html), 'the daily match is against the medium bot, to three goals, its dice seeded by the day and the turn');
   const core = awardCore();
   const ids = ['fb-win', 'fb-hard', 'fb-shut'];
@@ -11754,8 +11742,7 @@ function testFourrow() {
   };
   const dE = (a, b) => { const P = lab(a), Q = lab(b); return Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]); };
   const lum = (x) => rgb(x).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const near = games.filter((g) => g.id !== 'fourrow').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5 && html.indexOf("accent: '" + gm.color + "'") > 0, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + '), keeps white text at 4.5:1 and matches the page');
+  accentGuard(ok, games, gm, dE, lum, 'fourrow', { html: html });
   const icon = fs.readFileSync(path.join(ROOT, 'www/games/fourrow/icon.svg'), 'utf8');
   ok(new RegExp('^<svg[^>]*>\\s*<rect width="96" height="96" rx="22" fill="' + gm.soft + '"/>').test(icon.trim()), 'the icon starts on the soft tint of games.json');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
@@ -11879,8 +11866,7 @@ function testPeak() {
   };
   const dE = (a, b) => { const A = lab(a), B = lab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
   const lum = (x) => rgb(x).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const near = games.filter((g) => g.id !== 'lantern' && g.id !== 'peak').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5 && html.indexOf("accent: '" + gm.color + "'") > 0, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + '), keeps white text at 4.5:1 and matches the page');
+  accentGuard(ok, games, gm, dE, lum, 'peak', { html: html });
   const icon = fs.readFileSync(path.join(ROOT, 'www/games/peak/icon.svg'), 'utf8');
   ok(new RegExp('^<svg[^>]*>\\s*<rect width="96" height="96" rx="22" fill="' + gm.soft + '"/>').test(icon.trim()), 'the icon starts on the soft tint of games.json');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
@@ -12302,8 +12288,7 @@ function testTanks() {
   };
   const dE = (p, q) => { const P = lab(p), Q = lab(q); return Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]); };
   const lum = (x) => rgb(x).map(lin).reduce((acc, c, i) => acc + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const nearest = games.filter((g) => g.id !== 'tanks').map((g) => [g.id, dE(g.color, gm.color)]).sort((p, q) => p[1] - q[1])[0];
-  ok(nearest[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + nearest[0] + ', ' + nearest[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'tanks');
   const core = awardCore();
   ok(['tnk-win', 'tnk-hard', 'tnk-big'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Tanks awards exist in every language and are unlocked');
   // #510: the field is drawn left to right in every language, so the step buttons must not follow RTL
@@ -12476,8 +12461,7 @@ function testXiangqi() {
   };
   const dE = (a, b) => { const P = lab(a), Q = lab(b); return Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]); };
   const lum = (x) => rgb(x).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const near = games.filter((g) => g.id !== 'xiangqi').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'xiangqi');
   ok(/name: \{ fa: 'شطرنج چینی', en: 'Chinese chess', zh: '中国象棋', de: 'Chinesisches Schach', es: 'Ajedrez chino', pl: 'Szachy chińskie', fr: 'Échecs chinois', ar: 'الشطرنج الصيني', hi: 'चीनी शतरंज', ru: 'Китайские шахматы', pt: 'Xadrez Chinês', it: 'Scacchi cinesi', el: 'Κινέζικο σκάκι', ca: 'Escacs xinesos' \}/.test(html), 'the names match games.json in every language');
   ok(/newGame\(\{ daily: dailyDate, level: 2, mode: 'ai' \}\)/.test(html) && /C\.stats\.daily\('xiangqi', S\.daily/.test(html), 'the daily game uses the same deterministic AI for everyone');
   ok(/kb\('U \/ Ctrl\+Z'/.test(html) && /if \(C\.undoKey\(e\)\) \{ undo\(\);/.test(html), 'the undo key is labelled and handled');
@@ -12588,8 +12572,7 @@ function testShelem() {
   };
   const dE = (a, b) => { const A = lab(a), Q = lab(b); return Math.hypot(A[0] - Q[0], A[1] - Q[1], A[2] - Q[2]); };
   const lum = (x) => rgb(x).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  const near = games.filter((g) => g.id !== 'shelem').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-  ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + ') and keeps white text at 4.5:1');
+  accentGuard(ok, games, gm, dE, lum, 'shelem');
   const core = awardCore();
   ok(['sh-win', 'sh-hard', 'sh-shelem'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Shelem awards exist in every language and are unlocked');
   ok(Date.now() - t0 < 12000, 'the Shelem tests finish in under 12 s (' + (Date.now() - t0) + ' ms)');
