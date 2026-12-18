@@ -102,9 +102,15 @@ location.replace('/games/sums/index.html');
         out.afterUndo = { st: state(K), status: status() };
         erase(K); await wait(150);                       // wrong again, and left in place
         for (var i = 0; i < 25; i++) { if (i === K) continue; if (KEEP[i]) keep(i); else erase(i); await wait(20); }
-        await wait(100);
+        await wait(400);                                 // past the 160ms colour transition
         var t = document.querySelector('.ch-toasts');
-        out.afterFull = { status: status(), miss: document.querySelectorAll('.su-cell--miss').length, toasts: toasts(), text: t ? t.textContent : '' };
+        var mc = document.querySelector('.su-cell--miss'), ns = mc ? getComputedStyle(mc) : null, ps = mc ? getComputedStyle(mc, '::after') : null, bs = mc ? getComputedStyle(mc, '::before') : null;
+        var ok0 = document.querySelector('.su-cell--kept:not(.su-cell--miss)');
+        out.afterFull = { status: status(), miss: document.querySelectorAll('.su-cell--miss').length, toasts: toasts(), text: t ? t.textContent : '',
+          // #1707: a corrected cell keeps the ring and digit colours of any kept cell and carries a red dot
+          ringSame: !!(ps && ok0) && ps.borderTopColor === getComputedStyle(ok0, '::after').borderTopColor,
+          digitSame: !!(ns && ok0) && ns.color === getComputedStyle(ok0).color,
+          dot: !!bs && bs.content !== 'none' && bs.backgroundColor !== 'rgba(0, 0, 0, 0)' && bs.backgroundColor !== getComputedStyle(ok0, '::before').backgroundColor };
         return out;
       })()`;
       const SCRIPT_LIVE = `(async function () {
@@ -135,6 +141,8 @@ location.replace('/games/sums/index.html');
           ok(v.afterWrong.st === 2 && /: 0$/.test(v.afterWrong.status) && v.afterWrong.toasts === 0, 'off: a wrong removal is accepted silently, no mistake, no toast (' + JSON.stringify(v.afterWrong) + ')');
           ok(v.afterUndo.st === 0 && /: 0$/.test(v.afterUndo.status), 'off: tapping it again takes it back (' + JSON.stringify(v.afterUndo) + ')');
           ok(/: 1$/.test(v.afterFull.status) && v.afterFull.miss === 1, 'off: once every number is decided the wrong one is counted and marked (' + JSON.stringify(v.afterFull) + ')');
+          ok(v.afterFull.ringSame && v.afterFull.digitSame, 'a corrected cell keeps the normal ring and digit colours, not red (#1707) ' + v.afterFull.dbg);
+          ok(v.afterFull.dot, 'a corrected cell carries a coloured corner dot that other kept cells lack (#1707)');
           ok(/1/.test(v.afterFull.text) && v.afterFull.toasts >= 1, 'off: the judgment says how many were wrong (' + v.afterFull.text + ')');
         }
         seed = mkSeed({ n: 5, late: true, autoRing: true });
