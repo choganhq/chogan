@@ -141,7 +141,7 @@ location.replace('/games/sums/index.html');
           ok(v.afterWrong.st === 2 && /: 0$/.test(v.afterWrong.status) && v.afterWrong.toasts === 0, 'off: a wrong removal is accepted silently, no mistake, no toast (' + JSON.stringify(v.afterWrong) + ')');
           ok(v.afterUndo.st === 0 && /: 0$/.test(v.afterUndo.status), 'off: tapping it again takes it back (' + JSON.stringify(v.afterUndo) + ')');
           ok(/: 1$/.test(v.afterFull.status) && v.afterFull.miss === 1, 'off: once every number is decided the wrong one is counted and marked (' + JSON.stringify(v.afterFull) + ')');
-          ok(v.afterFull.ringSame && v.afterFull.digitSame, 'a corrected cell keeps the normal ring and digit colours, not red (#1707) ' + v.afterFull.dbg);
+          ok(v.afterFull.ringSame && v.afterFull.digitSame, 'a corrected cell keeps the normal ring and digit colours, not red (#1707)');
           ok(v.afterFull.dot, 'a corrected cell carries a coloured corner dot that other kept cells lack (#1707)');
           ok(/1/.test(v.afterFull.text) && v.afterFull.toasts >= 1, 'off: the judgment says how many were wrong (' + v.afterFull.text + ')');
         }
