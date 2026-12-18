@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>فانوس — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .lm-wrap > .ch-fit { --fit-ar: 1; }
+  .ch-fit > .lm-box { width: 100%; height: 100%; position: relative; }
+  /* a canvas is a replaced element: without its own width and height it keeps the
+     backing-store size times the pixel ratio (#919) */
+  .lm-box canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block;
+    touch-action: none; direction: ltr; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .lm-box canvas:focus-visible { outline: 3px solid var(--game, var(--c-accent)); outline-offset: 2px; border-radius: var(--r-md); }
+  .lm-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .lm-side { align-items: center; }
+  .lm-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); font-variant-numeric: tabular-nums;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--s-4); }
+  .lm-status > span { white-space: nowrap; }
+  .lm-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); direction: ltr; }
+  .lm-lv { flex-direction: column; gap: 0; min-height: 56px; padding: 0 2px; line-height: 1.15; }
+  .lm-lv small { font-size: .7rem; letter-spacing: 1px; }
+  .lm-opt { display: flex; flex-direction: column; gap: var(--s-2); align-items: center; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function LanternEngineFactory() {
+  'use strict';
+
+  // 15 hand-ordered levels grow from 5×5 to 12×12; a level is always rebuilt from its
+  // number, so a save holds only where the player stands, never the maze.
+  var LEVELS = 15, GEMS = 3, LIGHT = [1, 2, 3], PAR_K = 2.0;
+  var N = 1, E = 2, S = 4, W = 8, DIRS = [N, E, S, W];
+
+  function opp(d) { return d === N ? S : d === E ? W : d === S ? N : E; }
+  function nb(n, i, d) {
+    var r = Math.floor(i / n) + (d === N ? -1 : d === S ? 1 : 0), c = i % n + (d === W ? -1 : d === E ? 1 : 0);
+    return r < 0 || c < 0 || r >= n || c >= n ? -1 : r * n + c;
+  }
+  function sizeOf(lvl) { return 5 + Math.floor(lvl / 2); }
+  function seedOf(lvl) { return 4101 + lvl * 977; }
+
+  // A growing tree reaches every cell, so the maze can never be sealed.
+  function carve(n, rnd) {
+    var NN = n * n, m = new Array(NN).fill(0), seen = new Array(NN).fill(false), active = [0];
+    seen[0] = true;
+    while (active.length) {
+      var k = rnd() < 0.65 ? active.length - 1 : Math.floor(rnd() * active.length), c = active[k], opts = [];
+      for (var q = 0; q < 4; q++) { var j = nb(n, c, DIRS[q]); if (j >= 0 && !seen[j]) opts.push(DIRS[q]); }
+      if (!opts.length) { active.splice(k, 1); continue; }
+      var d = opts[Math.floor(rnd() * opts.length)], t = nb(n, c, d);
+      m[c] |= d; m[t] |= opp(d); seen[t] = true; active.push(t);
+    }
+    return m;
+  }
+  // A tree has no loops, so the lantern would only ever meet dead ends. Knocking out a few
+  // walls gives circuits: getting lost in the dark becomes possible, which is the point.
+  function braid(m, n, rnd) {
+    var walls = [];
+    for (var i = 0; i < n * n; i++) {
+      if (i % n < n - 1 && !(m[i] & E)) walls.push([i, E]);
+      if (Math.floor(i / n) < n - 1 && !(m[i] & S)) walls.push([i, S]);
+    }
+    for (var a = walls.length - 1; a > 0; a--) { var b = Math.floor(rnd() * (a + 1)), t = walls[a]; walls[a] = walls[b]; walls[b] = t; }
+    var cut = Math.min(walls.length, Math.floor(n * n * 0.08));
+    for (var w = 0; w < cut; w++) { var p = walls[w], o = nb(n, p[0], p[1]); m[p[0]] |= p[1]; m[o] |= opp(p[1]); }
+  }
+  // distances over open sides; limit stops the search early (-1 = not reached)
+  function bfs(m, n, from, limit) {
+    var d = new Array(n * n).fill(-1), q = [from], h = 0;
+    d[from] = 0;
+    while (h < q.length) {
+      var c = q[h++];
+      if (limit !== undefined && d[c] >= limit) continue;
+      for (var k = 0; k < 4; k++) {
+        if (!(m[c] & DIRS[k])) continue;
+        var j = nb(n, c, DIRS[k]);
+        if (j >= 0 && d[j] < 0) { d[j] = d[c] + 1; q.push(j); }
+      }
+    }
+    return d;
+  }
+  function deadEnd(m, i) { var b = m[i]; return b > 0 && (b & (b - 1)) === 0; }
+  function perms(a) {
+    if (a.length <= 1) return [a];
+    var out = [];
+    a.forEach(function (x, i) { perms(a.slice(0, i).concat(a.slice(i + 1))).forEach(function (r) { out.push([x].concat(r)); }); });
+    return out;
+  }
+
+  // The exit is the cell farthest from the start; the key and the gems sit in dead ends,
+  // each as far as it can be from everything already placed, so none hides next to the door.
+  function generate(n, rnd) {
+    var m = carve(n, rnd); braid(m, n, rnd);
+    var d0 = bfs(m, n, 0), exit = 0;
+    for (var i = 1; i < n * n; i++) if (d0[i] > d0[exit]) exit = i;
+    var dx = bfs(m, n, exit), taken = [0, exit], maps = [d0, dx];
+    function place() {
+      var pool = [], all = [];
+      for (var c = 0; c < n * n; c++) {
+        if (taken.indexOf(c) >= 0) continue;
+        all.push(c); if (deadEnd(m, c)) pool.push(c);
+      }
+      if (!pool.length) pool = all;
+      var best = pool[0], bs = -1;
+      pool.forEach(function (c) {
+        var s = Math.min.apply(null, maps.map(function (mp) { return mp[c]; }));
+        if (s > bs) { bs = s; best = c; }
+      });
+      taken.push(best); maps.push(bfs(m, n, best));
+      return best;
+    }
+    var key = place(), gems = [place(), place(), place()];
+    var pts = [key].concat(gems), D = {};
+    D[0] = d0; D[key] = maps[2]; gems.forEach(function (g, k) { D[g] = maps[3 + k]; });
+    var par = Infinity;
+    perms(pts).forEach(function (p) {
+      var len = d0[p[0]];
+      for (var s = 1; s < p.length; s++) len += D[p[s - 1]][p[s]];
+      len += dx[p[p.length - 1]];
+      if (len < par) par = len;
+    });
+    return { n: n, m: m, exit: exit, key: key, gems: gems, par: par, base: d0[key] + dx[key] };
+  }
+  function level(lvl, rng) { return generate(sizeOf(lvl), rng(seedOf(lvl))); }
+
+  // The lantern lights the cells within `L` steps along open passages: light does not pass
+  // through a wall. Lit cells join `seen`, which the page may draw dimly as remembered.
+  function see(M, st, L) {
+    var d = bfs(M.m, M.n, st.pos, L);
+    for (var i = 0; i < d.length; i++) if (d[i] >= 0) st.seen[i] = 1;
+    return d;
+  }
+  function start(M, L) {
+    var st = { pos: 0, steps: 0, key: false, got: [], seen: new Array(M.n * M.n).fill(0) };
+    see(M, st, L);
+    return st;
+  }
+  // One step to a neighbouring cell through an open side. The door only opens for a player
+  // carrying the key; stepping on it without one is a step like any other.
+  function walk(M, st, c, L) {
+    var ok = false;
+    for (var k = 0; k < 4; k++) if ((M.m[st.pos] & DIRS[k]) && nb(M.n, st.pos, DIRS[k]) === c) ok = true;
+    if (!ok) return { ok: false };
+    st.pos = c; st.steps++;
+    var ev = { ok: true, key: false, gem: -1, locked: false, win: false };
+    if (c === M.key && !st.key) { st.key = true; ev.key = true; }
+    if (M.gems.indexOf(c) >= 0 && st.got.indexOf(c) < 0) { st.got.push(c); ev.gem = c; }
+    if (c === M.exit) { if (st.key) ev.win = true; else ev.locked = true; }
+    see(M, st, L);
+    return ev;
+  }
+  // the cells to walk, over cells the player knows, to reach `to`; null when there is no such way
+  function route(M, known, from, to) {
+    if (from === to) return [];
+    var prev = new Array(M.n * M.n).fill(-2), q = [from], h = 0;
+    prev[from] = -1;
+    while (h < q.length) {
+      var c = q[h++];
+      if (c === to) break;
+      for (var k = 0; k < 4; k++) {
+        if (!(M.m[c] & DIRS[k])) continue;
+        var j = nb(M.n, c, DIRS[k]);
+        if (j >= 0 && prev[j] === -2 && known[j]) { prev[j] = c; q.push(j); }
+      }
+    }
+    if (prev[to] === -2) return null;
+    var path = [];
+    for (var x = to; x !== from; x = prev[x]) path.unshift(x);
+    return path;
+  }
+  // 1 star for the way out, 2 with every gem, 3 with every gem on a route not much longer
+  // than the best possible one (exploring in the dark always costs some detours)
+  function stars(gotCount, steps, par) {
+    var s = 1;
+    if (gotCount >= GEMS) { s = 2; if (steps <= Math.ceil(par * PAR_K)) s = 3; }
+    return s;
+  }
+  function validState(o, M, lvl) {
+    var NN = M.n * M.n;
+    if (!o || typeof o !== 'object' || o.lvl !== lvl) return false;
+    if (!Number.isInteger(o.pos) || o.pos < 0 || o.pos >= NN || !Number.isInteger(o.steps) || o.steps < 0) return false;
+    if (typeof o.key !== 'boolean' || !Array.isArray(o.got) || !Array.isArray(o.seen) || o.seen.length !== NN) return false;
+    if (!o.seen.every(function (v) { return v === 0 || v === 1; }) || o.seen[o.pos] !== 1) return false;
+    if (!o.got.every(function (g, i) { return M.gems.indexOf(g) >= 0 && o.got.indexOf(g) === i && o.seen[g] === 1; })) return false;
+    if (o.key && o.seen[M.key] !== 1) return false;
+    return !(o.pos === M.exit && o.key);   // a finished level is never saved
+  }
+  function validProg(p) {
+    return !!p && typeof p === 'object' && Array.isArray(p.best) && p.best.length === LEVELS &&
+      p.best.every(function (v) { return Number.isInteger(v) && v >= 0 && v <= 3; });
+  }
+  function freshProg() { return { best: new Array(LEVELS).fill(0) }; }
+  // stars never go down, and the next level opens with the first star of this one
+  function progress(p, lvl, st) {
+    var out = { best: p.best.slice() };
+    out.best[lvl] = Math.max(out.best[lvl], st);
+    return out;
+  }
+  function unlocked(p) {
+    var i = 0;
+    while (i < LEVELS - 1 && p.best[i] > 0) i++;
+    return i;
+  }
+  function allCleared(p) { return p.best.every(function (v) { return v > 0; }); }
+
+  return {
+    LEVELS: LEVELS, GEMS: GEMS, LIGHT: LIGHT, PAR_K: PAR_K, N: N, E: E, S: S, W: W, DIRS: DIRS,
+    sizeOf: sizeOf, seedOf: seedOf, nb: nb, bfs: bfs, generate: generate, level: level, see: see, start: start,
+    walk: walk, route: route, stars: stars, validState: validState, validProg: validProg, freshProg: freshProg,
+    progress: progress, unlocked: unlocked, allCleared: allCleared
+  };
+}
+/* ==== ENGINE END ==== */
+if (typeof module !== 'undefined') module.exports = LanternEngineFactory;
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = LanternEngineFactory();
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'lantern',
+    name: { fa: 'فانوس', en: 'Lantern Maze', zh: '灯笼迷宫', de: 'Laternenlabyrinth', es: 'Laberinto del farol', pl: 'Labirynt z latarnią', fr: 'Labyrinthe à lanterne', ar: 'متاهة الفانوس', hi: 'लालटेन भूलभुलैया', ru: 'Лабиринт с фонарём', pt: 'Labirinto da lanterna', it: 'Labirinto con lanterna', el: 'Λαβύρινθος με φανάρι', ca: 'Laberint del fanal' },
+    accent: '#805C40',
+    mood: 'menu',
+    strings: {
+      fa: {
+        lmBoard: 'هزارتوی فانوس',
+        lmLevelN: 'مرحله‌ی {n}',
+        lmGems: 'گوهرها',
+        lmKeyYes: 'کلید پیدا شد',
+        lmKeyNo: 'کلید را پیدا کن',
+        lmSteps: 'قدم',
+        lmLevels: 'مرحله‌ها',
+        lmLight: 'نور فانوس',
+        lmLightS: 'کم',
+        lmLightM: 'معمولی',
+        lmLightL: 'زیاد',
+        lmRemember: 'یادآوری جاهای روشن‌شده',
+        lmSolved: 'راه بیرون را پیدا کردی!',
+        lmLocked: 'در قفل است. اول کلید را پیدا کن.',
+        lmJourney: 'همه‌ی مرحله‌ها روشن شد. سفر تمام شد!',
+        lmStarsN: '{n} ستاره از ۳',
+        lmKbMove: 'یک خانه حرکت',
+        lmKbLevels: 'انتخاب مرحله',
+        lmRestart: 'شروع دوباره‌ی مرحله',
+        lmRules: 'فانوس را در هزارتوی تاریک ببر و در خروج را پیدا کن. در قفل است: اول کلید را بردار. گوهرها اختیاری‌اند؛ با جمع کردن هر سه ستاره‌ی دوم و با راه کوتاه ستاره‌ی سوم را می‌گیری. با کشیدن انگشت راه برو، روی جایی که قبلاً دیده‌ای بزن تا تا آنجا بروی، یا از کلیدهای جهت استفاده کن. فقط خانه‌های نزدیک فانوس روشن‌اند و هزارتو جاهایی را که رفته‌ای یادش می‌ماند. پیشرفتت ذخیره می‌شود.',
+        lmTutTitle1: 'در تاریکی راه برو',
+        lmTutText1: 'با کشیدن انگشت فانوس را حرکت بده. فقط خانه‌های نزدیک آن روشن‌اند.',
+        lmTutTitle2: 'کلید را پیدا کن',
+        lmTutText2: 'در خروج قفل است. بگرد تا کلید را پیدا کنی، بعد سراغ در برو.',
+        lmTutTitle3: 'گوهر برای ستاره',
+        lmTutText3: 'هر سه گوهر را جمع کن تا ستاره‌ی دوم را بگیری، و با راه کوتاه ستاره‌ی سوم را.',
+        lmUp: 'بالا',
+        lmDown: 'پایین',
+        lmLeft: 'چپ',
+        lmRight: 'راست',
+        lmShort: 'راه کوتاه',
+        lmLevelLocked: 'اول مرحله‌های قبلی را تمام کن.'
+      },
+      en: {
+        lmBoard: 'Lantern maze',
+        lmLevelN: 'Level {n}',
+        lmGems: 'Gems',
+        lmKeyYes: 'Key found',
+        lmKeyNo: 'Find the key',
+        lmSteps: 'Steps',
+        lmLevels: 'Levels',
+        lmLight: 'Lantern light',
+        lmLightS: 'Small',
+        lmLightM: 'Normal',
+        lmLightL: 'Wide',
+        lmRemember: 'Remember lit places',
+        lmSolved: 'You found the way out!',
+        lmLocked: 'The door is locked. Find the key first.',
+        lmJourney: 'Every level is lit. The journey is complete!',
+        lmStarsN: '{n} of 3 stars',
+        lmKbMove: 'Move one cell',
+        lmKbLevels: 'Choose a level',
+        lmRestart: 'Restart the level',
+        lmRules: 'Carry your lantern through the dark maze and find the exit door. It is locked: pick up the key first. Gems are optional: collect all three for a second star, and take a short route for a third. Swipe or drag to walk, tap a place you have already seen to walk there, or use the arrow keys. Only the cells near the lantern are lit, and the maze remembers where you have been. Your progress is saved.',
+        lmTutTitle1: 'Walk in the dark',
+        lmTutText1: 'Drag or swipe to move the lantern. Only the cells close to it are lit.',
+        lmTutTitle2: 'Find the key',
+        lmTutText2: 'The exit door is locked. Explore until you find the key, then head for the door.',
+        lmTutTitle3: 'Gems for stars',
+        lmTutText3: 'Collect all three gems for a second star, and keep the route short for a third.',
+        lmUp: 'Up',
+        lmDown: 'Down',
+        lmLeft: 'Left',
+        lmRight: 'Right',
+        lmShort: 'Short route',
+        lmLevelLocked: 'Clear the earlier levels first.'
+      },
+      zh: {
+        lmBoard: '灯笼迷宫',
+        lmLevelN: '第 {n} 关',
+        lmGems: '宝石',
+        lmKeyYes: '已找到钥匙',
+        lmKeyNo: '找到钥匙',
+        lmSteps: '步数',
+        lmLevels: '关卡',
+        lmLight: '灯笼亮度',
+        lmLightS: '小',
+        lmLightM: '普通',
+        lmLightL: '大',
+        lmRemember: '记住照亮过的地方',
+        lmSolved: '你找到了出路！',
+        lmLocked: '门锁着。先找到钥匙。',
+        lmJourney: '所有关卡都亮了。旅程完成！',
+        lmStarsN: '{n} / 3 星',
+        lmKbMove: '移动一格',
+        lmKbLevels: '选择关卡',
+        lmRestart: '重玩本关',
+        lmRules: '提着灯笼穿过黑暗的迷宫，找到出口的门。门是锁着的：先拿到钥匙。宝石是可选的：集齐三颗得第二颗星，走出较短的路线得第三颗星。滑动或拖动来行走，点按已经看过的地方可以走过去，也可以用方向键。只有灯笼附近的格子是亮的，迷宫会记住你走过的地方。进度会自动保存。',
+        lmTutTitle1: '在黑暗中前行',
+        lmTutText1: '拖动或滑动来移动灯笼。只有靠近它的格子是亮的。',
+        lmTutTitle2: '找到钥匙',
+        lmTutText2: '出口的门锁着。四处探索，找到钥匙后再去开门。',
+        lmTutTitle3: '宝石换星星',
+        lmTutText3: '集齐三颗宝石得第二颗星，路线够短得第三颗星。',
+        lmUp: '上',
+        lmDown: '下',
+        lmLeft: '左',
+        lmRight: '右',
+        lmShort: '短路线',
+        lmLevelLocked: '请先通关前面的关卡。'
+      },
+      de: {
+        lmBoard: 'Laternenlabyrinth',
+        lmLevelN: 'Stufe {n}',
+        lmGems: 'Edelsteine',
+        lmKeyYes: 'Schlüssel gefunden',
+        lmKeyNo: 'Finde den Schlüssel',
+        lmSteps: 'Schritte',
+        lmLevels: 'Stufen',
+        lmLight: 'Laternenlicht',
+        lmLightS: 'Klein',
+        lmLightM: 'Normal',
+        lmLightL: 'Weit',
+        lmRemember: 'Beleuchtete Orte merken',
+        lmSolved: 'Du hast den Ausgang gefunden!',
+        lmLocked: 'Die Tür ist verschlossen. Such zuerst den Schlüssel.',
+        lmJourney: 'Jede Stufe ist erleuchtet. Die Reise ist geschafft!',
+        lmStarsN: '{n} von 3 Sternen',
+        lmKbMove: 'Ein Feld weiter',
+        lmKbLevels: 'Stufe wählen',
+        lmRestart: 'Stufe neu starten',
+        lmRules: 'Trag deine Laterne durch das dunkle Labyrinth und finde die Ausgangstür. Sie ist verschlossen: Nimm zuerst den Schlüssel. Edelsteine sind freiwillig: Mit allen dreien gibt es den zweiten Stern, mit einem kurzen Weg den dritten. Wisch oder zieh, um zu gehen, tippe auf einen schon gesehenen Ort, um hinzugehen, oder nutze die Pfeiltasten. Nur die Felder nahe der Laterne sind hell, und das Labyrinth merkt sich, wo du warst. Dein Fortschritt wird gespeichert.',
+        lmTutTitle1: 'Im Dunkeln gehen',
+        lmTutText1: 'Zieh oder wisch, um die Laterne zu bewegen. Nur die Felder in ihrer Nähe sind hell.',
+        lmTutTitle2: 'Finde den Schlüssel',
+        lmTutText2: 'Die Ausgangstür ist verschlossen. Erkunde, bis du den Schlüssel findest, und geh dann zur Tür.',
+        lmTutTitle3: 'Edelsteine für Sterne',
+        lmTutText3: 'Sammle alle drei Edelsteine für den zweiten Stern und halte den Weg kurz für den dritten.',
+        lmUp: 'Hoch',
+        lmDown: 'Runter',
+        lmLeft: 'Links',
+        lmRight: 'Rechts',
+        lmShort: 'Kurzer Weg',
+        lmLevelLocked: 'Schließe zuerst die früheren Stufen ab.'
+      },
+      es: {
+        lmBoard: 'Laberinto del farol',
+        lmLevelN: 'Nivel {n}',
+        lmGems: 'Gemas',
+        lmKeyYes: 'Llave encontrada',
+        lmKeyNo: 'Encuentra la llave',
+        lmSteps: 'Pasos',
+        lmLevels: 'Niveles',
+        lmLight: 'Luz del farol',
+        lmLightS: 'Pequeña',
+        lmLightM: 'Normal',
+        lmLightL: 'Amplia',
+        lmRemember: 'Recordar lugares iluminados',
+        lmSolved: '¡Encontraste la salida!',
+        lmLocked: 'La puerta está cerrada. Primero encuentra la llave.',
+        lmJourney: 'Todos los niveles están iluminados. ¡El viaje ha terminado!',
+        lmStarsN: '{n} de 3 estrellas',
+        lmKbMove: 'Mover una casilla',
+        lmKbLevels: 'Elegir nivel',
+        lmRestart: 'Reiniciar el nivel',
+        lmRules: 'Lleva tu farol por el laberinto oscuro y encuentra la puerta de salida. Está cerrada: coge antes la llave. Las gemas son opcionales: con las tres consigues la segunda estrella, y con una ruta corta la tercera. Desliza o arrastra para caminar, toca un lugar que ya has visto para ir hasta él, o usa las flechas. Solo se ven las casillas cercanas al farol y el laberinto recuerda por dónde has pasado. Tu progreso se guarda.',
+        lmTutTitle1: 'Camina en la oscuridad',
+        lmTutText1: 'Arrastra o desliza para mover el farol. Solo se ven las casillas cercanas.',
+        lmTutTitle2: 'Encuentra la llave',
+        lmTutText2: 'La puerta de salida está cerrada. Explora hasta hallar la llave y ve a la puerta.',
+        lmTutTitle3: 'Gemas por estrellas',
+        lmTutText3: 'Reúne las tres gemas para la segunda estrella y mantén la ruta corta para la tercera.',
+        lmUp: 'Arriba',
+        lmDown: 'Abajo',
+        lmLeft: 'Izquierda',
+        lmRight: 'Derecha',
+        lmShort: 'Ruta corta',
+        lmLevelLocked: 'Completa antes los niveles anteriores.'
+      },
+      pl: {
+        lmBoard: 'Labirynt z latarnią',
+        lmLevelN: 'Poziom {n}',
+        lmGems: 'Klejnoty',
+        lmKeyYes: 'Klucz znaleziony',
+        lmKeyNo: 'Znajdź klucz',
+        lmSteps: 'Kroki',
+        lmLevels: 'Poziomy',
+        lmLight: 'Światło latarni',
+        lmLightS: 'Małe',
+        lmLightM: 'Normalne',
+        lmLightL: 'Szerokie',
+        lmRemember: 'Zapamiętuj oświetlone miejsca',
+        lmSolved: 'Znalazłeś wyjście!',
+        lmLocked: 'Drzwi są zamknięte. Najpierw znajdź klucz.',
+        lmJourney: 'Każdy poziom jest oświetlony. Podróż skończona!',
+        lmStarsN: '{n} z 3 gwiazdek',
+        lmKbMove: 'Ruch o jedno pole',
+        lmKbLevels: 'Wybierz poziom',
+        lmRestart: 'Zacznij poziom od nowa',
+        lmRules: 'Poprowadź latarnię przez ciemny labirynt i znajdź drzwi wyjścia. Są zamknięte: najpierw weź klucz. Klejnoty są dodatkowe: wszystkie trzy dają drugą gwiazdkę, a krótka trasa trzecią. Przesuń lub przeciągnij, by iść, stuknij miejsce, które już widziałeś, by tam dojść, albo użyj strzałek. Oświetlone są tylko pola przy latarni, a labirynt pamięta, gdzie byłeś. Postęp jest zapisywany.',
+        lmTutTitle1: 'Idź w ciemności',
+        lmTutText1: 'Przeciągnij lub przesuń, by poruszyć latarnię. Oświetlone są tylko pobliskie pola.',
+        lmTutTitle2: 'Znajdź klucz',
+        lmTutText2: 'Drzwi wyjścia są zamknięte. Szukaj, aż znajdziesz klucz, i idź do drzwi.',
+        lmTutTitle3: 'Klejnoty za gwiazdki',
+        lmTutText3: 'Zbierz wszystkie trzy klejnoty na drugą gwiazdkę i trzymaj krótką trasę na trzecią.',
+        lmUp: 'W górę',
+        lmDown: 'W dół',
+        lmLeft: 'W lewo',
+        lmRight: 'W prawo',
+        lmShort: 'Krótka trasa',
+        lmLevelLocked: 'Najpierw ukończ wcześniejsze poziomy.'
+      },
+      fr: {
+        lmBoard: 'Labyrinthe à lanterne',
+        lmLevelN: 'Niveau {n}',
+        lmGems: 'Gemmes',
+        lmKeyYes: 'Clé trouvée',
+        lmKeyNo: 'Trouve la clé',
+        lmSteps: 'Pas',
+        lmLevels: 'Niveaux',
+        lmLight: 'Lumière de la lanterne',
+        lmLightS: 'Petite',
+        lmLightM: 'Normale',
+        lmLightL: 'Large',
+        lmRemember: 'Retenir les lieux éclairés',
+        lmSolved: 'Tu as trouvé la sortie !',
+        lmLocked: 'La porte est verrouillée. Trouve d’abord la clé.',
+        lmJourney: 'Tous les niveaux sont éclairés. Le voyage est terminé !',
+        lmStarsN: '{n} étoiles sur 3',
+        lmKbMove: 'Avancer d’une case',
+        lmKbLevels: 'Choisir un niveau',
+        lmRestart: 'Recommencer le niveau',
+        lmRules: 'Porte ta lanterne dans le labyrinthe sombre et trouve la porte de sortie. Elle est verrouillée : prends d’abord la clé. Les gemmes sont facultatives : les trois donnent la deuxième étoile, et un trajet court la troisième. Glisse ou fais glisser pour marcher, touche un endroit déjà vu pour t’y rendre, ou utilise les flèches. Seules les cases proches de la lanterne sont éclairées, et le labyrinthe se souvient d’où tu es passé. Ta progression est enregistrée.',
+        lmTutTitle1: 'Marche dans le noir',
+        lmTutText1: 'Fais glisser pour déplacer la lanterne. Seules les cases proches sont éclairées.',
+        lmTutTitle2: 'Trouve la clé',
+        lmTutText2: 'La porte de sortie est verrouillée. Explore jusqu’à trouver la clé, puis va à la porte.',
+        lmTutTitle3: 'Des gemmes pour des étoiles',
+        lmTutText3: 'Ramasse les trois gemmes pour la deuxième étoile et garde un trajet court pour la troisième.',
+        lmUp: 'Haut',
+        lmDown: 'Bas',
+        lmLeft: 'Gauche',
+        lmRight: 'Droite',
+        lmShort: 'Trajet court',
+        lmLevelLocked: 'Termine d’abord les niveaux précédents.'
+      },
+      ar: {
+        lmBoard: 'متاهة الفانوس',
+        lmLevelN: 'المرحلة {n}',
+        lmGems: 'الجواهر',
+        lmKeyYes: 'وُجد المفتاح',
+        lmKeyNo: 'ابحث عن المفتاح',
+        lmSteps: 'الخطوات',
+        lmLevels: 'المراحل',
+        lmLight: 'ضوء الفانوس',
+        lmLightS: 'صغير',
+        lmLightM: 'عادي',
+        lmLightL: 'واسع',
+        lmRemember: 'تذكّر الأماكن المضاءة',
+        lmSolved: 'وجدت طريق الخروج!',
+        lmLocked: 'الباب مقفل. ابحث عن المفتاح أولًا.',
+        lmJourney: 'أضيئت كل المراحل. اكتملت الرحلة!',
+        lmStarsN: '{n} من 3 نجوم',
+        lmKbMove: 'تحرّك خانة واحدة',
+        lmKbLevels: 'اختر مرحلة',
+        lmRestart: 'أعد المرحلة',
+        lmRules: 'احمل فانوسك عبر المتاهة المظلمة وابحث عن باب الخروج. إنه مقفل: التقط المفتاح أولًا. الجواهر اختيارية: بجمع الثلاث تنال النجمة الثانية، وبطريق قصير تنال الثالثة. اسحب بإصبعك لتمشي، أو المس مكانًا رأيته من قبل لتذهب إليه، أو استخدم مفاتيح الأسهم. الخانات القريبة من الفانوس فقط مضاءة، والمتاهة تتذكر أين مررت. يُحفظ تقدمك.',
+        lmTutTitle1: 'امشِ في الظلام',
+        lmTutText1: 'اسحب لتحريك الفانوس. الخانات القريبة منه فقط مضاءة.',
+        lmTutTitle2: 'ابحث عن المفتاح',
+        lmTutText2: 'باب الخروج مقفل. استكشف حتى تجد المفتاح ثم اذهب إلى الباب.',
+        lmTutTitle3: 'جواهر مقابل نجوم',
+        lmTutText3: 'اجمع الجواهر الثلاث للنجمة الثانية، واجعل الطريق قصيرًا للنجمة الثالثة.',
+        lmUp: 'أعلى',
+        lmDown: 'أسفل',
+        lmLeft: 'يسار',
+        lmRight: 'يمين',
+        lmShort: 'طريق قصير',
+        lmLevelLocked: 'أنهِ المراحل السابقة أولًا.'
+      },
+      hi: {
+        lmBoard: 'लालटेन भूलभुलैया',
+        lmLevelN: 'स्तर {n}',
+        lmGems: 'रत्न',
+        lmKeyYes: 'चाबी मिल गई',
+        lmKeyNo: 'चाबी ढूँढें',
+        lmSteps: 'कदम',
+        lmLevels: 'स्तर',
+        lmLight: 'लालटेन की रोशनी',
+        lmLightS: 'छोटी',
+        lmLightM: 'सामान्य',
+        lmLightL: 'चौड़ी',
+        lmRemember: 'रोशन जगहें याद रखें',
+        lmSolved: 'आपने बाहर का रास्ता ढूँढ लिया!',
+        lmLocked: 'दरवाज़ा बंद है। पहले चाबी ढूँढें।',
+        lmJourney: 'हर स्तर रोशन हो गया। यात्रा पूरी हुई!',
+        lmStarsN: '3 में से {n} सितारे',
+        lmKbMove: 'एक खाना चलें',
+        lmKbLevels: 'स्तर चुनें',
+        lmRestart: 'स्तर फिर से शुरू करें',
+        lmRules: 'अपनी लालटेन लेकर अँधेरी भूलभुलैया में जाएँ और निकास का दरवाज़ा ढूँढें। वह बंद है: पहले चाबी उठाएँ। रत्न वैकल्पिक हैं: तीनों जमा करने पर दूसरा सितारा मिलता है और छोटा रास्ता लेने पर तीसरा। चलने के लिए उँगली फिराएँ या खींचें, देखी हुई जगह पर टैप करके वहाँ जाएँ, या तीर कुंजियाँ दबाएँ। सिर्फ़ लालटेन के पास के खाने रोशन होते हैं, और भूलभुलैया याद रखती है कि आप कहाँ गए। आपकी प्रगति सहेजी जाती है।',
+        lmTutTitle1: 'अँधेरे में चलें',
+        lmTutText1: 'लालटेन को हिलाने के लिए उँगली खींचें। उसके पास के खाने ही रोशन हैं।',
+        lmTutTitle2: 'चाबी ढूँढें',
+        lmTutText2: 'निकास का दरवाज़ा बंद है। चाबी मिलने तक खोजें, फिर दरवाज़े तक जाएँ।',
+        lmTutTitle3: 'सितारों के लिए रत्न',
+        lmTutText3: 'दूसरे सितारे के लिए तीनों रत्न जमा करें और तीसरे के लिए रास्ता छोटा रखें।',
+        lmUp: 'ऊपर',
+        lmDown: 'नीचे',
+        lmLeft: 'बाएँ',
+        lmRight: 'दाएँ',
+        lmShort: 'छोटा रास्ता',
+        lmLevelLocked: 'पहले पिछले स्तर पूरे करें।'
+      },
+      ru: {
+        lmBoard: 'Лабиринт с фонарём',
+        lmLevelN: 'Уровень {n}',
+        lmGems: 'Самоцветы',
+        lmKeyYes: 'Ключ найден',
+        lmKeyNo: 'Найди ключ',
+        lmSteps: 'Шаги',
+        lmLevels: 'Уровни',
+        lmLight: 'Свет фонаря',
+        lmLightS: 'Малый',
+        lmLightM: 'Обычный',
+        lmLightL: 'Широкий',
+        lmRemember: 'Запоминать освещённые места',
+        lmSolved: 'Вы нашли выход!',
+        lmLocked: 'Дверь заперта. Сначала найди ключ.',
+        lmJourney: 'Все уровни освещены. Путешествие завершено!',
+        lmStarsN: 'Звёзды: {n} из 3',
+        lmKbMove: 'Шаг на одну клетку',
+        lmKbLevels: 'Выбрать уровень',
+        lmRestart: 'Начать уровень заново',
+        lmRules: 'Пронеси фонарь по тёмному лабиринту и найди дверь выхода. Она заперта: сначала возьми ключ. Самоцветы необязательны: все три дают вторую звезду, а короткий путь — третью. Проведи пальцем, чтобы идти, коснись уже виденного места, чтобы дойти до него, или используй стрелки. Освещены только клетки рядом с фонарём, а лабиринт помнит, где ты был. Прогресс сохраняется.',
+        lmTutTitle1: 'Иди в темноте',
+        lmTutText1: 'Тяни или проведи пальцем, чтобы двигать фонарь. Освещены лишь ближайшие клетки.',
+        lmTutTitle2: 'Найди ключ',
+        lmTutText2: 'Дверь выхода заперта. Исследуй, пока не найдёшь ключ, затем иди к двери.',
+        lmTutTitle3: 'Самоцветы за звёзды',
+        lmTutText3: 'Собери все три самоцвета ради второй звезды и пройди коротким путём ради третьей.',
+        lmUp: 'Вверх',
+        lmDown: 'Вниз',
+        lmLeft: 'Влево',
+        lmRight: 'Вправо',
+        lmShort: 'Короткий путь',
+        lmLevelLocked: 'Сначала пройди предыдущие уровни.'
+      },
+      pt: {
+        lmBoard: 'Labirinto da lanterna',
+        lmLevelN: 'Nível {n}',
+        lmGems: 'Gemas',
+        lmKeyYes: 'Chave encontrada',
+        lmKeyNo: 'Encontre a chave',
+        lmSteps: 'Passos',
+        lmLevels: 'Níveis',
+        lmLight: 'Luz da lanterna',
+        lmLightS: 'Pequena',
+        lmLightM: 'Normal',
+        lmLightL: 'Ampla',
+        lmRemember: 'Lembrar lugares iluminados',
+        lmSolved: 'Você achou a saída!',
+        lmLocked: 'A porta está trancada. Primeiro encontre a chave.',
+        lmJourney: 'Todos os níveis estão iluminados. A jornada terminou!',
+        lmStarsN: '{n} de 3 estrelas',
+        lmKbMove: 'Mover uma casa',
+        lmKbLevels: 'Escolher nível',
+        lmRestart: 'Reiniciar o nível',
+        lmRules: 'Leve sua lanterna pelo labirinto escuro e encontre a porta de saída. Ela está trancada: pegue a chave antes. As gemas são opcionais: com as três você ganha a segunda estrela, e com um caminho curto a terceira. Deslize ou arraste para andar, toque num lugar já visto para ir até lá, ou use as setas. Só as casas perto da lanterna ficam iluminadas, e o labirinto lembra por onde você passou. Seu progresso é salvo.',
+        lmTutTitle1: 'Ande no escuro',
+        lmTutText1: 'Arraste ou deslize para mover a lanterna. Só as casas próximas ficam iluminadas.',
+        lmTutTitle2: 'Encontre a chave',
+        lmTutText2: 'A porta de saída está trancada. Explore até achar a chave e vá até a porta.',
+        lmTutTitle3: 'Gemas por estrelas',
+        lmTutText3: 'Reúna as três gemas para a segunda estrela e faça um caminho curto para a terceira.',
+        lmUp: 'Para cima',
+        lmDown: 'Para baixo',
+        lmLeft: 'Esquerda',
+        lmRight: 'Direita',
+        lmShort: 'Caminho curto',
+        lmLevelLocked: 'Conclua antes os níveis anteriores.'
+      },
+      it: {
+        lmBoard: 'Labirinto con lanterna',
+        lmLevelN: 'Livello {n}',
+        lmGems: 'Gemme',
+        lmKeyYes: 'Chiave trovata',
+        lmKeyNo: 'Trova la chiave',
+        lmSteps: 'Passi',
+        lmLevels: 'Livelli',
+        lmLight: 'Luce della lanterna',
+        lmLightS: 'Piccola',
+        lmLightM: 'Normale',
+        lmLightL: 'Ampia',
+        lmRemember: 'Ricorda i luoghi illuminati',
+        lmSolved: 'Hai trovato l’uscita!',
+        lmLocked: 'La porta è chiusa. Prima trova la chiave.',
+        lmJourney: 'Ogni livello è illuminato. Il viaggio è completo!',
+        lmStarsN: '{n} stelle su 3',
+        lmKbMove: 'Muovi di una casella',
+        lmKbLevels: 'Scegli un livello',
+        lmRestart: 'Ricomincia il livello',
+        lmRules: 'Porta la tua lanterna nel labirinto buio e trova la porta d’uscita. È chiusa: prendi prima la chiave. Le gemme sono facoltative: con tutte e tre ottieni la seconda stella, con un percorso breve la terza. Scorri o trascina per camminare, tocca un posto già visto per andarci, oppure usa le frecce. Sono illuminate solo le caselle vicine alla lanterna e il labirinto ricorda dove sei stato. I progressi vengono salvati.',
+        lmTutTitle1: 'Cammina al buio',
+        lmTutText1: 'Trascina o scorri per muovere la lanterna. Sono illuminate solo le caselle vicine.',
+        lmTutTitle2: 'Trova la chiave',
+        lmTutText2: 'La porta d’uscita è chiusa. Esplora finché trovi la chiave, poi vai alla porta.',
+        lmTutTitle3: 'Gemme per le stelle',
+        lmTutText3: 'Raccogli tutte e tre le gemme per la seconda stella e fai un percorso breve per la terza.',
+        lmUp: 'Su',
+        lmDown: 'Giù',
+        lmLeft: 'Sinistra',
+        lmRight: 'Destra',
+        lmShort: 'Percorso breve',
+        lmLevelLocked: 'Completa prima i livelli precedenti.'
+      },
+      el: {
+        lmBoard: 'Λαβύρινθος με φανάρι',
+        lmLevelN: 'Επίπεδο {n}',
+        lmGems: 'Πολύτιμοι λίθοι',
+        lmKeyYes: 'Βρέθηκε το κλειδί',
+        lmKeyNo: 'Βρες το κλειδί',
+        lmSteps: 'Βήματα',
+        lmLevels: 'Επίπεδα',
+        lmLight: 'Φως του φαναριού',
+        lmLightS: 'Μικρό',
+        lmLightM: 'Κανονικό',
+        lmLightL: 'Μεγάλο',
+        lmRemember: 'Θυμήσου τα φωτισμένα σημεία',
+        lmSolved: 'Βρήκες την έξοδο!',
+        lmLocked: 'Η πόρτα είναι κλειδωμένη. Βρες πρώτα το κλειδί.',
+        lmJourney: 'Όλα τα επίπεδα φωτίστηκαν. Το ταξίδι ολοκληρώθηκε!',
+        lmStarsN: '{n} από 3 αστέρια',
+        lmKbMove: 'Κίνηση ένα κελί',
+        lmKbLevels: 'Επιλογή επιπέδου',
+        lmRestart: 'Επανεκκίνηση επιπέδου',
+        lmRules: 'Πάρε το φανάρι σου μέσα στον σκοτεινό λαβύρινθο και βρες την πόρτα εξόδου. Είναι κλειδωμένη: πάρε πρώτα το κλειδί. Οι λίθοι είναι προαιρετικοί: και οι τρεις δίνουν το δεύτερο αστέρι, μια σύντομη διαδρομή το τρίτο. Σύρε για να περπατήσεις, πάτα ένα σημείο που έχεις ήδη δει για να πας εκεί, ή χρησιμοποίησε τα βέλη. Φωτίζονται μόνο τα κελιά κοντά στο φανάρι και ο λαβύρινθος θυμάται πού πέρασες. Η πρόοδός σου αποθηκεύεται.',
+        lmTutTitle1: 'Περπάτα στο σκοτάδι',
+        lmTutText1: 'Σύρε για να μετακινήσεις το φανάρι. Φωτίζονται μόνο τα κοντινά κελιά.',
+        lmTutTitle2: 'Βρες το κλειδί',
+        lmTutText2: 'Η πόρτα εξόδου είναι κλειδωμένη. Εξερεύνησε μέχρι να βρεις το κλειδί και πήγαινε στην πόρτα.',
+        lmTutTitle3: 'Λίθοι για αστέρια',
+        lmTutText3: 'Μάζεψε και τους τρεις λίθους για το δεύτερο αστέρι και κράτα τη διαδρομή σύντομη για το τρίτο.',
+        lmUp: 'Πάνω',
+        lmDown: 'Κάτω',
+        lmLeft: 'Αριστερά',
+        lmRight: 'Δεξιά',
+        lmShort: 'Σύντομη διαδρομή',
+        lmLevelLocked: 'Ολοκλήρωσε πρώτα τα προηγούμενα επίπεδα.'
+      },
+      ca: {
+        lmBoard: 'Laberint del fanal',
+        lmLevelN: 'Nivell {n}',
+        lmGems: 'Gemmes',
+        lmKeyYes: 'Clau trobada',
+        lmKeyNo: 'Troba la clau',
+        lmSteps: 'Passos',
+        lmLevels: 'Nivells',
+        lmLight: 'Llum del fanal',
+        lmLightS: 'Petita',
+        lmLightM: 'Normal',
+        lmLightL: 'Àmplia',
+        lmRemember: 'Recorda els llocs il·luminats',
+        lmSolved: 'Has trobat la sortida!',
+        lmLocked: 'La porta està tancada. Primer troba la clau.',
+        lmJourney: 'Tots els nivells estan il·luminats. El viatge ha acabat!',
+        lmStarsN: '{n} de 3 estrelles',
+        lmKbMove: 'Mou una casella',
+        lmKbLevels: 'Tria un nivell',
+        lmRestart: 'Reinicia el nivell',
+        lmRules: 'Porta el fanal pel laberint fosc i troba la porta de sortida. Està tancada: agafa primer la clau. Les gemmes són opcionals: amb les tres aconsegueixes la segona estrella, i amb un recorregut curt la tercera. Llisca o arrossega per caminar, toca un lloc que ja has vist per anar-hi, o fes servir les fletxes. Només s’il·luminen les caselles properes al fanal i el laberint recorda per on has passat. El teu progrés es desa.',
+        lmTutTitle1: 'Camina a les fosques',
+        lmTutText1: 'Arrossega o llisca per moure el fanal. Només s’il·luminen les caselles properes.',
+        lmTutTitle2: 'Troba la clau',
+        lmTutText2: 'La porta de sortida està tancada. Explora fins a trobar la clau i ves a la porta.',
+        lmTutTitle3: 'Gemmes per estrelles',
+        lmTutText3: 'Reuneix les tres gemmes per a la segona estrella i mantén el recorregut curt per a la tercera.',
+        lmUp: 'Amunt',
+        lmDown: 'Avall',
+        lmLeft: 'Esquerra',
+        lmRight: 'Dreta',
+        lmShort: 'Recorregut curt',
+        lmLevelLocked: 'Completa abans els nivells anteriors.'
+      }
+    }
+  });
+
+  var STEP_MS = 85;
+  var prefs = ctx.store.get('prefs', null);
+  if (!prefs || [0, 1, 2].indexOf(prefs.light) < 0) prefs = { light: 1, mem: true };
+  prefs.mem = prefs.mem !== false;
+  var prog = ctx.store.get('prog', null);
+  if (!E.validProg(prog)) prog = E.freshProg();
+
+  // lvl and M: the level on screen; S: where the player stands in it; litD: distance
+  // of every cell from the lantern along open passages, -1 when it is dark
+  var lvl = 0, M = null, S = null, litD = [], ended = false, spent = 0, since = 0;
+
+  var cv = el('canvas', { tabindex: '0', role: 'img', 'aria-label': C.t('lmBoard') });
+  var box = el('div', { class: 'lm-box' }, [cv]);
+  var top = el('div', { class: 'lm-top ch-above' });
+  var status = el('div', { class: 'lm-status', role: 'status', 'aria-live': 'polite' });
+  var DIR_OF = { up: E.N, down: E.S, left: E.W, right: E.E };
+  var pad = C.ui.arrowPad({ up: C.t('lmUp'), down: C.t('lmDown'), left: C.t('lmLeft'), right: C.t('lmRight') },
+    function (dir) { push(DIR_OF[dir]); });
+  var wrap = el('div', { class: 'lm-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side lm-side' }, [top, status, pad])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------- game */
+
+  function L() { return E.LIGHT[prefs.light]; }
+  function cellXY(i) { return { x: i % M.n + 0.5, y: Math.floor(i / M.n) + 0.5 }; }
+  function elapsed() { return spent + (since ? C.now() - since : 0); }
+
+  var lan = { x: 0.5, y: 0.5 }, tx = 0.5, ty = 0.5, moving = false, queue = [];
+
+  function load(n, saved) {
+    lvl = n; M = E.level(n, C.rng);
+    S = saved || E.start(M, L());
+    litD = E.see(M, S, L());
+    ended = false; queue = []; moving = false; since = 0; spent = saved && +saved.spent > 0 ? +saved.spent : 0;
+    var p = cellXY(S.pos); lan = { x: p.x, y: p.y }; tx = p.x; ty = p.y;
+    render(); save();
+  }
+  function restart() { load(lvl, null); }
+  function askRestart() {
+    if (S.steps > 0 && !ended) C.ui.confirm({ title: C.t('lmRestart'), body: C.t('resetWarn'), onOk: restart });
+    else restart();
+  }
+  function goLevel(n) {
+    var go = function () { load(n, null); };
+    if (S.steps > 0 && !ended) C.ui.confirm({ title: C.t('lmLevelN', { n: C.num(n + 1) }), body: C.t('resetWarn'), onOk: go });
+    else go();
+  }
+
+  // Steps wait in a queue and are applied one by one as the lantern arrives, so the light
+  // follows the lantern through a bend and a tap-to-walk route reveals the maze as it goes.
+  function target() { return queue.length ? queue[queue.length - 1] : S.pos; }
+  function push(dir) {
+    if (!S || ended || queue.length >= 3) return;
+    var c = E.nb(M.n, target(), dir), from = target();
+    if (c < 0 || !(M.m[from] & dir)) { C.feedback('bad'); return; }
+    queue.push(c); kick();
+  }
+  function applyNext() {
+    var c = queue.shift();
+    if (!since) since = C.now();
+    var ev = E.walk(M, S, c, L());
+    if (!ev.ok) { queue = []; return; }
+    litD = E.see(M, S, L());
+    var p = cellXY(c); tx = p.x; ty = p.y; moving = true;
+    if (ev.key || ev.gem >= 0) C.feedback('good'); else if (ev.locked) C.feedback('bad'); else C.feedback('tap');
+    if (ev.locked) C.ui.toast({ icon: 'lock', title: C.t('lmLocked') });
+    renderStatus(); save();
+    if (ev.win) win();
+  }
+
+  function win() {
+    ended = true; queue = [];
+    var ms = elapsed(), st = E.stars(S.got.length, S.steps, M.par), old = prog.best[lvl], first = old === 0;
+    prog = E.progress(prog, lvl, st); ctx.store.set('prog', prog);
+    var coins = first ? 2 + Math.floor(lvl / 3) : st > old ? 1 : 0, points = first ? 8 + lvl * 2 : st > old ? 4 : 1;
+    C.achievements.unlock('lm-win');
+    if (S.got.length >= E.GEMS) C.achievements.unlock('lm-gems');
+    if (st === 3) C.achievements.unlock('lm-stars3');
+    var done = E.allCleared(prog);
+    if (done) C.achievements.unlock('lm-journey');
+    ctx.clearSave();
+    var fin = { lvl: lvl, steps: S.steps, gems: S.got.length, last: lvl >= E.LEVELS - 1 };
+    var par = M.par;
+    setTimeout(function () {
+      ctx.finish({
+        won: true, title: C.t('lmSolved'), note: done && first ? C.t('lmJourney') : null, stars: st, timeMs: ms, coins: coins, points: points,
+        lines: [
+          { label: C.t('lmLevels'), value: C.num(fin.lvl + 1) + '/' + C.num(E.LEVELS) },
+          { label: C.t('lmSteps'), value: C.num(fin.steps) },
+          { label: C.t('lmGems'), value: C.num(fin.gems) + '/' + C.num(E.GEMS) },
+          { label: C.t('lmShort'), value: C.num(par) }
+        ],
+        shareText: C.shareHead() + '\n' + C.t('lmLevelN', { n: C.num(fin.lvl + 1) }) + '\n' + '★'.repeat(st),
+        againLabel: fin.last ? C.t('again') : C.t('next'),
+        onAgain: function () { load(fin.last ? fin.lvl : fin.lvl + 1, null); }
+      });
+    }, C.ui.reduceMotion() ? 250 : 650);
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  // The board is a night scene in both themes: a lantern only reads against dark, so these
+  // are literal colours and the page theme only changes what surrounds the board.
+  var PAL = { frame: '#0E0B09', floor: '#171210', warm: '255,196,110', wall: '246,214,160', gem: '#58D0F0', gemHi: '#D6F6FF',
+    key: '#F2C14E', doorLocked: '#B0763F', doorOpen: '#6FD39B', lantern: '#FFE3A3', lanternEdge: '#E0902B' };
+  var drawn = { k: 0, ox: 0, oy: 0, w: 0, h: 0 }, raf = 0, lastT = 0;
+  function size() {
+    var r = box.getBoundingClientRect();
+    return { w: Math.max(80, Math.floor(r.width) || 0), h: Math.max(80, Math.floor(r.height) || 0) };
+  }
+  function bright(i) {
+    var d = litD[i];
+    if (d >= 0) return Math.max(0.4, 1 - d * 0.2);
+    return S.seen[i] && prefs.mem ? 0.16 : 0;
+  }
+
+  function draw() {
+    if (!M || !S) return;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    // both sides: a new canvas is 300×150 (#359)
+    if (cv.width !== Math.round(Z.w * dpr) || cv.height !== Math.round(Z.h * dpr)) { cv.width = Math.round(Z.w * dpr); cv.height = Math.round(Z.h * dpr); }
+    var n = M.n, side = Math.min(Z.w, Z.h), pd = Math.max(6, side * 0.025), k = (side - 2 * pd) / n;
+    var ox = (Z.w - k * n) / 2, oy = (Z.h - k * n) / 2;
+    drawn = { k: k, ox: ox, oy: oy, w: Z.w, h: Z.h };
+    var g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, Z.w, Z.h);
+    var fr = Math.max(6, pd * 1.4), fx0 = ox - pd, fy0 = oy - pd, fw = k * n + 2 * pd;
+    g.fillStyle = PAL.frame; g.beginPath();
+    g.moveTo(fx0 + fr, fy0); g.arcTo(fx0 + fw, fy0, fx0 + fw, fy0 + fw, fr); g.arcTo(fx0 + fw, fy0 + fw, fx0, fy0 + fw, fr);
+    g.arcTo(fx0, fy0 + fw, fx0, fy0, fr); g.arcTo(fx0, fy0, fx0 + fw, fy0, fr); g.closePath(); g.fill();
+    g.fillStyle = PAL.floor; g.fillRect(ox, oy, k * n, k * n);
+    var X = function (c) { return ox + c * k; }, Y = function (r) { return oy + r * k; };
+    var B = [], i;
+    for (i = 0; i < n * n; i++) B.push(bright(i));
+
+    for (i = 0; i < n * n; i++) {
+      if (B[i] <= 0) continue;
+      g.fillStyle = 'rgba(' + PAL.warm + ',' + (0.05 + 0.16 * B[i]).toFixed(3) + ')';
+      g.fillRect(X(i % n), Y(Math.floor(i / n)), k, k);
+    }
+    // the glow follows the lantern itself, so it slides between cells
+    g.save(); g.beginPath(); g.rect(ox, oy, k * n, k * n); g.clip();
+    var gx = X(lan.x), gy = Y(lan.y), gr = (L() + 0.9) * k, grad = g.createRadialGradient(gx, gy, 0, gx, gy, gr);
+    grad.addColorStop(0, 'rgba(' + PAL.warm + ',0.34)'); grad.addColorStop(1, 'rgba(' + PAL.warm + ',0)');
+    g.fillStyle = grad; g.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
+    g.restore();
+
+    // walls: each cell draws its top and left side, the last row and column their outer
+    // side too; a wall is as bright as the brighter cell beside it
+    g.lineCap = 'round'; g.lineWidth = Math.max(2, k * 0.12);
+    function seg(x1, y1, x2, y2, b) {
+      if (b <= 0) return;
+      g.strokeStyle = 'rgba(' + PAL.wall + ',' + (0.18 + 0.78 * b).toFixed(2) + ')';
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    }
+    for (i = 0; i < n * n; i++) {
+      var r = Math.floor(i / n), c = i % n, m = M.m[i];
+      if (!(m & E.N)) seg(X(c), Y(r), X(c + 1), Y(r), r > 0 ? Math.max(B[i], B[i - n]) : B[i]);
+      if (!(m & E.W)) seg(X(c), Y(r), X(c), Y(r + 1), c > 0 ? Math.max(B[i], B[i - 1]) : B[i]);
+      if (c === n - 1) seg(X(n), Y(r), X(n), Y(r + 1), B[i]);
+      if (r === n - 1) seg(X(c), Y(n), X(c + 1), Y(n), B[i]);
+    }
+
+    function at(cell, fn) {
+      var b = B[cell];
+      if (b <= 0) return;
+      g.save(); g.globalAlpha = b >= 0.4 ? 1 : 0.5;
+      fn(X(cell % n + 0.5), Y(Math.floor(cell / n) + 0.5), k);
+      g.restore();
+    }
+    at(M.exit, function (x, y, s) {
+      g.fillStyle = S.key ? PAL.doorOpen : PAL.doorLocked;
+      g.beginPath(); g.moveTo(x - s * 0.24, y + s * 0.34); g.lineTo(x - s * 0.24, y - s * 0.1);
+      g.arc(x, y - s * 0.1, s * 0.24, Math.PI, 0); g.lineTo(x + s * 0.24, y + s * 0.34); g.closePath(); g.fill();
+      g.fillStyle = PAL.frame; g.beginPath(); g.arc(x, y + s * 0.06, s * 0.05, 0, Math.PI * 2); g.fill();
+      g.fillRect(x - s * 0.02, y + s * 0.06, s * 0.04, s * 0.12);
+    });
+    if (!S.key) at(M.key, function (x, y, s) {
+      s *= 0.34; g.strokeStyle = PAL.key; g.lineWidth = Math.max(1.5, s * 0.22); g.lineCap = 'round';
+      g.beginPath(); g.arc(x - s * 0.6, y, s * 0.42, 0, Math.PI * 2);
+      g.moveTo(x - s * 0.18, y); g.lineTo(x + s * 0.9, y); g.moveTo(x + s * 0.55, y); g.lineTo(x + s * 0.55, y + s * 0.4);
+      g.moveTo(x + s * 0.9, y); g.lineTo(x + s * 0.9, y + s * 0.3); g.stroke();
+    });
+    M.gems.forEach(function (gm) {
+      if (S.got.indexOf(gm) >= 0) return;
+      at(gm, function (x, y, s) {
+        var h = s * 0.2;
+        g.fillStyle = PAL.gem; g.beginPath(); g.moveTo(x, y - h * 1.3); g.lineTo(x + h, y); g.lineTo(x, y + h * 1.3); g.lineTo(x - h, y); g.closePath(); g.fill();
+        g.fillStyle = PAL.gemHi; g.beginPath(); g.moveTo(x, y - h * 1.3); g.lineTo(x + h * 0.4, y - h * 0.2); g.lineTo(x - h, y); g.closePath(); g.globalAlpha *= 0.7; g.fill();
+      });
+    });
+
+    // the lantern: a pale flame in a small cage
+    var lx = X(lan.x), ly = Y(lan.y), lr = k * 0.2;
+    g.fillStyle = PAL.lantern; g.strokeStyle = PAL.lanternEdge; g.lineWidth = Math.max(1.5, k * 0.06);
+    g.beginPath(); g.arc(lx, ly, lr, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = PAL.lanternEdge; g.fillRect(lx - lr * 0.55, ly - lr * 1.35, lr * 1.1, lr * 0.35);
+  }
+
+  function frame(t) {
+    raf = 0;
+    var dt = lastT ? Math.min(64, t - lastT) : 16; lastT = t;
+    var budget = C.ui.reduceMotion() ? Infinity : dt / STEP_MS;
+    while (budget > 0) {
+      if (!moving) { if (!queue.length) break; applyNext(); if (!moving) break; }
+      var dx = tx - lan.x, dy = ty - lan.y, d = Math.abs(dx) + Math.abs(dy);
+      if (d <= budget) { lan.x = tx; lan.y = ty; budget -= d; moving = false; }
+      else { lan.x += dx / d * budget; lan.y += dy / d * budget; budget = 0; }
+    }
+    draw();
+    if (moving || queue.length) raf = requestAnimationFrame(frame); else lastT = 0;
+  }
+  function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+
+  function render() {
+    top.innerHTML = '';
+    var lv = el('button', { class: 'ch-btn ch-btn--soft ch-btn--sm', type: 'button' }, [el('span', { text: C.t('lmLevelN', { n: C.num(lvl + 1) }) })]);
+    lv.addEventListener('click', C.ui.asReading(chooser));
+    var rs = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('lmRestart'), title: C.t('lmRestart') }, [C.icon('refresh', 20)]);
+    rs.addEventListener('click', askRestart);
+    var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+    gear.addEventListener('click', C.ui.asReading(settings));
+    top.appendChild(lv); top.appendChild(rs); top.appendChild(gear);
+    renderStatus();
+    draw();
+  }
+  function renderStatus() {
+    // separate parts with a gap, not a middle dot: beside Persian digits a dot reads as ٠
+    status.innerHTML = '';
+    [C.t('lmGems') + ' ' + C.num(S.got.length) + '/' + C.num(E.GEMS), S.key ? C.t('lmKeyYes') : C.t('lmKeyNo'), C.t('lmSteps') + ' ' + C.num(S.steps)]
+      .forEach(function (t) { status.appendChild(el('span', { text: t })); });
+    cv.setAttribute('aria-label', C.t('lmBoard') + ' · ' + C.t('lmLevelN', { n: C.num(lvl + 1) }));
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  function cellAt(e) {
+    var r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    var c = Math.floor((x - drawn.ox) / drawn.k), rr = Math.floor((y - drawn.oy) / drawn.k);
+    return c < 0 || rr < 0 || c >= M.n || rr >= M.n ? -1 : rr * M.n + c;
+  }
+  // A drag walks one cell each time the finger has travelled about half a cell, then
+  // starts measuring again from where it is, so a long drag follows a bend. A touch that
+  // never travelled that far is a tap: walk to the cell tapped over cells already seen.
+  var drag = null;
+  cv.addEventListener('pointerdown', function (e) {
+    if (!S || ended || !drawn.k) return;
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (er) { /* old WebViews */ }
+    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, ax: e.clientX, ay: e.clientY, moved: false };
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!drag || drag.id !== e.pointerId || ended) return;
+    var dx = e.clientX - drag.ax, dy = e.clientY - drag.ay, thr = Math.max(12, drawn.k * 0.5);
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < thr) return;
+    drag.moved = true; drag.ax = e.clientX; drag.ay = e.clientY;
+    // the canvas is drawn left to right in every language, so a drag is geometric
+    push(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? E.E : E.W) : (dy > 0 ? E.S : E.N));
+  });
+  function release(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    var d = drag; drag = null;
+    if (ended || d.moved || e.type === 'pointercancel') return;
+    var c = cellAt(e);
+    if (c < 0 || c === target()) return;
+    var known = S.seen.map(function (v, i) { return prefs.mem ? v === 1 : litD[i] >= 0; });
+    var p = E.route(M, known, target(), c);
+    if (p && p.length) { p.forEach(function (x) { queue.push(x); }); kick(); } else C.feedback('bad');
+  }
+  cv.addEventListener('pointerup', release);
+  cv.addEventListener('pointercancel', release);
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !S) return;
+    if (C.keyIs(e, 'r')) { askRestart(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'l')) { chooser(); e.preventDefault(); return; }
+    var d = { ArrowUp: E.N, ArrowDown: E.S, ArrowLeft: E.W, ArrowRight: E.E }[e.key];
+    if (!d) return;
+    // a focused button keeps its own arrows; anywhere else they walk
+    if (top.contains(document.activeElement)) return;
+    e.preventDefault();
+    push(d);
+  });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function chooser() {
+    var open = E.unlocked(prog), grid = el('div', { class: 'lm-grid' }), m;
+    for (var i = 0; i < E.LEVELS; i++) (function (n) {
+      var b = prog.best[n], locked = n > open;
+      // a locked level stays tappable so it can say why it is shut
+      var btn = el('button', { class: 'ch-btn ch-btn--soft lm-lv', type: 'button', 'aria-disabled': locked ? 'true' : null, style: locked ? { opacity: '0.5' } : {},
+        'aria-label': C.t('lmLevelN', { n: C.num(n + 1) }) + (b ? ' · ' + C.t('lmStarsN', { n: C.num(b) }) : '') }, [
+        el('span', { text: C.num(n + 1) }),
+        locked ? C.icon('lock', 14) : el('small', { text: '★'.repeat(b) + '☆'.repeat(3 - b) })
+      ]);
+      btn.addEventListener('click', function () {
+        if (locked) { C.ui.toast({ icon: 'lock', title: C.t('lmLevelLocked') }); return; }
+        if (m) m.close();
+        if (n !== lvl || ended) goLevel(n);
+      });
+      grid.appendChild(btn);
+    })(i);
+    m = C.ui.modal({ title: C.t('lmLevels'), closeButton: true, body: [grid], actions: [{ label: C.t('done'), kind: 'primary' }] });
+  }
+  function settings() {
+    var light = C.ui.segmented([{ value: 0, label: C.t('lmLightS') }, { value: 1, label: C.t('lmLightM') }, { value: 2, label: C.t('lmLightL') }], prefs.light, function (v) {
+      prefs.light = v; ctx.store.set('prefs', prefs);
+      if (S && !ended) { litD = E.see(M, S, L()); save(); draw(); }
+    });
+    var mem = C.ui.switch(prefs.mem, function (v) { prefs.mem = v; ctx.store.set('prefs', prefs); draw(); });
+    C.ui.modal({
+      title: C.t('settings'), closeButton: true,
+      body: [el('div', { class: 'lm-opt' }, [
+        el('div', { class: 'ch-item__label', text: C.t('lmLight') }), light,
+        el('div', { class: 'ch-list', style: { width: '100%' } }, [el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: C.t('lmRemember') }), mem])])
+      ])],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('lmRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('lmKbMove')), kb('R', C.t('lmRestart')), kb('L', C.t('lmKbLevels'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // Tutorial pictures in the board's own night colours (literal, like the board).
+  function tArt(kind) {
+    var s = '<svg viewBox="0 0 200 110" width="100%"><rect x="50" y="5" width="100" height="100" rx="8" fill="#0E0B09"/>' +
+      '<rect x="54" y="9" width="92" height="92" fill="#171210"/>' +
+      '<circle cx="' + (kind === 1 ? 100 : kind === 2 ? 76 : 124) + '" cy="' + (kind === 1 ? 55 : 78) + '" r="34" fill="rgba(255,196,110,0.22)"/>' +
+      '<path d="M54 9h92v92H54zM54 55h46M100 55v-46M100 78h46M77 78v23M123 32v46" fill="none" stroke="rgba(246,214,160,0.85)" stroke-width="3" stroke-linecap="round"/>';
+    if (kind === 1) s += '<circle cx="100" cy="55" r="7" fill="#FFE3A3" stroke="#E0902B" stroke-width="2"/>';
+    if (kind === 2) s += '<circle cx="76" cy="78" r="7" fill="#FFE3A3" stroke="#E0902B" stroke-width="2"/><circle cx="100" cy="78" r="5" fill="none" stroke="#F2C14E" stroke-width="2.5"/><path d="M105 78h14" stroke="#F2C14E" stroke-width="2.5" stroke-linecap="round"/>';
+    if (kind === 3) s += '<circle cx="124" cy="78" r="7" fill="#FFE3A3" stroke="#E0902B" stroke-width="2"/><path d="M124 38l8 11-8 11-8-11z" fill="#58D0F0"/><path d="M100 17l6 8-6 8-6-8z" fill="#58D0F0" opacity=".5"/>';
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('lmTutTitle1'), text: C.t('lmTutText1'), art: tArt(1) },
+    { title: C.t('lmTutTitle2'), text: C.t('lmTutText2'), art: tArt(2) },
+    { title: C.t('lmTutTitle3'), text: C.t('lmTutText3'), art: tArt(3) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after every step; a finished level is never saved, so its stars live in `prog`
+  ctx.autosave(function () {
+    if (!S || ended) return { inProgress: false };
+    return { lvl: lvl, pos: S.pos, steps: S.steps, key: S.key, got: S.got, seen: S.seen, spent: elapsed() };
+  });
+  function save() { ctx.save(); }
+  C.onPause(function () { if (S && !ended) { spent = elapsed(); since = 0; ctx.save(); } });
+  C.onResume(function () { draw(); });
+  var saved = ctx.loadSave();
+  var first = saved && Number.isInteger(saved.lvl) && saved.lvl >= 0 && saved.lvl < E.LEVELS ? saved.lvl : -1;
+  if (first >= 0 && E.validState(saved, E.level(first, C.rng), first)) {
+    load(first, { pos: saved.pos, steps: saved.steps, key: saved.key, got: saved.got.slice(), seen: saved.seen.slice(), spent: saved.spent });
+  } else load(E.unlocked(prog), null);
+  // the board is redrawn whenever its box changes (rotation, side rows) and once the
+  // web font has arrived and moved the layout (Bowling lesson)
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); });
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
