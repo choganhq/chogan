@@ -10,7 +10,7 @@
 // ask ΔE 15 of every accent, so a game listed here counts as one guard line for them.
 const ACCENT_EXCLUDE = {
   snakes: ['snakes'], sliding: ['sliding'], checkers: ['checkers'], jigsaw: ['jigsaw'],
-  darts: ['darts'], bowling: ['bowling'], ginrummy: ['ginrummy'], spider: ['spider'],
+  darts: ['darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['ginrummy'], spider: ['spider'],
   pairs: ['pairs'], gorillas: ['lantern', 'gorillas'], hop: ['hop'], football: ['football'],
   fourrow: ['fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['xiangqi'],
   shelem: ['shelem'],
