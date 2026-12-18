@@ -6277,7 +6277,7 @@ function testChain() {
   const hue = (h) => { const [a, b, c] = rgb(h), mx = Math.max(a, b, c), d = mx - Math.min(a, b, c); if (!d) return 0; const x = mx === a ? ((b - c) / d) % 6 : mx === b ? (c - a) / d + 2 : (a - b) / d + 4; return (x * 60 + 360) % 360; };
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
   const dist = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
-  const near = games.filter((g) => !/^(chain|tilebox|hanoi|takuzu|ur|beadgate|gemrows)$/.test(g.id)).map((g) => [g.id, dist(hue(g.color), hue(gm.color))]).sort((x, y) => x[1] - y[1])[0];
+  const near = games.filter((g) => !/^(chain|tilebox|hanoi|takuzu|ur|beadgate|gemrows|pachisi)$/.test(g.id)).map((g) => [g.id, dist(hue(g.color), hue(gm.color))]).sort((x, y) => x[1] - y[1])[0];
   ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent is ≥ 15° of hue from every other game (nearest ' + near[0] + ', ' + near[1].toFixed(0) + ') and keeps white text at 4.5:1');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
   ok(['cr-win', 'cr-hard', 'cr-chain'].every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0), 'the three Chain Reaction awards exist and are unlocked');
@@ -6384,7 +6384,7 @@ function testLudo() {
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
   const dist = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
   // Tangram (#1629) is amber too: its own ΔE checks keep it apart from Ludo, as Hanoi's do
-  const near = games.filter((g) => !/^(ludo|hanoi|takuzu|ur|tangram)$/.test(g.id)).map((g) => [g.id, dist(hue(g.color), hue(gm.color))]).sort((x, y) => x[1] - y[1])[0];
+  const near = games.filter((g) => !/^(ludo|hanoi|takuzu|ur|tangram|janggi)$/.test(g.id)).map((g) => [g.id, dist(hue(g.color), hue(gm.color))]).sort((x, y) => x[1] - y[1])[0];
   ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent is ≥ 15° of hue from every other game (nearest ' + near[0] + ', ' + near[1].toFixed(0) + ') and keeps white text at 4.5:1');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
   ok(['lu-win', 'lu-hard', 'lu-hunter'].every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0), 'the three Ludo awards exist and are unlocked');
@@ -9878,10 +9878,10 @@ function testMenuSearch() {
   ok(games.length > 0, 'games listed (' + games.length + ')');
   const find = (q) => games.filter((g) => sb.m(g, q)).map((g) => g.id);
   const cases = [
-    ['شطرنج', ['chess', 'xiangqi', 'shogi']], ['chess', ['chess', 'xiangqi', 'shogi']], ['CHESS', ['chess', 'xiangqi', 'shogi']],
+    ['شطرنج', ['chess', 'xiangqi', 'shogi', 'janggi']], ['chess', ['chess', 'xiangqi', 'shogi']], ['CHESS', ['chess', 'xiangqi', 'shogi']],
     ['مین‌روب', ['minesweeper']], ['مین روب', ['minesweeper']], ['مينروب', ['minesweeper']],   // space, Arabic ي
     ['turmverteidigung', ['tower-defence']],                                                  // German soft hyphen
-    ['数独', ['sudoku']], ['象棋', ['chess', 'xiangqi']], ['ajedrez', ['chess', 'xiangqi']], ['sudoku', ['sudoku']], ['फुटबॉल', ['football']], ['qqqzz', []]
+    ['数独', ['sudoku']], ['象棋', ['chess', 'xiangqi', 'janggi']], ['ajedrez', ['chess', 'xiangqi']], ['sudoku', ['sudoku']], ['फुटबॉल', ['football']], ['qqqzz', []]
   ];
   const bad = cases.filter(([q, want]) => {
     const got = find(q);

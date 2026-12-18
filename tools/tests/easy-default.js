@@ -14,10 +14,10 @@ module.exports = function (T) {
   const WORD = ['aadupuli', 'airhockey', 'apiary', 'backgammon', 'battleship', 'bowling', 'carrom', 'chain', 'checkers',
     'circuit', 'corners', 'corridor', 'crazyeights', 'darts', 'dicelands', 'dominoes', 'dots', 'durak',
     'eightball', 'football', 'fourfold', 'fourrow', 'ginrummy', 'go', 'gomoku', 'gorillas', 'hex',
-    'hillrider', 'hillside', 'hnefatafl', 'hokm', 'hues', 'koikoi', 'latrunculi', 'linkup', 'ludo', 'mancala', 'morris', 'motorush',
+    'hillrider', 'hillside', 'hnefatafl', 'hokm', 'hues', 'koikoi', 'latrunculi', 'linkup', 'ludo', 'mancala', 'morris', 'motorush', 'pachisi',
     'muncher', 'nainjaune', 'pasur', 'peak', 'pingpong', 'pushout', 'reversi', 'senet', 'shelem',
     'snooker', 'speed', 'tanks', 'ur', 'wrigglers'];
-  const NUMERIC = ['liarsdice', 'passit', 'shogi', 'xiangqi'];
+  const NUMERIC = ['janggi', 'liarsdice', 'passit', 'shogi', 'xiangqi'];
   // games that name easy/medium/hard but are not an opponent level, or already start on Easy
   const LEFT = {
     chess: 'its bot already starts on Easy (PREFS0)',
