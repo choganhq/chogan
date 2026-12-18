@@ -152,8 +152,9 @@ module.exports = function (T) {
     ok(nearSame[0] >= 15, 'the accent ' + col + ' is at least ΔE 15 from every puzzle game (nearest ' + nearSame[1] + ', ' + nearSame[0].toFixed(1) + ')');
     ok(nearAll[0] >= 8, 'the accent is at least ΔE 8 from every other game (nearest ' + nearAll[1] + ', ' + nearAll[0].toFixed(1) + ')');
     const testSrc = [path.join(ROOT, 'tools/test.js')].concat(fs.readdirSync(path.join(ROOT, 'tools/tests')).filter((f) => f.endsWith('.js') && f !== 'petals.js').map((f) => path.join(ROOT, 'tools/tests', f))).map((f) => fs.readFileSync(f, 'utf8'));
-    const guards = new Set();
-    let guardLines = 0;
+    // the guard lines that lived in tools/test.js are listed in tools/accent-exclusions.js (#1726)
+    const guards = new Set(require('../accent-exclusions').ACCENT_GUARDS);
+    let guardLines = require('../accent-exclusions').ACCENT_GUARDS.length;
     testSrc.forEach((src) => {
       for (const m of src.matchAll(/differs from every other game by ΔE ≥ 15/g)) {
         guardLines++;
