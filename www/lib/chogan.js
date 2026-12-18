@@ -117,6 +117,20 @@
     return { date: key, gameId: gameId, seed: seed, rng: rng(seed) };
   };
 
+  // Weather of a daily road (#1704): sun, rain, snow or night, worked out from the date alone,
+  // so every player gets the same one and the scores stay comparable. It starts on
+  // WEATHER_FROM: a day before it keeps its sunny road, because a score already saved for
+  // that day was driven in the sun and a replay must not be a different road. A Saturday, the
+  // day a league season starts, so no season mixes sunny and weather days.
+  var WEATHER_FROM = '2026-12-26';
+  Chogan.WEATHER_FROM = WEATHER_FROM;
+  Chogan.dailyWeather = function (gameId, date) {
+    var key = typeof date === 'string' ? date : dateKey(date);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || key < WEATHER_FROM) return 'sun';
+    var r = rng(hash32('chogan|weather|' + gameId + '|' + key))();
+    return r < 0.4 ? 'sun' : r < 0.6 ? 'rain' : r < 0.75 ? 'snow' : 'night';
+  };
+
   /* ================================================== ذخیره‌سازی محلی */
 
   var memFallback = {};
@@ -5973,6 +5987,7 @@
         }, [Chogan.icon(o.icon, 22)]);
         var onClick = o.icon === 'help' ? asReading(o.onClick) : o.onClick;
         b.addEventListener('click', function () { Chogan.feedback('tap'); onClick(b); });
+        if (o.icon === 'help') helpButton = b;
         bar.appendChild(b);
         return b;
       },
@@ -6723,6 +6738,27 @@
     if (/^[a-z]$/i.test(key)) return key.toLowerCase() === letter;
     return !!e && e.code === 'Key' + letter.toUpperCase();
   };
+
+  // #1715: «?» (also the Persian «؟») and F1 open the game's help once, from here, so no game
+  // copies it. The game bar's help button is the one thing every game already has; the key
+  // clicks it. A window already open keeps the key (Escape closes it), and typing in a field
+  // is left alone, or a «?» in a name box would pop the rules up.
+  var helpButton = null;
+  Chogan.helpKey = function (e) {
+    if (!e || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return false;
+    var f1 = e.key === 'F1';
+    if (!f1 && e.key !== '?' && e.key !== '\u061F') return false;
+    // the browser's own help page must never open over a game
+    if (f1) e.preventDefault();
+    if (e.repeat) return false;
+    var t = e.target;
+    if (!f1 && t && t.nodeType === 1 && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return false;
+    if (!helpButton || !helpButton.isConnected || document.querySelector('.ch-scrim')) return false;
+    e.preventDefault();
+    helpButton.click();
+    return true;
+  };
+  document.addEventListener('keydown', function (e) { Chogan.helpKey(e); });
 
   Chogan.undoKey = function (e) {
     if (!e || e.altKey) return false;

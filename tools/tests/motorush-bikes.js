@@ -43,7 +43,7 @@ module.exports = function (T) {
     // rides keep their bike; the daily is always on the courier; saves keep it
     ok(IDS.every((id) => E.fromSeed(5, false, 'medium', 'sunny', id).bike === id) && E.fromSeed(5, false).bike === 'courier' && E.fromSeed(5, false, 'medium', 'sunny', 'tank').bike === 'courier', 'a ride keeps its bike, the courier by default');
     const dm = JSON.stringify(E.snapshot(E.fromSeed(99, true, 'medium', 'sunny', 'courier')));
-    ok(['gale', 'thunder', 'arrow'].every((id) => JSON.stringify(E.snapshot(E.fromSeed(99, true, 'hard', 'night', id))) === dm), 'the daily ride is the same road on the courier whatever bike the player owns');
+    ok(['gale', 'thunder', 'arrow'].every((id) => JSON.stringify(E.snapshot(E.fromSeed(99, true, 'hard', 'sunny', id))) === dm), 'the daily ride is the same road on the courier whatever bike the player owns');
     const sv = E.snapshot(E.fromSeed(7, false, 'hard', 'sunny', 'arrow')), old = Object.assign({}, sv); delete old.bike;
     ok(E.restore(sv).bike === 'arrow' && E.restore(old).bike === 'courier', 'a save keeps its bike, and one from before bikes rides the courier');
 
@@ -142,7 +142,7 @@ module.exports = function (T) {
     ok(/tryBuy\(id, C\.coins, owned\)/.test(settings) && /ctx\.store\.set\('bikes', owned\)/.test(settings) && /C\.t\('notEnoughCoins'\)/.test(settings) && /newRun\(pick, pickScene, pickBike[,)]/.test(settings) && /C\.t\('dailyBike'\)/.test(settings), 'bikes are bought and picked behind the gear with the app\'s coins, kept, and the daily says it rides the courier');
     const help = (html.match(/function showHelp\(\) \{[\s\S]*?\n {2}\}/) || [''])[0];
     ok(help.length > 0 && !/bike|tryBuy/i.test(help), 'and never inside the help');
-    ok(/E\.newGame\(rngFor\(seed\), !!dailyDate, prefs\.diff, prefs\.scene, prefs\.bike[,)]/.test(html) && /owned\.indexOf\(prefs\.bike\) < 0\) prefs\.bike = 'courier'/.test(html), 'a ride starts on the chosen bike, and only an owned one');
+    ok(/E\.newGame\(rngFor\(seed\), !!dailyDate, prefs\.diff, dailyDate \? dailyScene\(\) : prefs\.scene, prefs\.bike[,)]/.test(html) && /owned\.indexOf\(prefs\.bike\) < 0\) prefs\.bike = 'courier'/.test(html), 'a ride starts on the chosen bike, and only an owned one');
   }
   return { testMotoRushBikes };
 };
