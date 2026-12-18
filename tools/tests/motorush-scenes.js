@@ -35,10 +35,10 @@ module.exports = function (T) {
     ok(SC.sunny.ov === 0 && SC.night.ov === 0 && SC.rainy.ov > 0 && SC.snowy.ov > SC.rainy.ov && SC.snowy.ov < 1 - E.HIT_X, 'rain slides past the lane, snow further, never as far as a car in the next lane (' + SC.rainy.ov + ', ' + SC.snowy.ov + ' of a lane)');
     ok(SC.night.react >= NIGHT_REACT && SC.night.view > 0 && IDS.filter((id) => id !== 'night').every((id) => SC[id].react === 0), 'night adds at least ' + NIGHT_REACT + ' s of reaction to every gap');
 
-    // a ride keeps its scene; the daily ride is always sunny, an unknown one is sunny
+    // a ride keeps its scene; the daily ride takes the scene it is given (the day's weather, #1704), an unknown one is sunny
     ok(IDS.every((id) => E.fromSeed(3, false, 'medium', id).scene === id) && E.fromSeed(3, false, 'medium', 'fog').scene === 'sunny' && E.fromSeed(3, false).scene === 'sunny', 'a ride keeps its scene, sunny by default');
     const dm = JSON.stringify(E.snapshot(E.fromSeed(99, true, 'medium', 'sunny')));
-    ok(['rainy', 'snowy', 'night'].every((id) => JSON.stringify(E.snapshot(E.fromSeed(99, true, 'hard', id))) === dm), 'the daily ride is the same sunny road whatever scene the player picked');
+    ok(['rainy', 'snowy', 'night'].every((id) => { const d = E.fromSeed(99, true, 'hard', id); return d.scene === id && d.diff === 'medium' && d.bike === 'courier'; }) && E.fromSeed(99, true, 'hard', 'sunny').scene === 'sunny' && JSON.stringify(E.snapshot(E.fromSeed(99, true, 'hard', 'sunny'))) === dm, 'the daily ride keeps the day\'s scene but always rides medium on the courier');
     const sv = E.snapshot(E.fromSeed(7, false, 'hard', 'snowy'));
     const old = Object.assign({}, sv); delete old.scene; delete old.ox;
     ok(E.restore(sv).scene === 'snowy' && E.restore(old).scene === 'sunny' && E.restore(old).ox === 0, 'a save keeps its scene, and one from before scenes rides in the sun');
@@ -141,16 +141,16 @@ module.exports = function (T) {
       await tick();
     }
     // the page
-    const keys = ['sceneL', 'sceneSunny', 'sceneRainy', 'sceneSnowy', 'sceneNight', 'gripN', 'dailySunny', 'sceneHint'];
+    const keys = ['sceneL', 'sceneSunny', 'sceneRainy', 'sceneSnowy', 'sceneNight', 'gripN', 'dailyWx', 'sceneHint'];
     const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
     ok(keys.every((k) => (html.match(new RegExp('\\b' + k + ": '[^']+'", 'g')) || []).length === LOCALE_CODES.length), 'the scene strings exist in all ' + LOCALE_CODES.length + ' languages');
     ok(keys.every((k) => !new RegExp('\\b' + k + ':').test(core)), 'none of them is named like a core string');
     ok((html.match(/gripN: '[^']*\{n\}[^']*'/g) || []).length === LOCALE_CODES.length, 'the grip label carries its number in every language');
     const settings = (html.match(/function settings\(\) \{[\s\S]*?\n {2}\}/) || [''])[0];
-    ok(/C\.ui\.segmented\(SCENE_IDS\.map/.test(settings) && /newRun\(pick, pickScene[,)]/.test(settings) && /C\.t\('dailySunny'\)/.test(settings), 'the scene is picked behind the gear, and the daily says it is always sunny');
+    ok(/C\.ui\.segmented\(SCENE_IDS\.map/.test(settings) && /newRun\(pick, pickScene[,)]/.test(settings) && /C\.t\('dailyWx', \{ w: sceneName\(dailyScene\(\)\) \}\)/.test(settings), 'the scene is picked behind the gear, and the daily names the day\'s weather');
     const help = (html.match(/function showHelp\(\) \{[\s\S]*?\n {2}\}/) || [''])[0];
     ok(help.length > 0 && !/segmented|SCENE|scene/.test(help), 'and never inside the help');
-    ok(/prefs\.scene = scene; ctx\.store\.set\('prefs', prefs\)/.test(html) && /E\.newGame\(rngFor\(seed\), !!dailyDate, prefs\.diff, prefs\.scene[,)]/.test(html), 'the scene is saved and starts the ride');
+    ok(/prefs\.scene = scene; ctx\.store\.set\('prefs', prefs\)/.test(html) && /E\.newGame\(rngFor\(seed\), !!dailyDate, prefs\.diff, dailyDate \? dailyScene\(\) : prefs\.scene[,)]/.test(html), 'the scene is saved and starts the ride');
     ok(/C\.t\('gripN'/.test(html) && /weather\(g, P\)/.test(html) && /nightFade\(g\)/.test(html) && /farLights\(/.test(html), 'the page shows the grip, draws rain and snow, and hides the road past the headlights at night');
     // #1499: sunny is daylight in a dark theme too
     ok(/basePalette\(sc === 'sunny' \|\| !sc \? false/.test(html) && /P\.dark = P\.scene === 'sunny' \? false/.test(html), 'the sunny road is the daylight palette in either theme (#1499)');
