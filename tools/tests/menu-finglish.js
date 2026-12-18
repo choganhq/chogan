@@ -14,7 +14,7 @@ module.exports = function (T) {
     ok(games.length > 0, 'games listed (' + games.length + ')');
     const find = (q) => games.filter((g) => sb.m(g, q)).map((g) => g.id).sort().join(',');
     const cases = [
-      ['shatranj', 'chess,shogi,xiangqi'], ['Shatranj', 'chess,shogi,xiangqi'], ['minrob', 'minesweeper'], ['minroob', 'minesweeper'],
+      ['shatranj', 'chess,janggi,shogi,xiangqi'], ['Shatranj', 'chess,janggi,shogi,xiangqi'], ['minrob', 'minesweeper'], ['minroob', 'minesweeper'],
       ['takhte nard', 'backgammon'], ['takhtenard', 'backgammon'], ['nard', 'backgammon'], ['noghte bazi', 'dots'],
       ['jahesh', 'hop'], ['dooz', 'morris'], ['manch', 'ludo'], ['mar o pele', 'snakes'], ['shatranj chini', 'xiangqi'],
       // from the start of a word only: «pasur» is not inside تپه‌سوار
@@ -47,7 +47,7 @@ module.exports = function (T) {
     const lost = steps.filter((q) => !sb.m(games.find((g) => g.id === 'chess'), q));
     ok(!lost.length, 'شطرنج stays in the list at every step of «shatranj»' + (lost.length ? ' (lost at ' + lost.join(', ') + ')' : ''));
     const sha = games.filter((g) => sb.m(g, 'sha')).map((g) => g.id).sort().join();
-    ok(sha === 'chess,shelem,shogi,xiangqi', '«sha» finds the names that start with ش (' + sha + ')');
+    ok(sha === 'chess,janggi,shelem,shogi,xiangqi', '«sha» finds the names that start with ش (' + sha + ')');
     // the same gap one letter before sh, ch, kh: «jahes» lost جهش until «jahesh»
     const half = [['jahes', 'hop'], ['khamoos', 'lights'], ['lolekes', 'pipes'], ['ajors', 'breakout'], ['ramzs', 'mastermind'], ['mik', 'peg']];
     const gone = half.filter(([q, id]) => !sb.m(games.find((g) => g.id === id), q)).map(([q, id]) => q + ' → ' + id);

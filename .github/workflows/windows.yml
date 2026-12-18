@@ -1,0 +1,105 @@
+name: Windows app
+
+# A small WebView2 window around the web app (#1675). Runs on the same tags as the Android
+# release and attaches the exe to the same GitHub Release; manual runs only upload an artifact.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+  # Builds the exe on a PR that touches it, so a broken project never reaches a tag.
+  pull_request:
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    name: Build the Windows app
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Read the version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n "s/^self\.APP_VERSION *= *'\([^']*\)'.*/\1/p" www/version.js)
+          [ -n "$VERSION" ] || { echo "Could not read the version from www/version.js"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      # The icon comes from the web build so the two never drift apart.
+      - name: Make the icon
+        shell: bash
+        run: magick www/icon-512.png -define icon:auto-resize=256,128,64,48,32,16 windows/chogan.ico
+
+      - name: Build
+        shell: bash
+        run: dotnet build windows/Chogan.csproj -c Release -p:ChoganVersion="$VERSION" -o out
+
+      - name: Check the build
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -s out/Chogan.exe ] || { echo "missing Chogan.exe"; exit 1; }
+          # The WebView2 DLLs must be inside the exe, as resources.
+          python3 - <<'PY'
+          d = open('out/Chogan.exe', 'rb').read()
+          for n in (b'Microsoft.Web.WebView2.Core.dll', b'Microsoft.Web.WebView2.WinForms.dll', b'WebView2Loader.dll'):
+              assert n in d, n
+          import struct
+          m = struct.unpack_from('<H', d, struct.unpack_from('<I', d, 0x3c)[0] + 4)[0]
+          assert m == 0x8664, hex(m)
+          print('exe size', len(d), 'machine', hex(m))
+          PY
+
+      # The exe runs alone, from an empty folder, exactly as a player's download would. The runner
+      # has the WebView2 runtime; the test opens the production web app and waits for it to load.
+      - name: Run it alone from an empty folder
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p alone
+          cp out/Chogan.exe alone/
+          RESULT="$PWD/selftest.txt"
+          rm -f "$RESULT"
+          (cd alone && ./Chogan.exe --selftest "$(cygpath -w "$RESULT")") &
+          for i in $(seq 1 90); do [ -s "$RESULT" ] && break; sleep 1; done
+          [ -s "$RESULT" ] || { echo "the app wrote no result in 90s"; exit 1; }
+          cat "$RESULT"; echo
+          grep -q '^OK' "$RESULT"
+
+      - name: Package
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="chogan-windows-${VERSION}.exe"
+          cp out/Chogan.exe "$ZIP"
+          sha256sum "$ZIP" | tee "$ZIP.sha256"
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chogan-windows
+          path: |
+            ${{ env.ZIP }}
+            ${{ env.ZIP }}.sha256
+
+      # release.yml creates the Release; wait for it instead of racing it.
+      - name: Attach to the Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 40); do
+            gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break
+            sleep 30
+          done
+          gh release view "$GITHUB_REF_NAME" >/dev/null
+          gh release upload "$GITHUB_REF_NAME" "$ZIP" "$ZIP.sha256" --clobber

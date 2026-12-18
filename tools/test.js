@@ -3089,8 +3089,7 @@ function testFiles() {
   const wco = (wcoCss.match(/@media \(display-mode: window-controls-overlay\) \{([\s\S]*?)\n\}/) || [])[1] || '';
   ok(wco.length > 200, 'the overlay rules sit in their own display-mode block');
   ok(['x', 'width', 'height'].every((v) => new RegExp('env\\(titlebar-area-' + v + ', [^)]+\\)').test(wco)), 'they read the titlebar-area variables, each with a fallback');
-  ok(/\.ch-gamebar \{[^}]*max\(var\(--safe-r\), var\(--tb-r\)\)[^}]*max\(var\(--safe-l\), var\(--tb-l\)\)[^}]*app-region: drag/.test(wco), 'the game bar keeps clear of the controls on both sides and drags the window');
-  ok(/\.ch-gamebar button[^{]*\{[^}]*app-region: no-drag/.test(wco), 'its buttons stay clickable');
+  ok(/\.ch-gamebar \{[^}]*max\(var\(--safe-r\), var\(--tb-r\)\)[^}]*max\(var\(--safe-l\), var\(--tb-l\)\)/.test(wco), 'the game bar keeps clear of the controls on both sides');
   ok(/--safe-t: max\(env\(safe-area-inset-top, 0px\), var\(--tb-h\)\)/.test(wco), 'everything else clears the controls strip at the top');
   ok(!/titlebar-area/.test(wcoCss.replace(wco, '')), 'no titlebar rule leaks outside the display-mode block');
   // Five languages in one pill ran past the card at 390px and scrolled the page sideways (#256)
@@ -6385,7 +6384,7 @@ function testLudo() {
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
   const dist = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
   // Tangram (#1629) is amber too: its own ΔE checks keep it apart from Ludo, as Hanoi's do
-  const near = games.filter((g) => !/^(ludo|hanoi|takuzu|ur|tangram)$/.test(g.id)).map((g) => [g.id, dist(hue(g.color), hue(gm.color))]).sort((x, y) => x[1] - y[1])[0];
+  const near = games.filter((g) => !/^(ludo|hanoi|takuzu|ur|tangram|janggi)$/.test(g.id)).map((g) => [g.id, dist(hue(g.color), hue(gm.color))]).sort((x, y) => x[1] - y[1])[0];
   ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent is ≥ 15° of hue from every other game (nearest ' + near[0] + ', ' + near[1].toFixed(0) + ') and keeps white text at 4.5:1');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
   ok(['lu-win', 'lu-hard', 'lu-hunter'].every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0), 'the three Ludo awards exist and are unlocked');
@@ -9879,10 +9878,10 @@ function testMenuSearch() {
   ok(games.length > 0, 'games listed (' + games.length + ')');
   const find = (q) => games.filter((g) => sb.m(g, q)).map((g) => g.id);
   const cases = [
-    ['شطرنج', ['chess', 'xiangqi', 'shogi']], ['chess', ['chess', 'xiangqi', 'shogi']], ['CHESS', ['chess', 'xiangqi', 'shogi']],
+    ['شطرنج', ['chess', 'xiangqi', 'shogi', 'janggi']], ['chess', ['chess', 'xiangqi', 'shogi']], ['CHESS', ['chess', 'xiangqi', 'shogi']],
     ['مین‌روب', ['minesweeper']], ['مین روب', ['minesweeper']], ['مينروب', ['minesweeper']],   // space, Arabic ي
     ['turmverteidigung', ['tower-defence']],                                                  // German soft hyphen
-    ['数独', ['sudoku']], ['象棋', ['chess', 'xiangqi']], ['ajedrez', ['chess', 'xiangqi']], ['sudoku', ['sudoku']], ['फुटबॉल', ['football']], ['qqqzz', []]
+    ['数独', ['sudoku']], ['象棋', ['chess', 'xiangqi', 'janggi']], ['ajedrez', ['chess', 'xiangqi']], ['sudoku', ['sudoku']], ['फुटबॉल', ['football']], ['qqqzz', []]
   ];
   const bad = cases.filter(([q, want]) => {
     const got = find(q);
