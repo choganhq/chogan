@@ -10,6 +10,20 @@
   var NS = 'chogan';
   var APP = 'app';
 
+  /* #1525: under Samsung DeX the Android app drew every canvas with too few pixels (it looked
+     smaller and blurrier than Chrome in the same window). Games read devicePixelRatio to size
+     their canvas backing, so on Android a ratio below 2 is reported as 2: a little more fill
+     work on a 1x screen, never a blurry board. Real ratios of 2 or more are left alone. */
+  function raiseDensity(win, ua, min) {
+    try {
+      var real = win.devicePixelRatio;
+      if (!/Android/.test(ua || '') || !(real > 0) || real >= min) return false;
+      Object.defineProperty(win, 'devicePixelRatio', { configurable: true, get: function () { return min; } });
+      return true;
+    } catch (e) { return false; }
+  }
+  raiseDensity(global, global.navigator && global.navigator.userAgent, 2);
+
   /* ======================================================= ابزار کوچک */
 
   function el(tag, props, kids) {
