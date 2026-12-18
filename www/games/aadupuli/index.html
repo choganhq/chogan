@@ -1,0 +1,1109 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>بز و ببر — چوگان</title>
+<meta name="theme-color" content="#FBF6EF">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The board, the goats and the tigers are the game's own tokens: a warm sand board, pale
+     goats and crimson tigers, re-tuned in the dark theme so both still stand out; the marks
+     have their own token because the accent is too dark to read on the dark board */
+  :root { --ad-cell: #F1E2D0; --ad-line: #A9825F; --ad-goat: #FFFDF6; --ad-goat-rim: #6E5B45; --ad-tiger: #881424; --ad-tiger-rim: #2A0A10; --ad-mark: #7E1A2C; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ad-cell: #5A4B41; --ad-line: #A58B74; --ad-goat: #F4EEDD; --ad-goat-rim: #B9A687; --ad-tiger: #D9806F; --ad-tiger-rim: #4A1710; --ad-mark: #F2B3A6; }
+  }
+  :root[data-theme="dark"] { --ad-cell: #5A4B41; --ad-line: #A58B74; --ad-goat: #F4EEDD; --ad-goat-rim: #B9A687; --ad-tiger: #D9806F; --ad-tiger-rim: #4A1710; --ad-mark: #F2B3A6; }
+  .ad-wrap { gap: var(--s-2); }
+  .ad-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .ad-player {
+    width: 100%; max-width: 480px; display: flex; align-items: center; gap: var(--s-2);
+    background: var(--c-surface); border-radius: var(--r-md); padding: 8px 12px;
+    box-shadow: var(--sh-1); border: 2px solid transparent; min-height: 48px;
+    transition: border-color var(--t-mid) var(--ease), box-shadow var(--t-mid) var(--ease);
+  }
+  .ad-player--on { border-color: var(--ad-mark); box-shadow: var(--sh-2); }
+  /* the dot sits on a patch of board, as the pieces do, so a pale goat stays visible on a pale card */
+  .ad-player__dot { width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%; border: 2px solid; margin: 0 3px; box-shadow: 0 0 0 3px var(--ad-cell); }
+  .ad-player__name { flex: 1; min-width: 0; font-weight: 700; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ad-player__what { font-size: var(--fs-xs); font-weight: 700; color: var(--c-text-dim); }
+  .ad-count { font-weight: 800; font-size: var(--fs-md); font-variant-numeric: tabular-nums; min-width: 1.4em; text-align: center; }
+  .ad-thinking { animation: ad-blink 900ms infinite; }
+  @keyframes ad-blink { 50% { opacity: .55; } }
+  .ad-boardbox { aspect-ratio: 1; background: var(--c-surface); border-radius: 6px; box-shadow: var(--sh-2); }
+  .ad-canvas { width: 100%; height: 100%; display: block; touch-action: manipulation; cursor: pointer; }
+  /* two lines of room, so a longer hint never moves the board between two taps */
+  .ad-status {
+    min-height: 56px; max-width: 480px; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; font-weight: 700; font-size: var(--fs-sm); color: var(--c-text-dim); padding: 4px 10px;
+  }
+  .ad-status__more { font-size: var(--fs-xs); color: var(--c-bad); }
+  .ad-status__sub { font-size: var(--fs-xs); color: var(--c-text-dim); font-weight: 600; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function AaduPuliEngineFactory() {
+  'use strict';
+  // Aadu Puli Aatam, the South Indian goat-and-tiger hunt game. Three tigers against fifteen
+  // goats on a triangle: the apex and four rows of five points, joined by five lines running
+  // down from the apex and four lines across. Goats start in hand and are placed one a turn
+  // (goats move first); once all are down they step along a line. A tiger steps along a line
+  // or jumps one goat in a straight line onto the empty point beyond, which takes it. Tigers
+  // win with five goats taken, goats win when no tiger can move. Boards of this game differ
+  // between regions; this one is kept as data (ROWT, the lines built in the loop below) so
+  // the layout can change without touching a rule.
+  var N = 21, GOATS = 15, WINCAP = 5;
+  var GOAT = 1, TIGER = 2, WIN = 100000, INF = 1e9;
+  var floor = Math.floor;
+
+  var ROWT = [0.45, 0.633, 0.817, 1];
+  var XY = [[0.5, 0.1]], ADJ = [], JUMPS = [], THROUGH = [], JOVER = [], ROW = [0], COL = [2], i, r, c;
+  function idx(r, c) { return 1 + (r - 1) * 5 + c; }
+  for (r = 1; r <= 4; r++) for (c = 0; c < 5; c++) { XY.push([0.5 + (c - 2) * 0.22 * ROWT[r - 1], 0.1 + 0.8 * ROWT[r - 1]]); ROW.push(r); COL.push(c); }
+  for (i = 0; i < N; i++) { ADJ.push([]); JUMPS.push([]); THROUGH.push([]); }
+  for (i = 0; i < N * 32; i++) JOVER.push(-1);
+  var LINES = [];
+  for (c = 0; c < 5; c++) LINES.push([0, idx(1, c), idx(2, c), idx(3, c), idx(4, c)]);
+  for (r = 1; r <= 4; r++) LINES.push([idx(r, 0), idx(r, 1), idx(r, 2), idx(r, 3), idx(r, 4)]);
+  function link(a, b) { if (ADJ[a].indexOf(b) < 0) { ADJ[a].push(b); ADJ[b].push(a); } }
+  LINES.forEach(function (L) {
+    for (var k = 0; k < L.length; k++) {
+      if (k + 1 < L.length) link(L[k], L[k + 1]);
+      if (k + 2 < L.length) {
+        JUMPS[L[k]].push({ over: L[k + 1], to: L[k + 2] }); JUMPS[L[k + 2]].push({ over: L[k + 1], to: L[k] });
+        JOVER[L[k] * 32 + L[k + 2]] = L[k + 1]; JOVER[L[k + 2] * 32 + L[k]] = L[k + 1];
+        THROUGH[L[k + 1]].push([L[k], L[k + 2]]);
+      }
+    }
+  });
+  var START_TIGERS = [0, idx(1, 1), idx(1, 3)];
+
+  function other(p) { return p === 1 ? 2 : 1; }
+  function newState(mode, level, you) {
+    var b = [];
+    for (var k = 0; k < N; k++) b.push(0);
+    START_TIGERS.forEach(function (q) { b[q] = TIGER; });
+    return { mode: mode || 'ai', level: level || 'medium', you: you === 2 ? 2 : 1, board: b, unplaced: GOATS, captured: 0, turn: 1, history: [], result: null };
+  }
+  function keyOf(s, turn) { return s.board.join('') + turn + ',' + s.unplaced; }
+  function countGoats(s) {
+    var n = 0;
+    for (var k = 0; k < N; k++) if (s.board[k] === GOAT) n++;
+    return n;
+  }
+  // the moves of side p as numbers, (from + 1) * 32 + to; a placement has from -1
+  function movesOf(s, p) {
+    var out = [], b = s.board, k, j, a;
+    if (p === 1) {
+      if (s.unplaced > 0) { for (k = 0; k < N; k++) if (!b[k]) out.push(k); return out; }
+      for (k = 0; k < N; k++) {
+        if (b[k] !== GOAT) continue;
+        a = ADJ[k];
+        for (j = 0; j < a.length; j++) if (!b[a[j]]) out.push((k + 1) * 32 + a[j]);
+      }
+      return out;
+    }
+    for (k = 0; k < N; k++) {
+      if (b[k] !== TIGER) continue;
+      a = ADJ[k];
+      for (j = 0; j < a.length; j++) if (!b[a[j]]) out.push((k + 1) * 32 + a[j]);
+      var jp = JUMPS[k];
+      for (j = 0; j < jp.length; j++) if (b[jp[j].over] === GOAT && !b[jp[j].to]) out.push((k + 1) * 32 + jp[j].to);
+    }
+    return out;
+  }
+  function hasMove(s, p) { return movesOf(s, p).length > 0; }
+  function isLegal(S, m) {
+    if (!m || S.result || m.to < 0 || m.to >= N || S.board[m.to]) return false;
+    if (S.turn === 1) {
+      if (S.unplaced > 0) return m.from === -1;
+      return m.from >= 0 && S.board[m.from] === GOAT && ADJ[m.from].indexOf(m.to) >= 0;
+    }
+    if (m.from < 0 || S.board[m.from] !== TIGER) return false;
+    if (ADJ[m.from].indexOf(m.to) >= 0) return true;
+    var o = JOVER[m.from * 32 + m.to];
+    return o >= 0 && S.board[o] === GOAT;
+  }
+  // The goat on q could be jumped now: a tiger on one side of it and an empty point on the other
+  function exposed(b, q) {
+    var t = THROUGH[q];
+    for (var k = 0; k < t.length; k++) {
+      if ((b[t[k][0]] === TIGER && !b[t[k][1]]) || (b[t[k][1]] === TIGER && !b[t[k][0]])) return true;
+    }
+    return false;
+  }
+  // moves a position onto s, returns the point of a goat taken or -1; no checks
+  function doMove(s, p, from, to) {
+    var b = s.board, over = -1;
+    if (p === 1) { if (from < 0) s.unplaced--; else b[from] = 0; b[to] = GOAT; }
+    else {
+      b[from] = 0; b[to] = TIGER;
+      over = JOVER[from * 32 + to];
+      if (over >= 0 && b[over] === GOAT) { b[over] = 0; s.captured++; } else over = -1;
+    }
+    return over;
+  }
+  function unMove(s, p, from, to, over) {
+    var b = s.board;
+    b[to] = 0;
+    if (p === 1) { if (from < 0) s.unplaced++; else b[from] = GOAT; }
+    else { b[from] = TIGER; if (over >= 0) { b[over] = GOAT; s.captured--; } }
+  }
+  function seen(S) {
+    var h = S.history;
+    if (!h.length) return 1;
+    var key = h[h.length - 1].key, n = 0;
+    for (var k = h.length - 1; k >= 0; k--) {
+      if (h[k].key === key) n++;
+      // a placement or a capture can never be undone, so nothing before it can come back
+      if (h[k].irr) break;
+    }
+    return n;
+  }
+  function judge(S) {
+    if (S.captured >= WINCAP) return { winner: 2, why: 'captured' };
+    if (!hasMove(S, S.turn)) return S.turn === 2 ? { winner: 1, why: 'trapped' } : { winner: 2, why: 'blocked' };
+    if (seen(S) >= 3) return { winner: 0, why: 'repeat' };
+    return null;
+  }
+  function apply(S, m) {
+    if (!isLegal(S, m)) return null;
+    var p = S.turn, over = doMove(S, p, m.from, m.to);
+    var h = { from: m.from, to: m.to, t: p, over: over, irr: m.from < 0 || over >= 0 };
+    S.turn = other(p);
+    h.key = keyOf(S, S.turn);
+    S.history.push(h);
+    S.result = judge(S);
+    return { over: over, result: S.result };
+  }
+  function undoOne(S) {
+    var h = S.history.pop();
+    if (!h) return false;
+    unMove(S, h.t, h.from, h.to, h.over);
+    S.turn = h.t; S.result = null;
+    return true;
+  }
+  // against the computer one undo takes back its reply and your move together
+  function takeBack(S) {
+    if (S.mode !== 'ai') return undoOne(S);
+    var mine = false, k;
+    for (k = 0; k < S.history.length; k++) if (S.history[k].t === S.you) mine = true;
+    if (!mine) return false;
+    while (S.history.length && S.history[S.history.length - 1].t !== S.you) undoOne(S);
+    undoOne(S);
+    return true;
+  }
+  // where the piece on `from` may go; for a goat still in hand (from -1) every empty point
+  function targets(S, from) {
+    var out = [], b = S.board, k, a, jp;
+    if (S.turn === 1) {
+      if (S.unplaced > 0) { if (from === -1) for (k = 0; k < N; k++) if (!b[k]) out.push(k); return out; }
+      if (from < 0 || b[from] !== GOAT) return out;
+      a = ADJ[from];
+      for (k = 0; k < a.length; k++) if (!b[a[k]]) out.push(a[k]);
+      return out;
+    }
+    if (from < 0 || b[from] !== TIGER) return out;
+    a = ADJ[from];
+    for (k = 0; k < a.length; k++) if (!b[a[k]]) out.push(a[k]);
+    jp = JUMPS[from];
+    for (k = 0; k < jp.length; k++) if (b[jp[k].over] === GOAT && !b[jp[k].to]) out.push(jp[k].to);
+    return out;
+  }
+
+  /* ------------------------------------------------------------ opponent */
+
+  // Scored for the goats: every goat taken is a big loss, a tiger that can step or jump is
+  // worth less to the goats the more it can do (a jump most of all), a tiger with no move at
+  // all is worth a lot. Without the jump term the goats left a goat open on every turn.
+  function evaluate(s, p) {
+    var b = s.board, v = -120 * s.captured, steps = 0, jumps = 0, trapped = 0, k, j, n, a, jp;
+    for (k = 0; k < N; k++) {
+      if (b[k] !== TIGER) continue;
+      n = 0; a = ADJ[k]; jp = JUMPS[k];
+      for (j = 0; j < a.length; j++) if (!b[a[j]]) n++;
+      for (j = 0; j < jp.length; j++) if (b[jp[j].over] === GOAT && !b[jp[j].to]) { jumps++; n++; }
+      steps += n;
+      if (!n) trapped++;
+    }
+    v += trapped * 45 - steps * 4 - jumps * 24;
+    return p === 1 ? v : -v;
+  }
+  // captures and exposed tiger moves first, which is what lets alpha-beta cut; goats put the
+  // moves that leave their piece out of reach first
+  function ordered(s, p) {
+    var all = movesOf(s, p), hit = [], rest = [], k, from, to;
+    for (k = 0; k < all.length; k++) {
+      if (p === 1) {
+        to = s.unplaced > 0 ? all[k] : all[k] & 31;
+        (exposed(s.board, to) ? rest : hit).push(all[k]);
+      } else {
+        from = (all[k] >> 5) - 1; to = all[k] & 31;
+        (JOVER[from * 32 + to] >= 0 ? hit : rest).push(all[k]);
+      }
+    }
+    return hit.concat(rest);
+  }
+  function parts(s, p, m) { return p === 1 && s.unplaced > 0 ? [-1, m] : [(m >> 5) - 1, m & 31]; }
+  function negamax(ctx, p, depth, alpha, beta, ply) {
+    var s = ctx.s;
+    if (s.captured >= WINCAP) return p === 2 ? WIN - ply : -WIN + ply;
+    if (depth <= 0) { if (++ctx.leaves > ctx.limit * 12) ctx.stopped = true; return evaluate(s, p); }
+    if (++ctx.nodes > ctx.limit) { ctx.stopped = true; return evaluate(s, p); }
+    var ms = ordered(s, p), best = -INF;
+    if (!ms.length) return -WIN + ply;
+    for (var k = 0; k < ms.length; k++) {
+      var f = parts(s, p, ms[k]), over = doMove(s, p, f[0], f[1]);
+      var v = -negamax(ctx, other(p), depth - 1, -beta, -alpha, ply + 1);
+      unMove(s, p, f[0], f[1], over);
+      if (v > best) best = v;
+      if (v > alpha) alpha = v;
+      if (alpha >= beta || ctx.stopped) break;
+    }
+    return best;
+  }
+  // Bounded by a count of positions, never by the clock, so a level plays the same on a
+  // slow phone and a fast one
+  var LEVELS = ['easy', 'medium', 'hard'];
+  var STRENGTH = {
+    easy: { depth: 1, limit: 3000, noise: 40, blunder: 0.25 },
+    medium: { depth: 3, limit: 12000, noise: 6, blunder: 0 },
+    hard: { depth: 5, limit: 60000, noise: 2, blunder: 0 }
+  };
+  function aiMove(S, level, rnd) {
+    var L = STRENGTH[level] || STRENGTH.medium;
+    rnd = rnd || Math.random;
+    var p = S.turn, s = { board: S.board.slice(), unplaced: S.unplaced, captured: S.captured };
+    var ms = ordered(s, p);
+    if (!ms.length) return null;
+    var k, f, over, v;
+    function mv(m) { f = parts(s, p, m); return { from: f[0], to: f[1] }; }
+    // a move that ends the game is always taken, at every level
+    for (k = 0; k < ms.length; k++) {
+      f = parts(s, p, ms[k]); over = doMove(s, p, f[0], f[1]);
+      var won = p === 2 ? s.captured >= WINCAP : !hasMove(s, 2);
+      unMove(s, p, f[0], f[1], over);
+      if (won) return mv(ms[k]);
+    }
+    if (L.blunder && rnd() < L.blunder) return mv(ms[floor(rnd() * ms.length)]);
+    var past = {};
+    for (k = S.history.length - 1; k >= 0; k--) { past[S.history[k].key] = true; if (S.history[k].irr) break; }
+    var done = ms.map(function (m) { return { m: m, j: (rnd() - 0.5) * L.noise, v: 0 }; });
+    var ctx = { s: s, nodes: 0, leaves: 0, limit: L.limit, stopped: false };
+    for (var depth = 1; depth <= L.depth; depth++) {
+      var next = [], alpha = -Infinity;
+      for (k = 0; k < done.length; k++) {
+        f = parts(s, p, done[k].m); over = doMove(s, p, f[0], f[1]);
+        // going back to a position already seen only drags the game towards a draw
+        var again = over < 0 && f[0] >= 0 && past[keyOf(s, other(p))] ? 25 : 0;
+        v = -negamax(ctx, other(p), depth - 1, -Infinity, -(alpha - L.noise - 26), 1) - again;
+        unMove(s, p, f[0], f[1], over);
+        if (ctx.stopped) break;
+        next.push({ m: done[k].m, j: done[k].j, v: v });
+        if (v > alpha) alpha = v;
+      }
+      if (ctx.stopped) break; // a half-searched depth is not compared with a finished one
+      next.sort(function (x, y) { return (y.v + y.j) - (x.v + x.j); });
+      done = next;
+    }
+    return mv(done[0].m);
+  }
+
+  var api = {
+    N: N, GOATS: GOATS, WINCAP: WINCAP, GOAT: GOAT, TIGER: TIGER, XY: XY, ADJ: ADJ, JUMPS: JUMPS, ROW: ROW, COL: COL, LINES: LINES,
+    START_TIGERS: START_TIGERS, LEVELS: LEVELS, STRENGTH: STRENGTH, other: other, newState: newState, countGoats: countGoats,
+    movesOf: movesOf, hasMove: hasMove, isLegal: isLegal, exposed: exposed, targets: targets, seen: seen, judge: judge, apply: apply,
+    undoOne: undoOne, takeBack: takeBack, evaluate: evaluate, aiMove: aiMove, keyOf: keyOf
+  };
+  if (typeof self !== 'undefined') self.AaduPuliEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = AaduPuliEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = AaduPuliEngineFactory(), N = E.N, XY = E.XY;
+  var ACCENT = '#881424';
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'aadupuli',
+    name: { fa: 'بز و ببر', en: 'Aadu Puli Aatam', zh: '羊虎棋', de: 'Aadu Puli Aatam', es: 'Aadu Puli Aatam', pl: 'Aadu Puli Aatam', fr: 'Aadu Puli Aatam', ar: 'آدو بولي آتام', hi: 'आडु पुलि आट्टम', ru: 'Аду Пули Аттам', pt: 'Aadu Puli Aatam', it: 'Aadu Puli Aatam', el: 'Άντου Πούλι Άταμ', ca: 'Aadu Puli Aatam' },
+    accent: ACCENT,
+    mood: 'dots',
+    strings: {
+      fa: {
+        vsBot: 'با حریف', two: 'دو نفره', modeT: 'حریف', levelT: 'سختی', sideT: 'طرف تو', settingsT: 'تنظیم بازی', begin: 'شروع دست',
+        sideGoat: 'بزها: ببرها را گیر بینداز', sideTiger: 'ببرها: پنج بز بگیر', goatL: 'بزها', tigerL: 'ببرها',
+        bot: 'حریف', playerN: 'بازیکن {n}', thinking: 'فکر می‌کند…', yourMove: 'نوبت توست', turnOf: 'نوبت {n}',
+        placeHint: 'روی یک نقطه‌ی خالی بزن تا بز بنشیند', pickHint: 'یکی از مهره‌هایت را انتخاب کن', toHint: 'حالا نقطه‌ی مقصد را بزن',
+        inHand: 'بزهای هنوز ننشسته: {n}', lostL: 'بزهایی که ببر گرفت: {n}', takenL: 'بز گرفته‌شده', movesL: 'حرکت', draw: 'مساوی', playerWon: 'برنده: {n}',
+        whyCaptured: 'پنج بز گرفته شد', whyTrapped: 'هر سه ببر بی‌حرکت ماندند', whyBlocked: 'بزها حرکتی نداشتند', whyRepeat: 'یک وضعیت سه بار تکرار شد',
+        newMatch: 'دست تازه', undoMove: 'برگرداندن حرکت', boardL: 'تخته‌ی آدو پولی آتم', kCursor: 'جابه‌جایی نشانگر', kGo: 'انتخاب و حرکت', kCancel: 'لغو انتخاب',
+        rules: 'قاعده‌ها: آدو پولی آتم، بازی شکار جنوب هند. سه ببر در برابر پانزده بز روی یک مثلث: رأس و چهار ردیف پنج‌نقطه‌ای که با پنج خط از رأس به پایین و چهار خط افقی به هم وصل‌اند (۲۱ نقطه). ببرها از رأس و دو نقطه‌ی میانی ردیف اول شروع می‌کنند و بزها هنوز بیرون تخته‌اند. اول بزها بازی می‌کنند. تا وقتی هر پانزده بز ننشسته‌اند، نوبت بزها فقط گذاشتن یک بز روی یک نقطه‌ی خالی است؛ بعد از آن هر بز در هر نوبت یک قدم روی خط به نقطه‌ی خالیِ کنارش می‌رود. ببر در هر نوبت باید حرکت کند: یا یک قدم روی خط به نقطه‌ی خالی، یا از روی یک بزِ چسبیده در همان خط به نقطه‌ی خالیِ بعد از آن می‌پرد و آن بز را می‌گیرد (پرش زنجیره‌ای نیست). بز نمی‌تواند چیزی بگیرد. ببرها با گرفتن پنج بز می‌برند؛ بزها وقتی می‌برند که هر سه ببر بی‌حرکت بمانند. اگر بزها بعد از نشستن همه حرکتی نداشته باشند، می‌بازند. وضعیتی که بدون گذاشتن بز و گرفتن، برای بار سوم پیش بیاید مساوی است. شکل تخته در منطقه‌های مختلف کمی فرق دارد؛ این همان تخته‌ی ۲۱ نقطه‌ای است که اینجا استفاده شده.',
+        tutTitle1: 'بزها را بنشان', tutText1: 'اول بزها حرکت می‌کنند. هر نوبت یک بز روی نقطه‌ی خالی بگذار؛ تا پانزده تا ننشسته‌اند راه رفتن ندارند.',
+        tutTitle2: 'ببر قدم می‌زند و می‌پرد', tutText2: 'ببر یک قدم روی خط می‌رود یا از روی بزِ کنارش به نقطه‌ی خالیِ پشتش می‌پرد و آن بز را می‌گیرد.',
+        tutTitle3: 'بز را امن نگه دار', tutText3: 'بزی که پشتش پر است یا لبه‌ی تخته است، پریده نمی‌شود. بزها را کنار هم و پشت هم بچین. بعد از نشستن همه، بزها قدم‌به‌قدم می‌روند.',
+        tutTitle4: 'کی می‌برد؟', tutText4: 'ببرها با گرفتن پنج بز می‌برند. بزها وقتی که هر سه ببر هیچ حرکتی نداشته باشند. طرفت را از چرخ‌دنده انتخاب کن.'
+      },
+      en: {
+        vsBot: 'Computer', two: 'Two players', modeT: 'Opponent', levelT: 'Difficulty', sideT: 'Your side', settingsT: 'Game options', begin: 'Start game',
+        sideGoat: 'Goats: trap the tigers', sideTiger: 'Tigers: take five goats', goatL: 'Goats', tigerL: 'Tigers',
+        bot: 'Computer', playerN: 'Player {n}', thinking: 'Thinking…', yourMove: 'Your move', turnOf: 'Turn: {n}',
+        placeHint: 'Tap an empty point to put a goat there', pickHint: 'Choose one of your pieces', toHint: 'Now tap where it goes',
+        inHand: 'Goats still to place: {n}', lostL: 'Goats the tiger took: {n}', takenL: 'Goats taken', movesL: 'Moves', draw: 'Draw', playerWon: 'Winner: {n}',
+        whyCaptured: 'Five goats were taken', whyTrapped: 'All three tigers were left without a move', whyBlocked: 'The goats had no move left', whyRepeat: 'The same position came up three times',
+        newMatch: 'New game', undoMove: 'Undo move', boardL: 'Aadu Puli Aatam board', kCursor: 'Move the cursor', kGo: 'Choose and move', kCancel: 'Drop the choice',
+        rules: 'Rules: Aadu Puli Aatam, the hunt game of South India. Three tigers against fifteen goats on a triangle: the apex and four rows of five points, joined by five lines running down from the apex and four lines across (21 points). The tigers start on the apex and on the two inner points of the first row; the goats start off the board. The goats move first. Until all fifteen goats are down, a goat turn is only to put one goat on any empty point; after that each goat turn moves one goat a single step along a line to an empty point. A tiger must move every turn: either one step along a line to an empty point, or a jump over one goat right next to it, in a straight line, onto the empty point beyond, which takes that goat (no chain jumps). Goats never take anything. The tigers win by taking five goats; the goats win when all three tigers are left without a move. If the goats have no move after all are placed, they lose. A position that comes up for the third time with no goat placed or taken in between is a draw. Boards of this game differ from region to region; this is the 21-point board used here.',
+        tutTitle1: 'Place the goats', tutText1: 'The goats move first. Each turn put one goat on an empty point; until all fifteen are down they cannot walk.',
+        tutTitle2: 'The tiger steps and jumps', tutText2: 'A tiger steps one point along a line, or jumps over a goat beside it onto the empty point behind, and takes that goat.',
+        tutTitle3: 'Keep goats safe', tutText3: 'A goat with a piece or the board edge behind it cannot be jumped. Keep goats side by side and in rows. Once all are down, goats walk one step at a time.',
+        tutTitle4: 'Who wins?', tutText4: 'The tigers win with five goats taken. The goats win when no tiger can move. Pick your side behind the gear.'
+      },
+      zh: {
+        vsBot: '对电脑', two: '双人', modeT: '对手', levelT: '难度', sideT: '你的一方', settingsT: '对局设置', begin: '开始对局',
+        sideGoat: '山羊：困住老虎', sideTiger: '老虎：吃掉五只羊', goatL: '山羊', tigerL: '老虎',
+        bot: '电脑', playerN: '玩家 {n}', thinking: '思考中…', yourMove: '轮到你了', turnOf: '轮到：{n}',
+        placeHint: '点一个空点放下山羊', pickHint: '选一枚你的棋子', toHint: '再点它要去的点',
+        inHand: '还没放下的山羊：{n}', lostL: '被老虎吃掉的山羊：{n}', takenL: '被吃的山羊', movesL: '步数', draw: '平局', playerWon: '胜者：{n}',
+        whyCaptured: '五只山羊被吃掉', whyTrapped: '三只老虎都无路可走', whyBlocked: '山羊无子可动', whyRepeat: '同一局面出现三次',
+        newMatch: '新对局', undoMove: '悔棋', boardL: '羊虎棋盘', kCursor: '移动光标', kGo: '选子和落子', kCancel: '取消选择',
+        rules: '规则：Aadu Puli Aatam（羊虎棋），南印度的围猎棋戏。三只老虎对十五只山羊，棋盘是一个三角形：顶点加四行、每行五个点，由从顶点向下的五条线和四条横线相连（共 21 个点）。老虎从顶点和第一行中间的两个点出发；山羊起初在棋盘外。山羊先走。十五只山羊没有全部放下之前，山羊方每回合只能把一只山羊放在任意一个空点上；全部放下后，每回合把一只山羊沿线走一步到空点。老虎每回合必须走：沿线走一步到空点，或沿直线跳过紧邻的一只山羊落到后面的空点，并吃掉那只山羊（不能连跳）。山羊不能吃子。老虎吃掉五只山羊获胜；三只老虎都无路可走时山羊获胜。山羊全部放下后若无子可动，则山羊判负。其间既没有放羊也没有吃子，同一局面第三次出现为平局。各地的棋盘略有不同，这里用的是 21 点的棋盘。',
+        tutTitle1: '放下山羊', tutText1: '山羊先走。每回合在空点放一只山羊；十五只没有全部放下前不能走动。',
+        tutTitle2: '老虎走和跳', tutText2: '老虎沿线走一步，或跳过身旁的山羊落到后面的空点，并吃掉它。',
+        tutTitle3: '保护山羊', tutText3: '山羊身后有棋子或是棋盘边缘，就不会被跳过。让山羊并排成行。全部放下后，山羊一次走一步。',
+        tutTitle4: '谁获胜？', tutText4: '老虎吃掉五只山羊获胜；老虎无路可走时山羊获胜。在齿轮里选择你的一方。'
+      },
+      de: {
+        vsBot: 'Computer', two: 'Zu zweit', modeT: 'Gegner', levelT: 'Stärke', sideT: 'Deine Seite', settingsT: 'Spieloptionen', begin: 'Partie starten',
+        sideGoat: 'Ziegen: Tiger einsperren', sideTiger: 'Tiger: fünf Ziegen fangen', goatL: 'Ziegen', tigerL: 'Tiger',
+        bot: 'Computer', playerN: 'Spieler {n}', thinking: 'Überlegt…', yourMove: 'Du bist am Zug', turnOf: 'Am Zug: {n}',
+        placeHint: 'Tippe einen leeren Punkt an, um eine Ziege zu setzen', pickHint: 'Wähle eine deiner Figuren', toHint: 'Jetzt den Zielpunkt antippen',
+        inHand: 'Noch zu setzende Ziegen: {n}', lostL: 'Vom Tiger gefangene Ziegen: {n}', takenL: 'Gefangene Ziegen', movesL: 'Züge', draw: 'Unentschieden', playerWon: 'Gewonnen: {n}',
+        whyCaptured: 'Fünf Ziegen wurden gefangen', whyTrapped: 'Alle drei Tiger konnten nicht mehr ziehen', whyBlocked: 'Die Ziegen hatten keinen Zug mehr', whyRepeat: 'Dreimal dieselbe Stellung',
+        newMatch: 'Neue Partie', undoMove: 'Zug zurück', boardL: 'Aadu-Puli-Aatam-Brett', kCursor: 'Cursor bewegen', kGo: 'Wählen und ziehen', kCancel: 'Auswahl aufheben',
+        rules: 'Regeln: Aadu Puli Aatam, das Jagdspiel Südindiens. Drei Tiger gegen fünfzehn Ziegen auf einem Dreieck: die Spitze und vier Reihen zu je fünf Punkten, verbunden durch fünf Linien von der Spitze nach unten und vier Querlinien (21 Punkte). Die Tiger starten auf der Spitze und den zwei inneren Punkten der ersten Reihe; die Ziegen stehen zunächst außerhalb des Bretts. Die Ziegen ziehen zuerst. Bis alle fünfzehn Ziegen stehen, setzt ein Ziegenzug nur eine Ziege auf einen beliebigen leeren Punkt; danach zieht jeder Ziegenzug eine Ziege einen Schritt entlang einer Linie auf einen leeren Punkt. Ein Tiger muss jeden Zug ziehen: entweder einen Schritt entlang einer Linie auf einen leeren Punkt oder in gerader Linie über eine direkt danebenstehende Ziege auf den leeren Punkt dahinter springen und sie fangen (keine Sprungketten). Ziegen fangen nichts. Die Tiger gewinnen mit fünf gefangenen Ziegen; die Ziegen gewinnen, wenn alle drei Tiger nicht mehr ziehen können. Haben die Ziegen nach dem Setzen keinen Zug, verlieren sie. Eine Stellung, die zum dritten Mal entsteht, ohne dass dazwischen eine Ziege gesetzt oder gefangen wurde, ist unentschieden. Die Bretter dieses Spiels unterscheiden sich je nach Region; hier wird das Brett mit 21 Punkten verwendet.',
+        tutTitle1: 'Ziegen setzen', tutText1: 'Die Ziegen ziehen zuerst. Setze jede Runde eine Ziege auf einen leeren Punkt; bevor alle fünfzehn stehen, können sie nicht laufen.',
+        tutTitle2: 'Der Tiger geht und springt', tutText2: 'Ein Tiger geht einen Punkt entlang einer Linie oder springt über eine Ziege neben ihm auf den leeren Punkt dahinter und fängt sie.',
+        tutTitle3: 'Ziegen schützen', tutText3: 'Eine Ziege, hinter der eine Figur oder der Brettrand liegt, kann nicht übersprungen werden. Halte Ziegen nebeneinander und in Reihen. Stehen alle, gehen sie Schritt für Schritt.',
+        tutTitle4: 'Wer gewinnt?', tutText4: 'Die Tiger gewinnen mit fünf gefangenen Ziegen. Die Ziegen gewinnen, wenn kein Tiger mehr ziehen kann. Deine Seite wählst du hinter dem Zahnrad.'
+      },
+      es: {
+        vsBot: 'Ordenador', two: 'Dos jugadores', modeT: 'Rival', levelT: 'Dificultad', sideT: 'Tu bando', settingsT: 'Opciones de partida', begin: 'Empezar partida',
+        sideGoat: 'Cabras: encierra a los tigres', sideTiger: 'Tigres: captura cinco cabras', goatL: 'Cabras', tigerL: 'Tigres',
+        bot: 'Ordenador', playerN: 'Jugador {n}', thinking: 'Pensando…', yourMove: 'Te toca', turnOf: 'Turno de {n}',
+        placeHint: 'Toca un punto vacío para poner una cabra', pickHint: 'Elige una de tus piezas', toHint: 'Ahora toca el punto de destino',
+        inHand: 'Cabras por colocar: {n}', lostL: 'Cabras que se llevó el tigre: {n}', takenL: 'Cabras capturadas', movesL: 'Jugadas', draw: 'Empate', playerWon: 'Gana {n}',
+        whyCaptured: 'Se capturaron cinco cabras', whyTrapped: 'Los tres tigres se quedaron sin jugada', whyBlocked: 'A las cabras no les quedaba ninguna jugada', whyRepeat: 'La misma posición se repitió tres veces',
+        newMatch: 'Partida nueva', undoMove: 'Deshacer jugada', boardL: 'Tablero de Aadu Puli Aatam', kCursor: 'Mover el cursor', kGo: 'Elegir y mover', kCancel: 'Cancelar la selección',
+        rules: 'Reglas: Aadu Puli Aatam, el juego de caza del sur de la India. Tres tigres contra quince cabras sobre un triángulo: el vértice y cuatro filas de cinco puntos, unidos por cinco líneas que bajan desde el vértice y cuatro líneas transversales (21 puntos). Los tigres empiezan en el vértice y en los dos puntos interiores de la primera fila; las cabras empiezan fuera del tablero. Mueven primero las cabras. Hasta que están puestas las quince, el turno de las cabras consiste solo en poner una cabra en cualquier punto vacío; después, cada turno mueve una cabra un paso por una línea hasta un punto vacío. El tigre debe mover en cada turno: o un paso por una línea hasta un punto vacío, o saltar en línea recta sobre una cabra pegada a él hasta el punto vacío de detrás, y captura esa cabra (sin saltos encadenados). Las cabras nunca capturan. Los tigres ganan al capturar cinco cabras; las cabras ganan cuando los tres tigres se quedan sin jugada. Si las cabras no tienen jugada una vez colocadas todas, pierden. Una posición que aparece por tercera vez sin que entre medias se coloque o capture una cabra es empate. Los tableros de este juego varían según la región; este es el de 21 puntos que se usa aquí.',
+        tutTitle1: 'Coloca las cabras', tutText1: 'Las cabras mueven primero. En cada turno pon una cabra en un punto vacío; hasta que estén las quince no pueden caminar.',
+        tutTitle2: 'El tigre anda y salta', tutText2: 'Un tigre avanza un punto por una línea o salta sobre una cabra contigua hasta el punto vacío de detrás, y la captura.',
+        tutTitle3: 'Protege las cabras', tutText3: 'A una cabra con una pieza o el borde del tablero detrás no se la puede saltar. Mantén las cabras juntas y en filas. Colocadas todas, caminan paso a paso.',
+        tutTitle4: '¿Quién gana?', tutText4: 'Los tigres ganan con cinco cabras capturadas. Las cabras ganan cuando ningún tigre puede mover. Elige tu bando en la rueda dentada.'
+      },
+      pl: {
+        vsBot: 'Komputer', two: 'Dwóch graczy', modeT: 'Przeciwnik', levelT: 'Poziom', sideT: 'Twoja strona', settingsT: 'Ustawienia gry', begin: 'Rozpocznij',
+        sideGoat: 'Kozy: zamknij tygrysy', sideTiger: 'Tygrysy: zdobądź pięć kóz', goatL: 'Kozy', tigerL: 'Tygrysy',
+        bot: 'Komputer', playerN: 'Gracz {n}', thinking: 'Myśli…', yourMove: 'Twój ruch', turnOf: 'Ruch: {n}',
+        placeHint: 'Dotknij pustego punktu, by postawić kozę', pickHint: 'Wybierz swój pionek', toHint: 'Teraz wskaż punkt docelowy',
+        inHand: 'Kozy do postawienia: {n}', lostL: 'Kozy zjedzone przez tygrysa: {n}', takenL: 'Zjedzone kozy', movesL: 'Ruchy', draw: 'Remis', playerWon: 'Wygrywa: {n}',
+        whyCaptured: 'Zjedzono pięć kóz', whyTrapped: 'Wszystkie trzy tygrysy bez ruchu', whyBlocked: 'Kozy nie miały ruchu', whyRepeat: 'Ta sama pozycja trzy razy',
+        newMatch: 'Nowa partia', undoMove: 'Cofnij ruch', boardL: 'Plansza Aadu Puli Aatam', kCursor: 'Przesuń kursor', kGo: 'Wybierz i przesuń', kCancel: 'Anuluj wybór',
+        rules: 'Zasady: Aadu Puli Aatam, gra łowiecka z południa Indii. Trzy tygrysy przeciw piętnastu kozom na trójkącie: wierzchołek i cztery rzędy po pięć punktów, połączone pięcioma liniami biegnącymi od wierzchołka w dół i czterema liniami poprzecznymi (21 punktów). Tygrysy zaczynają na wierzchołku i na dwóch wewnętrznych punktach pierwszego rzędu; kozy zaczynają poza planszą. Kozy ruszają pierwsze. Dopóki nie stoi wszystkich piętnastu kóz, ruch kóz to tylko postawienie jednej kozy na dowolnym pustym punkcie; potem każdy ruch kóz to jeden krok jedną kozą wzdłuż linii na pusty punkt. Tygrys musi ruszyć się w każdej turze: albo o jeden krok wzdłuż linii na pusty punkt, albo skoczyć w linii prostej nad sąsiadującą kozą na puste pole za nią i ją zbić (bez skoków łańcuchowych). Kozy niczego nie biją. Tygrysy wygrywają, zbijając pięć kóz; kozy wygrywają, gdy wszystkie trzy tygrysy nie mogą się ruszyć. Jeśli kozy po postawieniu wszystkich nie mają ruchu, przegrywają. Pozycja powtórzona po raz trzeci, bez postawienia ani zbicia kozy w międzyczasie, to remis. Plansze tej gry różnią się w zależności od regionu; tu używana jest plansza z 21 punktami.',
+        tutTitle1: 'Postaw kozy', tutText1: 'Kozy zaczynają. W każdej turze postaw jedną kozę na pustym punkcie; dopóki nie ma wszystkich piętnastu, nie mogą chodzić.',
+        tutTitle2: 'Tygrys idzie i skacze', tutText2: 'Tygrys idzie o jeden punkt wzdłuż linii albo skacze nad sąsiednią kozą na puste miejsce za nią i ją zbija.',
+        tutTitle3: 'Chroń kozy', tutText3: 'Kozy za którą stoi pionek lub brzeg planszy nie da się przeskoczyć. Trzymaj kozy obok siebie i w rzędach. Gdy wszystkie stoją, chodzą krok po kroku.',
+        tutTitle4: 'Kto wygrywa?', tutText4: 'Tygrysy wygrywają, zbijając pięć kóz. Kozy wygrywają, gdy żaden tygrys nie może się ruszyć. Stronę wybierasz pod kołem zębatym.'
+      },
+      fr: {
+        vsBot: 'Ordinateur', two: 'Deux joueurs', modeT: 'Adversaire', levelT: 'Difficulté', sideT: 'Ton camp', settingsT: 'Options de partie', begin: 'Commencer',
+        sideGoat: 'Chèvres : bloque les tigres', sideTiger: 'Tigres : prends cinq chèvres', goatL: 'Chèvres', tigerL: 'Tigres',
+        bot: 'Ordinateur', playerN: 'Joueur {n}', thinking: 'Réflexion…', yourMove: 'À toi de jouer', turnOf: 'Au tour de {n}',
+        placeHint: 'Touche un point vide pour poser une chèvre', pickHint: 'Choisis une de tes pièces', toHint: 'Touche le point d’arrivée',
+        inHand: 'Chèvres à poser : {n}', lostL: 'Chèvres prises par le tigre : {n}', takenL: 'Chèvres prises', movesL: 'Coups', draw: 'Égalité', playerWon: 'Victoire : {n}',
+        whyCaptured: 'Cinq chèvres ont été prises', whyTrapped: 'Les trois tigres sont restés sans coup', whyBlocked: 'Les chèvres n’avaient plus de coup', whyRepeat: 'La même position trois fois',
+        newMatch: 'Nouvelle partie', undoMove: 'Annuler le coup', boardL: 'Plateau d’Aadu Puli Aatam', kCursor: 'Déplacer le curseur', kGo: 'Choisir et déplacer', kCancel: 'Annuler la sélection',
+        rules: 'Règles : Aadu Puli Aatam, le jeu de chasse du sud de l’Inde. Trois tigres contre quinze chèvres sur un triangle : le sommet et quatre rangées de cinq points, reliés par cinq lignes qui descendent du sommet et quatre lignes transversales (21 points). Les tigres partent du sommet et des deux points intérieurs de la première rangée ; les chèvres partent hors du plateau. Les chèvres commencent. Tant que les quinze ne sont pas posées, le tour des chèvres consiste seulement à poser une chèvre sur n’importe quel point vide ; ensuite chaque tour déplace une chèvre d’un pas le long d’une ligne vers un point vide. Le tigre doit jouer à chaque tour : soit un pas le long d’une ligne vers un point vide, soit un saut en ligne droite par-dessus une chèvre voisine vers le point vide derrière elle, ce qui la prend (pas de sauts enchaînés). Les chèvres ne prennent jamais rien. Les tigres gagnent en prenant cinq chèvres ; les chèvres gagnent quand les trois tigres sont sans coup. Si les chèvres n’ont aucun coup une fois toutes posées, elles perdent. Une position qui revient pour la troisième fois sans qu’une chèvre ait été posée ou prise entre-temps est une égalité. Les plateaux de ce jeu varient selon les régions ; c’est ici celui à 21 points.',
+        tutTitle1: 'Pose les chèvres', tutText1: 'Les chèvres commencent. À chaque tour pose une chèvre sur un point vide ; tant que les quinze ne sont pas posées, elles ne marchent pas.',
+        tutTitle2: 'Le tigre avance et saute', tutText2: 'Un tigre avance d’un point le long d’une ligne, ou saute par-dessus une chèvre voisine vers le point vide derrière et la prend.',
+        tutTitle3: 'Protège les chèvres', tutText3: 'Une chèvre qui a une pièce ou le bord du plateau derrière elle ne peut pas être sautée. Garde-les côte à côte, en rangs. Une fois toutes posées, elles avancent pas à pas.',
+        tutTitle4: 'Qui gagne ?', tutText4: 'Les tigres gagnent avec cinq chèvres prises. Les chèvres gagnent quand aucun tigre ne peut jouer. Choisis ton camp derrière la roue dentée.'
+      },
+      ar: {
+        vsBot: 'ضد الكمبيوتر', two: 'لاعبان', modeT: 'الخصم', levelT: 'المستوى', sideT: 'جانبك', settingsT: 'خيارات اللعب', begin: 'ابدأ الجولة',
+        sideGoat: 'الماعز: احبس النمور', sideTiger: 'النمور: التقط خمس ماعز', goatL: 'الماعز', tigerL: 'النمور',
+        bot: 'الكمبيوتر', playerN: 'اللاعب {n}', thinking: 'يفكّر…', yourMove: 'دورك', turnOf: 'الدور: {n}',
+        placeHint: 'المس نقطة فارغة لتضع عنزة', pickHint: 'اختر إحدى قطعك', toHint: 'الآن المس نقطة الوصول',
+        inHand: 'ماعز لم توضع بعد: {n}', lostL: 'ماعز أخذها النمر: {n}', takenL: 'الماعز المأخوذة', movesL: 'النقلات', draw: 'تعادل', playerWon: 'الفائز: {n}',
+        whyCaptured: 'أُخذت خمس ماعز', whyTrapped: 'بقيت النمور الثلاثة بلا نقلة', whyBlocked: 'لم تبقَ للماعز أي نقلة', whyRepeat: 'تكرر الوضع نفسه ثلاث مرات',
+        newMatch: 'جولة جديدة', undoMove: 'تراجع عن النقلة', boardL: 'رقعة آدو بولي آتام', kCursor: 'تحريك المؤشر', kGo: 'اختيار ونقل', kCancel: 'إلغاء الاختيار',
+        rules: 'القواعد: آدو بولي آتام، لعبة الصيد من جنوب الهند. ثلاثة نمور ضد خمس عشرة عنزة على مثلث: القمة وأربعة صفوف في كل منها خمس نقاط، تربطها خمسة خطوط تنزل من القمة وأربعة خطوط عرضية (21 نقطة). تبدأ النمور من القمة ومن النقطتين الداخليتين في الصف الأول، وتبدأ الماعز خارج الرقعة. تلعب الماعز أولًا. إلى أن توضع الماعز الخمس عشرة كلها، لا يكون دور الماعز إلا وضع عنزة على أي نقطة فارغة؛ وبعد ذلك يحرّك كل دور عنزة خطوة واحدة على خط إلى نقطة فارغة. على النمر أن يتحرك في كل دور: إما خطوة على خط إلى نقطة فارغة، أو قفزة في خط مستقيم فوق عنزة ملاصقة له إلى النقطة الفارغة خلفها، فيأخذ تلك العنزة (دون قفزات متتالية). الماعز لا تأخذ شيئًا. تفوز النمور بأخذ خمس ماعز؛ وتفوز الماعز عندما تبقى النمور الثلاثة بلا نقلة. وإن لم تجد الماعز نقلة بعد وضعها كلها فإنها تخسر. الوضع الذي يتكرر للمرة الثالثة دون أن توضع عنزة أو تؤخذ بينهما تعادل. تختلف رقع هذه اللعبة من منطقة إلى أخرى؛ وهذه هي الرقعة ذات 21 نقطة المستعملة هنا.',
+        tutTitle1: 'ضع الماعز', tutText1: 'تبدأ الماعز. في كل دور ضع عنزة على نقطة فارغة؛ ولا تمشي إلا بعد أن توضع الخمس عشرة كلها.',
+        tutTitle2: 'النمر يخطو ويقفز', tutText2: 'يخطو النمر نقطة على خط، أو يقفز فوق عنزة بجانبه إلى النقطة الفارغة خلفها فيأخذها.',
+        tutTitle3: 'احمِ الماعز', tutText3: 'العنزة التي خلفها قطعة أو حافة الرقعة لا يمكن القفز فوقها. اجعل الماعز متجاورة وفي صفوف. وبعد وضعها كلها تمشي خطوة خطوة.',
+        tutTitle4: 'من يفوز؟', tutText4: 'تفوز النمور بأخذ خمس ماعز. وتفوز الماعز عندما لا يستطيع أي نمر الحركة. اختر جانبك من الترس.'
+      },
+      hi: {
+        vsBot: 'कंप्यूटर', two: 'दो खिलाड़ी', modeT: 'प्रतिद्वंद्वी', levelT: 'स्तर', sideT: 'आपका पक्ष', settingsT: 'खेल के विकल्प', begin: 'बाज़ी शुरू करें',
+        sideGoat: 'बकरियाँ: बाघों को घेरें', sideTiger: 'बाघ: पाँच बकरियाँ पकड़ें', goatL: 'बकरियाँ', tigerL: 'बाघ',
+        bot: 'कंप्यूटर', playerN: 'खिलाड़ी {n}', thinking: 'सोच रहा है…', yourMove: 'आपकी चाल', turnOf: 'बारी: {n}',
+        placeHint: 'बकरी रखने के लिए खाली बिंदु दबाएँ', pickHint: 'अपनी कोई गोटी चुनें', toHint: 'अब मंज़िल वाला बिंदु दबाएँ',
+        inHand: 'रखने को बची बकरियाँ: {n}', lostL: 'बाघ ने जो बकरियाँ पकड़ीं: {n}', takenL: 'पकड़ी गई बकरियाँ', movesL: 'चालें', draw: 'बराबरी', playerWon: 'विजेता: {n}',
+        whyCaptured: 'पाँच बकरियाँ पकड़ी गईं', whyTrapped: 'तीनों बाघ बिना चाल रह गए', whyBlocked: 'बकरियों के पास कोई चाल नहीं बची', whyRepeat: 'एक ही स्थिति तीन बार आई',
+        newMatch: 'नई बाज़ी', undoMove: 'चाल वापस लें', boardL: 'आडु पुलि आट्टम की बिसात', kCursor: 'कर्सर चलाएँ', kGo: 'चुनें और चलें', kCancel: 'चयन रद्द करें',
+        rules: 'नियम: आडु पुलि आट्टम, दक्षिण भारत का शिकार खेल। एक त्रिभुज पर तीन बाघ और पंद्रह बकरियाँ: शीर्ष और पाँच-पाँच बिंदुओं की चार पंक्तियाँ, जिन्हें शीर्ष से नीचे जाती पाँच रेखाएँ और चार आड़ी रेखाएँ जोड़ती हैं (21 बिंदु)। बाघ शीर्ष और पहली पंक्ति के दो भीतरी बिंदुओं से शुरू करते हैं; बकरियाँ शुरू में बिसात के बाहर हैं। पहले बकरियाँ चलती हैं। जब तक पंद्रहों बकरियाँ रखी नहीं जातीं, बकरियों की बारी में बस किसी भी खाली बिंदु पर एक बकरी रखनी है; उसके बाद हर बारी में एक बकरी रेखा पर एक क़दम खाली बिंदु तक चलती है। बाघ को हर बारी चलना ही है: या तो रेखा पर एक क़दम खाली बिंदु तक, या सीध में बगल की एक बकरी के ऊपर से कूदकर उसके पीछे के खाली बिंदु पर, और वह बकरी पकड़ी जाती है (लगातार कूद नहीं)। बकरियाँ कुछ नहीं पकड़तीं। पाँच बकरियाँ पकड़कर बाघ जीतते हैं; तीनों बाघ बिना चाल रह जाएँ तो बकरियाँ जीतती हैं। सब रखे जाने के बाद बकरियों के पास चाल न हो तो वे हारती हैं। बीच में न बकरी रखी जाए, न पकड़ी जाए और कोई स्थिति तीसरी बार आए तो बराबरी। इस खेल की बिसात अलग-अलग इलाक़ों में कुछ अलग होती है; यहाँ 21 बिंदुओं वाली बिसात है।',
+        tutTitle1: 'बकरियाँ रखें', tutText1: 'पहले बकरियाँ चलती हैं। हर बारी एक बकरी खाली बिंदु पर रखें; पंद्रहों रखे जाने तक वे चल नहीं सकतीं।',
+        tutTitle2: 'बाघ चलता और कूदता है', tutText2: 'बाघ रेखा पर एक बिंदु चलता है, या बगल की बकरी के ऊपर से पीछे के खाली बिंदु पर कूदकर उसे पकड़ लेता है।',
+        tutTitle3: 'बकरियों को बचाएँ', tutText3: 'जिस बकरी के पीछे कोई गोटी या बिसात का किनारा हो, उसके ऊपर से कूदा नहीं जा सकता। बकरियों को साथ-साथ और पंक्तियों में रखें। सब रखी जाने पर वे एक-एक क़दम चलती हैं।',
+        tutTitle4: 'कौन जीतता है?', tutText4: 'पाँच बकरियाँ पकड़कर बाघ जीतते हैं। कोई बाघ चल न सके तो बकरियाँ जीतती हैं। पक्ष गियर में चुनें।'
+      },
+      ru: {
+        vsBot: 'Компьютер', two: 'Вдвоём', modeT: 'Соперник', levelT: 'Сложность', sideT: 'Ваша сторона', settingsT: 'Настройки партии', begin: 'Начать партию',
+        sideGoat: 'Козы: запереть тигров', sideTiger: 'Тигры: взять пять коз', goatL: 'Козы', tigerL: 'Тигры',
+        bot: 'Компьютер', playerN: 'Игрок {n}', thinking: 'Думает…', yourMove: 'Ваш ход', turnOf: 'Ходит: {n}',
+        placeHint: 'Нажмите на пустую точку, чтобы поставить козу', pickHint: 'Выберите свою фигуру', toHint: 'Теперь нажмите, куда идти',
+        inHand: 'Коз осталось поставить: {n}', lostL: 'Коз взято тигром: {n}', takenL: 'Взято коз', movesL: 'Ходы', draw: 'Ничья', playerWon: 'Победил: {n}',
+        whyCaptured: 'Взято пять коз', whyTrapped: 'Все три тигра остались без хода', whyBlocked: 'У коз не осталось ходов', whyRepeat: 'Позиция повторилась трижды',
+        newMatch: 'Новая партия', undoMove: 'Отменить ход', boardL: 'Доска Аду Пули Аттам', kCursor: 'Двигать курсор', kGo: 'Выбрать и походить', kCancel: 'Снять выбор',
+        rules: 'Правила: Аду Пули Аттам, охотничья игра юга Индии. Три тигра против пятнадцати коз на треугольнике: вершина и четыре ряда по пять точек, соединённые пятью линиями от вершины вниз и четырьмя поперечными линиями (21 точка). Тигры начинают на вершине и на двух внутренних точках первого ряда; козы начинают вне доски. Первыми ходят козы. Пока не поставлены все пятнадцать коз, ход коз — это только поставить одну козу на любую пустую точку; после этого каждым ходом одна коза делает шаг по линии на пустую точку. Тигр обязан ходить каждый ход: либо шаг по линии на пустую точку, либо прыжок по прямой через стоящую рядом козу на пустую точку за ней, и эта коза берётся (цепочек прыжков нет). Козы ничего не берут. Тигры побеждают, взяв пять коз; козы побеждают, когда все три тигра остались без хода. Если у коз нет хода после того, как все поставлены, они проигрывают. Позиция, возникшая в третий раз без того, чтобы между этим поставили или взяли козу, — ничья. Доски этой игры различаются по регионам; здесь используется доска на 21 точку.',
+        tutTitle1: 'Расставьте коз', tutText1: 'Козы ходят первыми. Каждым ходом ставьте одну козу на пустую точку; пока не стоят все пятнадцать, ходить они не могут.',
+        tutTitle2: 'Тигр ходит и прыгает', tutText2: 'Тигр делает шаг по линии или прыгает через соседнюю козу на пустую точку за ней и берёт её.',
+        tutTitle3: 'Берегите коз', tutText3: 'Козу, за которой стоит фигура или край доски, перепрыгнуть нельзя. Держите коз рядом и рядами. Когда все стоят, они ходят шаг за шагом.',
+        tutTitle4: 'Кто побеждает?', tutText4: 'Тигры побеждают, взяв пять коз. Козы побеждают, когда ни один тигр не может ходить. Сторону выбирают за шестерёнкой.'
+      },
+      pt: {
+        vsBot: 'Robô', two: 'Dois jogadores', modeT: 'Adversário', levelT: 'Dificuldade', sideT: 'Seu lado', settingsT: 'Opções da partida', begin: 'Começar partida',
+        sideGoat: 'Cabras: encurrale os tigres', sideTiger: 'Tigres: capture cinco cabras', goatL: 'Cabras', tigerL: 'Tigres',
+        bot: 'Robô', playerN: 'Jogador {n}', thinking: 'Pensando…', yourMove: 'Sua vez', turnOf: 'Vez de {n}',
+        placeHint: 'Toque num ponto vazio para pôr uma cabra', pickHint: 'Escolha uma peça sua', toHint: 'Agora toque no ponto de destino',
+        inHand: 'Cabras por colocar: {n}', lostL: 'Cabras que o tigre capturou: {n}', takenL: 'Cabras capturadas', movesL: 'Jogadas', draw: 'Empate', playerWon: 'Vitória: {n}',
+        whyCaptured: 'Cinco cabras foram capturadas', whyTrapped: 'Os três tigres ficaram sem jogada', whyBlocked: 'As cabras não tinham mais jogada', whyRepeat: 'A mesma posição surgiu três vezes',
+        newMatch: 'Nova partida', undoMove: 'Desfazer jogada', boardL: 'Tabuleiro de Aadu Puli Aatam', kCursor: 'Mover o cursor', kGo: 'Escolher e mover', kCancel: 'Cancelar a escolha',
+        rules: 'Regras: Aadu Puli Aatam, o jogo de caça do sul da Índia. Três tigres contra quinze cabras num triângulo: o vértice e quatro fileiras de cinco pontos, ligados por cinco linhas que descem do vértice e quatro linhas transversais (21 pontos). Os tigres começam no vértice e nos dois pontos internos da primeira fileira; as cabras começam fora do tabuleiro. As cabras jogam primeiro. Até estarem postas as quinze, a vez das cabras é só pôr uma cabra em qualquer ponto vazio; depois, cada vez move uma cabra um passo ao longo de uma linha até um ponto vazio. O tigre tem de mover em cada vez: ou um passo ao longo de uma linha até um ponto vazio, ou um salto em linha reta por cima de uma cabra encostada até o ponto vazio logo atrás, capturando-a (sem saltos em cadeia). As cabras nunca capturam. Os tigres vencem ao capturar cinco cabras; as cabras vencem quando os três tigres ficam sem jogada. Se as cabras não tiverem jogada depois de postas todas, perdem. Uma posição que surge pela terceira vez sem que, entretanto, se ponha ou capture uma cabra é empate. Os tabuleiros deste jogo variam de região para região; aqui usa-se o de 21 pontos.',
+        tutTitle1: 'Ponha as cabras', tutText1: 'As cabras jogam primeiro. A cada vez ponha uma cabra num ponto vazio; até estarem as quinze postas, elas não andam.',
+        tutTitle2: 'O tigre anda e salta', tutText2: 'Um tigre anda um ponto ao longo de uma linha ou salta por cima de uma cabra ao lado até o ponto vazio atrás dela e a captura.',
+        tutTitle3: 'Proteja as cabras', tutText3: 'Uma cabra com uma peça ou a borda do tabuleiro atrás não pode ser saltada. Mantenha as cabras lado a lado e em fileiras. Postas todas, andam passo a passo.',
+        tutTitle4: 'Quem vence?', tutText4: 'Os tigres vencem com cinco cabras capturadas. As cabras vencem quando nenhum tigre pode mover. Escolha seu lado na engrenagem.'
+      },
+      it: {
+        vsBot: 'Computer', two: 'Due giocatori', modeT: 'Avversario', levelT: 'Difficoltà', sideT: 'La tua parte', settingsT: 'Opzioni partita', begin: 'Inizia partita',
+        sideGoat: 'Capre: intrappola le tigri', sideTiger: 'Tigri: cattura cinque capre', goatL: 'Capre', tigerL: 'Tigri',
+        bot: 'Computer', playerN: 'Giocatore {n}', thinking: 'Sta pensando…', yourMove: 'Tocca a te', turnOf: 'Turno: {n}',
+        placeHint: 'Tocca un punto vuoto per mettere una capra', pickHint: 'Scegli un tuo pezzo', toHint: 'Ora tocca il punto di arrivo',
+        inHand: 'Capre ancora da mettere: {n}', lostL: 'Capre prese dalla tigre: {n}', takenL: 'Capre prese', movesL: 'Mosse', draw: 'Patta', playerWon: 'Vittoria: {n}',
+        whyCaptured: 'Sono state prese cinque capre', whyTrapped: 'Le tre tigri sono rimaste senza mosse', whyBlocked: 'Le capre non avevano più mosse', whyRepeat: 'La stessa posizione per tre volte',
+        newMatch: 'Nuova partita', undoMove: 'Annulla mossa', boardL: 'Tavoliere di Aadu Puli Aatam', kCursor: 'Muovi il cursore', kGo: 'Scegli e muovi', kCancel: 'Annulla la scelta',
+        rules: 'Regole: Aadu Puli Aatam, il gioco di caccia dell’India meridionale. Tre tigri contro quindici capre su un triangolo: il vertice e quattro file di cinque punti, collegati da cinque linee che scendono dal vertice e quattro linee trasversali (21 punti). Le tigri partono dal vertice e dai due punti interni della prima fila; le capre partono fuori dal tavoliere. Muovono per prime le capre. Finché non sono state messe tutte e quindici, il turno delle capre è solo mettere una capra su un punto vuoto qualsiasi; poi ogni turno muove una capra di un passo lungo una linea su un punto vuoto. La tigre deve muovere a ogni turno: o un passo lungo una linea su un punto vuoto, o un salto in linea retta sopra una capra adiacente sul punto vuoto dietro di lei, catturandola (niente salti a catena). Le capre non catturano mai. Le tigri vincono catturando cinque capre; le capre vincono quando le tre tigri restano senza mosse. Se le capre non hanno mosse dopo averle messe tutte, perdono. Una posizione che si presenta per la terza volta senza che nel frattempo sia stata messa o presa una capra è patta. I tavolieri di questo gioco cambiano da regione a regione; qui si usa quello a 21 punti.',
+        tutTitle1: 'Metti le capre', tutText1: 'Le capre muovono per prime. A ogni turno metti una capra su un punto vuoto; finché non ci sono tutte e quindici, non possono camminare.',
+        tutTitle2: 'La tigre cammina e salta', tutText2: 'Una tigre fa un passo lungo una linea, oppure salta una capra accanto sul punto vuoto dietro di lei e la cattura.',
+        tutTitle3: 'Proteggi le capre', tutText3: 'Una capra con un pezzo o il bordo del tavoliere dietro non si può saltare. Tieni le capre vicine e in file. Messe tutte, camminano passo dopo passo.',
+        tutTitle4: 'Chi vince?', tutText4: 'Le tigri vincono con cinque capre catturate. Le capre vincono quando nessuna tigre può muovere. Scegli la tua parte dietro l’ingranaggio.'
+      },
+      el: {
+        vsBot: 'Υπολογιστής', two: 'Δύο παίκτες', modeT: 'Αντίπαλος', levelT: 'Δυσκολία', sideT: 'Η πλευρά σου', settingsT: 'Επιλογές παρτίδας', begin: 'Έναρξη παρτίδας',
+        sideGoat: 'Γίδες: κλείσε τις τίγρεις', sideTiger: 'Τίγρεις: πιάσε πέντε γίδες', goatL: 'Γίδες', tigerL: 'Τίγρεις',
+        bot: 'Υπολογιστής', playerN: 'Παίκτης {n}', thinking: 'Σκέφτεται…', yourMove: 'Η σειρά σου', turnOf: 'Σειρά: {n}',
+        placeHint: 'Πάτησε ένα άδειο σημείο για να βάλεις γίδα', pickHint: 'Διάλεξε ένα κομμάτι σου', toHint: 'Τώρα πάτησε το σημείο προορισμού',
+        inHand: 'Γίδες που μένουν να μπουν: {n}', lostL: 'Γίδες που πήρε η τίγρη: {n}', takenL: 'Γίδες που πιάστηκαν', movesL: 'Κινήσεις', draw: 'Ισοπαλία', playerWon: 'Νικητής: {n}',
+        whyCaptured: 'Πιάστηκαν πέντε γίδες', whyTrapped: 'Και οι τρεις τίγρεις έμειναν χωρίς κίνηση', whyBlocked: 'Οι γίδες δεν είχαν άλλη κίνηση', whyRepeat: 'Η ίδια θέση τρεις φορές',
+        newMatch: 'Νέα παρτίδα', undoMove: 'Αναίρεση κίνησης', boardL: 'Ταμπλό Aadu Puli Aatam', kCursor: 'Μετακίνηση δρομέα', kGo: 'Επιλογή και κίνηση', kCancel: 'Ακύρωση επιλογής',
+        rules: 'Κανόνες: Aadu Puli Aatam, το παιχνίδι κυνηγιού της νότιας Ινδίας. Τρεις τίγρεις απέναντι σε δεκαπέντε γίδες σε ένα τρίγωνο: η κορυφή και τέσσερις σειρές των πέντε σημείων, ενωμένες με πέντε γραμμές που κατεβαίνουν από την κορυφή και τέσσερις εγκάρσιες (21 σημεία). Οι τίγρεις ξεκινούν στην κορυφή και στα δύο εσωτερικά σημεία της πρώτης σειράς· οι γίδες ξεκινούν εκτός ταμπλό. Παίζουν πρώτες οι γίδες. Μέχρι να μπουν και οι δεκαπέντε, η κίνηση των γιδών είναι μόνο να βάλουν μία γίδα σε οποιοδήποτε άδειο σημείο· μετά κάθε κίνηση μετακινεί μια γίδα ένα βήμα πάνω σε γραμμή σε άδειο σημείο. Η τίγρη πρέπει να κινείται σε κάθε σειρά: είτε ένα βήμα πάνω σε γραμμή σε άδειο σημείο, είτε άλμα σε ευθεία πάνω από μια διπλανή γίδα στο άδειο σημείο πίσω της, οπότε την πιάνει (όχι αλυσιδωτά άλματα). Οι γίδες δεν πιάνουν ποτέ τίποτα. Οι τίγρεις κερδίζουν πιάνοντας πέντε γίδες· οι γίδες κερδίζουν όταν και οι τρεις τίγρεις μείνουν χωρίς κίνηση. Αν οι γίδες δεν έχουν κίνηση αφού μπουν όλες, χάνουν. Μια θέση που εμφανίζεται για τρίτη φορά χωρίς ενδιάμεσα να μπει ή να πιαστεί γίδα είναι ισοπαλία. Τα ταμπλό του παιχνιδιού διαφέρουν από περιοχή σε περιοχή· εδώ χρησιμοποιείται αυτό με τα 21 σημεία.',
+        tutTitle1: 'Βάλε τις γίδες', tutText1: 'Οι γίδες παίζουν πρώτες. Σε κάθε σειρά βάλε μία γίδα σε άδειο σημείο· μέχρι να μπουν και οι δεκαπέντε δεν περπατούν.',
+        tutTitle2: 'Η τίγρη περπατά και πηδά', tutText2: 'Η τίγρη κάνει ένα βήμα πάνω σε γραμμή ή πηδά πάνω από διπλανή γίδα στο άδειο σημείο πίσω της και την πιάνει.',
+        tutTitle3: 'Προστάτεψε τις γίδες', tutText3: 'Μια γίδα με κομμάτι ή την άκρη του ταμπλό πίσω της δεν μπορεί να πηδηχτεί. Κράτα τις γίδες δίπλα δίπλα και σε σειρές. Όταν μπουν όλες, περπατούν βήμα βήμα.',
+        tutTitle4: 'Ποιος κερδίζει;', tutText4: 'Οι τίγρεις κερδίζουν με πέντε γίδες. Οι γίδες κερδίζουν όταν καμία τίγρη δεν μπορεί να κινηθεί. Διάλεξε πλευρά στο γρανάζι.'
+      },
+      ca: {
+        vsBot: 'Ordinador', two: 'Dos jugadors', modeT: 'Rival', levelT: 'Dificultat', sideT: 'El teu bàndol', settingsT: 'Opcions de partida', begin: 'Comença la partida',
+        sideGoat: 'Cabres: atrapa els tigres', sideTiger: 'Tigres: captura cinc cabres', goatL: 'Cabres', tigerL: 'Tigres',
+        bot: 'Ordinador', playerN: 'Jugador {n}', thinking: 'Pensant…', yourMove: 'El teu torn', turnOf: 'Torn: {n}',
+        placeHint: 'Toca un punt buit per posar una cabra', pickHint: 'Tria una de les teves peces', toHint: 'Ara toca el punt de destinació',
+        inHand: 'Cabres per posar: {n}', lostL: 'Cabres que ha pres el tigre: {n}', takenL: 'Cabres capturades', movesL: 'Jugades', draw: 'Empat', playerWon: 'Guanyador: {n}',
+        whyCaptured: 'S’han capturat cinc cabres', whyTrapped: 'Els tres tigres s’han quedat sense jugada', whyBlocked: 'A les cabres no els quedava cap jugada', whyRepeat: 'La mateixa posició tres vegades',
+        newMatch: 'Partida nova', undoMove: 'Desfés la jugada', boardL: 'Tauler d’Aadu Puli Aatam', kCursor: 'Mou el cursor', kGo: 'Tria i mou', kCancel: 'Descarta la selecció',
+        rules: 'Regles: Aadu Puli Aatam, el joc de caça del sud de l’Índia. Tres tigres contra quinze cabres sobre un triangle: el vèrtex i quatre files de cinc punts, units per cinc línies que baixen des del vèrtex i quatre línies transversals (21 punts). Els tigres comencen al vèrtex i als dos punts interiors de la primera fila; les cabres comencen fora del tauler. Les cabres juguen primer. Fins que no estan posades les quinze, el torn de les cabres és només posar una cabra en qualsevol punt buit; després, cada torn mou una cabra un pas per una línia fins a un punt buit. El tigre ha de moure a cada torn: o un pas per una línia fins a un punt buit, o un salt en línia recta per sobre d’una cabra adjacent fins al punt buit de darrere, i la captura (sense salts encadenats). Les cabres no capturen mai. Els tigres guanyen capturant cinc cabres; les cabres guanyen quan els tres tigres es queden sense jugada. Si les cabres no tenen jugada un cop posades totes, perden. Una posició que surt per tercera vegada sense que entremig s’hagi posat o capturat cap cabra és empat. Els taulers d’aquest joc varien segons la regió; aquí s’usa el de 21 punts.',
+        tutTitle1: 'Posa les cabres', tutText1: 'Les cabres juguen primer. A cada torn posa una cabra en un punt buit; fins que no hi són les quinze, no poden caminar.',
+        tutTitle2: 'El tigre camina i salta', tutText2: 'Un tigre avança un punt per una línia o salta per sobre d’una cabra veïna fins al punt buit de darrere i la captura.',
+        tutTitle3: 'Protegeix les cabres', tutText3: 'Una cabra amb una peça o la vora del tauler al darrere no es pot saltar. Mantén les cabres juntes i en files. Posades totes, caminen pas a pas.',
+        tutTitle4: 'Qui guanya?', tutText4: 'Els tigres guanyen amb cinc cabres capturades. Les cabres guanyen quan cap tigre es pot moure. Tria el bàndol a la roda dentada.'
+      }
+    }
+  });
+
+  var prefs = ctx.store.get('prefs', null);
+  if (!prefs) prefs = { mode: 'ai', level: ctx.firstLevel('medium'), you: 1 };
+  if (prefs.mode !== '2p') prefs.mode = 'ai';
+  if (E.LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium');
+  if (prefs.you !== 2) prefs.you = 1;
+
+  var S = null, aiTimer = null;
+  var sel = -1, cur = 0, kbOn = false;
+
+  // A move slides and a taken goat fades where it stood; the board is final first, so
+  // nothing waits for the animation
+  var MOVE_MS = 200, GONE_MS = 320;
+  var fx = null, fxRaf = 0;
+  function fxStart(h) {
+    if (C.ui.reduceMotion()) return;
+    // the clock is the frame's own, set by the first frame that draws the move
+    fx = { h: h, t0: null, now: 0 };
+    if (!fxRaf) fxRaf = requestAnimationFrame(fxTick);
+  }
+  function fxTick(at) {
+    fxRaf = 0;
+    if (fx) {
+      if (fx.t0 === null) fx.t0 = at;
+      fx.now = at - fx.t0;
+    }
+    draw();
+    if (fx) fxRaf = requestAnimationFrame(fxTick);
+  }
+  function fxView() {
+    if (!fx) return null;
+    var move = Math.min(1, fx.now / MOVE_MS), gone = Math.max(0, Math.min(1, (fx.now - MOVE_MS) / GONE_MS));
+    if (move >= 1 && gone >= 1) { fx = null; return null; }
+    return { h: fx.h, move: move, gone: gone };
+  }
+
+  var canvas = el('canvas', { class: 'ad-canvas', role: 'img', 'aria-label': C.t('boardL') });
+  var boardBox = el('div', { class: 'ad-boardbox' }, [canvas]);
+  var topRow = el('div', { class: 'ad-top ch-above' });
+  var rivalCard = el('div', { class: 'ad-player ch-above' });
+  var youCard = el('div', { class: 'ad-player' });
+  var statusEl = el('div', { class: 'ad-status', role: 'status', 'aria-live': 'polite' });
+  var wrap = el('div', { class: 'ad-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [boardBox]), el('div', { class: 'ch-side' }, [topRow, rivalCard, youCard, statusEl])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'undo', label: C.t('undoMove'), onClick: undo });
+  ctx.button({ icon: 'refresh', label: C.t('newMatch'), onClick: askNew });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------ setup */
+
+  function newGame(mode, level, you) {
+    stopAi();
+    S = E.newState(mode, level, you);
+    S.done = false;
+    S.startedAt = C.now();
+    sel = -1; fx = null; cur = 0;
+    prefs.mode = S.mode; prefs.level = S.level; prefs.you = S.you; ctx.store.set('prefs', prefs);
+    render();
+    save();
+    maybeAi();
+  }
+  // the side the phone's owner plays: against the computer the chosen one, with two people
+  // whoever's turn it is
+  function botTurn() { return S.mode === 'ai' && S.turn !== S.you; }
+  function busy() { return !S || S.done || botTurn(); }
+  function lastMove() { return S.history.length ? S.history[S.history.length - 1] : null; }
+
+  /* --------------------------------------------------------------- draw */
+
+  function colors() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n, f) { return (cs.getPropertyValue(n) || '').trim() || f; }
+    return {
+      cell: v('--ad-cell', '#F1E2D0'), line: v('--ad-line', '#A9825F'),
+      fill: [null, v('--ad-goat', '#FFFDF6'), v('--ad-tiger', ACCENT)],
+      rim: [null, v('--ad-goat-rim', '#6E5B45'), v('--ad-tiger-rim', '#4A1710')],
+      mark: v('--ad-mark', ACCENT), bad: v('--c-bad', '#C8574B'), text: v('--c-text', '#2C2620')
+    };
+  }
+  // shared by drawing and reading a tap, so a tap lands on the point drawn under it
+  function px(size, i) { return [XY[i][0] * size, XY[i][1] * size]; }
+  function nearest(size, x, y) {
+    var best = -1, bd = size * 0.075 * size * 0.075, i;
+    for (i = 0; i < N; i++) {
+      var p = px(size, i), d = (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+  function piece(g, x, y, r, col, v) {
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    g.fillStyle = col.fill[v]; g.strokeStyle = col.rim[v];
+    var lw = Math.max(1.5, r * 0.14);
+    if (v === 1) {
+      // two horns, so a goat is told from a tiger by shape and not only by colour
+      g.lineWidth = Math.max(2, r * 0.2);
+      for (var s = -1; s <= 1; s += 2) {
+        g.beginPath();
+        g.moveTo(x + s * r * 0.45, y - r * 0.75);
+        g.quadraticCurveTo(x + s * r * 1.15, y - r * 1.05, x + s * r * 0.95, y - r * 1.5);
+        g.stroke();
+      }
+    } else {
+      g.lineWidth = lw;
+      for (var t = -1; t <= 1; t += 2) {
+        g.beginPath();
+        g.moveTo(x + t * r * 0.2, y - r * 0.9); g.lineTo(x + t * r * 0.85, y - r * 1.35); g.lineTo(x + t * r * 1.0, y - r * 0.45);
+        g.closePath(); g.fill(); g.stroke();
+      }
+    }
+    g.lineWidth = lw;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.strokeStyle = col.rim[v];
+    if (v === 2) {
+      // stripes across the brow and the cheeks
+      g.lineWidth = Math.max(1.5, r * 0.16);
+      g.beginPath();
+      g.moveTo(x - r * 0.15, y - r * 0.7); g.lineTo(x - r * 0.15, y - r * 0.25);
+      g.moveTo(x + r * 0.15, y - r * 0.7); g.lineTo(x + r * 0.15, y - r * 0.25);
+      g.moveTo(x - r * 0.75, y + r * 0.05); g.lineTo(x - r * 0.4, y + r * 0.2);
+      g.moveTo(x + r * 0.75, y + r * 0.05); g.lineTo(x + r * 0.4, y + r * 0.2);
+      g.stroke();
+    } else {
+      g.fillStyle = col.rim[1];
+      g.beginPath(); g.arc(x - r * 0.3, y - r * 0.05, r * 0.11, 0, Math.PI * 2); g.arc(x + r * 0.3, y - r * 0.05, r * 0.11, 0, Math.PI * 2); g.fill();
+    }
+    g.lineCap = 'butt';
+  }
+  function drawBoard(g, size, v) {
+    var col = v.col, i, r = size * 0.043;
+    var X = function (i) { return XY[i][0] * size; }, Y = function (i) { return XY[i][1] * size; };
+    // the triangle, then the lines of the game over it
+    g.fillStyle = col.cell;
+    g.beginPath(); g.moveTo(X(0), Y(0)); g.lineTo(X(20), Y(20)); g.lineTo(X(16), Y(16)); g.closePath(); g.fill();
+    g.strokeStyle = col.line; g.lineWidth = Math.max(1.5, size * 0.007); g.lineJoin = 'round';
+    for (i = 0; i < E.LINES.length; i++) {
+      var L = E.LINES[i];
+      g.beginPath(); g.moveTo(X(L[0]), Y(L[0]));
+      for (var k = 1; k < L.length; k++) g.lineTo(X(L[k]), Y(L[k]));
+      g.stroke();
+    }
+    g.strokeStyle = col.line; g.lineWidth = Math.max(2, size * 0.011);
+    g.beginPath(); g.moveTo(X(0), Y(0)); g.lineTo(X(20), Y(20)); g.lineTo(X(16), Y(16)); g.closePath(); g.stroke();
+    // empty points
+    g.fillStyle = col.line;
+    for (i = 0; i < N; i++) if (!v.board[i]) { g.beginPath(); g.arc(X(i), Y(i), r * 0.2, 0, Math.PI * 2); g.fill(); }
+    var last = v.last, F = v.fx;
+    if (last) {
+      g.strokeStyle = C.alpha(col.mark, 0.55); g.lineWidth = Math.max(2, size * 0.012);
+      if (last.from >= 0) { g.beginPath(); g.arc(X(last.from), Y(last.from), r * 1.25, 0, Math.PI * 2); g.stroke(); }
+      g.beginPath(); g.arc(X(last.to), Y(last.to), r * 1.25, 0, Math.PI * 2); g.stroke();
+      if (last.over >= 0 && !v.board[last.over]) {
+        if (F && F.gone < 1) {
+          g.globalAlpha = 1 - F.gone;
+          piece(g, X(last.over), Y(last.over), r * (1 - 0.5 * F.gone), col, 1);
+          g.globalAlpha = 1;
+        } else {
+          var d = r * 0.7;
+          g.strokeStyle = col.bad; g.lineWidth = Math.max(2, size * 0.014); g.lineCap = 'round';
+          g.beginPath(); g.moveTo(X(last.over) - d, Y(last.over) - d); g.lineTo(X(last.over) + d, Y(last.over) + d);
+          g.moveTo(X(last.over) + d, Y(last.over) - d); g.lineTo(X(last.over) - d, Y(last.over) + d); g.stroke();
+          g.lineCap = 'butt';
+        }
+      }
+    }
+    if (v.sel >= 0) { g.fillStyle = C.alpha(col.mark, 0.35); g.beginPath(); g.arc(X(v.sel), Y(v.sel), r * 1.5, 0, Math.PI * 2); g.fill(); }
+    if (v.targets) {
+      // hollow rings, not discs: filled in the tiger colour they read as more tigers on the board
+      g.fillStyle = C.alpha(col.mark, 0.16); g.strokeStyle = C.alpha(col.mark, 0.8); g.lineWidth = Math.max(2, size * 0.008);
+      for (i = 0; i < v.targets.length; i++) { g.beginPath(); g.arc(X(v.targets[i]), Y(v.targets[i]), r * 0.62, 0, Math.PI * 2); g.fill(); g.stroke(); }
+    }
+    for (i = 0; i < N; i++) {
+      if (!v.board[i]) continue;
+      var x = X(i), y = Y(i);
+      if (F && F.move < 1 && F.h.to === i && F.h.from >= 0) {
+        var k2 = 1 - Math.pow(1 - F.move, 3);
+        x = X(F.h.from) + (x - X(F.h.from)) * k2; y = Y(F.h.from) + (y - Y(F.h.from)) * k2;
+      }
+      piece(g, x, y, r, col, v.board[i]);
+    }
+    if (v.cursor >= 0) {
+      g.strokeStyle = col.text; g.lineWidth = Math.max(2, size * 0.01);
+      g.setLineDash([r * 0.5, r * 0.35]);
+      g.beginPath(); g.arc(X(v.cursor), Y(v.cursor), r * 1.7, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([]);
+    }
+  }
+  function currentTargets() {
+    if (!S || S.done) return null;
+    if (S.turn === 1 && S.unplaced > 0) return E.targets(S, -1);
+    return sel >= 0 ? E.targets(S, sel) : null;
+  }
+  function draw() {
+    if (!S) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var size = boardBox.clientWidth || 320;
+    var pxs = Math.round(size * dpr);
+    // both sides: a new canvas is 300×150 (#359)
+    if (canvas.width !== pxs || canvas.height !== pxs) { canvas.width = pxs; canvas.height = pxs; }
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, size, size);
+    drawBoard(g, size, {
+      col: colors(), board: S.board, sel: sel, targets: busy() ? null : currentTargets(),
+      last: lastMove(), cursor: kbOn && !S.done ? cur : -1, fx: fxView()
+    });
+  }
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(boardBox);
+  else window.addEventListener('resize', function () { draw(); });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(function () { render(); }, 60); });
+  }
+  // the board is the game's own colours, so the result card keeps them too
+  function cardPaint() {
+    var board = S.board.slice(), col = colors(), last = lastMove();
+    return function (g, W, H) {
+      var side = Math.min(W, H);
+      g.translate((W - side) / 2, (H - side) / 2);
+      drawBoard(g, side, { col: col, board: board, sel: -1, targets: null, last: last, cursor: -1, fx: null });
+    };
+  }
+
+  /* -------------------------------------------------- players and status */
+
+  function pname(p) {
+    if (S.mode === 'ai') {
+      if (p !== S.you) return C.t('bot') + ' · ' + C.t(S.level);
+      return C.state.profile.name || C.t('you');
+    }
+    // with two people on the phone "You" would point at nobody (#1328)
+    if (p === 1) return C.state.profile.name || C.t('playerN', { n: C.num(1) });
+    return C.players.name(2) || C.t('playerN', { n: C.num(2) });
+  }
+  function sideName(p) { return C.t(p === 1 ? 'goatL' : 'tigerL'); }
+  // the bottom card is the phone owner's side; with two people the goats sit below
+  function nearSide() { return S.mode === 'ai' ? S.you : 1; }
+  function playerCard(box, p) {
+    var col = colors();
+    box.innerHTML = '';
+    // classList, not className: the rival's row also carries the layout's ch-above (#359)
+    box.classList.toggle('ad-player--on', S.turn === p && !S.done);
+    box.classList.toggle('ad-thinking', S.mode === 'ai' && p !== S.you && S.turn === p && !S.done);
+    box.appendChild(el('div', { class: 'ad-player__dot', style: { background: col.fill[p], 'border-color': col.rim[p] } }));
+    box.appendChild(el('div', { class: 'ad-player__name', text: pname(p) }));
+    box.appendChild(el('div', { class: 'ad-player__what', text: sideName(p) }));
+    // goats: how many are on the board; tigers: how many goats they have taken of the five they need
+    box.appendChild(el('div', { class: 'ad-count', text: p === 1 ? C.num(E.countGoats(S)) : C.num(S.captured) + '/' + C.num(E.WINCAP) }));
+  }
+  function whyText(w) {
+    return C.t({ captured: 'whyCaptured', trapped: 'whyTrapped', blocked: 'whyBlocked', repeat: 'whyRepeat' }[w] || 'whyBlocked');
+  }
+  function hintKey() {
+    if (S.turn === 1 && S.unplaced > 0) return 'placeHint';
+    return sel >= 0 ? 'toHint' : 'pickHint';
+  }
+  function setStatus() {
+    var line, more = '', moreBad = false;
+    var last = lastMove();
+    if (S.done && S.result) {
+      line = (S.result.winner ? C.t('playerWon', { n: pname(S.result.winner) }) : C.t('draw')) + ' · ' + whyText(S.result.why);
+    } else {
+      if (botTurn()) line = C.t('thinking');
+      else line = (S.mode === 'ai' ? C.t('yourMove') : C.t('turnOf', { n: pname(S.turn) + ' (' + sideName(S.turn) + ')' })) + ' · ' + C.t(hintKey());
+      if (S.mode === 'ai' && last && last.t !== S.you && last.over >= 0) { more = C.t('lostL', { n: C.num(S.captured) }); moreBad = true; }
+      else if (S.unplaced > 0) more = C.t('inHand', { n: C.num(S.unplaced) });
+    }
+    statusEl.innerHTML = '';
+    statusEl.appendChild(el('span', { text: line }));
+    if (more) statusEl.appendChild(el('span', { class: moreBad ? 'ad-status__more' : 'ad-status__sub', text: more }));
+  }
+  function drawPlayers() {
+    var near = nearSide();
+    playerCard(rivalCard, E.other(near));
+    playerCard(youCard, near);
+    setStatus();
+  }
+  function renderTop() {
+    topRow.innerHTML = '';
+    topRow.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: settings,
+      text: S.mode === 'ai' ? C.t('vsBot') + ' · ' + C.t(S.level) : C.t('two') }));
+    var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+    gear.addEventListener('click', settings);
+    topRow.appendChild(gear);
+  }
+  function render() {
+    renderTop();
+    if (S.mode === '2p') { rivalCard.classList.add('ch-tap'); rivalCard.onclick = renameP2; }
+    else { rivalCard.classList.remove('ch-tap'); rivalCard.onclick = null; }
+    drawPlayers();
+    draw();
+  }
+  // #1299: one name for player 2 in every game, kept by the core
+  function renameP2() {
+    C.ui.renamePlayer(2, { placeholder: C.t('playerN', { n: C.num(2) }), onDone: drawPlayers });
+  }
+  function settings() {
+    var o = S ? { mode: S.mode, level: S.level, you: S.you } : { mode: prefs.mode, level: prefs.level, you: prefs.you };
+    var body = el('div', { class: 'ch-col', style: { gap: 'var(--s-3)', 'align-items': 'center' } });
+    function rows() {
+      body.innerHTML = '';
+      body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('modeT') }));
+      body.appendChild(C.ui.segmented([{ value: 'ai', label: C.t('vsBot') }, { value: '2p', label: C.t('two') }], o.mode, function (v) { o.mode = v; rows(); }));
+      if (o.mode === 'ai') {
+        body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('levelT') }));
+        body.appendChild(C.ui.segmented(E.LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), o.level, function (v) { o.level = v; }));
+        body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('sideT') }));
+        body.appendChild(C.ui.segmented([{ value: 1, label: C.t('sideGoat') }, { value: 2, label: C.t('sideTiger') }], o.you, function (v) { o.you = v; }));
+      }
+      if (S && !S.done && S.history.length) body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('resetWarn') }));
+    }
+    rows();
+    C.ui.modal({
+      title: C.t('settingsT'), closeButton: true, body: [body],
+      actions: [{ label: C.t('cancel') }, { label: C.t('begin'), kind: 'primary', onClick: function () { newGame(o.mode, o.level, o.you); } }]
+    });
+  }
+
+  /* -------------------------------------------------------------- moves */
+
+  function bad() { C.feedback('bad'); }
+  function pick(q) {
+    if (busy() || q < 0 || q >= N) return;
+    // while goats are in hand a tap on an empty point puts one there; nothing to select
+    if (S.turn === 1 && S.unplaced > 0) {
+      if (!S.board[q]) play({ from: -1, to: q }, true); else bad();
+      return;
+    }
+    if (S.board[q] === S.turn) {
+      sel = sel === q ? -1 : q;
+      C.feedback('tap');
+      draw(); setStatus();
+      return;
+    }
+    if (sel >= 0 && E.isLegal(S, { from: sel, to: q })) { play({ from: sel, to: q }, true); return; }
+    bad();
+  }
+  function play(m, byHuman) {
+    var res = E.apply(S, m);
+    if (!res) { bad(); return; }
+    sel = -1;
+    fxStart(lastMove());
+    if (res.over >= 0) { C.audio.sfx('pop'); C.haptic(byHuman ? 'success' : 'error'); }
+    else { C.audio.sfx('place'); if (byHuman) C.haptic('tap'); }
+    draw();
+    drawPlayers();
+    if (res.result) { finish(); return; }
+    save();
+    maybeAi();
+  }
+  function maybeAi() {
+    stopAi();
+    if (!S || S.done || !botTurn()) return;
+    drawPlayers();
+    aiTimer = setTimeout(function () {
+      aiTimer = null;
+      if (!S || S.done || !botTurn()) return;
+      var m = E.aiMove(S, S.level, Math.random);
+      if (m) play(m, false);
+    }, 420);
+  }
+  function stopAi() { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } }
+  function undo() {
+    if (!S || S.done) return;
+    stopAi();
+    if (!E.takeBack(S)) { bad(); maybeAi(); return; }
+    sel = -1; fx = null;
+    C.feedback('tap');
+    draw();
+    drawPlayers();
+    save();
+    maybeAi();
+  }
+  function askNew() {
+    function go() { newGame(S.mode, S.level, S.you); }
+    if (!S || S.done || !S.history.length) { go(); return; }
+    C.ui.confirm({ title: C.t('newMatch'), body: C.t('resetWarn'), onOk: go });
+  }
+
+  /* ------------------------------------------------------------- result */
+
+  function finish() {
+    S.done = true;
+    stopAi();
+    sel = -1;
+    draw();
+    drawPlayers();
+    var r = S.result, vsBot = S.mode === 'ai';
+    var won = vsBot && r.winner === S.you, tie = r.winner === 0;
+    // with two people there is no opponent level to set the reward by
+    var base = vsBot ? ({ easy: 5, medium: 10, hard: 18 }[S.level] || 10) : 8;
+    var k = vsBot ? (won ? 1 : (tie ? 0.6 : 0.35)) : 0.8;
+    var coins = Math.max(2, Math.round(base * k));
+    var points = Math.max(3, Math.round(won ? base * 4 : base * 1.2 * (tie ? 1.5 : 1)));
+    if (won) {
+      C.achievements.unlock('adp-win');
+      if (S.level === 'hard') C.achievements.unlock('adp-hard');
+      if (S.you === 1) C.achievements.unlock('adp-goats'); else C.achievements.unlock('adp-tigers');
+    }
+    ctx.clearSave();
+    var title = tie ? C.t('draw') : (vsBot ? C.t(won ? 'won' : 'lost') : C.t('playerWon', { n: pname(r.winner) }));
+    var mode = S.mode, level = S.level, you = S.you;
+    var data = {
+      won: vsBot ? won : null,
+      title: title,
+      note: whyText(r.why),
+      timeMs: C.now() - S.startedAt, coins: coins, points: points,
+      lines: [
+        { label: C.t('takenL'), value: C.num(S.captured) },
+        { label: C.t('movesL'), value: C.num(S.history.length) }
+      ],
+      shareText: C.shareHead(null) + '\n' + title + ' · ' + whyText(r.why),
+      paint: cardPaint(),
+      onAgain: function () { newGame(mode, level, you); }
+    };
+    // long enough to see the last capture before the card covers it
+    setTimeout(function () { ctx.finish(data); }, C.ui.reduceMotion() ? 150 : 700);
+  }
+
+  /* -------------------------------------------------------------- saves */
+
+  ctx.autosave(function () {
+    if (!S || S.done || !S.history.length) return { inProgress: false };
+    // only the moves: the position is replayed from them, so a damaged save cannot put
+    // pieces where the rules never could
+    return {
+      s: {
+        mode: S.mode, level: S.level, you: S.you, elapsed: C.now() - S.startedAt,
+        moves: S.history.map(function (h) { return [h.from, h.to]; })
+      }
+    };
+  });
+  function save() { ctx.save(); }
+  function restore(v) {
+    if (!v || !Array.isArray(v.moves) || !v.moves.length || E.LEVELS.indexOf(v.level) < 0) return false;
+    if (v.mode !== 'ai' && v.mode !== '2p') return false;
+    var T = E.newState(v.mode, v.level, v.you);
+    for (var i = 0; i < v.moves.length; i++) {
+      var m = v.moves[i];
+      if (!m || !E.apply(T, { from: m[0], to: m[1] })) return false;
+    }
+    if (T.result) return false;
+    S = T;
+    S.done = false;
+    S.startedAt = C.now() - (v.elapsed || 0);
+    return true;
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  canvas.addEventListener('click', function (e) {
+    var r = canvas.getBoundingClientRect();
+    var q = nearest(r.width, e.clientX - r.left, e.clientY - r.top);
+    if (q < 0) return;
+    kbOn = false;
+    cur = q;
+    pick(q);
+    draw();
+  });
+  // the next point in the arrow's direction: the nearest one inside a wide cone, so the
+  // cursor never jumps across the board when a close point is only a little off-line
+  function step(from, dx, dy) {
+    var best = -1, bs = Infinity, i;
+    for (i = 0; i < N; i++) {
+      if (i === from) continue;
+      var vx = XY[i][0] - XY[from][0], vy = XY[i][1] - XY[from][1], d = Math.sqrt(vx * vx + vy * vy);
+      var cos = (vx * dx + vy * dy) / d;
+      if (cos < 0.5) continue;
+      var s = d * (2 - cos);
+      if (s < bs) { bs = s; best = i; }
+    }
+    return best < 0 ? from : best;
+  }
+  window.addEventListener('keydown', function (e) {
+    if (!S || S.done) return;
+    if (document.querySelector('.ch-scrim')) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.key === 'Escape') {
+      if (sel >= 0) { sel = -1; draw(); setStatus(); e.preventDefault(); }
+      return;
+    }
+    // the board is never mirrored, so the arrows stay as they point in every language (#338)
+    var d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    if (d) {
+      e.preventDefault();
+      if (kbOn) cur = step(cur, d[0], d[1]);
+      kbOn = true;
+      draw(); return;
+    }
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      if (!kbOn) { kbOn = true; draw(); return; }
+      pick(cur); draw();
+    }
+  });
+  C.onPause(function () { stopAi(); });
+  C.onResume(function () { if (S && !S.done) maybeAi(); });
+
+  /* --------------------------------------------------------------- help */
+
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('rules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('kCursor')), kb('Space / Enter', C.t('kGo')), kb('Esc', C.t('kCancel')), kb('U / Ctrl+Z', C.t('undoMove'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // the real board in miniature: g goats, t tigers, h points a piece may go to, x a goat that is taken
+  function art(o) {
+    var W = 200, s = '<svg viewBox="0 0 ' + W + ' ' + W + '" width="100%" style="max-height:170px" aria-hidden="true">';
+    function X(i) { return (XY[i][0] * W).toFixed(1); }
+    function Y(i) { return (XY[i][1] * W).toFixed(1); }
+    s += '<path d="M' + X(0) + ' ' + Y(0) + 'L' + X(20) + ' ' + Y(20) + 'L' + X(16) + ' ' + Y(16) + 'Z" fill="var(--ad-cell)" stroke="var(--ad-line)" stroke-width="2.5"/>';
+    E.LINES.forEach(function (L) {
+      s += '<polyline points="' + L.map(function (i) { return X(i) + ',' + Y(i); }).join(' ') + '" fill="none" stroke="var(--ad-line)" stroke-width="1.4"/>';
+    });
+    function disc(i, kind) {
+      var x = +X(i), y = +Y(i);
+      if (kind === 'g') {
+        return '<path d="M' + (x - 4) + ' ' + (y - 6.5) + 'q-6 -2 -4.5 -7M' + (x + 4) + ' ' + (y - 6.5) + 'q6 -2 4.5 -7" fill="none" stroke="var(--ad-goat-rim)" stroke-width="2" stroke-linecap="round"/>' +
+          '<circle cx="' + x + '" cy="' + y + '" r="8.5" fill="var(--ad-goat)" stroke="var(--ad-goat-rim)" stroke-width="1.8"/>';
+      }
+      return '<path d="M' + (x - 2) + ' ' + (y - 7) + 'L' + (x - 7) + ' ' + (y - 12) + 'L' + (x - 8.5) + ' ' + (y - 4) + 'ZM' + (x + 2) + ' ' + (y - 7) + 'L' + (x + 7) + ' ' + (y - 12) + 'L' + (x + 8.5) + ' ' + (y - 4) + 'Z" fill="var(--ad-tiger)" stroke="var(--ad-tiger-rim)" stroke-width="1.6"/>' +
+        '<circle cx="' + x + '" cy="' + y + '" r="8.5" fill="var(--ad-tiger)" stroke="var(--ad-tiger-rim)" stroke-width="1.8"/>' +
+        '<path d="M' + (x - 1.5) + ' ' + (y - 6) + 'v4M' + (x + 1.5) + ' ' + (y - 6) + 'v4" stroke="var(--ad-tiger-rim)" stroke-width="1.6"/>';
+    }
+    (o.h || []).forEach(function (i) { s += '<circle cx="' + X(i) + '" cy="' + Y(i) + '" r="4.5" fill="var(--ad-mark)"/>'; });
+    (o.g || []).forEach(function (i) { s += disc(i, 'g'); });
+    (o.t || []).forEach(function (i) { s += disc(i, 't'); });
+    (o.x || []).forEach(function (i) {
+      var x = +X(i), y = +Y(i);
+      s += '<path d="M' + (x - 8) + ' ' + (y - 8) + 'l16 16M' + (x + 8) + ' ' + (y - 8) + 'l-16 16" stroke="var(--c-bad)" stroke-width="3.5" stroke-linecap="round" fill="none"/>';
+    });
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: art({ t: E.START_TIGERS, g: [16, 20], h: [6, 8, 10, 13, 18] }) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: art({ t: [0], g: [3], x: [3], h: [8] }) },
+    { title: C.t('tutTitle3'), text: C.t('tutText3'), art: art({ t: [13], g: [16, 17, 18, 19, 20] }) },
+    { title: C.t('tutTitle4'), text: C.t('tutText4'), art: art({ t: [0], g: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (saved && saved.s && restore(saved.s)) {
+    render();
+    maybeAi();
+  } else newGame(prefs.mode, prefs.level, prefs.you);
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>

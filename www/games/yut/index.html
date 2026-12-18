@@ -1,0 +1,1556 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>یوت‌نوری — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The two colours are part of the rules (whose pieces are whose), so they are the
+     game's own tokens and stay the same in both themes. */
+  :root { --yu-c0: #E5484D; --yu-c1: #2F6FDE; }
+  .yu-top { display: flex; gap: var(--s-2); flex-wrap: nowrap; align-items: center; justify-content: center; width: 100%; max-width: 560px; }
+  .yu-top .ch-badge { flex: 0 1 auto; min-width: 0; }
+  .yu-top .ch-iconbtn { flex: 0 0 auto; }
+  .yu-top .ch-tap { border: 0; font: inherit; font-size: var(--fs-sm); font-weight: 700; min-height: 44px; padding-inline: var(--s-4); cursor: pointer; }
+  .yu-players { width: 100%; max-width: 560px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-2); }
+  /* beside the board two cards in a row cut "Spieler 1" (#1343) */
+  @container game (min-aspect-ratio: 5 / 4) { .yu-players { grid-auto-flow: row; } }
+  .ch-nocq .ch-gamemain.ch-wide .yu-players { grid-auto-flow: row; }
+  .yu-player {
+    display: flex; align-items: center; gap: 6px; min-width: 0;
+    background: var(--c-surface); border-radius: var(--r-md); padding: 6px 10px;
+    box-shadow: var(--sh-1); border: 2px solid transparent; min-height: 44px;
+    transition: border-color var(--t-mid) var(--ease), transform var(--t-mid) var(--ease);
+  }
+  .yu-player--on { border-color: var(--pc); transform: translateY(-2px); box-shadow: var(--sh-2); }
+  .yu-player__dot { width: 16px; height: 16px; border-radius: 50%; flex: 0 0 16px; background: var(--pc); }
+  /* the second seat also has a ring, so the two sides differ without colour */
+  .yu-player__dot--ring { box-shadow: inset 0 0 0 3px var(--pc), inset 0 0 0 5px #fff; }
+  .yu-player__name { flex: 1; min-width: 0; font-weight: 700; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .yu-player__name--bot { white-space: normal; line-height: 1.2; }
+  .yu-player__n { font-size: var(--fs-xs); color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
+  .yu-thinking { animation: yu-blink 900ms infinite; }
+  @keyframes yu-blink { 50% { opacity: .55; } }
+  .ch-fit > .yu-boardbox { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  .yu-canvas { display: block; touch-action: manipulation; cursor: pointer; border-radius: var(--r-md); box-shadow: var(--sh-2); }
+  .yu-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-2) var(--s-3); width: 100%; max-width: 560px; }
+  .yu-status { flex: 1 1 100%; min-width: 0; font-weight: 700; font-size: var(--fs-sm); color: var(--c-text-dim); text-align: center; }
+  .yu-chips { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; min-height: 48px; align-items: center; }
+  .yu-chip {
+    min-width: 48px; height: 48px; padding: 0 8px; box-sizing: border-box; border: 0; border-radius: 14px; cursor: pointer;
+    background: var(--c-surface-2); color: var(--c-text); font: inherit; font-weight: 800; font-size: var(--fs-md, 16px);
+    display: grid; place-items: center; line-height: 1.05; touch-action: manipulation;
+    box-shadow: inset 0 0 0 2px var(--pc, var(--c-line));
+  }
+  .yu-chip small { display: block; font-size: 10px; font-weight: 700; opacity: .8; }
+  .yu-chip--on { background: var(--pc, var(--game)); color: #fff; }
+  .yu-chip:disabled { cursor: default; }
+  .yu-throw {
+    width: 92px; height: 64px; flex: 0 0 92px; border: 0; padding: 0; border-radius: 16px; cursor: pointer;
+    background: var(--c-surface); box-shadow: var(--sh-2), inset 0 0 0 3px var(--pc, var(--c-line));
+    display: grid; place-items: center; touch-action: manipulation;
+    transition: transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+  }
+  .yu-throw svg { display: block; }
+  .yu-throw:disabled { cursor: default; opacity: .75; }
+  .yu-throw--ready { animation: yu-nudge 1.4s var(--ease) infinite; }
+  @keyframes yu-nudge { 0%, 70%, 100% { transform: none; } 80% { transform: rotate(-6deg) scale(1.05); } 90% { transform: rotate(6deg) scale(1.05); } }
+  @media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .yu-throw--ready { animation: none; } }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function YutEngineFactory() {
+  'use strict';
+
+  // The board has 29 points. 0..19 are the ring, counter-clockwise from the start corner 0
+  // (bottom right): corners at 0, 5, 10 and 15. 20..23 are the first two points of each
+  // shortcut after a corner (20, 21 after corner 5; 22, 23 after corner 10), 24 is the centre,
+  // and 25, 26 (towards corner 15) and 27, 28 (towards corner 0) are the second halves.
+  var HOME = 99, CENTRE = 24;
+  var XY = [], i;
+  for (i = 0; i < 5; i++) XY[i] = [1, 1 - i / 5];
+  for (i = 5; i < 10; i++) XY[i] = [1 - (i - 5) / 5, 0];
+  for (i = 10; i < 15; i++) XY[i] = [0, (i - 10) / 5];
+  for (i = 15; i < 20; i++) XY[i] = [(i - 15) / 5, 1];
+  XY[20] = [5 / 6, 1 / 6]; XY[21] = [4 / 6, 2 / 6]; XY[22] = [1 / 6, 1 / 6]; XY[23] = [2 / 6, 2 / 6];
+  XY[24] = [0.5, 0.5];
+  XY[25] = [2 / 6, 4 / 6]; XY[26] = [1 / 6, 5 / 6]; XY[27] = [4 / 6, 4 / 6]; XY[28] = [5 / 6, 5 / 6];
+  var CORNER = { 0: 1, 5: 1, 10: 1, 15: 1, 24: 1 };
+
+  // PATH[n]: the points a piece standing on n visits, in order, ending on 0 (the start
+  // station, which it must pass to get home). Which way a piece goes depends only on where
+  // it stands: a piece on corner 5 takes the shortcut to the centre and on to 15; one on
+  // corner 10 takes the other; on the centre it takes the short way to 0; everywhere else
+  // it follows the ring. Passing a corner or the centre does not turn it, only stopping there.
+  var PATH = [];
+  function ringFrom(n) { var a = [], q = n; do { q = (q + 1) % 20; a.push(q); } while (q !== 0); return a; }
+  for (i = 0; i < 20; i++) PATH[i] = ringFrom(i);
+  PATH[0] = [];
+  var RA = [5, 20, 21, 24, 25, 26, 15, 16, 17, 18, 19, 0];
+  for (i = 0; i < 3; i++) PATH[RA[i]] = RA.slice(i + 1);
+  PATH[25] = RA.slice(5); PATH[26] = RA.slice(6);
+  PATH[10] = [22, 23, 24, 27, 28, 0];
+  PATH[22] = PATH[10].slice(1); PATH[23] = PATH[10].slice(2);
+  PATH[24] = [27, 28, 0]; PATH[27] = [28, 0]; PATH[28] = [0];
+  PATH[5] = RA.slice(1);
+
+  // fewest steps to get home; a piece still in hand is one step further than point 0 ... 20
+  var REM = [];
+  for (i = 0; i < 29; i++) REM[i] = PATH[i].length + 1;
+  function rem(p) { return p === -1 ? 21 : p === HOME ? 0 : REM[p]; }
+
+  // Four sticks, flat side up or round side up with the same chance. The number of flats
+  // up is the throw: 1 do, 2 gae, 3 geol, 4 yut; none is mo (5). Yut and mo throw again.
+  var CHANCE = [4, 6, 4, 1, 1];   // out of 16, for the values 1..5
+  function value(flats) { return flats === 0 ? 5 : flats; }
+  function throwSticks(rnd) {
+    var n = 0;
+    for (var j = 0; j < 4; j++) if (rnd() < 0.5) n++;
+    return n;
+  }
+  function isExtra(v) { return v >= 4; }
+
+  // tokens: 2 for the quick game, 4 for the full one. Seat 0 throws first.
+  function newGame(tokens) {
+    var pos = [[], []];
+    for (var s = 0; s < 2; s++) for (var k = 0; k < tokens; k++) pos[s].push(-1);
+    return { tokens: tokens, pos: pos, turn: 0, cast: 1, pend: [], winner: -1, rolls: 0 };
+  }
+  function copy(S) {
+    return { tokens: S.tokens, pos: S.pos.map(function (t) { return t.slice(); }), turn: S.turn, cast: S.cast, pend: S.pend.slice(), winner: S.winner, rolls: S.rolls };
+  }
+
+  // Is the shape of a saved state sound? (a reload must never be fed garbage)
+  function validState(S, tokens) {
+    if (!S || !Array.isArray(S.pos) || !Array.isArray(S.pend) || S.tokens !== tokens || S.pos.length !== 2) return false;
+    if (S.turn !== 0 && S.turn !== 1) return false;
+    if (S.winner !== -1) return false;
+    if (!(S.cast >= 0 && S.cast <= 30 && S.cast === Math.floor(S.cast)) || !(S.rolls >= 0 && S.rolls === Math.floor(S.rolls))) return false;
+    if (S.pend.length > 30 || S.pend.some(function (v) { return !(v >= 1 && v <= 5 && v === Math.floor(v)); })) return false;
+    // a turn in progress always has a throw to make or a throw to play
+    if (!S.cast && !S.pend.length) return false;
+    return S.pos.every(function (t) {
+      return Array.isArray(t) && t.length === tokens && !t.every(function (p) { return p === HOME; }) &&
+        t.every(function (p) { return p === -1 || p === HOME || (p === Math.floor(p) && p >= 0 && p < 29); });
+    });
+  }
+
+  // Where a piece on `from` (-1: in hand) lands with throw v. Past point 0 it is home.
+  function land(from, v) {
+    if (from === -1) return v;
+    var p = PATH[from];
+    return v > p.length ? HOME : p[v - 1];
+  }
+  // The points a piece passes in a move, last one included (HOME last if it goes home)
+  function stepsOf(from, v) {
+    var out = [], j;
+    if (from === -1) { for (j = 1; j <= v; j++) out.push(j); return out; }
+    var p = PATH[from];
+    for (j = 0; j < v && j < p.length; j++) out.push(p[j]);
+    if (v > p.length) out.push(HOME);
+    return out;
+  }
+
+  // The places a player can move from: the hand (one piece) and each point holding pieces.
+  // Pieces on one point move together, so a point is listed once.
+  function movers(S) {
+    var out = [], me = S.turn, seen = {};
+    for (var k = 0; k < S.tokens; k++) {
+      var p = S.pos[me][k];
+      if (p === HOME || seen[p]) continue;
+      seen[p] = 1;
+      out.push(p);
+    }
+    return out.sort(function (a, b) { return a - b; });
+  }
+  function groupAt(S, seat, from) {
+    var g = [];
+    for (var k = 0; k < S.tokens; k++) if (S.pos[seat][k] === from) { g.push(k); if (from === -1) break; }
+    return g;
+  }
+
+  // A throw is made while throws are owed; it adds a value to the ones waiting to be played.
+  function applyThrow(S, v) {
+    if (S.winner >= 0 || S.cast <= 0) return null;
+    var N2 = copy(S);
+    N2.cast--;
+    N2.pend.push(v);
+    if (isExtra(v)) N2.cast++;
+    N2.rolls++;
+    return N2;
+  }
+
+  // Plays the waiting throw v with the pieces on `from`. Returns the new state, the points
+  // passed (for the animation), who was sent back, and whether the piece(s) went home.
+  // A capture earns another throw. The turn passes when nothing is owed or waiting.
+  function play(S, from, v) {
+    if (S.winner >= 0 || S.cast > 0) return null;
+    var at = S.pend.indexOf(v);
+    if (at < 0 || movers(S).indexOf(from) < 0) return null;
+    var N2 = copy(S), me = N2.turn, foe = 1 - me;
+    N2.pend.splice(at, 1);
+    var to = land(from, v), group = groupAt(N2, me, from), steps = stepsOf(from, v), captured = [];
+    group.forEach(function (k) { N2.pos[me][k] = to; });
+    if (to !== HOME) {
+      for (var k = 0; k < N2.tokens; k++) {
+        if (N2.pos[foe][k] === to) { N2.pos[foe][k] = -1; captured.push({ seat: foe, k: k }); }
+      }
+    }
+    var home = to === HOME;
+    if (N2.pos[me].every(function (p) { return p === HOME; })) N2.winner = me;
+    if (captured.length) N2.cast++;
+    if (N2.winner < 0 && !N2.cast && !N2.pend.length) { N2.turn = foe; N2.cast = 1; }
+    return { state: N2, steps: steps, captured: captured, home: home, entered: from === -1, group: group, count: group.length, to: to, from: from };
+  }
+
+  // The chance (0..1) that the opponent's next single throw lands on point n: from each
+  // place they hold, the throw that reaches it.
+  function risk(S, me, n) {
+    if (n < 0 || n >= 29) return 0;
+    var foe = 1 - me, seen = {}, t = 0;
+    for (var k = 0; k < S.tokens; k++) {
+      var p = S.pos[foe][k];
+      if (p === HOME || seen[p]) continue;
+      seen[p] = 1;
+      for (var v = 1; v <= 5; v++) if (land(p, v) === n) t += CHANCE[v - 1];
+    }
+    return Math.min(1, t / 16);
+  }
+
+  // The worth of a move. medium weighs captures, going home, entering and progress (so
+  // shortcuts); hard also weighs the chance of being taken where the pieces land.
+  function score(S, from, v, level) {
+    var me = S.turn, r = play(S, from, v), w = 0;
+    if (r.state.winner === me) return 1000;
+    if (r.captured.length) {
+      w += 55;
+      r.captured.forEach(function (c) { w += 5 + (21 - rem(S.pos[c.seat][c.k])) * 1.3; });
+    }
+    if (r.home) w += 40 * r.count;
+    if (r.entered) w += 5;
+    w += (rem(from) - rem(r.to)) * r.count * 0.8;
+    // joining own pieces makes a stack that moves together
+    if (r.to !== HOME && S.pos[me].some(function (p, k) { return p === r.to && r.group.indexOf(k) < 0; })) w += 4;
+    if (level === 'hard' && r.to !== HOME) {
+      var worth = r.count * (14 + (21 - rem(r.to)) * 1.6);
+      w -= risk(r.state, me, r.to) * worth * 1.6;
+      if (from !== -1) w += risk(S, me, from) * r.count * (14 + (21 - rem(from)) * 1.6) * 0.8;
+      if (isExtra(v)) w -= 2;
+    }
+    return w;
+  }
+
+  // Every (point, throw) the player could play now
+  function options(S) {
+    var out = [], vs = [];
+    S.pend.forEach(function (v) { if (vs.indexOf(v) < 0) vs.push(v); });
+    movers(S).forEach(function (f) { vs.forEach(function (v) { out.push({ from: f, v: v }); }); });
+    return out;
+  }
+
+  // easy: any move, but it always takes a capture or a way home when it can.
+  function think(S, level, rnd) {
+    rnd = rnd || Math.random;
+    var list = options(S);
+    if (!list.length || S.cast > 0) return null;
+    var i2;
+    if (level === 'easy') {
+      for (i2 = 0; i2 < list.length; i2++) {
+        var r = play(S, list[i2].from, list[i2].v);
+        if (r.captured.length || r.home) return list[i2];
+      }
+      return list[Math.floor(rnd() * list.length)];
+    }
+    var best = list[0], bestW = -Infinity;
+    for (i2 = 0; i2 < list.length; i2++) {
+      var w = score(S, list[i2].from, list[i2].v, level) + rnd() * 0.01;
+      if (w > bestW) { bestW = w; best = list[i2]; }
+    }
+    return best;
+  }
+
+  var api = {
+    HOME: HOME, CENTRE: CENTRE, XY: XY, CORNER: CORNER, PATH: PATH, REM: REM, CHANCE: CHANCE,
+    value: value, throwSticks: throwSticks, isExtra: isExtra, newGame: newGame, copy: copy, validState: validState,
+    land: land, stepsOf: stepsOf, movers: movers, groupAt: groupAt, applyThrow: applyThrow, play: play,
+    risk: risk, options: options, think: think, rem: rem
+  };
+  if (typeof self !== 'undefined') self.YutEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = YutEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = YutEngineFactory();
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'yut',
+    name: { fa: 'یوت‌نوری', en: 'Yut Nori', zh: '尤特游戏', de: 'Yut Nori', es: 'Yut Nori', pl: 'Yut Nori', fr: 'Yut Nori', ar: 'يوت نوري', hi: 'यूट नोरी', ru: 'Юннори', pt: 'Yut Nori', it: 'Yut Nori', el: 'Γιουτ Νόρι', ca: 'Yut Nori' },
+    accent: '#2A6F5A',
+    mood: 'menu',
+    strings: {
+      fa: {
+        yuVsBot: 'با ربات',
+        yuPeople: 'دو نفره',
+        yuYou: 'تو',
+        yuPlayerN: 'بازیکن {n}',
+        yuBot: 'ربات',
+        yuQuick: 'سریع، ۲ مهره',
+        yuFull: 'کامل، ۴ مهره',
+        yuNewMatch: 'دست تازه',
+        yuResetWarn: 'دست فعلی تمام می‌شود. ادامه؟',
+        yuPick: 'یک پرتاب و یک مهره را انتخاب کن',
+        yuCaptured: 'زدی!',
+        yuWasCaptured: 'مهره‌هایت زده شد',
+        yuReachedHome: 'مهره‌ای به خانه رسید',
+        yuTurnOf: 'نوبت {n}',
+        yuYourTurn: 'نوبت توست',
+        yuPlayerWon: '{n} برد',
+        yuCapturesLabel: 'مهره‌هایی که زدی',
+        yuKeyboard: 'صفحه‌کلید',
+        yuPickKey: 'انتخاب مهره',
+        yuValueKey: 'انتخاب پرتاب',
+        yuMoveKey: 'حرکت مهره‌ی انتخاب‌شده',
+        yuBoardLabel: 'صفحه‌ی یوت‌نوری',
+        yuThrowIt: 'چوب‌ها را بینداز',
+        yuThrowAgain: 'دوباره بینداز',
+        yuThrowsLabel: 'پرتاب‌های تو',
+        yuThrowKey: 'انداختن چوب‌ها',
+        yuRules: 'چهار چوب می‌اندازی و تخت‌های رو را می‌شماری: یکی «دو» (۱ خانه)، دوتا «گه» (۲)، سه‌تا «گُل» (۳)، چهارتا «یوت» (۴) و هیچ‌کدام «مو» (۵). یوت و مو یک پرتاب دیگر می‌دهد، زدن مهره‌ی حریف هم همین‌طور. پرتاب‌ها جمع می‌شوند و به هر ترتیب و روی هر مهره‌ای خرج می‌شوند. مهره‌ها را خلاف جهت ساعت دور صفحه بچرخان تا از خانه‌ی شروع رد شوند. دقیقاً روی گوشه بنشینی از میانبر می‌روی و دقیقاً روی مرکز، راه کوتاه خانه را می‌گیری. روی مهره‌ی حریف بنشینی آن را به سینی‌اش برمی‌گردانی؛ مهره‌های خودت روی یک خانه با هم حرکت می‌کنند. هر که اول همه‌ی مهره‌هایش را به خانه برساند می‌برد.',
+        yuTutTitle1: 'چوب‌ها را بینداز',
+        yuTutText1: 'تخت‌های رو را بشمار: یکی ۱، دوتا ۲، سه‌تا ۳، چهارتا ۴ و هیچ‌کدام ۵. چهار و پنج یک پرتاب دیگر می‌دهد.',
+        yuTutTitle2: 'بزن، میانبر بگیر',
+        yuTutText2: 'روی مهره‌ی حریف بنشینی به سینی‌اش برمی‌گردد و یک پرتاب دیگر می‌گیری. دقیقاً روی گوشه بنشینی، از میانبر می‌روی.',
+        yuTutTitle3: 'همه را به خانه برسان',
+        yuTutText3: 'مهره‌های هم‌خانه با هم حرکت می‌کنند. هر که اول همه‌ی مهره‌هایش را از خانه‌ی شروع رد کند، می‌برد.',
+        yuN1: 'دو',
+        yuN2: 'گه',
+        yuN3: 'گُل',
+        yuN4: 'یوت',
+        yuN5: 'مو'
+      },
+      en: {
+        yuVsBot: 'Versus bot',
+        yuPeople: 'Pass and play',
+        yuYou: 'You',
+        yuPlayerN: 'Player {n}',
+        yuBot: 'Bot',
+        yuQuick: 'Quick, 2 pieces',
+        yuFull: 'Full, 4 pieces',
+        yuNewMatch: 'New game',
+        yuResetWarn: 'This ends the current game. Continue?',
+        yuPick: 'Pick a throw and a piece',
+        yuCaptured: 'Captured!',
+        yuWasCaptured: 'Your pieces were captured',
+        yuReachedHome: 'A piece is home',
+        yuTurnOf: '{n}’s turn',
+        yuYourTurn: 'Your turn',
+        yuPlayerWon: '{n} wins',
+        yuCapturesLabel: 'Pieces you captured',
+        yuKeyboard: 'Keyboard',
+        yuPickKey: 'Choose a piece',
+        yuValueKey: 'Choose a throw',
+        yuMoveKey: 'Move the chosen piece',
+        yuBoardLabel: 'Yut Nori board',
+        yuThrowIt: 'Throw the sticks',
+        yuThrowAgain: 'Throw again',
+        yuThrowsLabel: 'Your throws',
+        yuThrowKey: 'Throw the sticks',
+        yuRules: 'Throw four sticks and count the flat sides facing up: 1 is Do (1 step), 2 is Gae (2), 3 is Geol (3), 4 is Yut (4) and none is Mo (5). Yut, Mo and every capture give another throw. Throws pile up and you spend them in any order on any pieces. Race your pieces round the board counter-clockwise and past the start. Land exactly on a corner to take the shortcut across the board, and exactly on the centre to take the short way home. Land on a rival to send it back to its tray; your own pieces on one spot move together. The first to bring every piece home wins.',
+        yuTutTitle1: 'Throw the sticks',
+        yuTutText1: 'Count the flat sides: 1, 2, 3 or 4 steps, and none counts 5. A 4 or a 5 earns another throw.',
+        yuTutTitle2: 'Capture and cut across',
+        yuTutText2: 'Land on a rival piece to send it back and throw again. Landing exactly on a corner opens the shortcut.',
+        yuTutTitle3: 'Everyone home',
+        yuTutText3: 'Pieces on one spot move together. The first to bring every piece past the start wins.',
+        yuN1: 'Do',
+        yuN2: 'Gae',
+        yuN3: 'Geol',
+        yuN4: 'Yut',
+        yuN5: 'Mo'
+      },
+      zh: {
+        yuVsBot: '对战电脑',
+        yuPeople: '轮流对战',
+        yuYou: '你',
+        yuPlayerN: '玩家{n}',
+        yuBot: '电脑',
+        yuQuick: '快速，2枚棋子',
+        yuFull: '完整，4枚棋子',
+        yuNewMatch: '新一局',
+        yuResetWarn: '将结束当前对局，是否继续？',
+        yuPick: '选择一次投掷和一枚棋子',
+        yuCaptured: '吃掉了！',
+        yuWasCaptured: '你的棋子被吃了',
+        yuReachedHome: '一枚棋子到家了',
+        yuTurnOf: '{n}的回合',
+        yuYourTurn: '轮到你了',
+        yuPlayerWon: '{n}获胜',
+        yuCapturesLabel: '你吃掉的棋子',
+        yuKeyboard: '键盘',
+        yuPickKey: '选择棋子',
+        yuValueKey: '选择投掷',
+        yuMoveKey: '移动所选棋子',
+        yuBoardLabel: '尤特游戏棋盘',
+        yuThrowIt: '投掷木棍',
+        yuThrowAgain: '再投一次',
+        yuThrowsLabel: '你的投掷',
+        yuThrowKey: '投掷木棍',
+        yuRules: '投掷四根木棍，数平面朝上的根数：1根是Do（走1步），2根是Gae（2步），3根是Geol（3步），4根是Yut（4步），一根都没有是Mo（5步）。Yut、Mo和每次吃子都能再投一次。投掷结果会累积，可按任意顺序用在任意棋子上。让棋子逆时针绕棋盘，越过起点。恰好停在角上可抄近路穿过棋盘，恰好停在中心则走回家的短路。停在对方棋子上会把它送回托盘；同一格的己方棋子一起移动。最先让所有棋子回家的人获胜。',
+        yuTutTitle1: '投掷木棍',
+        yuTutText1: '数平面朝上的根数：1、2、3或4步，没有则为5。投出4或5可再投一次。',
+        yuTutTitle2: '吃子与捷径',
+        yuTutText2: '停在对方棋子上，它回到托盘，你再投一次。恰好停在角上可开启捷径。',
+        yuTutTitle3: '全部回家',
+        yuTutText3: '同一格的棋子一起移动。最先让所有棋子越过起点的人获胜。',
+        yuN1: 'Do',
+        yuN2: 'Gae',
+        yuN3: 'Geol',
+        yuN4: 'Yut',
+        yuN5: 'Mo'
+      },
+      de: {
+        yuVsBot: 'Gegen Bot',
+        yuPeople: 'Zu zweit',
+        yuYou: 'Du',
+        yuPlayerN: 'Spieler {n}',
+        yuBot: 'Bot',
+        yuQuick: 'Kurz, 2 Steine',
+        yuFull: 'Voll, 4 Steine',
+        yuNewMatch: 'Neues Spiel',
+        yuResetWarn: 'Das aktuelle Spiel endet. Weiter?',
+        yuPick: 'Wähle einen Wurf und einen Stein',
+        yuCaptured: 'Geschlagen!',
+        yuWasCaptured: 'Deine Steine wurden geschlagen',
+        yuReachedHome: 'Ein Stein ist im Ziel',
+        yuTurnOf: 'Zug: {n}',
+        yuYourTurn: 'Du bist dran',
+        yuPlayerWon: 'Sieg: {n}',
+        yuCapturesLabel: 'Geschlagene Steine',
+        yuKeyboard: 'Tastatur',
+        yuPickKey: 'Stein wählen',
+        yuValueKey: 'Wurf wählen',
+        yuMoveKey: 'Gewählten Stein ziehen',
+        yuBoardLabel: 'Yut-Nori-Brett',
+        yuThrowIt: 'Stäbchen werfen',
+        yuThrowAgain: 'Nochmal werfen',
+        yuThrowsLabel: 'Deine Würfe',
+        yuThrowKey: 'Stäbchen werfen',
+        yuRules: 'Wirf vier Stäbchen und zähle die flachen Seiten oben: 1 ist Do (1 Feld), 2 Gae (2), 3 Geol (3), 4 Yut (4), keine Mo (5). Yut, Mo und jedes Schlagen geben einen weiteren Wurf. Die Würfe sammeln sich; du setzt sie in beliebiger Reihenfolge mit beliebigen Steinen ein. Führe deine Steine gegen den Uhrzeigersinn um das Brett und über das Startfeld hinaus. Landest du genau auf einer Ecke, nimmst du die Abkürzung quer über das Brett, genau auf der Mitte den kurzen Weg ins Ziel. Landest du auf einem gegnerischen Stein, muss er zurück in seine Ablage; eigene Steine auf einem Feld ziehen zusammen. Wer zuerst alle Steine im Ziel hat, gewinnt.',
+        yuTutTitle1: 'Stäbchen werfen',
+        yuTutText1: 'Zähle die flachen Seiten: 1, 2, 3 oder 4 Felder, keine zählt 5. Bei 4 und 5 wirfst du noch einmal.',
+        yuTutTitle2: 'Schlagen und abkürzen',
+        yuTutText2: 'Lande auf einem gegnerischen Stein: Er geht zurück, und du wirfst nochmal. Genau auf einer Ecke zu landen öffnet die Abkürzung.',
+        yuTutTitle3: 'Alle ins Ziel',
+        yuTutText3: 'Steine auf einem Feld ziehen zusammen. Wer zuerst alle Steine über das Startfeld bringt, gewinnt.',
+        yuN1: 'Do',
+        yuN2: 'Gae',
+        yuN3: 'Geol',
+        yuN4: 'Yut',
+        yuN5: 'Mo'
+      },
+      es: {
+        yuVsBot: 'Contra el bot',
+        yuPeople: 'Dos en un móvil',
+        yuYou: 'Tú',
+        yuPlayerN: 'Jugador {n}',
+        yuBot: 'Bot',
+        yuQuick: 'Rápida, 2 fichas',
+        yuFull: 'Completa, 4 fichas',
+        yuNewMatch: 'Partida nueva',
+        yuResetWarn: 'Esto termina la partida actual. ¿Continuar?',
+        yuPick: 'Elige un lanzamiento y una ficha',
+        yuCaptured: '¡Capturada!',
+        yuWasCaptured: 'Capturaron tus fichas',
+        yuReachedHome: 'Una ficha llegó a casa',
+        yuTurnOf: 'Turno de {n}',
+        yuYourTurn: 'Tu turno',
+        yuPlayerWon: 'Gana {n}',
+        yuCapturesLabel: 'Fichas capturadas',
+        yuKeyboard: 'Teclado',
+        yuPickKey: 'Elegir ficha',
+        yuValueKey: 'Elegir lanzamiento',
+        yuMoveKey: 'Mover la ficha elegida',
+        yuBoardLabel: 'Tablero de Yut Nori',
+        yuThrowIt: 'Lanza los palos',
+        yuThrowAgain: 'Lanza otra vez',
+        yuThrowsLabel: 'Tus lanzamientos',
+        yuThrowKey: 'Lanzar los palos',
+        yuRules: 'Lanza cuatro palos y cuenta las caras planas hacia arriba: 1 es Do (1 paso), 2 Gae (2), 3 Geol (3), 4 Yut (4) y ninguna Mo (5). Yut, Mo y cada captura dan otro lanzamiento. Los lanzamientos se acumulan y los gastas en el orden y con las fichas que quieras. Lleva tus fichas por el tablero en sentido antihorario hasta pasar la salida. Si caes justo en una esquina tomas el atajo por el tablero, y justo en el centro el camino corto a casa. Si caes sobre una ficha rival, vuelve a su bandeja; tus fichas en la misma casilla se mueven juntas. Gana quien lleve primero todas sus fichas a casa.',
+        yuTutTitle1: 'Lanza los palos',
+        yuTutText1: 'Cuenta las caras planas: 1, 2, 3 o 4 pasos, y ninguna vale 5. Con 4 y 5 lanzas otra vez.',
+        yuTutTitle2: 'Captura y atajos',
+        yuTutText2: 'Cae sobre una ficha rival: vuelve a su bandeja y lanzas otra vez. Caer justo en una esquina abre el atajo.',
+        yuTutTitle3: 'Todas a casa',
+        yuTutText3: 'Las fichas en una casilla se mueven juntas. Gana quien primero lleve todas más allá de la salida.',
+        yuN1: 'Do',
+        yuN2: 'Gae',
+        yuN3: 'Geol',
+        yuN4: 'Yut',
+        yuN5: 'Mo'
+      },
+      pl: {
+        yuVsBot: 'Z botem',
+        yuPeople: 'We dwoje',
+        yuYou: 'Ty',
+        yuPlayerN: 'Gracz {n}',
+        yuBot: 'Bot',
+        yuQuick: 'Szybka, 2 pionki',
+        yuFull: 'Pełna, 4 pionki',
+        yuNewMatch: 'Nowa gra',
+        yuResetWarn: 'To zakończy bieżącą grę. Kontynuować?',
+        yuPick: 'Wybierz rzut i pionek',
+        yuCaptured: 'Zbity!',
+        yuWasCaptured: 'Twoje pionki zostały zbite',
+        yuReachedHome: 'Pionek dotarł do mety',
+        yuTurnOf: 'Tura: {n}',
+        yuYourTurn: 'Twoja tura',
+        yuPlayerWon: 'Wygrywa {n}',
+        yuCapturesLabel: 'Zbite pionki',
+        yuKeyboard: 'Klawiatura',
+        yuPickKey: 'Wybór pionka',
+        yuValueKey: 'Wybór rzutu',
+        yuMoveKey: 'Ruch wybranego pionka',
+        yuBoardLabel: 'Plansza Yut Nori',
+        yuThrowIt: 'Rzuć patyki',
+        yuThrowAgain: 'Rzuć jeszcze raz',
+        yuThrowsLabel: 'Twoje rzuty',
+        yuThrowKey: 'Rzut patykami',
+        yuRules: 'Rzuć czterema patykami i policz płaskie strony widoczne u góry: 1 to Do (1 pole), 2 Gae (2), 3 Geol (3), 4 Yut (4), żadna Mo (5). Yut, Mo i każde zbicie dają kolejny rzut. Rzuty się zbierają, a wykorzystujesz je w dowolnej kolejności i dowolnymi pionkami. Prowadź pionki wokół planszy przeciwnie do ruchu wskazówek zegara i za pole startu. Stanięcie dokładnie na rogu otwiera skrót przez planszę, a dokładnie na środku krótką drogę do mety. Stanięcie na pionku rywala odsyła go do jego zasobnika; twoje pionki na jednym polu ruszają się razem. Wygrywa ten, kto pierwszy sprowadzi wszystkie pionki do mety.',
+        yuTutTitle1: 'Rzuć patyki',
+        yuTutText1: 'Policz płaskie strony: 1, 2, 3 lub 4 pola, a brak płaskich to 5. Za 4 i 5 rzucasz jeszcze raz.',
+        yuTutTitle2: 'Zbijaj i skracaj',
+        yuTutText2: 'Stań na pionku rywala: wraca do zasobnika, a ty rzucasz znowu. Dokładne stanięcie na rogu otwiera skrót.',
+        yuTutTitle3: 'Wszystkie do mety',
+        yuTutText3: 'Pionki na jednym polu ruszają się razem. Wygrywa ten, kto pierwszy wyprowadzi wszystkie za pole startu.',
+        yuN1: 'Do',
+        yuN2: 'Gae',
+        yuN3: 'Geol',
+        yuN4: 'Yut',
+        yuN5: 'Mo'
+      },
+      fr: {
+        yuVsBot: 'Contre le bot',
+        yuPeople: 'À deux',
+        yuYou: 'Toi',
+        yuPlayerN: 'Joueur {n}',
+        yuBot: 'Bot',
+        yuQuick: 'Rapide, 2 pions',
+        yuFull: 'Complète, 4 pions',
+        yuNewMatch: 'Nouvelle partie',
+        yuResetWarn: 'Cela termine la partie en cours. Continuer ?',
+        yuPick: 'Choisis un lancer et un pion',
+        yuCaptured: 'Capturé !',
+        yuWasCaptured: 'Tes pions ont été capturés',
+        yuReachedHome: 'Un pion est arrivé',
+        yuTurnOf: 'Tour de {n}',
+        yuYourTurn: 'À toi',
+        yuPlayerWon: '{n} gagne',
+        yuCapturesLabel: 'Pions capturés',
+        yuKeyboard: 'Clavier',
+        yuPickKey: 'Choisir un pion',
+        yuValueKey: 'Choisir un lancer',
+        yuMoveKey: 'Déplacer le pion choisi',
+        yuBoardLabel: 'Plateau de Yut Nori',
+        yuThrowIt: 'Lance les bâtons',
+        yuThrowAgain: 'Relance',
+        yuThrowsLabel: 'Tes lancers',
+        yuThrowKey: 'Lancer les bâtons',
+        yuRules: 'Lance quatre bâtons et compte les faces plates vers le haut : 1 vaut Do (1 case), 2 Gae (2), 3 Geol (3), 4 Yut (4), aucune Mo (5). Yut, Mo et chaque capture donnent un autre lancer. Les lancers s’accumulent et tu les joues dans l’ordre et avec les pions de ton choix. Fais tourner tes pions autour du plateau dans le sens antihoraire, jusqu’au-delà du départ. Tomber pile sur un coin ouvre le raccourci à travers le plateau, pile sur le centre le chemin court vers l’arrivée. Tomber sur un pion adverse le renvoie dans son bac ; tes pions sur une même case avancent ensemble. Le premier à mener tous ses pions à l’arrivée gagne.',
+        yuTutTitle1: 'Lance les bâtons',
+        yuTutText1: 'Compte les faces plates : 1, 2, 3 ou 4 cases, aucune vaut 5. Avec 4 et 5 tu relances.',
+        yuTutTitle2: 'Capture et raccourcis',
+        yuTutText2: 'Tombe sur un pion adverse : il retourne au bac et tu relances. Tomber pile sur un coin ouvre le raccourci.',
+        yuTutTitle3: 'Tous à l’arrivée',
+        yuTutText3: 'Les pions d’une même case avancent ensemble. Le premier à tous les faire passer le départ gagne.',
+        yuN1: 'Do',
+        yuN2: 'Gae',
+        yuN3: 'Geol',
+        yuN4: 'Yut',
+        yuN5: 'Mo'
+      },
+      ar: {
+        yuVsBot: 'ضد الروبوت',
+        yuPeople: 'لاعبان',
+        yuYou: 'أنت',
+        yuPlayerN: 'اللاعب {n}',
+        yuBot: 'روبوت',
+        yuQuick: 'سريعة، قطعتان',
+        yuFull: 'كاملة، ٤ قطع',
+        yuNewMatch: 'لعبة جديدة',
+        yuResetWarn: 'ستنتهي اللعبة الحالية. هل تتابع؟',
+        yuPick: 'اختر رمية وقطعة',
+        yuCaptured: 'أُسرت قطعة!',
+        yuWasCaptured: 'أُسرت قطعك',
+        yuReachedHome: 'وصلت قطعة إلى البيت',
+        yuTurnOf: 'دور {n}',
+        yuYourTurn: 'دورك',
+        yuPlayerWon: 'فاز {n}',
+        yuCapturesLabel: 'القطع التي أسرتها',
+        yuKeyboard: 'لوحة المفاتيح',
+        yuPickKey: 'اختيار قطعة',
+        yuValueKey: 'اختيار رمية',
+        yuMoveKey: 'تحريك القطعة المختارة',
+        yuBoardLabel: 'لوحة يوت نوري',
+        yuThrowIt: 'ارمِ العيدان',
+        yuThrowAgain: 'ارمِ مرة أخرى',
+        yuThrowsLabel: 'رمياتك',
+        yuThrowKey: 'رمي العيدان',
+        yuRules: 'ارمِ أربعة عيدان واحسب الجوانب المسطحة الظاهرة: واحد يعني «دو» (خطوة)، اثنان «غاي» (٢)، ثلاثة «غول» (٣)، أربعة «يوت» (٤) وصفر «مو» (٥). «يوت» و«مو» وكل أسر يمنحك رمية أخرى. تتجمع الرميات وتستعملها بأي ترتيب وعلى أي قطعة. حرّك قطعك حول اللوحة عكس عقارب الساعة حتى تتجاوز نقطة البداية. الهبوط تمامًا على زاوية يفتح اختصارًا عبر اللوحة، وعلى المركز الطريق الأقصر إلى البيت. الهبوط على قطعة الخصم يعيدها إلى صينيتها، وقطعك على المربع نفسه تتحرك معًا. يفوز من يوصل كل قطعه أولًا.',
+        yuTutTitle1: 'ارمِ العيدان',
+        yuTutText1: 'احسب الجوانب المسطحة: ١ أو ٢ أو ٣ أو ٤ خطوات، وبلا مسطح تساوي ٥. مع ٤ و٥ ترمي مرة أخرى.',
+        yuTutTitle2: 'أسر واختصر',
+        yuTutText2: 'اهبط على قطعة الخصم فتعود إلى صينيتها وترمي ثانية. الهبوط تمامًا على زاوية يفتح الاختصار.',
+        yuTutTitle3: 'الكل إلى البيت',
+        yuTutText3: 'القطع على المربع نفسه تتحرك معًا. يفوز من يجتاز كل قطعه نقطة البداية أولًا.',
+        yuN1: 'دو',
+        yuN2: 'غاي',
+        yuN3: 'غول',
+        yuN4: 'يوت',
+        yuN5: 'مو'
+      },
+      hi: {
+        yuVsBot: 'बॉट के खिलाफ़',
+        yuPeople: 'दो खिलाड़ी',
+        yuYou: 'आप',
+        yuPlayerN: 'खिलाड़ी {n}',
+        yuBot: 'बॉट',
+        yuQuick: 'तेज़, 2 गोटियाँ',
+        yuFull: 'पूरा, 4 गोटियाँ',
+        yuNewMatch: 'नया खेल',
+        yuResetWarn: 'यह मौजूदा खेल खत्म कर देगा। जारी रखें?',
+        yuPick: 'एक फेंक और एक गोटी चुनें',
+        yuCaptured: 'गोटी पिट गई!',
+        yuWasCaptured: 'आपकी गोटियाँ पिट गईं',
+        yuReachedHome: 'एक गोटी घर पहुँची',
+        yuTurnOf: '{n} की बारी',
+        yuYourTurn: 'आपकी बारी',
+        yuPlayerWon: '{n} जीता',
+        yuCapturesLabel: 'पीटी गई गोटियाँ',
+        yuKeyboard: 'कीबोर्ड',
+        yuPickKey: 'गोटी चुनें',
+        yuValueKey: 'फेंक चुनें',
+        yuMoveKey: 'चुनी गोटी चलाएँ',
+        yuBoardLabel: 'यूट नोरी का बोर्ड',
+        yuThrowIt: 'डंडियाँ फेंकें',
+        yuThrowAgain: 'फिर फेंकें',
+        yuThrowsLabel: 'आपके फेंक',
+        yuThrowKey: 'डंडियाँ फेंकना',
+        yuRules: 'चार डंडियाँ फेंकें और ऊपर की सपाट तरफ़ गिनें: 1 सपाट यानी डो (1 कदम), 2 गे (2), 3 गोल (3), 4 यूट (4) और कोई नहीं तो मो (5)। यूट, मो और हर पिटाई पर एक और फेंक मिलता है। फेंक जमा होते हैं और आप उन्हें किसी भी क्रम में किसी भी गोटी पर चल सकते हैं। अपनी गोटियों को बोर्ड के चारों ओर घड़ी की उलटी दिशा में शुरुआती खाने के पार ले जाएँ। ठीक कोने पर उतरें तो बोर्ड के आर-पार शॉर्टकट मिलता है, ठीक बीच पर उतरें तो घर का छोटा रास्ता। विरोधी की गोटी पर उतरने से वह उसकी ट्रे में लौट जाती है; एक खाने की आपकी गोटियाँ साथ चलती हैं। जो पहले अपनी सारी गोटियाँ घर पहुँचाए, वह जीतता है।',
+        yuTutTitle1: 'डंडियाँ फेंकें',
+        yuTutText1: 'सपाट तरफ़ गिनें: 1, 2, 3 या 4 कदम, और कोई नहीं तो 5। 4 और 5 पर फिर फेंकते हैं।',
+        yuTutTitle2: 'पीटें और शॉर्टकट लें',
+        yuTutText2: 'विरोधी की गोटी पर उतरें: वह ट्रे में लौट जाती है और आप फिर फेंकते हैं। ठीक कोने पर उतरने से शॉर्टकट खुलता है।',
+        yuTutTitle3: 'सब घर पहुँचें',
+        yuTutText3: 'एक खाने की गोटियाँ साथ चलती हैं। जो पहले सारी गोटियाँ शुरुआती खाने के पार ले जाए, वह जीतता है।',
+        yuN1: 'डो',
+        yuN2: 'गे',
+        yuN3: 'गोल',
+        yuN4: 'यूट',
+        yuN5: 'मो'
+      },
+      ru: {
+        yuVsBot: 'Против бота',
+        yuPeople: 'Вдвоём',
+        yuYou: 'Ты',
+        yuPlayerN: 'Игрок {n}',
+        yuBot: 'Бот',
+        yuQuick: 'Быстрая, 2 фишки',
+        yuFull: 'Полная, 4 фишки',
+        yuNewMatch: 'Новая игра',
+        yuResetWarn: 'Текущая игра закончится. Продолжить?',
+        yuPick: 'Выбери бросок и фишку',
+        yuCaptured: 'Съедено!',
+        yuWasCaptured: 'Твои фишки съели',
+        yuReachedHome: 'Фишка дошла до дома',
+        yuTurnOf: 'Ход: {n}',
+        yuYourTurn: 'Твой ход',
+        yuPlayerWon: 'Побеждает {n}',
+        yuCapturesLabel: 'Съеденные фишки',
+        yuKeyboard: 'Клавиатура',
+        yuPickKey: 'Выбор фишки',
+        yuValueKey: 'Выбор броска',
+        yuMoveKey: 'Ход выбранной фишкой',
+        yuBoardLabel: 'Доска Юннори',
+        yuThrowIt: 'Брось палочки',
+        yuThrowAgain: 'Брось ещё раз',
+        yuThrowsLabel: 'Твои броски',
+        yuThrowKey: 'Бросить палочки',
+        yuRules: 'Брось четыре палочки и посчитай плоские стороны сверху: 1 — До (1 шаг), 2 — Гэ (2), 3 — Голь (3), 4 — Юд (4), ни одной — Мо (5). Юд, Мо и каждое взятие дают ещё один бросок. Броски копятся, и ты тратишь их в любом порядке на любые фишки. Веди фишки вокруг доски против часовой стрелки и за клетку старта. Остановка точно на углу открывает короткий путь через доску, точно на центре — короткий путь домой. Если встать на фишку соперника, она вернётся в его лоток; твои фишки на одной клетке ходят вместе. Побеждает тот, кто первым приведёт все фишки домой.',
+        yuTutTitle1: 'Брось палочки',
+        yuTutText1: 'Посчитай плоские стороны: 1, 2, 3 или 4 шага, а ни одной — это 5. За 4 и 5 бросаешь снова.',
+        yuTutTitle2: 'Бей и срезай путь',
+        yuTutText2: 'Встань на фишку соперника: она вернётся в лоток, а ты бросишь снова. Остановка точно на углу открывает короткий путь.',
+        yuTutTitle3: 'Все домой',
+        yuTutText3: 'Фишки на одной клетке ходят вместе. Побеждает тот, кто первым проведёт все фишки за клетку старта.',
+        yuN1: 'До',
+        yuN2: 'Гэ',
+        yuN3: 'Голь',
+        yuN4: 'Юд',
+        yuN5: 'Мо'
+      },
+      pt: {
+        yuVsBot: 'Contra o bot',
+        yuPeople: 'Em dois',
+        yuYou: 'Você',
+        yuPlayerN: 'Jogador {n}',
+        yuBot: 'Bot',
+        yuQuick: 'Rápida, 2 peças',
+        yuFull: 'Completa, 4 peças',
+        yuNewMatch: 'Novo jogo',
+        yuResetWarn: 'Isto termina o jogo atual. Continuar?',
+        yuPick: 'Escolha um lançamento e uma peça',
+        yuCaptured: 'Capturada!',
+        yuWasCaptured: 'Suas peças foram capturadas',
+        yuReachedHome: 'Uma peça chegou em casa',
+        yuTurnOf: 'Vez de {n}',
+        yuYourTurn: 'Sua vez',
+        yuPlayerWon: '{n} venceu',
+        yuCapturesLabel: 'Peças capturadas',
+        yuKeyboard: 'Teclado',
+        yuPickKey: 'Escolher peça',
+        yuValueKey: 'Escolher lançamento',
+        yuMoveKey: 'Mover a peça escolhida',
+        yuBoardLabel: 'Tabuleiro de Yut Nori',
+        yuThrowIt: 'Lance os gravetos',
+        yuThrowAgain: 'Lance de novo',
+        yuThrowsLabel: 'Seus lançamentos',
+        yuThrowKey: 'Lançar os gravetos',
+        yuRules: 'Lance quatro gravetos e conte os lados planos virados para cima: 1 é Do (1 casa), 2 Gae (2), 3 Geol (3), 4 Yut (4) e nenhum Mo (5). Yut, Mo e cada captura dão outro lançamento. Os lançamentos se acumulam e você os usa em qualquer ordem, com qualquer peça. Leve suas peças ao redor do tabuleiro no sentido anti-horário até passarem da largada. Cair exatamente num canto abre o atalho pelo tabuleiro, e exatamente no centro o caminho curto para casa. Cair numa peça rival a manda de volta à sua bandeja; suas peças na mesma casa andam juntas. Vence quem levar todas as peças para casa primeiro.',
+        yuTutTitle1: 'Lance os gravetos',
+        yuTutText1: 'Conte os lados planos: 1, 2, 3 ou 4 casas, e nenhum vale 5. Com 4 e 5 você lança de novo.',
+        yuTutTitle2: 'Capture e use atalhos',
+        yuTutText2: 'Caia numa peça rival: ela volta à bandeja e você lança de novo. Cair exatamente num canto abre o atalho.',
+        yuTutTitle3: 'Todas para casa',
+        yuTutText3: 'Peças na mesma casa andam juntas. Vence quem primeiro passar todas da largada.',
+        yuN1: 'Do',
+        yuN2: 'Gae',
+        yuN3: 'Geol',
+        yuN4: 'Yut',
+        yuN5: 'Mo'
+      },
+      it: {
+        yuVsBot: 'Contro il bot',
+        yuPeople: 'In due',
+        yuYou: 'Tu',
+        yuPlayerN: 'Giocatore {n}',
+        yuBot: 'Bot',
+        yuQuick: 'Veloce, 2 pedine',
+        yuFull: 'Completa, 4 pedine',
+        yuNewMatch: 'Nuova partita',
+        yuResetWarn: 'Questo termina la partita in corso. Continuare?',
+        yuPick: 'Scegli un lancio e una pedina',
+        yuCaptured: 'Catturata!',
+        yuWasCaptured: 'Le tue pedine sono state catturate',
+        yuReachedHome: 'Una pedina è arrivata a casa',
+        yuTurnOf: 'Tocca a {n}',
+        yuYourTurn: 'Tocca a te',
+        yuPlayerWon: '{n} vince',
+        yuCapturesLabel: 'Pedine catturate',
+        yuKeyboard: 'Tastiera',
+        yuPickKey: 'Scegli una pedina',
+        yuValueKey: 'Scegli un lancio',
+        yuMoveKey: 'Muovi la pedina scelta',
+        yuBoardLabel: 'Tabellone di Yut Nori',
+        yuThrowIt: 'Lancia i bastoncini',
+        yuThrowAgain: 'Lancia ancora',
+        yuThrowsLabel: 'I tuoi lanci',
+        yuThrowKey: 'Lanciare i bastoncini',
+        yuRules: 'Lancia quattro bastoncini e conta i lati piatti rivolti in alto: 1 è Do (1 passo), 2 Gae (2), 3 Geol (3), 4 Yut (4) e nessuno Mo (5). Yut, Mo e ogni cattura danno un altro lancio. I lanci si accumulano e li usi nell’ordine che vuoi con le pedine che vuoi. Porta le pedine intorno al tabellone in senso antiorario fino a superare la partenza. Fermarsi esattamente su un angolo apre la scorciatoia attraverso il tabellone, esattamente al centro la strada breve verso casa. Se ti fermi su una pedina rivale, torna nel suo vassoio; le tue pedine sulla stessa casella si muovono insieme. Vince chi porta per primo tutte le pedine a casa.',
+        yuTutTitle1: 'Lancia i bastoncini',
+        yuTutText1: 'Conta i lati piatti: 1, 2, 3 o 4 passi, e nessuno vale 5. Con 4 e 5 lanci di nuovo.',
+        yuTutTitle2: 'Cattura e scorciatoie',
+        yuTutText2: 'Fermati su una pedina rivale: torna nel vassoio e lanci ancora. Fermarsi esattamente su un angolo apre la scorciatoia.',
+        yuTutTitle3: 'Tutte a casa',
+        yuTutText3: 'Le pedine sulla stessa casella si muovono insieme. Vince chi per primo le porta tutte oltre la partenza.',
+        yuN1: 'Do',
+        yuN2: 'Gae',
+        yuN3: 'Geol',
+        yuN4: 'Yut',
+        yuN5: 'Mo'
+      },
+      el: {
+        yuVsBot: 'Εναντίον ρομπότ',
+        yuPeople: 'Δύο παίκτες',
+        yuYou: 'Εσύ',
+        yuPlayerN: 'Παίκτης {n}',
+        yuBot: 'Ρομπότ',
+        yuQuick: 'Γρήγορο, 2 πιόνια',
+        yuFull: 'Πλήρες, 4 πιόνια',
+        yuNewMatch: 'Νέο παιχνίδι',
+        yuResetWarn: 'Το τρέχον παιχνίδι θα τελειώσει. Συνέχεια;',
+        yuPick: 'Διάλεξε ρίψη και πιόνι',
+        yuCaptured: 'Πιάστηκε!',
+        yuWasCaptured: 'Τα πιόνια σου πιάστηκαν',
+        yuReachedHome: 'Ένα πιόνι έφτασε στο σπίτι',
+        yuTurnOf: 'Σειρά του {n}',
+        yuYourTurn: 'Η σειρά σου',
+        yuPlayerWon: 'Κερδίζει ο {n}',
+        yuCapturesLabel: 'Πιόνια που έπιασες',
+        yuKeyboard: 'Πληκτρολόγιο',
+        yuPickKey: 'Επιλογή πιονιού',
+        yuValueKey: 'Επιλογή ρίψης',
+        yuMoveKey: 'Κίνηση του επιλεγμένου πιονιού',
+        yuBoardLabel: 'Ταμπλό Γιουτ Νόρι',
+        yuThrowIt: 'Ρίξε τα ραβδιά',
+        yuThrowAgain: 'Ρίξε ξανά',
+        yuThrowsLabel: 'Οι ρίψεις σου',
+        yuThrowKey: 'Ρίψη των ραβδιών',
+        yuRules: 'Ρίξε τέσσερα ραβδιά και μέτρα τις επίπεδες πλευρές που κοιτούν πάνω: 1 είναι Ντο (1 βήμα), 2 Γκε (2), 3 Γκολ (3), 4 Γιουτ (4) και καμία Μο (5). Το Γιουτ, το Μο και κάθε σύλληψη δίνουν άλλη μία ρίψη. Οι ρίψεις μαζεύονται και τις χρησιμοποιείς με όποια σειρά και σε όποιο πιόνι θέλεις. Οδήγησε τα πιόνια γύρω από το ταμπλό αριστερόστροφα, πέρα από την αφετηρία. Αν πέσεις ακριβώς σε γωνία παίρνεις τη συντόμευση μέσα από το ταμπλό, και ακριβώς στο κέντρο τον σύντομο δρόμο για το σπίτι. Αν πέσεις πάνω σε πιόνι αντιπάλου, γυρίζει στο δίσκο του· τα πιόνια σου στο ίδιο τετράγωνο κινούνται μαζί. Κερδίζει όποιος φέρει πρώτος όλα τα πιόνια στο σπίτι.',
+        yuTutTitle1: 'Ρίξε τα ραβδιά',
+        yuTutText1: 'Μέτρα τις επίπεδες πλευρές: 1, 2, 3 ή 4 βήματα, και καμία κάνει 5. Με 4 και 5 ρίχνεις ξανά.',
+        yuTutTitle2: 'Πιάσε και κόψε δρόμο',
+        yuTutText2: 'Πέσε σε πιόνι αντιπάλου: γυρίζει στο δίσκο και ρίχνεις ξανά. Ακριβώς σε γωνία ανοίγει η συντόμευση.',
+        yuTutTitle3: 'Όλα στο σπίτι',
+        yuTutText3: 'Τα πιόνια στο ίδιο τετράγωνο κινούνται μαζί. Κερδίζει όποιος πρώτος περάσει όλα πέρα από την αφετηρία.',
+        yuN1: 'Ντο',
+        yuN2: 'Γκε',
+        yuN3: 'Γκολ',
+        yuN4: 'Γιουτ',
+        yuN5: 'Μο'
+      },
+      ca: {
+        yuVsBot: 'Contra el bot',
+        yuPeople: 'De dos en dos',
+        yuYou: 'Tu',
+        yuPlayerN: 'Jugador {n}',
+        yuBot: 'Bot',
+        yuQuick: 'Ràpida, 2 fitxes',
+        yuFull: 'Completa, 4 fitxes',
+        yuNewMatch: 'Partida nova',
+        yuResetWarn: 'Això acaba la partida actual. Continuar?',
+        yuPick: 'Tria una tirada i una fitxa',
+        yuCaptured: 'Capturada!',
+        yuWasCaptured: 'Les teves fitxes han estat capturades',
+        yuReachedHome: 'Una fitxa ha arribat a casa',
+        yuTurnOf: 'Torn de {n}',
+        yuYourTurn: 'El teu torn',
+        yuPlayerWon: 'Guanya {n}',
+        yuCapturesLabel: 'Fitxes capturades',
+        yuKeyboard: 'Teclat',
+        yuPickKey: 'Triar fitxa',
+        yuValueKey: 'Triar tirada',
+        yuMoveKey: 'Moure la fitxa triada',
+        yuBoardLabel: 'Tauler de Yut Nori',
+        yuThrowIt: 'Llança els bastons',
+        yuThrowAgain: 'Llança un altre cop',
+        yuThrowsLabel: 'Les teves tirades',
+        yuThrowKey: 'Llançar els bastons',
+        yuRules: 'Llança quatre bastons i compta les cares planes amunt: 1 és Do (1 pas), 2 Gae (2), 3 Geol (3), 4 Yut (4) i cap Mo (5). Yut, Mo i cada captura donen una altra tirada. Les tirades s’acumulen i les gastes en l’ordre i amb les fitxes que vulguis. Porta les fitxes al voltant del tauler en sentit antihorari fins a passar la sortida. Caure just en una cantonada obre la drecera pel tauler, i just al centre el camí curt cap a casa. Si caus sobre una fitxa rival, torna a la safata; les teves fitxes a la mateixa casella es mouen juntes. Guanya qui porti primer totes les fitxes a casa.',
+        yuTutTitle1: 'Llança els bastons',
+        yuTutText1: 'Compta les cares planes: 1, 2, 3 o 4 passos, i cap val 5. Amb 4 i 5 tornes a tirar.',
+        yuTutTitle2: 'Captura i dreceres',
+        yuTutText2: 'Cau sobre una fitxa rival: torna a la safata i tornes a tirar. Caure just en una cantonada obre la drecera.',
+        yuTutTitle3: 'Totes a casa',
+        yuTutText3: 'Les fitxes d’una mateixa casella es mouen juntes. Guanya qui primer les passi totes de la sortida.',
+        yuN1: 'Do',
+        yuN2: 'Gae',
+        yuN3: 'Geol',
+        yuN4: 'Yut',
+        yuN5: 'Mo'
+      }
+    }
+  });
+
+  var LEVELS = ['easy', 'medium', 'hard'];
+  var prefs = ctx.store.get('prefs', { mode: 'bots', level: ctx.firstLevel('medium'), tokens: 4 });
+  if (prefs.mode !== 'bots' && prefs.mode !== 'people') prefs.mode = 'bots';
+  if (LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium');
+  if (prefs.tokens !== 2 && prefs.tokens !== 4) prefs.tokens = 4;
+
+  // G: the game. phase: 'throw' (a throw is owed), 'choose' (the player picks a throw and a
+  // piece), 'busy' (the sticks or a piece are moving).
+  var G = null, timer = null, shake = null, anim = null, spots = [], dests = [], selFrom = null, selV = 0, kbOn = false;
+
+  // A captured piece flies back to its tray in an arc, and a piece reaching home gets a
+  // burst in its colour. The game state is final first.
+  var FLY_MS = 480, lfx = null, lfxRaf = 0;
+  function flyAt(f, t) {
+    var e = 1 - Math.pow(1 - t, 3);
+    return [f.from[0] + (f.to[0] - f.from[0]) * e, f.from[1] + (f.to[1] - f.from[1]) * e - Math.sin(Math.PI * t) * 0.12];
+  }
+  function lfxTick() {
+    lfxRaf = 0;
+    draw();
+    if (lfx && performance.now() - lfx.t0 < FLY_MS) lfxRaf = requestAnimationFrame(lfxTick);
+    else { lfx = null; draw(); }
+  }
+
+  var cv = document.createElement('canvas');
+  cv.className = 'yu-canvas';
+  cv.setAttribute('role', 'img');
+  cv.setAttribute('aria-label', C.t('yuBoardLabel'));
+  var boardBox = el('div', { class: 'yu-boardbox' }, [cv]);
+  var top = el('div', { class: 'yu-top ch-above' });
+  var playersRow = el('div', { class: 'yu-players ch-above' });
+  var status = el('div', { class: 'yu-status', role: 'status', 'aria-live': 'polite' });
+  var chips = el('div', { class: 'yu-chips', 'aria-label': C.t('yuThrowsLabel') });
+  var sticks = el('button', { class: 'yu-throw', type: 'button', 'aria-label': C.t('yuThrowIt') });
+  var bar = el('div', { class: 'yu-bar' }, [status, chips, sticks]);
+  var wrap = el('div', { class: 'yu-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [boardBox]), el('div', { class: 'ch-side' }, [top, playersRow, bar])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------ setup */
+
+  // Seat 0 is always the person holding the phone. Against the bot seat 1 is the bot.
+  function newGame(o) {
+    stop();
+    anim = null; lfx = null;
+    G = { mode: o.mode, level: o.level, tokens: o.tokens, phase: 'throw', flats: -1, msg: '', captures: 0, myThrows: 0, startedAt: C.now(), done: false };
+    G.s = E.newGame(G.tokens);
+    prefs.mode = o.mode; prefs.level = o.level; prefs.tokens = o.tokens;
+    ctx.store.set('prefs', prefs);
+    selFrom = null; selV = 0;
+    render();
+    save();
+    next();
+  }
+  function current() { return { mode: G.mode, level: G.level, tokens: G.tokens }; }
+  function fromPrefs() { return { mode: prefs.mode, level: prefs.level, tokens: prefs.tokens }; }
+
+  function isBot(seat) { return G.mode === 'bots' && seat === 1; }
+  function stop() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (shake) { clearInterval(shake); shake = null; }
+  }
+  function later(fn, ms) { if (timer) { clearTimeout(timer); timer = null; } timer = setTimeout(function () { timer = null; fn(); }, ms); }
+
+  /* ------------------------------------------------------------- turns */
+
+  // The state alone says what comes next: a throw is owed, or throws wait to be played.
+  function next() {
+    if (!G || G.done) return;
+    var S = G.s;
+    if (S.winner >= 0) return;
+    if (S.cast > 0) {
+      G.phase = 'throw';
+      selFrom = null; selV = 0;
+      render();
+      if (isBot(S.turn)) later(doThrow, 650);
+      return;
+    }
+    G.phase = 'choose';
+    if (S.pend.indexOf(selV) < 0) selV = S.pend[0];
+    var list = E.movers(S);
+    if (list.indexOf(selFrom) < 0) selFrom = list[0];
+    render();
+    if (isBot(S.turn)) { later(botMove, 600); return; }
+    // one place to move from and one kind of throw: no need to ask
+    var kinds = S.pend.filter(function (v, i) { return S.pend.indexOf(v) === i; });
+    if (list.length === 1 && kinds.length === 1) { later(function () { move(list[0], kinds[0]); }, 520); return; }
+    kick();
+  }
+
+  function doThrow() {
+    if (!G || G.done || G.phase !== 'throw') return;
+    G.phase = 'busy';
+    var who = G.s.turn, flats = E.throwSticks(Math.random);
+    if (who === 0 || G.mode === 'people') G.myThrows++;
+    G.flats = -1; G.msg = '';
+    render();
+    C.feedback('clack');
+    // the sticks tumble for half a second, then land
+    var tumble = function () { drawSticks(Math.floor(Math.random() * 5), true); };
+    tumble();
+    if (!C.ui.reduceMotion()) shake = setInterval(tumble, 90);
+    later(function () {
+      if (shake) { clearInterval(shake); shake = null; }
+      G.flats = flats;
+      var v = E.value(flats);
+      G.s = E.applyThrow(G.s, v);
+      // Saved the moment it is known: without it a reload threw the sticks again,
+      // so a bad throw could be swapped for a new one
+      save();
+      afterThrow(v);
+    }, C.ui.reduceMotion() ? 120 : 520);
+  }
+
+  // literal keys, so the key audits can see them
+  function nName(v) { return [C.t('yuN1'), C.t('yuN2'), C.t('yuN3'), C.t('yuN4'), C.t('yuN5')][v - 1]; }
+  function afterThrow(v) {
+    G.msg = nName(v) + (E.isExtra(v) ? ' · ' + C.t('yuThrowAgain') : '');
+    render();
+    later(next, 750);
+  }
+
+  function botMove() {
+    if (!G || G.done || G.phase !== 'choose') return;
+    var d = E.think(G.s, G.level, Math.random);
+    if (d) { selV = d.v; selFrom = d.from; move(d.from, d.v); }
+  }
+
+  function move(from, v) {
+    if (!G || G.done || G.phase === 'busy') return;
+    var who = G.s.turn, r = E.play(G.s, from, v);
+    if (!r) return;
+    G.phase = 'busy';
+    G.msg = '';
+    var step = C.ui.reduceMotion() ? 30 : 120;
+    var before = G.s;
+    var pts = [posOf(before, who, r.group[0], from)];
+    r.steps.forEach(function (n) { pts.push(n === E.HOME ? homeXY(before, who, r.group[0]) : E.XY[n]); });
+    anim = { seat: who, ks: r.group, pts: pts, i: 0 };
+    selV = v;
+    render();
+    kick();
+    (function nextStep() {
+      if (!anim) return;
+      if (anim.i < anim.pts.length - 1) {
+        anim.i++;
+        C.feedback('place');
+        draw();
+        later(nextStep, step);
+        return;
+      }
+      anim = null;
+      G.s = r.state;
+      if (r.captured.length && !C.ui.reduceMotion()) {
+        lfx = { t0: performance.now(), list: r.captured.map(function (c) {
+          return { seat: c.seat, k: c.k, from: posOf(before, c.seat, c.k, before.pos[c.seat][c.k]), to: trayXY(r.state, c.seat, c.k) };
+        }) };
+        if (!lfxRaf) lfxRaf = requestAnimationFrame(lfxTick);
+      }
+      if (r.home) {
+        var hr = cv.getBoundingClientRect(), hp = homeXY(G.s, who, r.group[0]), hc = colors().c[who];
+        C.ui.burst({ x: hr.left + hp[0] * hr.width, y: hr.top + hp[1] * hr.height }, { count: 26, speed: 260, ring: hr.width * 0.06, colors: [hc, '#FFF1C9', '#F2B84B'] });
+      }
+      if (r.captured.length) {
+        C.feedback(who === 0 || !isBot(who) ? 'good' : 'bad');
+        if (who === 0) G.captures += r.captured.length;
+        G.msg = r.captured.some(function (x) { return x.seat === 0; }) && G.mode === 'bots' ? C.t('yuWasCaptured') : C.t('yuCaptured');
+        if (who === 0 && G.mode === 'bots' && G.captures >= 3) C.achievements.unlock('yu-hunter');
+      } else if (r.home) { C.feedback('good'); G.msg = C.t('yuReachedHome'); }
+      if (G.s.winner >= 0) {
+        G.done = true;
+        render();
+        later(finish, 600);
+        return;
+      }
+      save();
+      later(next, r.captured.length || r.home ? 650 : 250);
+    })();
+  }
+
+  /* ------------------------------------------------------------ result */
+
+  function finish() {
+    stop();
+    var vsBots = G.mode === 'bots', w = G.s.winner, won = vsBots ? w === 0 : true;
+    var base = vsBots ? ({ easy: 5, medium: 10, hard: 18 }[G.level] || 10) + (G.tokens === 4 ? 4 : 0) : 8;
+    var coins = Math.max(2, Math.round(won && vsBots ? base : base * 0.35));
+    var points = Math.max(3, Math.round(won && vsBots ? base * 4 : base * 1.2));
+    if (vsBots && won) {
+      C.achievements.unlock('yu-win');
+      if (G.level === 'hard') C.achievements.unlock('yu-hard');
+    }
+    ctx.clearSave();
+    ctx.finish({
+      won: vsBots ? won : null,
+      title: vsBots ? (won ? C.t('won') : C.t('lost')) : C.t('yuPlayerWon', { n: pname(w) }),
+      timeMs: C.now() - G.startedAt, coins: coins, points: points,
+      // these count seat one only, so a shared phone shows none
+      lines: vsBots ? [
+        { label: C.t('yuThrowsLabel'), value: C.num(G.myThrows) },
+        { label: C.t('yuCapturesLabel'), value: C.num(G.captures) }
+      ] : [],
+      shareText: C.shareHead() + '\n' + pname(w),
+      paint: cardPaint(),
+      onAgain: function () { newGame(current()); }
+    });
+  }
+
+  /* ------------------------------------------------------------- saves */
+
+  // The state carries the throws still to make and the ones still to play, so a save
+  // between any two actions resumes exactly there. A piece caught mid-move is saved as
+  // the turn before it, so a reload plays that same throw again.
+  ctx.autosave(function () {
+    if (!G || G.done || !G.s.rolls) return { inProgress: false };
+    return {
+      g: { mode: G.mode, level: G.level, tokens: G.tokens, s: G.s, captures: G.captures, myThrows: G.myThrows, elapsed: C.now() - G.startedAt },
+      prefs: prefs
+    };
+  });
+  function save() { ctx.save(); }
+
+  function validSave(sv) {
+    var g = sv && sv.g;
+    return !!(g && (g.tokens === 2 || g.tokens === 4) && LEVELS.indexOf(g.level) >= 0 &&
+      (g.mode === 'bots' || g.mode === 'people') && E.validState(g.s, g.tokens));
+  }
+  function restore(g) {
+    G = {
+      mode: g.mode, level: g.level, tokens: g.tokens, s: g.s, phase: 'throw', flats: -1, msg: '',
+      captures: g.captures || 0, myThrows: g.myThrows || 0, startedAt: C.now() - (g.elapsed || 0), done: false
+    };
+    render();
+    next();
+  }
+
+  // New game settings in one window, so the board keeps the room on a phone.
+  // Nothing changes until Start, so it doubles as the "end this game?" question.
+  function settings() {
+    var o = G ? current() : fromPrefs(), body = el('div', { class: 'ch-col', style: { gap: 'var(--s-3)', 'align-items': 'center' } });
+    function rows() {
+      body.innerHTML = '';
+      body.appendChild(C.ui.segmented([{ value: 'bots', label: C.t('yuVsBot') }, { value: 'people', label: C.t('yuPeople') }],
+        o.mode, function (v) { o.mode = v; rows(); }));
+      if (o.mode === 'bots') {
+        body.appendChild(C.ui.segmented(LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), o.level, function (v) { o.level = v; }));
+      }
+      body.appendChild(C.ui.segmented([{ value: 2, label: C.t('yuQuick') }, { value: 4, label: C.t('yuFull') }], o.tokens, function (v) { o.tokens = v; }));
+      if (G && G.s.rolls && !G.done) body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('yuResetWarn') }));
+    }
+    rows();
+    C.ui.modal({
+      title: C.t('yuNewMatch'), closeButton: true, body: [body],
+      actions: [{ label: C.t('cancel') }, { label: C.t('start'), kind: 'primary', onClick: function () { newGame(o); } }]
+    });
+  }
+
+  /* --------------------------------------------------------------- draw */
+
+  function colors() {
+    var cs = getComputedStyle(document.documentElement);
+    var v = function (k, f) { return cs.getPropertyValue(k).trim() || f; };
+    return {
+      c: [v('--yu-c0', '#E5484D'), v('--yu-c1', '#2F6FDE')],
+      cell: v('--c-surface', '#FFFFFF'), bg: v('--c-surface-2', '#F7F1E8'), line: v('--c-line', '#E6DDD0'),
+      text: v('--c-text', '#2B2118'), dim: v('--c-text-faint', '#A89A88')
+    };
+  }
+
+  function boardSize() {
+    var maxW = boardBox.clientWidth || 360, maxH = boardBox.clientHeight || maxW;
+    var w = Math.floor(Math.min(maxW, maxH));
+    return { w: Math.max(120, w) };
+  }
+
+  // Everything below is in board fractions (0..1 of the canvas side). The points sit in the
+  // middle 80%, the trays in the empty triangles above and below the centre.
+  var PAD = 0.1, SC = 0.8;
+  function pt(xy) { return [PAD + xy[0] * SC, PAD + xy[1] * SC]; }
+  function nodeXY(n) { return pt(E.XY[n]); }
+  function trayXY(s, seat, k) { return pt([0.5 + (k - (s.tokens - 1) / 2) * 0.1, seat === 0 ? 0.8 : 0.2]); }
+  function homeXY(s, seat, k) { return pt([0.5 + (k - (s.tokens - 1) / 2) * 0.08, seat === 0 ? 0.95 : 0.05]); }
+  // where piece k of a seat is drawn when it stands on p (a point, -1 in hand, HOME)
+  function posOf(s, seat, k, p) {
+    if (p === -1) return trayXY(s, seat, k);
+    if (p === E.HOME) return homeXY(s, seat, k);
+    return nodeXY(p);
+  }
+
+  function tint(hex, a) {
+    var n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+
+  // One piece, or a stack with its count. The second seat also carries a white ring inside,
+  // so the sides differ without colour.
+  function piece(g, W, x, y, R, seat, col, count, lit) {
+    if (lit) {
+      g.beginPath(); g.arc(x, y, R * 1.6, 0, Math.PI * 2);
+      g.fillStyle = tint(col.c[seat], 0.3); g.fill();
+    }
+    g.beginPath(); g.arc(x + R * 0.08, y + R * 0.14, R, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fill();
+    g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2);
+    g.fillStyle = col.c[seat]; g.fill();
+    g.lineWidth = Math.max(1.5, R * 0.2);
+    g.strokeStyle = '#FFFFFF'; g.stroke();
+    if (seat === 1) {
+      g.beginPath(); g.arc(x, y, R * 0.5, 0, Math.PI * 2);
+      g.lineWidth = Math.max(1.2, R * 0.14); g.strokeStyle = 'rgba(255,255,255,.9)'; g.stroke();
+    }
+    if (count > 1) {
+      g.fillStyle = '#FFFFFF';
+      g.font = '800 ' + Math.round(R * 1.15) + 'px system-ui, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(String(count), x, y + R * 0.06);
+    }
+  }
+
+  function paintBoard(g, W, o, col) {
+    var s = o.s, seat, k, n, p;
+    g.fillStyle = col.bg;
+    C.rrect(g, 0, 0, W, W, Math.round(W * 0.04));
+    g.fill();
+    // the tracks: the ring and the two diagonals
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.lineWidth = Math.max(2, W * 0.012); g.strokeStyle = col.line;
+    function line(list) {
+      g.beginPath();
+      list.forEach(function (q, i) { var c = nodeXY(q); if (i) g.lineTo(c[0] * W, c[1] * W); else g.moveTo(c[0] * W, c[1] * W); });
+      g.stroke();
+    }
+    line([0, 5, 10, 15, 0]);
+    line([5, 20, 21, 24, 25, 26, 15]);
+    line([10, 22, 23, 24, 27, 28, 0]);
+    // trays: where pieces wait before entering, and the row above them for pieces that are home
+    for (seat = 0; seat < 2; seat++) {
+      var t0 = trayXY(s, seat, 0), t1 = trayXY(s, seat, s.tokens - 1);
+      g.fillStyle = tint(col.c[seat], 0.14);
+      C.rrect(g, (t0[0] - 0.07) * W, (t0[1] - 0.055) * W, (t1[0] - t0[0] + 0.14) * W, 0.11 * W, W * 0.03);
+      g.fill();
+      for (k = 0; k < s.tokens; k++) {
+        var tq = trayXY(s, seat, k), hq = homeXY(s, seat, k);
+        g.beginPath(); g.arc(tq[0] * W, tq[1] * W, W * 0.033, 0, Math.PI * 2);
+        g.fillStyle = tint(col.c[seat], 0.18); g.fill();
+        g.beginPath(); g.arc(hq[0] * W, hq[1] * W, W * 0.02, 0, Math.PI * 2);
+        g.lineWidth = Math.max(1, W * 0.004); g.strokeStyle = tint(col.c[seat], 0.5); g.stroke();
+      }
+    }
+    // the points; corners and the centre are larger, point 0 is both the start and the last stop
+    for (n = 0; n < 29; n++) {
+      var c = nodeXY(n), big = !!E.CORNER[n];
+      g.beginPath(); g.arc(c[0] * W, c[1] * W, W * (big ? 0.046 : 0.028), 0, Math.PI * 2);
+      g.fillStyle = col.cell; g.fill();
+      g.lineWidth = Math.max(1.5, W * (big ? 0.01 : 0.006)); g.strokeStyle = big ? col.dim : col.line; g.stroke();
+      if (n === 0) {
+        g.beginPath(); g.arc(c[0] * W, c[1] * W, W * 0.024, 0, Math.PI * 2);
+        g.lineWidth = Math.max(1.5, W * 0.006); g.strokeStyle = col.text; g.stroke();
+      } else if (big) {
+        g.beginPath(); g.arc(c[0] * W, c[1] * W, W * 0.016, 0, Math.PI * 2);
+        g.fillStyle = col.line; g.fill();
+      }
+    }
+    // pieces: stacks on a point show their count; the moving group and flying pieces are drawn apart
+    var skip = {}, fly = o.fly || [];
+    if (o.anim) o.anim.ks.forEach(function (kk) { skip[o.anim.seat + ':' + kk] = 1; });
+    fly.forEach(function (f) { skip[f.seat + ':' + f.k] = 1; });
+    var groups = {}, R = W * 0.037;
+    for (seat = 0; seat < 2; seat++) {
+      for (k = 0; k < s.tokens; k++) {
+        if (skip[seat + ':' + k]) continue;
+        p = s.pos[seat][k];
+        if (p === -1) { var a = trayXY(s, seat, k); piece(g, W, a[0] * W, a[1] * W, R, seat, col, 1, false); }
+        else if (p === E.HOME) { var h = homeXY(s, seat, k); piece(g, W, h[0] * W, h[1] * W, R * 0.5, seat, col, 1, false); }
+        else (groups[seat + ':' + p] = groups[seat + ':' + p] || []).push(k);
+      }
+    }
+    // where the chosen throw would land for each place a piece can move from: a ring in its colour
+    var now = o.now || 0, pulse = 0.5 + 0.5 * Math.sin(now / 160), me = s.turn;
+    spots = []; dests = [];
+    if (o.movable) {
+      o.movable.forEach(function (from) {
+        var to = E.land(from, o.v), q;
+        if (to === E.HOME) { var gk = E.groupAt(s, me, from)[0]; q = [0.5, homeXY(s, me, gk)[1]]; }
+        else q = nodeXY(to);
+        dests.push({ from: from, x: q[0] * W, y: q[1] * W });
+        g.beginPath(); g.arc(q[0] * W, q[1] * W, W * (0.05 + pulse * 0.005), 0, Math.PI * 2);
+        g.lineWidth = Math.max(2, W * 0.009); g.strokeStyle = col.c[me]; g.setLineDash([W * 0.02, W * 0.016]); g.stroke(); g.setLineDash([]);
+      });
+    }
+    Object.keys(groups).forEach(function (key) {
+      var parts = key.split(':'), sd = +parts[0], np = +parts[1], q = nodeXY(np), movable = o.movable && sd === me && o.movable.indexOf(np) >= 0;
+      piece(g, W, q[0] * W, q[1] * W, R * (groups[key].length > 1 ? 1.15 : 1), sd, col, groups[key].length, movable);
+      if (movable) spots.push({ from: np, x: q[0] * W, y: q[1] * W });
+      if (movable && o.sel === np) {
+        g.beginPath(); g.arc(q[0] * W, q[1] * W, R * 1.9, 0, Math.PI * 2);
+        g.lineWidth = Math.max(2, W * 0.008); g.strokeStyle = col.text; g.stroke();
+      }
+    });
+    // pieces still in hand: the first one is the one that enters
+    if (o.movable && o.movable.indexOf(-1) >= 0) {
+      var first = E.groupAt(s, me, -1)[0], ft = trayXY(s, me, first);
+      g.beginPath(); g.arc(ft[0] * W, ft[1] * W, R * 1.6, 0, Math.PI * 2);
+      g.fillStyle = tint(col.c[me], 0.3 + pulse * 0.1); g.fill();
+      piece(g, W, ft[0] * W, ft[1] * W, R, me, col, 1, false);
+      spots.push({ from: -1, x: ft[0] * W, y: ft[1] * W });
+      if (o.sel === -1) { g.beginPath(); g.arc(ft[0] * W, ft[1] * W, R * 1.9, 0, Math.PI * 2); g.lineWidth = Math.max(2, W * 0.008); g.strokeStyle = col.text; g.stroke(); }
+    }
+    if (o.anim) {
+      var an = o.anim, a0 = an.pts[an.i];
+      piece(g, W, a0[0] * W, a0[1] * W, R * (an.ks.length > 1 ? 1.15 : 1.05), an.seat, col, an.ks.length, false);
+    }
+    fly.forEach(function (f) { piece(g, W, f.x * W, f.y * W, R * 1.05, f.seat, col, 1, false); });
+  }
+
+  var raf = 0;
+  function draw() {
+    if (!G) return;
+    var B = boardSize(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    // both sides: a new canvas is 300×150, so a board exactly 300px wide kept a
+    // 150px-high backing and was drawn squashed
+    if (cv.width !== B.w * dpr || cv.height !== B.w * dpr) { cv.width = B.w * dpr; cv.height = B.w * dpr; }
+    cv.style.width = B.w + 'px'; cv.style.height = B.w + 'px';
+    var g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, B.w, B.w);
+    var movable = G.phase === 'choose' && !isBot(G.s.turn) ? E.movers(G.s) : null;
+    var fly = null;
+    if (lfx) {
+      var ft = Math.min(1, (performance.now() - lfx.t0) / FLY_MS);
+      if (ft < 1) fly = lfx.list.map(function (f) { var q = flyAt(f, ft); return { seat: f.seat, k: f.k, x: q[0], y: q[1] }; });
+    }
+    var o = { s: anim ? G.s : G.s, anim: anim, movable: movable, v: selV, sel: kbOn ? selFrom : null, now: performance.now(), fly: fly };
+    paintBoard(g, B.w, o, colors());
+  }
+  function loop() {
+    raf = 0;
+    draw();
+    if (G && G.phase === 'choose' && !C.ui.reduceMotion() && !document.hidden) raf = requestAnimationFrame(loop);
+  }
+  function kick() { if (!raf) raf = requestAnimationFrame(loop); }
+
+  // Four sticks: flat ones show their marked side, round ones their back. flats = how
+  // many lie flat; -1 shows four faint outlines before any throw.
+  function drawSticks(flats, tumbling) {
+    var seat = G ? (G.done ? G.s.winner : G.s.turn) : 0;
+    var colr = 'var(--yu-c' + seat + ')';
+    var s = '<svg viewBox="0 0 84 56" width="84" height="56" aria-hidden="true">';
+    for (var i = 0; i < 4; i++) {
+      var cx = 12 + i * 20, flat = flats > i, rot = tumbling ? (i * 41 + flats * 29) % 50 - 25 : (i % 2 ? 5 : -5);
+      s += '<g transform="translate(' + cx + ' 28) rotate(' + rot + ')">';
+      if (flats < 0) s += '<rect x="-6" y="-23" width="12" height="46" rx="6" fill="none" stroke="' + colr + '" stroke-width="2" opacity=".35"/>';
+      else if (flat) s += '<rect x="-6.5" y="-24" width="13" height="48" rx="6.5" fill="#F6E7C8" stroke="#B79A63" stroke-width="1.6"/><path d="M-3.5-12h7M-3.5-4h7M-3.5 4h7M-3.5 12h7" stroke="#6E5530" stroke-width="2" stroke-linecap="round"/>';
+      else s += '<rect x="-6" y="-23" width="12" height="46" rx="6" fill="' + colr + '" opacity=".9"/><rect x="-3.2" y="-18" width="3" height="20" rx="1.5" fill="#fff" opacity=".4"/>';
+      s += '</g>';
+    }
+    sticks.innerHTML = s + '</svg>';
+  }
+
+  function cardPaint() {
+    var s = E.copy(G.s);
+    return function (g, W, H) {
+      var side = Math.min(W, H);
+      g.translate((W - side) / 2, (H - side) / 2);
+      paintBoard(g, side, { s: s, now: 0 }, colors());
+    };
+  }
+
+  function pname(seat) {
+    if (seat === 0) return C.state.profile.name || (G.mode === 'people' ? C.t('yuPlayerN', { n: C.num(1) }) : C.t('yuYou'));
+    if (isBot(seat)) return C.t('yuBot') + ' · ' + C.t(G.level);
+    // player 2 has the name the core keeps for every game
+    return C.players.name(2) || C.t('yuPlayerN', { n: C.num(2) });
+  }
+  function canRename(seat) { return G.mode === 'people' && seat > 0; }
+
+  function drawPlayers() {
+    playersRow.innerHTML = '';
+    for (var seat = 0; seat < 2; seat++) {
+      var homeN = G.s.pos[seat].filter(function (p) { return p === E.HOME; }).length;
+      var box = el('div', {
+        class: 'yu-player' + (G.s.turn === seat && !G.done ? ' yu-player--on' : ''),
+        style: { '--pc': 'var(--yu-c' + seat + ')' }
+      }, [
+        el('div', { class: 'yu-player__dot' + (seat === 1 ? ' yu-player__dot--ring' : '') }),
+        el('div', { class: 'yu-player__name' + (isBot(seat) ? ' yu-player__name--bot' : ''), text: pname(seat) }),
+        el('span', { class: 'yu-player__n', text: C.num(homeN) + '/' + C.num(G.tokens) })
+      ]);
+      if (isBot(seat) && G.s.turn === seat && !G.done) box.classList.add('yu-thinking');
+      if (canRename(seat)) C.ui.renamable(box, seat + 1, { placeholder: C.t('yuPlayerN', { n: C.num(seat + 1) }), onDone: render });
+      playersRow.appendChild(box);
+    }
+  }
+
+  function drawTop() {
+    top.innerHTML = '';
+    var o = current();
+    var parts = [o.mode === 'bots' ? C.t('yuVsBot') + ' · ' + C.t(o.level) : C.t('yuPeople'), (o.tokens === 2 ? C.t('yuQuick') : C.t('yuFull'))];
+    top.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: C.ui.asReading(settings), text: parts.join(' · ') }));
+    var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+    gear.addEventListener('click', C.ui.asReading(settings));
+    top.appendChild(gear);
+  }
+
+  function drawChips(mine) {
+    chips.innerHTML = '';
+    var S = G.s;
+    // each waiting throw is a chip; the chosen one is filled
+    var marked = false;
+    S.pend.forEach(function (v) {
+      var on = !marked && v === selV && G.phase === 'choose';
+      if (on) marked = true;
+      var chip = el('button', {
+        class: 'yu-chip' + (on ? ' yu-chip--on' : ''), type: 'button', disabled: !(mine && G.phase === 'choose'),
+        'aria-pressed': on ? 'true' : 'false', 'aria-label': C.num(v) + ' ' + nName(v)
+      }, [document.createTextNode(C.num(v)), el('small', { text: nName(v) })]);
+      chip.addEventListener('click', function () { selV = v; kbOn = false; render(); });
+      chips.appendChild(chip);
+    });
+  }
+
+  function drawBar() {
+    var mine = !isBot(G.s.turn) && !G.done;
+    // a won game has already passed the turn on, so the frame shows the winner
+    var seat = G.done ? G.s.winner : G.s.turn;
+    var pc = 'var(--yu-c' + seat + ')';
+    bar.style.setProperty('--pc', pc);
+    sticks.style.setProperty('--pc', pc);
+    sticks.disabled = !(mine && G.phase === 'throw');
+    sticks.classList.toggle('yu-throw--ready', mine && G.phase === 'throw');
+    if (G.phase === 'throw' && G.s.cast > 0 && !G.s.pend.length) drawSticks(-1);
+    else if (G.flats >= 0) drawSticks(G.flats);
+    else drawSticks(-1);
+    drawChips(mine);
+    if (G.done) {
+      var w = G.s.winner;
+      status.textContent = G.mode === 'bots' && w === 0 ? C.t('won') : C.t('yuPlayerWon', { n: pname(w) });
+      return;
+    }
+    // "You's turn" read wrong; seat one is always the person holding the phone
+    var who = G.s.turn === 0 && G.mode !== 'people' ? C.t('yuYourTurn') : C.t('yuTurnOf', { n: pname(G.s.turn) });
+    var action = mine && G.phase === 'throw' ? (G.s.pend.length ? C.t('yuThrowAgain') : C.t('yuThrowIt')) : mine && G.phase === 'choose' ? C.t('yuPick') : '';
+    status.textContent = G.msg ? (action && G.phase === 'throw' ? G.msg + ' · ' + action : G.msg) :
+      (action ? (G.mode === 'people' ? who + ' · ' : '') + action : who);
+  }
+
+  function render() {
+    if (!G) return;
+    drawTop();
+    drawPlayers();
+    drawBar();
+    draw();
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  sticks.addEventListener('click', function () { if (G && !G.done && !isBot(G.s.turn) && G.phase === 'throw') { kbOn = false; doThrow(); } });
+
+  cv.addEventListener('pointerdown', function (e) {
+    if (!G || G.done || G.phase !== 'choose' || isBot(G.s.turn)) return;
+    var r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, W = r.width;
+    var best = null, bestD = Infinity;
+    // a point is only about a seventh of the board across, so a tap picks the nearest
+    // movable piece or landing ring within a tenth of it
+    function consider(t) {
+      var d = Math.hypot(t.x - x, t.y - y);
+      if (d <= W * 0.1 && d < bestD) { bestD = d; best = t.from; }
+    }
+    spots.forEach(consider);
+    dests.forEach(consider);
+    if (best === null) return;
+    e.preventDefault();
+    kbOn = false;
+    move(best, selV);
+  });
+
+  window.addEventListener('keydown', function (e) {
+    if (!G || G.done || document.querySelector('.ch-scrim') || isBot(G.s.turn)) return;
+    var k = e.key;
+    if (G.phase === 'throw' && (k === ' ' || k === 'Enter' || C.keyIs(e, 'r'))) { e.preventDefault(); kbOn = false; doThrow(); return; }
+    if (G.phase !== 'choose') return;
+    var list = E.movers(G.s), vs = G.s.pend.filter(function (v, i) { return G.s.pend.indexOf(v) === i; });
+    if (k === 'ArrowRight' || k === 'ArrowLeft' || k === 'Tab') {
+      e.preventDefault();
+      kbOn = true;
+      var i = list.indexOf(selFrom), d = (k === 'ArrowLeft' || (k === 'Tab' && e.shiftKey)) ? -1 : 1;
+      selFrom = list[((i < 0 ? 0 : i + d) % list.length + list.length) % list.length];
+      draw();
+      return;
+    }
+    if (k === 'ArrowUp' || k === 'ArrowDown') {
+      e.preventDefault();
+      var j = vs.indexOf(selV), dv = k === 'ArrowUp' ? -1 : 1;
+      selV = vs[((j < 0 ? 0 : j + dv) % vs.length + vs.length) % vs.length];
+      render();
+      return;
+    }
+    if ((k === ' ' || k === 'Enter') && list.indexOf(selFrom) >= 0) { e.preventDefault(); move(selFrom, selV); }
+  });
+
+  // the board follows its slot, which changes with the window and the side column
+  if (window.ResizeObserver) new ResizeObserver(function () { if (G) draw(); }).observe(boardBox);
+  else window.addEventListener('resize', function () { if (G) draw(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && G) kick(); });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { if (G) draw(); });
+  }
+  // A pause in the middle of a move plays the same throw again from the turn's start (the
+  // move is applied only when it ends); sticks still in the air are thrown again, before
+  // anyone has seen them.
+  C.onPause(function () { stop(); });
+  C.onResume(function () {
+    if (!G || G.done) return;
+    anim = null;
+    G.phase = 'throw';
+    next();
+  });
+
+  /* --------------------------------------------------------------- help */
+
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('yuRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('yuKeyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kb('Space / R', C.t('yuThrowKey')), kb('← →', C.t('yuPickKey')), kb('↑ ↓', C.t('yuValueKey')), kb('Space / Enter', C.t('yuMoveKey'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+
+  function stick(x, flat, rot) {
+    var s = '<g transform="translate(' + x + ' 40) rotate(' + rot + ')">';
+    if (flat) s += '<rect x="-8" y="-30" width="16" height="60" rx="8" fill="#F6E7C8" stroke="#B79A63" stroke-width="2"/><path d="M-4.5-15h9M-4.5-5h9M-4.5 5h9M-4.5 15h9" stroke="#6E5530" stroke-width="2.4" stroke-linecap="round"/>';
+    else s += '<rect x="-7.5" y="-29" width="15" height="58" rx="7.5" fill="var(--yu-c0)"/><rect x="-4" y="-23" width="3.4" height="24" rx="1.7" fill="#fff" opacity=".4"/>';
+    return s + '</g>';
+  }
+  function art(kind) {
+    var s = '<svg viewBox="0 0 220 120" width="100%">';
+    if (kind === 1) {
+      s += stick(62, 1, -6) + stick(92, 1, 4) + stick(122, 1, -3) + stick(152, 0, 6);
+      s += '<g font-family="system-ui,sans-serif" font-weight="800" font-size="18" text-anchor="middle" fill="var(--c-text)"><text x="110" y="104">3</text></g>';
+    } else if (kind === 2) {
+      s += '<rect x="50" y="10" width="100" height="100" rx="6" fill="none" stroke="var(--c-line)" stroke-width="3"/><path d="M50 10l100 100M150 10L50 110" stroke="var(--c-line)" stroke-width="3"/>' +
+        '<circle cx="150" cy="10" r="9" fill="var(--c-surface)" stroke="var(--c-text-faint)" stroke-width="3"/><circle cx="100" cy="60" r="9" fill="var(--c-surface)" stroke="var(--c-text-faint)" stroke-width="3"/>' +
+        '<circle cx="125" cy="35" r="9" fill="var(--yu-c0)" stroke="#fff" stroke-width="3"/><circle cx="75" cy="85" r="9" fill="var(--yu-c1)" stroke="#fff" stroke-width="3"/>' +
+        '<path d="M150 14Q140 20 130 30" stroke="var(--yu-c0)" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="4 4"/>';
+    } else {
+      s += '<rect x="50" y="10" width="100" height="100" rx="6" fill="none" stroke="var(--c-line)" stroke-width="3"/>' +
+        '<circle cx="150" cy="110" r="10" fill="var(--c-surface)" stroke="var(--c-text-faint)" stroke-width="3"/>' +
+        '<circle cx="150" cy="70" r="12" fill="var(--yu-c0)" stroke="#fff" stroke-width="3"/>' +
+        '<text x="150" y="75" font-family="system-ui,sans-serif" font-weight="800" font-size="14" text-anchor="middle" fill="#fff">2</text>' +
+        '<path d="M150 90v8" stroke="var(--yu-c0)" stroke-width="3" stroke-linecap="round"/>';
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('yuTutTitle1'), text: C.t('yuTutText1'), art: art(1) },
+    { title: C.t('yuTutTitle2'), text: C.t('yuTutText2'), art: art(2) },
+    { title: C.t('yuTutTitle3'), text: C.t('yuTutText3'), art: art(3) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (validSave(saved)) {
+    if (saved.prefs) prefs = saved.prefs;
+    restore(saved.g);
+  } else {
+    newGame(fromPrefs());
+    ctx.tutorialIfNew(TUT);
+  }
+})();
+</script>
+</body>
+</html>
