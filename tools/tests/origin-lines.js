@@ -20,6 +20,9 @@ module.exports = function ({ ok, head, fs, path, ROOT, LOCALE_CODES }) {
         }
         const missing = LOCALE_CODES.filter((l) => !seen[l] || seen[l].length < 40);
         ok(!missing.length, game + '.' + key + ' in every language' + (missing.length ? '; missing: ' + missing : ''));
+        // wording the independent check required: hedge the Inca story, no claim of descent from Galton
+        if (game === 'liarsdice') ok(!/no record/i.test(seen.en) && /uncertain/.test(seen.en), 'liarsdice origin is hedged, not asserted');
+        if (game === 'pegfall') ok(!/comes from/i.test(seen.en) && /Galtonbrett/.test(seen.de) && !/Galtons/.test(seen.de), 'pegfall origin is a resemblance; German says Galtonbrett only');
       }
     }
   };
