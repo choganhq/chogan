@@ -2043,8 +2043,68 @@
     pianoBus.release.setValueAtTime(0.25, 0);
     pianoBus.connect(sfxBus);
     pianoBusOf = AC;
+    pianoFxSync();
     return pianoBus;
   }
+  // #1746: reverb, echo and chorus, off by default. Each is a wet-only send taken from the bus
+  // after the compressor, so the dry path (bus to sfxBus) is the one it always was. A switched-off
+  // effect is disconnected from the bus, not muted, and its nodes are built only the first time
+  // it is switched on: with all three off the graph is exactly the old one. Three effects in
+  // all, never one node per note, so fast playing costs nothing more (#1159).
+  var pianoFxWant = { reverb: false, echo: false, chorus: false };
+  var pianoFx = null, pianoFxOf = null;
+  function pianoFxBuild(name) {
+    var send = AC.createGain(), wet = AC.createGain(), n;
+    if (name === 'reverb') {
+      // a generated impulse response: noise fading out over 1.4 s, a different one per ear
+      var rate = AC.sampleRate || 44100, len = Math.floor(rate * 1.4), buf = AC.createBuffer(2, len, rate), ch, i, d;
+      for (ch = 0; ch < 2; ch++) {
+        d = buf.getChannelData(ch);
+        for (i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
+      }
+      n = AC.createConvolver();
+      n.buffer = buf;
+      wet.gain.setValueAtTime(0.5, 0);
+      send.connect(n); n.connect(wet);
+    } else if (name === 'echo') {
+      n = AC.createDelay(1);
+      n.delayTime.setValueAtTime(0.3, 0);
+      var fb = AC.createGain();
+      fb.gain.setValueAtTime(0.35, 0);
+      wet.gain.setValueAtTime(0.45, 0);
+      send.connect(n); n.connect(fb); fb.connect(n); n.connect(wet);
+    } else {
+      // a short delay swept slowly by a low oscillator: the copy drifts in pitch against the dry note
+      n = AC.createDelay(0.1);
+      n.delayTime.setValueAtTime(0.025, 0);
+      var lfo = AC.createOscillator(), depth = AC.createGain();
+      lfo.frequency.setValueAtTime(0.7, 0);
+      depth.gain.setValueAtTime(0.004, 0);
+      lfo.connect(depth); depth.connect(n.delayTime);
+      lfo.start(0);
+      wet.gain.setValueAtTime(0.6, 0);
+      send.connect(n); n.connect(wet);
+    }
+    wet.connect(sfxBus);
+    return { send: send, on: false };
+  }
+  function pianoFxSync() {
+    if (!AC || pianoBusOf !== AC) return;
+    if (pianoFxOf !== AC) { pianoFx = {}; pianoFxOf = AC; }
+    Object.keys(pianoFxWant).forEach(function (name) {
+      var want = pianoFxWant[name] === true;
+      if (want && !pianoFx[name]) pianoFx[name] = pianoFxBuild(name);
+      var fx = pianoFx[name];
+      if (!fx || fx.on === want) return;
+      if (want) pianoBus.connect(fx.send); else pianoBus.disconnect(fx.send);
+      fx.on = want;
+    });
+  }
+  audioApi.pianoFx = function (o) {
+    o = o || {};
+    Object.keys(pianoFxWant).forEach(function (k) { pianoFxWant[k] = o[k] === true; });
+    pianoFxSync();
+  };
   // #1159: on Android, fast playing crackled and cut out. Each note ran three oscillators,
   // three gains and its own filter, and held notes piled up past a hundred oscillators. A
   // note is now one oscillator whose wave carries the partials, and only a few ring. Ten,

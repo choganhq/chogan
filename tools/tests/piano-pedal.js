@@ -84,7 +84,7 @@ module.exports = function (T) {
     }
 
     // the page
-    ok(/pedalBtn, recBtn, playRecBtn, listenBtn, gear\]/.test(html) && /'aria-pressed', prefs\.pedal \? 'true' : 'false'/.test(html), 'the top bar has a pedal button, lit through aria-pressed');
+    ok(/pedalBtn, fxBtn, recBtn, playRecBtn, listenBtn, gear\]/.test(html) && /'aria-pressed', prefs\.pedal \? 'true' : 'false'/.test(html), 'the top bar has a pedal button, lit through aria-pressed');
     const icon = (html.match(/function showPedalButton[\s\S]*?\n  \}/) || [''])[0];
     ok(/<svg viewBox="0 0 24 24"/.test(icon) && !/https?:|\.svg|\.png/.test(icon), 'the pedal icon is drawn inline');
     ok(/e\.code === 'Space'/.test(html) && /togglePedal\(\)/.test(html.slice(html.indexOf("e.code === 'Space'"), html.indexOf("e.code === 'Space'") + 400)), 'Space toggles the pedal');
