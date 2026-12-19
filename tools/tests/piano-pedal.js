@@ -31,6 +31,8 @@ module.exports = function (T) {
       return { handle, osc, rel: osc.out[0].out[0] };
     };
     const targets = (v) => v.rel.gain.sets.filter((s) => s[0] === 'target');
+    // the slow fade a lifted-under-the-pedal note gets (#1745) is the only target before a cut
+    const cuts = (v) => targets(v).filter((s) => s[3] < 1);
 
     // pedal up (the default): lifting a key releases at once, as before
     {
@@ -43,13 +45,15 @@ module.exports = function (T) {
       const v = make(220, n, 100);
       ok(P.pianoPedal(true) === true, n + ': the pedal goes down');
       AC.currentTime = 100.5; v.handle.stop(); v.handle.stop();
-      ok(targets(v).length === 0 && v.osc.stops.length === 1, n + ': a key lifted under the pedal is not cut (' + targets(v).length + ' cuts)');
+      ok(cuts(v).length === 0 && v.osc.stops.length === 1, n + ': a key lifted under the pedal is not cut (' + cuts(v).length + ' cuts)');
+      const slow = targets(v);
+      ok(slow.length === 1 && slow[0][3] >= 1 && slow[0][2] === 100.5, n + ': it sinks over a few seconds, slower than any normal release');
       AC.currentTime = 101;
       P.pianoPedal(false);
-      const t = targets(v);
+      const t = targets(v).slice(1);
       ok(t.length === 1 && t[0][2] === 101 && t[0][1] < 0.001 && v.osc.stops.length === 2 && v.osc.stops[1] > 101 && v.osc.stops[1] <= 101.5 + 1e-9, n + ': pedal up releases it from that moment, within half a second');
       P.pianoPedal(false);
-      ok(targets(v).length === 1, n + ': a second pedal-up releases nothing twice');
+      ok(targets(v).length === 2, n + ': a second pedal-up releases nothing twice');
     }
     // a key still down when the pedal comes up is untouched; one lifted before the pedal went down is already gone
     {
@@ -80,7 +84,29 @@ module.exports = function (T) {
       const vs = [1, 2, 3].map((i) => make(200 + i, 'organ', 500));
       vs.forEach((v) => v.handle.stop());
       AC.currentTime = 502; P.pianoPedal(false);
-      ok(vs.every((v) => targets(v).length === 1), 'every note the pedal held is released when it comes up');
+      ok(vs.every((v) => cuts(v).length === 1), 'every note the pedal held is released when it comes up');
+    }
+
+    // striking a key again under the pedal restarts that note: the old pedal-held voice is damped fast (#1745)
+    {
+      const old = make(262, 'acoustic', 600);
+      P.pianoPedal(true);
+      AC.currentTime = 600.5; old.handle.stop();
+      const other = make(330, 'acoustic', 600.6);
+      AC.currentTime = 600.7; other.handle.stop();
+      const again = make(262, 'acoustic', 601);
+      const c = cuts(old);
+      ok(c.length === 1 && c[0][2] === 601 && c[0][3] <= 0.02 && old.osc.stops[old.osc.stops.length - 1] <= 601.1 + 1e-9, 'pressing a pedal-held key again cuts the old voice of that note within 0.1 s');
+      ok(cuts(other).length === 0, 'a different pedal-held note keeps ringing');
+      ok(cuts(again).length === 0, 'the new voice rings');
+      AC.currentTime = 602; P.pianoPedal(false);
+      ok(cuts(old).length === 1, 'pedal up does not cut the replaced voice twice');
+      ok(cuts(other).length === 1, 'pedal up still releases the other note');
+      // a key held down while pressed again (no earlier lift) is a plain second voice
+      P.pianoPedal(true);
+      const d1 = make(440, 'organ', 700), d2 = make(440, 'organ', 701);
+      ok(cuts(d1).length === 0 && cuts(d2).length === 0, 'a key still down is not cut by a second press');
+      P.pianoPedal(false);
     }
 
     // the page
