@@ -825,6 +825,411 @@
     } catch (e) { /* a decoration must never break the menu */ }
   }
 
+  // ---------------------------------------------------------------- occasion notes (#1764)
+  // A short, neutral note on each occasion, read from a small button beside the slogan while
+  // that look is on. [name, two sentences]. They describe the occasion and who keeps it, and
+  // say nothing about belief beyond what its own people say, so one text suits every reader.
+  var INFO = {
+    en: {
+      christmas: ['Christmas', 'Christmas is kept on 25 December. Christians remember the birth of Jesus, and many families also gather for a meal, share gifts and rest together.'],
+      yalda: ['Yalda night', 'Yalda is the longest night of the year, at the winter solstice, kept in Iran and nearby lands. Families stay up late together, eat pomegranates, watermelon and nuts, and read poems by Hafez.'],
+      nowruz: ['Nowruz', 'Nowruz is the Persian new year and begins with the spring equinox. It is kept in Iran, Afghanistan, Central Asia and beyond with a table set with seven symbolic items and visits to family.'],
+      cny: ['Lunar New Year', 'The Lunar New Year marks the start of the year in the traditional Chinese calendar and is kept in many East and Southeast Asian communities. Families share a reunion dinner and give red envelopes, and the festival ends with the Lantern Festival.'],
+      diwali: ['Diwali', 'Diwali, the festival of lights, lasts five days and is kept by Hindus, Jains, Sikhs and others. People light small oil lamps, share sweets and visit family and friends.'],
+      easter: ['Easter', 'Easter is when Christians remember the resurrection of Jesus. Its date changes each spring, and many people share a meal or decorate eggs.'],
+      tirgan: ['Tirgan', 'Tirgan is an old Iranian summer festival held in the month of Tir. People play with water, tie colourful bracelets and tell the story of Arash, the archer.'],
+      midautumn: ['Mid-Autumn Festival', 'The Mid-Autumn Festival falls on the full moon of the eighth lunar month. Families in China, Vietnam and elsewhere gather to admire the moon, share mooncakes and carry lanterns.'],
+      halloween: ['Halloween', 'Halloween is on 31 October and grew out of old autumn customs in Ireland and Scotland. Today children dress up, carve pumpkins and go from door to door for sweets.']
+    },
+    fa: {
+      christmas: ['کریسمس', 'کریسمس ۲۵ دسامبر برگزار می‌شود. مسیحیان زادروز عیسی را یاد می‌کنند و بسیاری از خانواده‌ها هم دور هم غذا می‌خورند، هدیه می‌دهند و کنار هم استراحت می‌کنند.'],
+      yalda: ['شب یلدا', 'یلدا بلندترین شب سال، در انقلاب زمستانی، است و در ایران و سرزمین‌های اطرافش جشن گرفته می‌شود. خانواده‌ها تا دیروقت کنار هم بیدارند، انار و هندوانه و آجیل می‌خورند و شعر حافظ می‌خوانند.'],
+      nowruz: ['نوروز', 'نوروز سال نو ایرانی است و با اعتدال بهاری آغاز می‌شود. در ایران، افغانستان، آسیای مرکزی و جاهای دیگر با سفره‌ی هفت‌سین و دید و بازدید خانوادگی جشن گرفته می‌شود.'],
+      cny: ['سال نو قمری', 'سال نو قمری آغاز سال در گاهشمار سنتی چینی است و در بسیاری از جامعه‌های شرق و جنوب شرق آسیا جشن گرفته می‌شود. خانواده‌ها شام دورهمی می‌خورند و پاکت قرمز هدیه می‌دهند و جشن با جشن فانوس‌ها تمام می‌شود.'],
+      diwali: ['دیوالی', 'دیوالی، جشن نورها، پنج روز طول می‌کشد و هندوها، جین‌ها، سیک‌ها و دیگران آن را جشن می‌گیرند. مردم چراغ‌های روغنی کوچک روشن می‌کنند، شیرینی پخش می‌کنند و به دیدن خانواده و دوستان می‌روند.'],
+      easter: ['عید پاک', 'در عید پاک مسیحیان رستاخیز عیسی را یاد می‌کنند. تاریخش هر بهار فرق می‌کند و بسیاری از مردم دور هم غذا می‌خورند یا تخم‌مرغ رنگ می‌کنند.'],
+      tirgan: ['تیرگان', 'تیرگان جشن کهن تابستانی ایرانیان در ماه تیر است. مردم آب‌بازی می‌کنند، دستبند رنگی می‌بندند و داستان آرش کمانگیر را می‌گویند.'],
+      midautumn: ['جشن میان‌پاییز', 'جشن میان‌پاییز در ماه کامل ماه هشتم قمری است. خانواده‌ها در چین، ویتنام و جاهای دیگر دور هم ماه را تماشا می‌کنند، کیک ماه می‌خورند و فانوس می‌گردانند.'],
+      halloween: ['هالووین', 'هالووین ۳۱ اکتبر است و از آیین‌های کهن پاییزی ایرلند و اسکاتلند آمده. امروز بچه‌ها لباس مبدل می‌پوشند، کدو حکاکی می‌کنند و در خانه‌ها شیرینی می‌گیرند.']
+    },
+    zh: {
+      christmas: ['圣诞节', '圣诞节在 12 月 25 日。基督徒在这天纪念耶稣的诞生，许多家庭也会聚在一起吃饭、互赠礼物、一同休息。'],
+      yalda: ['亚尔达之夜', '亚尔达是冬至前后一年中最长的夜晚，在伊朗及周边地区庆祝。家人晚睡团聚，吃石榴、西瓜和坚果，并朗读哈菲兹的诗。'],
+      nowruz: ['诺鲁孜节', '诺鲁孜节是波斯新年，始于春分。伊朗、阿富汗、中亚等地的人们摆出带有七样象征物的节日桌，并走亲访友。'],
+      cny: ['农历新年', '农历新年是传统中国历法的年初，许多东亚和东南亚社群都会庆祝。家人共进团圆饭、互送红包，节日以元宵节收尾。'],
+      diwali: ['排灯节', '排灯节又称光明节，持续五天，印度教徒、耆那教徒、锡克教徒等都会庆祝。人们点起小油灯、分享甜点，并拜访亲友。'],
+      easter: ['复活节', '复活节是基督徒纪念耶稣复活的日子。日期每年春天不同，许多人会聚餐或装饰彩蛋。'],
+      tirgan: ['蒂尔甘节', '蒂尔甘节是伊朗古老的夏季节日，在蒂尔月举行。人们互相泼水、系上彩色手绳，并讲述射手阿拉什的故事。'],
+      midautumn: ['中秋节', '中秋节在农历八月十五的满月之夜。中国、越南等地的家人团聚赏月、分吃月饼、提灯笼。'],
+      halloween: ['万圣节', '万圣节在 10 月 31 日，源自爱尔兰和苏格兰古老的秋季习俗。如今孩子们会装扮起来、雕刻南瓜，挨家挨户讨糖果。']
+    },
+    de: {
+      christmas: ['Weihnachten', 'Weihnachten wird am 25. Dezember gefeiert. Christen erinnern sich an die Geburt Jesu, und viele Familien kommen auch zum Essen zusammen, schenken sich etwas und ruhen sich gemeinsam aus.'],
+      yalda: ['Yalda-Nacht', 'Yalda ist die längste Nacht des Jahres zur Wintersonnenwende und wird im Iran und in den Nachbarländern gefeiert. Familien bleiben lange zusammen wach, essen Granatäpfel, Wassermelone und Nüsse und lesen Gedichte von Hafis.'],
+      nowruz: ['Nowruz', 'Nowruz ist das persische Neujahr und beginnt mit der Frühlingsnachtgleiche. Es wird im Iran, in Afghanistan, Zentralasien und darüber hinaus mit einem Tisch voller sieben Symbole und mit Familienbesuchen gefeiert.'],
+      cny: ['Mondneujahr', 'Das Mondneujahr ist der Jahresbeginn im traditionellen chinesischen Kalender und wird in vielen ost- und südostasiatischen Gemeinschaften gefeiert. Familien essen gemeinsam zu Abend und verschenken rote Umschläge; das Fest endet mit dem Laternenfest.'],
+      diwali: ['Diwali', 'Diwali, das Lichterfest, dauert fünf Tage und wird von Hindus, Jainas, Sikhs und anderen gefeiert. Man zündet kleine Öllampen an, teilt Süßigkeiten und besucht Familie und Freunde.'],
+      easter: ['Ostern', 'An Ostern erinnern sich Christen an die Auferstehung Jesu. Das Datum ändert sich jedes Frühjahr, und viele essen gemeinsam oder bemalen Eier.'],
+      tirgan: ['Tirgan', 'Tirgan ist ein altes iranisches Sommerfest im Monat Tir. Man spielt mit Wasser, bindet bunte Armbänder um und erzählt die Geschichte des Bogenschützen Arash.'],
+      midautumn: ['Mondfest', 'Das Mondfest fällt auf den Vollmond des achten Mondmonats. Familien in China, Vietnam und anderswo bewundern den Mond, teilen Mondkuchen und tragen Laternen.'],
+      halloween: ['Halloween', 'Halloween ist am 31. Oktober und geht auf alte Herbstbräuche in Irland und Schottland zurück. Heute verkleiden sich Kinder, schnitzen Kürbisse und ziehen von Tür zu Tür nach Süßigkeiten.']
+    },
+    es: {
+      christmas: ['Navidad', 'La Navidad se celebra el 25 de diciembre. Los cristianos recuerdan el nacimiento de Jesús, y muchas familias también se reúnen para comer, hacerse regalos y descansar juntas.'],
+      yalda: ['Noche de Yalda', 'Yalda es la noche más larga del año, en el solsticio de invierno, y se celebra en Irán y países vecinos. Las familias se quedan despiertas juntas, comen granadas, sandía y frutos secos y leen poemas de Hafez.'],
+      nowruz: ['Nowruz', 'Nowruz es el año nuevo persa y comienza con el equinoccio de primavera. Se celebra en Irán, Afganistán, Asia Central y más allá con una mesa de siete elementos simbólicos y visitas a la familia.'],
+      cny: ['Año Nuevo Lunar', 'El Año Nuevo Lunar marca el comienzo del año en el calendario chino tradicional y se celebra en muchas comunidades de Asia oriental y sudoriental. Las familias comparten una cena de reunión y regalan sobres rojos; la fiesta termina con el Festival de los Faroles.'],
+      diwali: ['Diwali', 'Diwali, la fiesta de las luces, dura cinco días y la celebran hindúes, jainistas, sijs y otros. La gente enciende pequeñas lámparas de aceite, comparte dulces y visita a familiares y amigos.'],
+      easter: ['Pascua', 'En Pascua los cristianos recuerdan la resurrección de Jesús. Su fecha cambia cada primavera, y mucha gente comparte una comida o decora huevos.'],
+      tirgan: ['Tirgan', 'Tirgan es una antigua fiesta de verano iraní, en el mes de Tir. La gente juega con agua, se ata pulseras de colores y cuenta la historia de Arash, el arquero.'],
+      midautumn: ['Festival del Medio Otoño', 'El Festival del Medio Otoño cae en la luna llena del octavo mes lunar. Las familias de China, Vietnam y otros lugares se reúnen a contemplar la luna, compartir pasteles de luna y llevar farolillos.'],
+      halloween: ['Halloween', 'Halloween es el 31 de octubre y nace de antiguas costumbres otoñales de Irlanda y Escocia. Hoy los niños se disfrazan, tallan calabazas y van de puerta en puerta pidiendo dulces.']
+    },
+    pl: {
+      christmas: ['Boże Narodzenie', 'Boże Narodzenie obchodzi się 25 grudnia. Chrześcijanie wspominają narodziny Jezusa, a wiele rodzin spotyka się też przy stole, obdarowuje prezentami i odpoczywa razem.'],
+      yalda: ['Noc Yalda', 'Yalda to najdłuższa noc w roku, w czasie przesilenia zimowego, obchodzona w Iranie i krajach sąsiednich. Rodziny zostają razem do późna, jedzą granaty, arbuza i orzechy oraz czytają wiersze Hafiza.'],
+      nowruz: ['Nowruz', 'Nowruz to perski Nowy Rok, który zaczyna się wraz z równonocą wiosenną. Obchodzi się go w Iranie, Afganistanie, Azji Środkowej i nie tylko, przy stole z siedmioma symbolicznymi przedmiotami i podczas wizyt u rodziny.'],
+      cny: ['Księżycowy Nowy Rok', 'Księżycowy Nowy Rok to początek roku w tradycyjnym kalendarzu chińskim, obchodzony w wielu społecznościach Azji Wschodniej i Południowo-Wschodniej. Rodziny jedzą wspólną kolację i dają czerwone koperty, a święto kończy Święto Lampionów.'],
+      diwali: ['Diwali', 'Diwali, święto świateł, trwa pięć dni i obchodzą je hinduiści, dźiniści, sikhowie i inni. Ludzie zapalają małe lampki oliwne, dzielą się słodyczami i odwiedzają rodzinę oraz przyjaciół.'],
+      easter: ['Wielkanoc', 'W Wielkanoc chrześcijanie wspominają zmartwychwstanie Jezusa. Jej data zmienia się co wiosnę, a wiele osób wspólnie jada posiłek lub ozdabia jajka.'],
+      tirgan: ['Tirgan', 'Tirgan to dawne irańskie święto lata w miesiącu Tir. Ludzie bawią się wodą, wiążą kolorowe bransoletki i opowiadają historię łucznika Arasha.'],
+      midautumn: ['Święto Środka Jesieni', 'Święto Środka Jesieni przypada na pełnię księżyca ósmego miesiąca księżycowego. Rodziny w Chinach, Wietnamie i gdzie indziej zbierają się, by podziwiać księżyc, dzielić się ciastkami księżycowymi i nosić lampiony.'],
+      halloween: ['Halloween', 'Halloween przypada 31 października i wywodzi się ze starych jesiennych zwyczajów Irlandii i Szkocji. Dziś dzieci przebierają się, wycinają dynie i chodzą od drzwi do drzwi po słodycze.']
+    },
+    fr: {
+      christmas: ['Noël', 'Noël se fête le 25 décembre. Les chrétiens se souviennent de la naissance de Jésus, et beaucoup de familles se réunissent aussi pour un repas, échangent des cadeaux et se reposent ensemble.'],
+      yalda: ['Nuit de Yalda', 'Yalda est la nuit la plus longue de l’année, au solstice d’hiver, fêtée en Iran et dans les pays voisins. Les familles veillent ensemble, mangent des grenades, de la pastèque et des noix, et lisent des poèmes de Hafez.'],
+      nowruz: ['Norouz', 'Norouz est le nouvel an persan et commence à l’équinoxe de printemps. On le fête en Iran, en Afghanistan, en Asie centrale et au-delà, avec une table de sept éléments symboliques et des visites à la famille.'],
+      cny: ['Nouvel An lunaire', 'Le Nouvel An lunaire marque le début de l’année dans le calendrier chinois traditionnel et se fête dans de nombreuses communautés d’Asie de l’Est et du Sud-Est. Les familles partagent un dîner de retrouvailles et offrent des enveloppes rouges ; la fête s’achève avec la fête des Lanternes.'],
+      diwali: ['Diwali', 'Diwali, la fête des lumières, dure cinq jours et est célébrée par les hindous, les jaïns, les sikhs et d’autres. On allume de petites lampes à huile, on partage des douceurs et on rend visite à la famille et aux amis.'],
+      easter: ['Pâques', 'À Pâques, les chrétiens se souviennent de la résurrection de Jésus. Sa date change chaque printemps, et beaucoup partagent un repas ou décorent des œufs.'],
+      tirgan: ['Tirgan', 'Tirgan est une ancienne fête d’été iranienne, au mois de Tir. On joue avec l’eau, on noue des bracelets colorés et on raconte l’histoire d’Arash, l’archer.'],
+      midautumn: ['Fête de la mi-automne', 'La fête de la mi-automne tombe à la pleine lune du huitième mois lunaire. En Chine, au Viêt Nam et ailleurs, les familles se réunissent pour admirer la lune, partager des gâteaux de lune et porter des lanternes.'],
+      halloween: ['Halloween', 'Halloween a lieu le 31 octobre et vient d’anciennes coutumes d’automne d’Irlande et d’Écosse. Aujourd’hui, les enfants se déguisent, sculptent des citrouilles et passent de porte en porte pour des bonbons.']
+    },
+    ar: {
+      christmas: ['عيد الميلاد', 'يُحتفل بعيد الميلاد في 25 ديسمبر. يتذكّر المسيحيون ميلاد يسوع، وتجتمع كثير من العائلات على مائدة واحدة وتتبادل الهدايا وتستريح معًا.'],
+      yalda: ['ليلة يلدا', 'يلدا أطول ليالي السنة عند الانقلاب الشتوي، ويُحتفل بها في إيران والبلدان المجاورة. تسهر العائلات معًا وتأكل الرمان والبطيخ والمكسرات وتقرأ أشعار حافظ.'],
+      nowruz: ['النوروز', 'النوروز هو رأس السنة الفارسية ويبدأ مع الاعتدال الربيعي. يُحتفل به في إيران وأفغانستان وآسيا الوسطى وغيرها بمائدة عليها سبعة عناصر رمزية وبزيارة الأهل.'],
+      cny: ['رأس السنة القمرية', 'رأس السنة القمرية بداية العام في التقويم الصيني التقليدي، وتحتفل به مجتمعات كثيرة في شرق آسيا وجنوبها الشرقي. تتشارك العائلات عشاء لمّ الشمل وتتبادل الأظرف الحمراء، وينتهي العيد بمهرجان الفوانيس.'],
+      diwali: ['ديوالي', 'ديوالي، مهرجان الأضواء، يدوم خمسة أيام ويحتفل به الهندوس والجاينيون والسيخ وغيرهم. يشعل الناس مصابيح زيت صغيرة ويتشاركون الحلوى ويزورون الأهل والأصدقاء.'],
+      easter: ['عيد الفصح', 'في عيد الفصح يتذكّر المسيحيون قيامة يسوع. يتغيّر موعده كل ربيع، ويجتمع كثيرون على وجبة أو يزيّنون البيض.'],
+      tirgan: ['تيرغان', 'تيرغان مهرجان صيفي إيراني قديم في شهر تير. يلعب الناس بالماء ويربطون أساور ملوّنة ويروون حكاية الرامي آرش.'],
+      midautumn: ['مهرجان منتصف الخريف', 'يحلّ مهرجان منتصف الخريف في بدر الشهر القمري الثامن. تجتمع العائلات في الصين وفيتنام وغيرهما لتتأمل القمر وتتشارك كعك القمر وتحمل الفوانيس.'],
+      halloween: ['هالوين', 'هالوين في 31 أكتوبر وأصله عادات خريفية قديمة في أيرلندا واسكتلندا. اليوم يرتدي الأطفال أزياء ويحفرون القرع ويطرقون الأبواب طلبًا للحلوى.']
+    },
+    hi: {
+      christmas: ['क्रिसमस', 'क्रिसमस 25 दिसंबर को मनाया जाता है। ईसाई यीशु के जन्म को याद करते हैं, और कई परिवार साथ भोजन करते हैं, उपहार देते हैं और साथ आराम करते हैं।'],
+      yalda: ['यल्दा की रात', 'यल्दा शीतकालीन अयनांत की साल की सबसे लंबी रात है, जो ईरान और आसपास के देशों में मनाई जाती है। परिवार देर तक साथ जागते हैं, अनार, तरबूज़ और मेवे खाते हैं और हाफ़िज़ की कविताएँ पढ़ते हैं।'],
+      nowruz: ['नौरोज़', 'नौरोज़ फ़ारसी नववर्ष है और वसंत विषुव से शुरू होता है। इसे ईरान, अफ़ग़ानिस्तान, मध्य एशिया और उससे आगे सात प्रतीकों वाली मेज़ सजाकर और परिवार से मिलकर मनाया जाता है।'],
+      cny: ['चंद्र नववर्ष', 'चंद्र नववर्ष पारंपरिक चीनी कैलेंडर में साल की शुरुआत है और पूर्वी व दक्षिण-पूर्वी एशिया के कई समुदायों में मनाया जाता है। परिवार मिलन भोज करते हैं, लाल लिफ़ाफ़े देते हैं, और त्योहार लालटेन उत्सव पर खत्म होता है।'],
+      diwali: ['दिवाली', 'दिवाली, रोशनी का त्योहार, पाँच दिन चलता है और हिंदू, जैन, सिख और अन्य लोग इसे मनाते हैं। लोग छोटे तेल के दीये जलाते हैं, मिठाइयाँ बाँटते हैं और परिवार व दोस्तों से मिलने जाते हैं।'],
+      easter: ['ईस्टर', 'ईस्टर पर ईसाई यीशु के पुनरुत्थान को याद करते हैं। इसकी तारीख हर वसंत में बदलती है, और बहुत से लोग साथ भोजन करते हैं या अंडे सजाते हैं।'],
+      tirgan: ['तिरगान', 'तिरगान ईरान का पुराना ग्रीष्मकालीन त्योहार है, जो तीर महीने में आता है। लोग पानी से खेलते हैं, रंगीन कंगन बाँधते हैं और तीरंदाज़ आरश की कहानी सुनाते हैं।'],
+      midautumn: ['मध्य-शरद उत्सव', 'मध्य-शरद उत्सव आठवें चंद्र मास की पूर्णिमा पर पड़ता है। चीन, वियतनाम और अन्य जगहों के परिवार चाँद निहारने, मूनकेक बाँटने और लालटेन लेकर चलने के लिए इकट्ठा होते हैं।'],
+      halloween: ['हैलोवीन', 'हैलोवीन 31 अक्टूबर को होता है और आयरलैंड व स्कॉटलैंड की पुरानी पतझड़ की रीतियों से निकला है। आज बच्चे वेशभूषा पहनते हैं, कद्दू तराशते हैं और मिठाई के लिए घर-घर जाते हैं।']
+    },
+    ru: {
+      christmas: ['Рождество', 'Рождество отмечают 25 декабря. Христиане вспоминают рождение Иисуса, а многие семьи ещё собираются за столом, дарят подарки и отдыхают вместе.'],
+      yalda: ['Ночь Ялда', 'Ялда — самая длинная ночь года, в день зимнего солнцестояния; её отмечают в Иране и соседних странах. Семьи допоздна не спят, едят гранаты, арбуз и орехи и читают стихи Хафиза.'],
+      nowruz: ['Навруз', 'Навруз — персидский Новый год, он начинается с весеннего равноденствия. Его отмечают в Иране, Афганистане, Средней Азии и не только: накрывают стол с семью символическими предметами и ходят в гости к родным.'],
+      cny: ['Лунный Новый год', 'Лунный Новый год — начало года по традиционному китайскому календарю; его отмечают во многих общинах Восточной и Юго-Восточной Азии. Семьи собираются на ужин и дарят красные конверты, а праздник завершается Праздником фонарей.'],
+      diwali: ['Дивали', 'Дивали, праздник огней, длится пять дней, его отмечают индуисты, джайны, сикхи и другие. Люди зажигают маленькие масляные лампы, делятся сладостями и ходят в гости к родным и друзьям.'],
+      easter: ['Пасха', 'На Пасху христиане вспоминают воскресение Иисуса. Дата меняется каждую весну, и многие вместе садятся за стол или украшают яйца.'],
+      tirgan: ['Тирган', 'Тирган — древний иранский летний праздник в месяце тир. Люди играют с водой, повязывают разноцветные браслеты и рассказывают о стрелке Араше.'],
+      midautumn: ['Праздник середины осени', 'Праздник середины осени приходится на полнолуние восьмого лунного месяца. Семьи в Китае, Вьетнаме и других странах собираются любоваться луной, делятся лунными пряниками и носят фонарики.'],
+      halloween: ['Хэллоуин', 'Хэллоуин — 31 октября, он вырос из старых осенних обычаев Ирландии и Шотландии. Сегодня дети наряжаются, вырезают тыквы и ходят от двери к двери за сладостями.']
+    },
+    pt: {
+      christmas: ['Natal', 'O Natal é celebrado em 25 de dezembro. Os cristãos lembram o nascimento de Jesus, e muitas famílias também se reúnem para uma refeição, trocam presentes e descansam juntas.'],
+      yalda: ['Noite de Yalda', 'Yalda é a noite mais longa do ano, no solstício de inverno, celebrada no Irã e em países vizinhos. As famílias ficam acordadas juntas, comem romã, melancia e castanhas e leem poemas de Hafez.'],
+      nowruz: ['Nowruz', 'Nowruz é o ano novo persa e começa com o equinócio da primavera. É celebrado no Irã, no Afeganistão, na Ásia Central e além, com uma mesa de sete itens simbólicos e visitas à família.'],
+      cny: ['Ano Novo Lunar', 'O Ano Novo Lunar marca o início do ano no calendário chinês tradicional e é celebrado em muitas comunidades do Leste e do Sudeste Asiático. As famílias fazem um jantar de reunião e dão envelopes vermelhos; a festa termina com o Festival das Lanternas.'],
+      diwali: ['Diwali', 'Diwali, a festa das luzes, dura cinco dias e é celebrada por hindus, jainistas, siques e outros. As pessoas acendem pequenas lamparinas de óleo, dividem doces e visitam familiares e amigos.'],
+      easter: ['Páscoa', 'Na Páscoa, os cristãos lembram a ressurreição de Jesus. A data muda a cada primavera, e muita gente divide uma refeição ou decora ovos.'],
+      tirgan: ['Tirgan', 'Tirgan é uma antiga festa de verão iraniana, no mês de Tir. As pessoas brincam com água, amarram pulseiras coloridas e contam a história de Arash, o arqueiro.'],
+      midautumn: ['Festival do Meio do Outono', 'O Festival do Meio do Outono cai na lua cheia do oitavo mês lunar. Famílias na China, no Vietnã e em outros lugares se reúnem para admirar a lua, dividir bolos da lua e carregar lanternas.'],
+      halloween: ['Halloween', 'O Halloween é em 31 de outubro e nasceu de antigos costumes de outono da Irlanda e da Escócia. Hoje as crianças se fantasiam, esculpem abóboras e vão de porta em porta atrás de doces.']
+    },
+    it: {
+      christmas: ['Natale', 'Il Natale si celebra il 25 dicembre. I cristiani ricordano la nascita di Gesù, e molte famiglie si riuniscono anche per un pasto, si scambiano regali e si riposano insieme.'],
+      yalda: ['Notte di Yalda', 'Yalda è la notte più lunga dell’anno, al solstizio d’inverno, celebrata in Iran e nei paesi vicini. Le famiglie restano sveglie insieme, mangiano melograni, anguria e frutta secca e leggono poesie di Hafez.'],
+      nowruz: ['Nowruz', 'Nowruz è il capodanno persiano e inizia con l’equinozio di primavera. Si celebra in Iran, Afghanistan, Asia centrale e oltre, con una tavola di sette elementi simbolici e visite alla famiglia.'],
+      cny: ['Capodanno lunare', 'Il Capodanno lunare segna l’inizio dell’anno nel calendario cinese tradizionale e si celebra in molte comunità dell’Asia orientale e sudorientale. Le famiglie condividono una cena di riunione e regalano buste rosse; la festa si chiude con la Festa delle Lanterne.'],
+      diwali: ['Diwali', 'Diwali, la festa delle luci, dura cinque giorni ed è celebrata da indù, giainisti, sikh e altri. Si accendono piccole lampade a olio, si condividono dolci e si visitano familiari e amici.'],
+      easter: ['Pasqua', 'A Pasqua i cristiani ricordano la risurrezione di Gesù. La data cambia ogni primavera, e molti condividono un pasto o decorano uova.'],
+      tirgan: ['Tirgan', 'Tirgan è un’antica festa estiva iraniana, nel mese di Tir. Si gioca con l’acqua, si legano braccialetti colorati e si racconta la storia di Arash, l’arciere.'],
+      midautumn: ['Festa di metà autunno', 'La Festa di metà autunno cade nella luna piena dell’ottavo mese lunare. In Cina, Vietnam e altrove le famiglie si riuniscono per ammirare la luna, condividere i dolci della luna e portare lanterne.'],
+      halloween: ['Halloween', 'Halloween è il 31 ottobre e nasce da antiche usanze autunnali di Irlanda e Scozia. Oggi i bambini si travestono, intagliano zucche e vanno di porta in porta a chiedere dolcetti.']
+    },
+    el: {
+      christmas: ['Χριστούγεννα', 'Τα Χριστούγεννα γιορτάζονται στις 25 Δεκεμβρίου. Οι χριστιανοί θυμούνται τη γέννηση του Ιησού και πολλές οικογένειες μαζεύονται για φαγητό, ανταλλάσσουν δώρα και ξεκουράζονται μαζί.'],
+      yalda: ['Νύχτα της Γιαλντά', 'Η Γιαλντά είναι η μακρύτερη νύχτα του χρόνου, στο χειμερινό ηλιοστάσιο, και γιορτάζεται στο Ιράν και στις γειτονικές χώρες. Οι οικογένειες μένουν ξύπνιες μαζί, τρώνε ρόδια, καρπούζι και ξηρούς καρπούς και διαβάζουν ποιήματα του Χαφέζ.'],
+      nowruz: ['Νορούζ', 'Το Νορούζ είναι η περσική πρωτοχρονιά και ξεκινά με την εαρινή ισημερία. Γιορτάζεται στο Ιράν, στο Αφγανιστάν, στην Κεντρική Ασία και αλλού, με ένα τραπέζι με επτά συμβολικά στοιχεία και επισκέψεις στην οικογένεια.'],
+      cny: ['Σεληνιακό Νέο Έτος', 'Το Σεληνιακό Νέο Έτος σηματοδοτεί την αρχή της χρονιάς στο παραδοσιακό κινεζικό ημερολόγιο και γιορτάζεται σε πολλές κοινότητες της Ανατολικής και Νοτιοανατολικής Ασίας. Οι οικογένειες μοιράζονται ένα δείπνο επανένωσης και χαρίζουν κόκκινους φακέλους· η γιορτή κλείνει με τη Γιορτή των Φαναριών.'],
+      diwali: ['Ντιβάλι', 'Το Ντιβάλι, η γιορτή των φώτων, διαρκεί πέντε ημέρες και το γιορτάζουν Ινδουιστές, Τζαϊνιστές, Σιχ και άλλοι. Οι άνθρωποι ανάβουν μικρά λυχνάρια, μοιράζονται γλυκά και επισκέπτονται οικογένεια και φίλους.'],
+      easter: ['Πάσχα', 'Το Πάσχα οι χριστιανοί θυμούνται την Ανάσταση του Ιησού. Η ημερομηνία αλλάζει κάθε άνοιξη και πολλοί μοιράζονται ένα γεύμα ή βάφουν αυγά.'],
+      tirgan: ['Τιργκάν', 'Το Τιργκάν είναι μια αρχαία ιρανική γιορτή του καλοκαιριού, τον μήνα Τιρ. Οι άνθρωποι παίζουν με νερό, δένουν πολύχρωμα βραχιόλια και διηγούνται την ιστορία του τοξότη Άρας.'],
+      midautumn: ['Γιορτή του Φθινοπώρου', 'Η Γιορτή του Φθινοπώρου πέφτει στην πανσέληνο του όγδοου σεληνιακού μήνα. Οι οικογένειες στην Κίνα, στο Βιετνάμ και αλλού μαζεύονται για να θαυμάσουν το φεγγάρι, να μοιραστούν τα φεγγαρόπιτα και να κρατήσουν φανάρια.'],
+      halloween: ['Χάλοουιν', 'Το Χάλοουιν είναι στις 31 Οκτωβρίου και προέρχεται από παλιά φθινοπωρινά έθιμα της Ιρλανδίας και της Σκωτίας. Σήμερα τα παιδιά ντύνονται, σκαλίζουν κολοκύθες και πηγαίνουν από πόρτα σε πόρτα για γλυκά.']
+    },
+    ca: {
+      christmas: ['Nadal', 'El Nadal se celebra el 25 de desembre. Els cristians recorden el naixement de Jesús, i moltes famílies també es reuneixen per menjar, fer-se regals i descansar juntes.'],
+      yalda: ['Nit de Yalda', 'Yalda és la nit més llarga de l’any, al solstici d’hivern, i se celebra a l’Iran i als països veïns. Les famílies es queden despertes juntes, mengen magranes, síndria i fruits secs i llegeixen poemes de Hafez.'],
+      nowruz: ['Nowruz', 'Nowruz és l’any nou persa i comença amb l’equinocci de primavera. Se celebra a l’Iran, a l’Afganistan, a l’Àsia Central i més enllà, amb una taula de set elements simbòlics i visites a la família.'],
+      cny: ['Cap d’Any Lunar', 'El Cap d’Any Lunar marca l’inici de l’any al calendari xinès tradicional i se celebra en moltes comunitats de l’Àsia oriental i sud-oriental. Les famílies comparteixen un sopar de retrobament i regalen sobres vermells; la festa acaba amb el Festival dels Fanals.'],
+      diwali: ['Diwali', 'Diwali, la festa de les llums, dura cinc dies i la celebren hindús, jainistes, sikhs i altres. La gent encén petites llànties d’oli, comparteix dolços i visita la família i els amics.'],
+      easter: ['Pasqua', 'A Pasqua els cristians recorden la resurrecció de Jesús. La data canvia cada primavera, i molta gent comparteix un àpat o decora ous.'],
+      tirgan: ['Tirgan', 'Tirgan és una antiga festa d’estiu iraniana, al mes de Tir. La gent juga amb aigua, es lliga braçalets de colors i explica la història d’Arash, l’arquer.'],
+      midautumn: ['Festival de la Mitja Tardor', 'El Festival de la Mitja Tardor cau a la lluna plena del vuitè mes lunar. Les famílies de la Xina, el Vietnam i altres llocs es reuneixen per admirar la lluna, compartir pastissos de lluna i portar fanalets.'],
+      halloween: ['Halloween', 'Halloween és el 31 d’octubre i neix d’antics costums de tardor d’Irlanda i Escòcia. Avui els nens es disfressen, tallen carabasses i van de porta en porta a demanar llaminadures.']
+    }
+  };
+  var INFO_UI = {
+    en: ['About this occasion', 'Close'], fa: ['درباره‌ی این مناسبت', 'بستن'], zh: ['关于这个节日', '关闭'],
+    de: ['Über diesen Anlass', 'Schließen'], es: ['Sobre esta fecha', 'Cerrar'], pl: ['O tej okazji', 'Zamknij'],
+    fr: ['À propos de cette occasion', 'Fermer'], ar: ['عن هذه المناسبة', 'إغلاق'], hi: ['इस अवसर के बारे में', 'बंद करें'],
+    ru: ['Об этом празднике', 'Закрыть'], pt: ['Sobre esta data', 'Fechar'], it: ['Su questa ricorrenza', 'Chiudi'],
+    el: ['Για αυτή τη γιορτή', 'Κλείσιμο'], ca: ['Sobre aquesta data', 'Tanca']
+  };
+  // Wikipedia article of each occasion in each language, every URL read back with HTTP 200 on
+  // 2026-12-19. Where a language has no article of its own the English one stands in.
+  var WIKI = {
+    christmas: {
+      fa: 'https://fa.wikipedia.org/wiki/%DA%A9%D8%B1%DB%8C%D8%B3%D9%85%D8%B3',
+      en: 'https://en.wikipedia.org/wiki/Christmas',
+      zh: 'https://zh.wikipedia.org/wiki/%E5%9C%A3%E8%AF%9E%E8%8A%82',
+      de: 'https://de.wikipedia.org/wiki/Weihnachten',
+      es: 'https://es.wikipedia.org/wiki/Navidad',
+      pl: 'https://pl.wikipedia.org/wiki/Bo%C5%BCe_Narodzenie',
+      fr: 'https://fr.wikipedia.org/wiki/No%C3%ABl',
+      ar: 'https://ar.wikipedia.org/wiki/%D8%B9%D9%8A%D8%AF_%D8%A7%D9%84%D9%85%D9%8A%D9%84%D8%A7%D8%AF',
+      hi: 'https://hi.wikipedia.org/wiki/%E0%A4%95%E0%A5%8D%E0%A4%B0%E0%A4%BF%E0%A4%B8%E0%A4%AE%E0%A4%B8',
+      ru: 'https://ru.wikipedia.org/wiki/%D0%A0%D0%BE%D0%B6%D0%B4%D0%B5%D1%81%D1%82%D0%B2%D0%BE_%D0%A5%D1%80%D0%B8%D1%81%D1%82%D0%BE%D0%B2%D0%BE',
+      pt: 'https://pt.wikipedia.org/wiki/Natal',
+      it: 'https://it.wikipedia.org/wiki/Natale',
+      el: 'https://el.wikipedia.org/wiki/%CE%A7%CF%81%CE%B9%CF%83%CF%84%CE%BF%CF%8D%CE%B3%CE%B5%CE%BD%CE%BD%CE%B1',
+      ca: 'https://ca.wikipedia.org/wiki/Nadal'
+    },
+    yalda: {
+      fa: 'https://fa.wikipedia.org/wiki/%D8%B4%D8%A8_%DB%8C%D9%84%D8%AF%D8%A7',
+      en: 'https://en.wikipedia.org/wiki/Yalda_Night',
+      zh: 'https://zh.wikipedia.org/wiki/%E9%9B%85%E5%B0%94%E8%BE%BE%E4%B9%8B%E5%A4%9C',
+      de: 'https://de.wikipedia.org/wiki/Yalda-Nacht',
+      es: 'https://es.wikipedia.org/wiki/Yalda',
+      pl: 'https://pl.wikipedia.org/wiki/Yalda',
+      fr: 'https://fr.wikipedia.org/wiki/Shab-e_Yalda',
+      ar: 'https://ar.wikipedia.org/wiki/%D8%B4%D8%A8_%D9%8A%D9%84%D8%AF%D8%A7',
+      hi: 'https://en.wikipedia.org/wiki/Yalda_Night',
+      ru: 'https://ru.wikipedia.org/wiki/%D0%AF%D0%BB%D0%B4%D0%B0',
+      pt: 'https://pt.wikipedia.org/wiki/Yalda',
+      it: 'https://it.wikipedia.org/wiki/Yald%C4%81',
+      el: 'https://en.wikipedia.org/wiki/Yalda_Night',
+      ca: 'https://en.wikipedia.org/wiki/Yalda_Night'
+    },
+    nowruz: {
+      fa: 'https://fa.wikipedia.org/wiki/%D9%86%D9%88%D8%B1%D9%88%D8%B2',
+      en: 'https://en.wikipedia.org/wiki/Nowruz',
+      zh: 'https://zh.wikipedia.org/wiki/%E7%BA%B3%E5%90%BE%E8%82%89%E5%AD%9C%E8%8A%82',
+      de: 'https://de.wikipedia.org/wiki/Nouruz',
+      es: 'https://es.wikipedia.org/wiki/Nouruz',
+      pl: 'https://pl.wikipedia.org/wiki/Nouruz',
+      fr: 'https://fr.wikipedia.org/wiki/Norouz',
+      ar: 'https://ar.wikipedia.org/wiki/%D9%86%D9%88%D8%B1%D9%88%D8%B2',
+      hi: 'https://hi.wikipedia.org/wiki/%E0%A4%A8%E0%A5%8C%E0%A4%B0%E0%A5%8B%E0%A4%9C%E0%A4%BC',
+      ru: 'https://ru.wikipedia.org/wiki/%D0%9D%D0%B0%D0%B2%D1%80%D1%83%D0%B7',
+      pt: 'https://pt.wikipedia.org/wiki/Noruz',
+      it: 'https://it.wikipedia.org/wiki/Nawr%C5%ABz',
+      el: 'https://el.wikipedia.org/wiki/%CE%9D%CE%B5%CE%B2%CF%81%CF%8C%CE%B6',
+      ca: 'https://ca.wikipedia.org/wiki/Nowruz'
+    },
+    cny: {
+      fa: 'https://fa.wikipedia.org/wiki/%D8%B3%D8%A7%D9%84_%D9%86%D9%88_%DA%86%DB%8C%D9%86%DB%8C',
+      en: 'https://en.wikipedia.org/wiki/Chinese_New_Year',
+      zh: 'https://zh.wikipedia.org/wiki/%E6%98%A5%E7%AF%80',
+      de: 'https://de.wikipedia.org/wiki/Chinesisches_Neujahrsfest',
+      es: 'https://es.wikipedia.org/wiki/A%C3%B1o_Nuevo_chino',
+      pl: 'https://pl.wikipedia.org/wiki/Chi%C5%84ski_Nowy_Rok',
+      fr: 'https://fr.wikipedia.org/wiki/Nouvel_An_chinois',
+      ar: 'https://ar.wikipedia.org/wiki/%D8%B1%D8%A3%D8%B3_%D8%A7%D9%84%D8%B3%D9%86%D8%A9_%D8%A7%D9%84%D8%B5%D9%8A%D9%86%D9%8A%D8%A9',
+      hi: 'https://hi.wikipedia.org/wiki/%E0%A4%9A%E0%A5%80%E0%A4%A8%E0%A5%80_%E0%A4%A8%E0%A4%B5%E0%A4%B5%E0%A4%B0%E0%A5%8D%E0%A4%B7',
+      ru: 'https://ru.wikipedia.org/wiki/%D0%9A%D0%B8%D1%82%D0%B0%D0%B9%D1%81%D0%BA%D0%B8%D0%B9_%D0%9D%D0%BE%D0%B2%D1%8B%D0%B9_%D0%B3%D0%BE%D0%B4',
+      pt: 'https://pt.wikipedia.org/wiki/Ano-novo_chin%C3%AAs',
+      it: 'https://it.wikipedia.org/wiki/Capodanno_cinese',
+      el: 'https://el.wikipedia.org/wiki/%CE%9A%CE%B9%CE%BD%CE%AD%CE%B6%CE%B9%CE%BA%CE%BF_%CE%BD%CE%AD%CE%BF_%CE%AD%CF%84%CE%BF%CF%82',
+      ca: 'https://ca.wikipedia.org/wiki/Any_nou_xin%C3%A8s'
+    },
+    diwali: {
+      fa: 'https://fa.wikipedia.org/wiki/%D8%AF%DB%8C%D9%88%D8%A7%D9%84%DB%8C',
+      en: 'https://en.wikipedia.org/wiki/Diwali',
+      zh: 'https://zh.wikipedia.org/wiki/%E6%8E%92%E7%87%88%E7%AF%80',
+      de: 'https://de.wikipedia.org/wiki/Diwali',
+      es: 'https://es.wikipedia.org/wiki/Diwali',
+      pl: 'https://pl.wikipedia.org/wiki/Diwali',
+      fr: 'https://fr.wikipedia.org/wiki/Divali',
+      ar: 'https://ar.wikipedia.org/wiki/%D8%AF%D9%8A%D9%88%D8%A7%D9%84%D9%8A',
+      hi: 'https://hi.wikipedia.org/wiki/%E0%A4%A6%E0%A5%80%E0%A4%AA%E0%A4%BE%E0%A4%B5%E0%A4%B2%E0%A5%80',
+      ru: 'https://ru.wikipedia.org/wiki/%D0%94%D0%B8%D0%B2%D0%B0%D0%BB%D0%B8',
+      pt: 'https://pt.wikipedia.org/wiki/Diwali',
+      it: 'https://it.wikipedia.org/wiki/D%C4%ABp%C4%81val%C4%AB',
+      el: 'https://el.wikipedia.org/wiki/%CE%9D%CF%84%CE%B9%CE%B2%CE%AC%CE%BB%CE%B9',
+      ca: 'https://ca.wikipedia.org/wiki/Divali'
+    },
+    easter: {
+      fa: 'https://fa.wikipedia.org/wiki/%D8%B9%DB%8C%D8%AF_%D9%BE%D8%A7%DA%A9',
+      en: 'https://en.wikipedia.org/wiki/Easter',
+      zh: 'https://zh.wikipedia.org/wiki/%E5%BE%A9%E6%B4%BB%E7%AF%80',
+      de: 'https://de.wikipedia.org/wiki/Ostern',
+      es: 'https://es.wikipedia.org/wiki/Pascua',
+      pl: 'https://pl.wikipedia.org/wiki/Wielkanoc',
+      fr: 'https://fr.wikipedia.org/wiki/P%C3%A2ques',
+      ar: 'https://ar.wikipedia.org/wiki/%D8%B9%D9%8A%D8%AF_%D8%A7%D9%84%D9%82%D9%8A%D8%A7%D9%85%D8%A9',
+      hi: 'https://hi.wikipedia.org/wiki/%E0%A4%88%E0%A4%B8%E0%A5%8D%E0%A4%9F%E0%A4%B0',
+      ru: 'https://ru.wikipedia.org/wiki/%D0%9F%D0%B0%D1%81%D1%85%D0%B0',
+      pt: 'https://pt.wikipedia.org/wiki/P%C3%A1scoa',
+      it: 'https://it.wikipedia.org/wiki/Pasqua',
+      el: 'https://el.wikipedia.org/wiki/%CE%A0%CE%AC%CF%83%CF%87%CE%B1',
+      ca: 'https://ca.wikipedia.org/wiki/Pasqua_de_Resurrecci%C3%B3'
+    },
+    tirgan: {
+      fa: 'https://fa.wikipedia.org/wiki/%D8%AA%DB%8C%D8%B1%DA%AF%D8%A7%D9%86',
+      en: 'https://en.wikipedia.org/wiki/Tirgan',
+      zh: 'https://en.wikipedia.org/wiki/Tirgan',
+      de: 'https://de.wikipedia.org/wiki/Tirgan',
+      es: 'https://es.wikipedia.org/wiki/Tirgan',
+      pl: 'https://en.wikipedia.org/wiki/Tirgan',
+      fr: 'https://fr.wikipedia.org/wiki/Tirgan',
+      ar: 'https://en.wikipedia.org/wiki/Tirgan',
+      hi: 'https://en.wikipedia.org/wiki/Tirgan',
+      ru: 'https://ru.wikipedia.org/wiki/%D0%A2%D0%B8%D1%80%D0%B3%D0%B0%D0%BD',
+      pt: 'https://en.wikipedia.org/wiki/Tirgan',
+      it: 'https://it.wikipedia.org/wiki/Tirgan',
+      el: 'https://en.wikipedia.org/wiki/Tirgan',
+      ca: 'https://en.wikipedia.org/wiki/Tirgan'
+    },
+    midautumn: {
+      fa: 'https://fa.wikipedia.org/wiki/%D8%AC%D8%B4%D9%86_%D9%86%DB%8C%D9%85%D9%87_%D9%BE%D8%A7%DB%8C%DB%8C%D8%B2',
+      en: 'https://en.wikipedia.org/wiki/Mid-Autumn_Festival',
+      zh: 'https://zh.wikipedia.org/wiki/%E4%B8%AD%E7%A7%8B%E8%8A%82',
+      de: 'https://de.wikipedia.org/wiki/Mondfest',
+      es: 'https://es.wikipedia.org/wiki/Fiesta_del_Medio_Oto%C3%B1o',
+      pl: 'https://pl.wikipedia.org/wiki/%C5%9Awi%C4%99to_%C5%9Arodka_Jesieni',
+      fr: 'https://fr.wikipedia.org/wiki/F%C3%AAte_de_la_mi-automne',
+      ar: 'https://ar.wikipedia.org/wiki/%D9%85%D9%87%D8%B1%D8%AC%D8%A7%D9%86_%D9%85%D9%86%D8%AA%D8%B5%D9%81_%D8%A7%D9%84%D8%AE%D8%B1%D9%8A%D9%81',
+      hi: 'https://hi.wikipedia.org/wiki/%E0%A4%AE%E0%A4%A7%E0%A5%8D%E0%A4%AF_%E0%A4%B6%E0%A4%B0%E0%A4%A6_%E0%A4%A4%E0%A5%8D%E0%A4%AF%E0%A5%8B%E0%A4%B9%E0%A4%BE%E0%A4%B0',
+      ru: 'https://ru.wikipedia.org/wiki/%D0%9F%D1%80%D0%B0%D0%B7%D0%B4%D0%BD%D0%B8%D0%BA_%D1%81%D0%B5%D1%80%D0%B5%D0%B4%D0%B8%D0%BD%D1%8B_%D0%BE%D1%81%D0%B5%D0%BD%D0%B8',
+      pt: 'https://pt.wikipedia.org/wiki/Festival_da_Lua',
+      it: 'https://it.wikipedia.org/wiki/Festa_di_met%C3%A0_autunno',
+      el: 'https://en.wikipedia.org/wiki/Mid-Autumn_Festival',
+      ca: 'https://ca.wikipedia.org/wiki/Festa_de_la_Mitja_Tardor'
+    },
+    halloween: {
+      fa: 'https://fa.wikipedia.org/wiki/%D9%87%D8%A7%D9%84%D9%88%D9%88%DB%8C%D9%86',
+      en: 'https://en.wikipedia.org/wiki/Halloween',
+      zh: 'https://zh.wikipedia.org/wiki/%E8%90%AC%E8%81%96%E5%A4%9C',
+      de: 'https://de.wikipedia.org/wiki/Halloween',
+      es: 'https://es.wikipedia.org/wiki/Halloween',
+      pl: 'https://pl.wikipedia.org/wiki/Halloween',
+      fr: 'https://fr.wikipedia.org/wiki/Halloween',
+      ar: 'https://ar.wikipedia.org/wiki/%D9%87%D8%A7%D9%84%D9%88%D9%88%D9%8A%D9%86',
+      hi: 'https://hi.wikipedia.org/wiki/%E0%A4%B9%E0%A5%88%E0%A4%B2%E0%A5%8B%E0%A4%B5%E0%A5%80%E0%A4%A8',
+      ru: 'https://ru.wikipedia.org/wiki/%D0%A5%D1%8D%D0%BB%D0%BB%D0%BE%D1%83%D0%B8%D0%BD',
+      pt: 'https://pt.wikipedia.org/wiki/Dia_das_Bruxas',
+      it: 'https://it.wikipedia.org/wiki/Halloween',
+      el: 'https://el.wikipedia.org/wiki/%CE%A7%CE%B1%CE%BB%CE%BF%CE%BF%CF%85%CE%AF%CE%BD',
+      ca: 'https://ca.wikipedia.org/wiki/Halloween'
+    }
+  };
+  api.WIKI = WIKI;
+  var INFO_MORE = { en: 'Learn more', fa: 'بیشتر بخوان', zh: '了解更多', de: 'Mehr erfahren', es: 'Saber más', pl: 'Dowiedz się więcej', fr: 'En savoir plus', ar: 'اعرف المزيد', hi: 'और जानें', ru: 'Узнать больше', pt: 'Saiba mais', it: 'Scopri di più', el: 'Μάθε περισσότερα', ca: 'Més informació' };
+  api.INFO = INFO;
+  api.INFO_UI = INFO_UI;
+  (function () {
+    var C = global.Chogan;
+    if (!C || !C.strings) return;
+    var all = {};
+    Object.keys(INFO).forEach(function (lang) {
+      var o = all[lang] = { szInfoMore: INFO_MORE[lang], szInfoBtn: INFO_UI[lang][0], szInfoClose: INFO_UI[lang][1] };
+      IDS.forEach(function (id) { o['szInfo_' + id + '_t'] = INFO[lang][id][0]; o['szInfo_' + id + '_b'] = INFO[lang][id][1]; });
+    });
+    C.strings(all);
+  })();
+
+  var infoStyled = false;
+  // The note: a round "i" button beside the slogan, and a card under the header that
+  // one tap, Escape or a tap outside closes. A failure leaves the menu without the button.
+  function addInfo(head, ids) {
+    try {
+      var C = global.Chogan, box = head.querySelector('.ch-head__title');
+      if (!C || !C.t || !box) return;
+      if (!infoStyled) {
+        var st = doc.createElement('style');
+        st.id = 'ch-season-info-css';
+        st.textContent = [
+          '.ch-sz-i { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-inline-start: 6px; padding: 0; vertical-align: middle; border-radius: 50%; border: 1px solid var(--c-line, rgba(128,128,128,.4)); background: var(--c-surface, transparent); color: var(--c-text, inherit); font: italic 700 15px/1 Georgia, serif; cursor: pointer; opacity: .8; }',
+          '.ch-sz-i:hover, .ch-sz-i[aria-expanded="true"] { opacity: 1; }',
+          '.ch-sz-i:focus, .ch-sz-card a:focus, .ch-sz-x:focus { outline: 2px solid currentColor; outline-offset: 2px; }',
+          '.ch-sz-card { display: block; width: 100%; box-sizing: border-box; margin: 0 0 var(--s-3, 12px); padding: var(--s-3, 12px) var(--s-4, 16px); text-align: start; font: inherit; color: var(--c-text, inherit); border-radius: 12px; border: 1px solid var(--c-line, rgba(128,128,128,.4)); background: var(--c-surface, #fff); cursor: pointer; }',
+          '.ch-sz-card h2 { margin: 0 0 4px; font-size: 1rem; }',
+          '.ch-sz-card p { margin: 0 0 6px; font-size: .9rem; line-height: 1.5; }',
+          '.ch-sz-card h2 ~ h2 { margin-top: 10px; }',
+          '.ch-sz-card a { display: inline-block; margin-bottom: 4px; font-size: .9rem; color: var(--c-accent, inherit); text-decoration: underline; }',
+          '.ch-sz-x { display: block; margin: 8px 0 0; padding: 6px 12px; font: inherit; font-size: .85rem; color: var(--c-text, inherit); background: transparent; border: 1px solid var(--c-line, rgba(128,128,128,.4)); border-radius: 8px; cursor: pointer; }'
+        ].join('\n');
+        doc.head.appendChild(st);
+        infoStyled = true;
+      }
+      var btn = doc.createElement('button'), card = null;
+      btn.type = 'button';
+      btn.className = 'ch-sz-i';
+      btn.textContent = 'i';
+      btn.setAttribute('aria-label', C.t('szInfoBtn'));
+      btn.setAttribute('aria-expanded', 'false');
+      var p = box.querySelector('p');
+      (p || box).appendChild(btn);
+      function onKey(e) { if (e.key === 'Escape' || e.key === 'Esc') close(true); }
+      function close(refocus) {
+        if (!card) return;
+        card.parentNode && card.parentNode.removeChild(card);
+        card = null;
+        btn.setAttribute('aria-expanded', 'false');
+        doc.removeEventListener('keydown', onKey, true);
+        if (refocus) btn.focus();
+      }
+      btn.addEventListener('click', function () {
+        if (card) { close(false); return; }
+        card = doc.createElement('div');
+        card.className = 'ch-sz-card';
+        card.setAttribute('role', 'group');
+        card.setAttribute('aria-label', C.t('szInfoBtn'));
+        var lang = (C.state && C.state.settings && C.state.settings.lang) || 'en';
+        ids.forEach(function (id) {
+          var h = doc.createElement('h2'), b = doc.createElement('p'), a = doc.createElement('a');
+          h.textContent = C.t('szInfo_' + id + '_t');
+          b.textContent = C.t('szInfo_' + id + '_b');
+          // opens outside the app like the other external links; offline it simply does nothing
+          a.href = (WIKI[id] && (WIKI[id][lang] || WIKI[id].en)) || '';
+          a.target = '_blank'; a.rel = 'noopener';
+          a.textContent = C.t('szInfoMore');
+          card.appendChild(h); card.appendChild(b); card.appendChild(a);
+        });
+        var x = doc.createElement('button');
+        x.type = 'button'; x.className = 'ch-sz-x'; x.textContent = C.t('szInfoClose');
+        x.addEventListener('click', function () { close(true); });
+        card.appendChild(x);
+        // a tap on the text closes the note; a tap on a link follows it
+        card.addEventListener('click', function (e) {
+          var t = e.target;
+          while (t && t !== card) { if (t.tagName === 'A' || t.tagName === 'BUTTON') return; t = t.parentNode; }
+          close(true);
+        });
+        head.parentNode.insertBefore(card, head.nextSibling && head.nextSibling.classList && head.nextSibling.classList.contains('ch-sz-wrap') ? head.nextSibling.nextSibling : head.nextSibling);
+        btn.setAttribute('aria-expanded', 'true');
+        doc.addEventListener('keydown', onKey, true);
+      });
+    } catch (e) { /* the note is optional */ }
+  }
+
   var styled = false;
   // Dresses the home view's header. Any failure leaves the plain menu.
   function decorate(head) {
@@ -874,6 +1279,7 @@
       fill();
       global.requestAnimationFrame(fill); // the width is known only once the page is attached
       startParticles(ids);
+      addInfo(head, ids);
       return id;
     } catch (e) {
       stop();
