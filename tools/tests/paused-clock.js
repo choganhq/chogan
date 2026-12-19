@@ -72,7 +72,7 @@ module.exports = function (T) {
     };
     const PERF = {
       // shown: tower-defence's countdown to the next wave. The rest are animation, bot and input times.
-      airhockey: 2, apiary: 2, eggs: 9, tictactoe: 1, archery: 3, backgammon: 2, battleship: 2, blockdrop: 11, bowling: 2, breakout: 5,
+      airhockey: 2, apiary: 2, eggs: 9, cricket: 8, tictactoe: 1, archery: 3, backgammon: 2, battleship: 2, blockdrop: 11, bowling: 2, breakout: 5,
       carrom: 2, chain: 4, checkers: 2, claw: 3, darts: 5, dicelands: 4, eightball: 3, football: 5,
       fourrow: 2, freecell: 4, go: 1, gomoku: 1, gorillas: 6, hillside: 2, honeycomb: 6, klondike: 1,
       lander: 2, ludo: 4, morris: 3, nonogram: 3, pachinko: 4, pachisi: 4, pegfall: 1, petals: 3, pushout: 3,

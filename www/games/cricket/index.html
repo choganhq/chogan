@@ -1,0 +1,1588 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>کریکت — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The ground is its own little scene, so it carries its own colours in each theme: a grass
+     that is not the page's cream, and a pitch strip that stays readable in the dark. */
+  :root { --cr-grass: #8DBE6A; --cr-grass2: #82B45F; --cr-pitch: #D9C48F; --cr-line: #FFFFFF; --cr-ball: #C62828; --cr-fielder: #26364A; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --cr-grass: #2F4C2C; --cr-grass2: #294326; --cr-pitch: #7A6844; --cr-line: #D9D4C6; --cr-ball: #E5524A; --cr-fielder: #B9C7DA; }
+  }
+  :root[data-theme="dark"] { --cr-grass: #2F4C2C; --cr-grass2: #294326; --cr-pitch: #7A6844; --cr-line: #D9D4C6; --cr-ball: #E5524A; --cr-fielder: #B9C7DA; }
+  /* the whole screen is the bat: a touch must reach the page as a touch, not as a scroll or a zoom */
+  .ch-gamemain { touch-action: none; user-select: none; -webkit-user-select: none; }
+  /* upright ground in a tall window, a wide one beside the side column (same switch as the core's .ch-split) */
+  .crk-wrap > .ch-fit { --fit-ar: .62; }
+  @container game (min-aspect-ratio: 5 / 4) { .crk-wrap > .ch-fit { --fit-ar: 1.5; } }
+  .ch-nocq .ch-gamemain.ch-wide .crk-wrap > .ch-fit { --fit-ar: 1.5; }
+  .ch-fit > .crk-box { position: relative; aspect-ratio: var(--fit-ar); }
+  /* a canvas does not stretch to its offsets alone (#919), so it gets a size too */
+  .crk-canvas { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; touch-action: none; border-radius: var(--r-lg); box-shadow: var(--sh-2); direction: ltr; }
+  .crk-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .crk-badges { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .crk-meter { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1); padding: 6px 12px; border-radius: var(--r-md); background: var(--c-surface); box-shadow: var(--sh-1); min-height: 44px; }
+  .crk-meter__row { display: flex; align-items: center; justify-content: center; gap: var(--s-2); }
+  .crk-meter__stars { display: flex; gap: 2px; direction: ltr; }
+  .crk-meter__star { color: var(--c-gold); transition: opacity var(--t-mid) var(--ease); }
+  .crk-meter__star--off { opacity: .28; }
+  .crk-meter__label { color: var(--c-text-dim); font-size: var(--fs-sm); text-align: center; font-variant-numeric: tabular-nums; }
+  .crk-over { display: flex; gap: 4px; direction: ltr; justify-content: center; }
+  .crk-chip { min-width: 28px; height: 28px; padding: 0 4px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; background: var(--c-surface-2); color: var(--c-text); font-size: var(--fs-sm); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .crk-chip--run { background: var(--game-soft); }
+  .crk-chip--big { background: var(--game); color: #fff; }
+  .crk-chip--out { background: var(--c-danger, #B3261E); color: #fff; }
+  .crk-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
+  .crk-lv {
+    min-height: 56px; border: 2px solid transparent; border-radius: var(--r-md);
+    background: var(--c-surface-2); color: var(--c-text); font: inherit; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    touch-action: manipulation;
+  }
+  .crk-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .crk-lv--on { border-color: var(--game); }
+  .crk-lv--done { background: var(--game-soft); }
+  .crk-lv[disabled] { opacity: .45; cursor: default; }
+  .crk-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+/* One innings of cricket in plain numbers. Time is in seconds inside one ball, the pitch runs 0..1
+   from the bowler to the bat, the field is five bands across (0 left .. 4 right). Nothing here knows
+   the screen, so a tall phone and a wide laptop play the same innings. */
+function CricketEngineFactory() {
+  'use strict';
+
+  var LEVELS = 12;
+  var BALLS = 36;            // six overs of six
+  var WICKETS = 3;
+  var SECTORS = 5;
+  var RUN = 0.75;            // the bowler's run-up before the ball is let go
+  var SHOW = 1.1;            // how long the result stays on screen before the next ball
+  var GRACE = 0.16;          // a ball nobody played is settled this long after it passes the bat
+  var HOLD_MAX = 0.4;        // a swipe in progress may keep the ball open this much longer
+  var PERFECT = 0.045, GOOD = 0.09, EDGE = 0.14;   // timing windows, seconds either side of the ball reaching the bat
+  var DT = 1 / 60;
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+  // a small seeded generator: the same level is the same innings on every phone
+  function mulberry(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function levelRng(level) { return mulberry(0x51C4E7 + level * 6151); }
+
+  // the ramp: a quicker bowler, more swing, more awkward lengths, one more fielder now and then
+  var TARGETS = [40,46,52,62,64,68,72,76,80,84,88,92];
+  function params(level) {
+    var l = clamp(level | 0, 0, LEVELS - 1);
+    return {
+      level: l,
+      flight: 1.0 - 0.03 * l,
+      swing: l < 2 ? 0 : 0.08 + 0.025 * l,
+      cover: l < 4 ? 2 : (l < 8 ? 3 : 4),
+      tricky: 0.18 + 0.035 * l,          // share of short and yorker balls
+      wide: 0.08 + 0.01 * l,
+      target: TARGETS[l]
+    };
+  }
+  // one star for the target, two for a quarter more, three for half more
+  function starRuns(level) {
+    var T = params(level).target;
+    return [T, Math.ceil(T * 1.25), Math.ceil(T * 1.5)];
+  }
+  function starsFor(level, runs) {
+    var s = starRuns(level);
+    return runs >= s[2] ? 3 : (runs >= s[1] ? 2 : (runs >= s[0] ? 1 : 0));
+  }
+
+  function natural(line) { return clamp(Math.floor((line + 1) / 0.4), 0, SECTORS - 1); }
+
+  // The 36 balls and the six fields (one for each over), laid out from the level's generator.
+  function schedule(level, rnd) {
+    var p = params(level), balls = [], fields = [];
+    for (var o = 0; o < BALLS / 6; o++) {
+      var f = [false, false, false, false, false], n = 0;
+      while (n < p.cover) { var s = Math.floor(rnd() * SECTORS); if (!f[s]) { f[s] = true; n++; } }
+      fields.push(f);
+    }
+    for (var k = 0; k < BALLS; k++) {
+      var r = rnd(), kind, line;
+      if (r < p.wide) kind = 'wide';
+      else if (r < p.wide + p.tricky) kind = rnd() < 0.5 ? 'short' : 'yorker';
+      else kind = rnd() < 0.3 ? 'full' : 'good';
+      if (kind === 'wide') { line = (0.55 + 0.35 * rnd()) * (rnd() < 0.5 ? -1 : 1); }
+      else line = (rnd() * 2 - 1) * 0.3;
+      var bounce = kind === 'short' ? 0.4 : (kind === 'yorker' ? 0.9 : (kind === 'full' ? 1.2 : 0.65));
+      var speed = 0.65 + 0.7 * rnd();     // each ball is a little quicker or slower than the level's pace
+      var sw = p.swing ? (rnd() * 2 - 1) * p.swing : 0;
+      balls.push({
+        kind: kind, flight: Math.round(p.flight * speed * 1000) / 1000, line: Math.round(line * 1000) / 1000,
+        swing: Math.round(sw * 1000) / 1000, bounce: bounce, stumps: kind !== 'wide', nat: natural(line)
+      });
+    }
+    return { balls: balls, fields: fields };
+  }
+  // the daily innings: a middle level, laid out by the day's own generator
+  function dailyLevel(rnd) { return 3 + Math.floor(rnd() * 6); }
+
+  // How well a shot was timed once the line, the length and the side it goes to are counted in.
+  function effort(ball, off, sector, loft) {
+    var e = Math.abs(off) + 0.03 * Math.max(0, Math.abs(sector - ball.nat) - 1);
+    if (ball.kind === 'short' && !loft) e += 0.03;        // it rises: a ground shot is hard
+    if (ball.kind === 'yorker' && loft) e += 0.04;        // it is at the toes: hard to lift
+    if (ball.kind === 'wide') e += 0.03;                  // a long reach
+    if (ball.kind === 'full') e -= 0.015;                 // a full toss is there to hit
+    return Math.max(0, e);
+  }
+  function power(e) { return e <= PERFECT + 1e-9 ? 3 : (e <= GOOD + 1e-9 ? 2 : (e <= EDGE + 1e-9 ? 1 : 0)); }
+
+  // The rules of one ball. shot is null (nothing played) or { off, sector, loft }.
+  // Returns { ch: one of . 1 2 4 6 W C, runs, out, power }.
+  function resolve(ball, shot, field) {
+    var pw = 0, sec = 0, loft = false;
+    if (shot) {
+      sec = clamp(shot.sector | 0, 0, SECTORS - 1); loft = !!shot.loft;
+      pw = power(effort(ball, shot.off, sec, loft));
+    }
+    if (pw === 0) return ball.stumps ? { ch: 'W', runs: 0, out: true, power: 0 } : { ch: '.', runs: 0, out: false, power: 0 };
+    var cov = !!field[sec], ch;
+    if (pw === 1) {
+      if (ball.kind === 'wide') ch = 'C';
+      else if (loft) ch = cov ? 'C' : '2';
+      else ch = cov ? '.' : '1';
+    } else if (pw === 2) {
+      ch = loft ? (cov ? 'C' : '4') : (cov ? '1' : '2');
+    } else {
+      ch = loft ? (cov ? '4' : '6') : (cov ? '2' : '4');
+    }
+    var out = ch === 'C';
+    return { ch: ch, runs: out || ch === '.' ? 0 : +ch, out: out, power: pw };
+  }
+
+  function create(level, sched) {
+    return { level: level, p: params(level), balls: sched.balls, fields: sched.fields,
+      idx: 0, bt: 0, ph: 0, off: 0, hold: false, res: '', runs: 0, wkts: 0, sixes: 0, fours: 0, best: 0, run: 0,
+      last: null, rt: 0, done: false, events: [] };
+  }
+  function fieldOf(S) { return S.fields[Math.floor(S.idx / 6)]; }
+  function ballOf(S) { return S.balls[S.idx]; }
+
+  function settle(S, r, shot, off) {
+    S.res += r.ch;
+    S.runs += r.runs;
+    if (r.ch === '6') S.sixes++;
+    if (r.ch === '4') S.fours++;
+    if (r.out) { S.wkts++; S.run = 0; } else { S.run += r.runs; }
+    if (S.run > S.best) S.best = S.run;
+    S.last = { ch: r.ch, runs: r.runs, out: r.out, power: r.power, sector: shot ? shot.sector : -1, loft: shot ? !!shot.loft : false, off: off, played: !!shot };
+    S.ph = 2; S.rt = 0;
+    S.events.push({ type: r.out ? 'out' : (r.ch === '.' ? 'dot' : 'runs'), ch: r.ch, runs: r.runs, power: r.power });
+    if (S.idx + 1 >= BALLS || S.wkts >= WICKETS) S.finishing = true;
+  }
+
+  // the player plays a shot now; down is the ball's own clock at the moment the finger touched
+  function swing(S, sector, loft, down) {
+    if (S.done || S.ph !== 1) return null;
+    var b = ballOf(S), t = (typeof down === 'number' ? down : S.bt) - RUN, off = t - b.flight;
+    var shot = { off: off, sector: sector, loft: !!loft };
+    S.events.push({ type: 'swing', sector: sector, loft: !!loft });
+    var r = resolve(b, shot, fieldOf(S));
+    settle(S, r, shot, off);
+    return r;
+  }
+
+  function step(S, dt) {
+    if (S.done) return;
+    S.bt += dt;
+    if (S.ph === 0) {
+      if (S.bt >= RUN) { S.ph = 1; S.events.push({ type: 'release' }); }
+    } else if (S.ph === 1) {
+      var b = ballOf(S), reach = RUN + b.flight;
+      if (S.bt >= reach + GRACE + (S.hold ? HOLD_MAX : 0)) {
+        var r = resolve(b, null, fieldOf(S));
+        settle(S, r, null, S.bt - reach);
+      }
+    } else if (S.ph === 2) {
+      S.rt += dt;
+      if (S.rt >= SHOW) {
+        if (S.finishing) { S.done = true; S.events.push({ type: 'end' }); }
+        else { S.idx++; S.bt = 0; S.ph = 0; S.last = null; S.hold = false; }
+      }
+    }
+  }
+
+  // advance by a frame's time in fixed steps, so a slow phone and a fast one play the same innings
+  function advance(S, acc, dt) {
+    acc += Math.min(dt, 0.1);
+    while (acc >= DT && !S.done) { step(S, DT); acc -= DT; }
+    return acc;
+  }
+
+  function overOf(S) { return Math.min(BALLS / 6, Math.floor(S.idx / 6) + 1); }
+  function ballsLeft(S) { return BALLS - S.res.length; }
+
+  /* a save is the log of the balls played, one character each; the balls come back from the level */
+  function serialize(S) { return { v: 1, level: S.level, res: S.res }; }
+  function restore(save, level, sched) {
+    if (!save || typeof save !== 'object' || save.v !== 1 || save.level !== level || typeof save.res !== 'string') return null;
+    if (!/^[.1246WC]*$/.test(save.res) || save.res.length >= BALLS) return null;
+    var S = create(level, sched);
+    for (var k = 0; k < save.res.length; k++) {
+      var c = save.res.charAt(k), b = sched.balls[k];
+      if (c === 'W' && !b.stumps) return null;           // a wide cannot bowl anyone
+      if (S.wkts >= WICKETS) return null;                // nothing is played after the last wicket
+      var out = c === 'W' || c === 'C';
+      S.res += c; S.runs += (out || c === '.' ? 0 : +c);
+      if (c === '6') S.sixes++;
+      if (c === '4') S.fours++;
+      if (out) { S.wkts++; S.run = 0; } else { S.run += (c === '.' ? 0 : +c); }
+      if (S.run > S.best) S.best = S.run;
+    }
+    if (S.wkts >= WICKETS) return null;
+    S.idx = save.res.length;
+    return S;
+  }
+
+  /* progress: the best stars of each level, 0 for not yet */
+  function freshProg() { var b = []; for (var i = 0; i < LEVELS; i++) b.push(0); return { best: b }; }
+  function validProg(P) {
+    if (!P || typeof P !== 'object' || !Array.isArray(P.best) || P.best.length !== LEVELS) return false;
+    for (var i = 0; i < LEVELS; i++) { var v = P.best[i]; if (v !== 0 && v !== 1 && v !== 2 && v !== 3) return false; }
+    return true;
+  }
+  function unlocked(P) { for (var i = 0; i < LEVELS; i++) if (!P.best[i]) return i; return LEVELS - 1; }
+  function allCleared(P) { for (var i = 0; i < LEVELS; i++) if (!P.best[i]) return false; return true; }
+  function progress(P, level, st) {
+    var b = P.best.slice();
+    if (st > b[level]) b[level] = st;
+    return { best: b };
+  }
+
+  var api = {
+    LEVELS: LEVELS, BALLS: BALLS, WICKETS: WICKETS, SECTORS: SECTORS, RUN: RUN, SHOW: SHOW, GRACE: GRACE, HOLD_MAX: HOLD_MAX,
+    PERFECT: PERFECT, GOOD: GOOD, EDGE: EDGE, DT: DT,
+    params: params, starRuns: starRuns, starsFor: starsFor, levelRng: levelRng, schedule: schedule, dailyLevel: dailyLevel,
+    natural: natural, effort: effort, power: power, resolve: resolve, create: create, fieldOf: fieldOf, ballOf: ballOf,
+    swing: swing, step: step, advance: advance, overOf: overOf, ballsLeft: ballsLeft,
+    serialize: serialize, restore: restore, freshProg: freshProg, validProg: validProg, unlocked: unlocked,
+    allCleared: allCleared, progress: progress
+  };
+  if (typeof self !== 'undefined') self.CricketEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = CricketEngineFactory;
+/* ==== ENGINE END ==== */
+
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = CricketEngineFactory();
+  var NLEV = E.LEVELS;
+
+  C.boot({});
+
+  var ctx = C.game({
+    id: 'cricket',
+    name: { fa: 'کریکت', en: 'Cricket', zh: '板球', de: 'Kricket', es: 'Críquet', pl: 'Krykiet', fr: 'Cricket', ar: 'الكريكيت', hi: 'क्रिकेट', ru: 'Крикет', pt: 'Críquete', it: 'Cricket', el: 'Κρίκετ', ca: 'Cricket' },
+    accent: '#007200',
+    mood: 'dots',
+    strings: {
+      fa: {
+        crkDaily: 'اینینگ روزانه',
+        crkTarget: 'هدف',
+        crkWickets: 'ویکت',
+        crkOver: 'اور {n}',
+        crkWon: 'به هدف رسیدی!',
+        crkSixes: 'شش‌ها',
+        crkFours: 'چهارها',
+        crkBowled: 'بولد شد!',
+        crkCaught: 'کَچ شد!',
+        crkDot: 'توپ بی‌امتیاز',
+        crkEarly: 'زود بود',
+        crkLate: 'دیر بود',
+        crkSweet: 'زمان‌بندی عالی',
+        crkMode: 'بازیکن‌ها',
+        crkSolo: 'یک نفر',
+        crkDuo: 'دو نفر (نوبتی)',
+        crkPlayerN: 'بازیکن {n}',
+        crkPass: 'گوشی را به بازیکن {n} بده',
+        crkWinner: 'بازیکن {n} برنده شد',
+        crkTie: 'مساوی',
+        crkTut1T: 'زمان را بگیر',
+        crkTut1: 'وقتی توپ به چوب رسید بزن. لحظه‌ی درست توپ را تمیز می‌زند؛ زود یا دیر باشد لبه می‌خورد یا خطا می‌رود. توپ‌های خیلی بیرونی را رها کن.',
+        crkTut2T: 'یک فاصله پیدا کن',
+        crkTut2: 'جایی از زمین را که می‌خواهی توپ برود لمس کن و برای ضربه‌ی هوایی انگشت را بالا بکش. بازیکن‌های میدان ضربه‌ی زمینی را می‌گیرند؛ ضربه‌ی هوایی از بالای سرشان چهار یا شش می‌شود، ولی اگر زمانش خراب باشد کَچ می‌شود.',
+        crkTut3T: 'هدف را بزن',
+        crkTut3: 'شش اور داری، یعنی ۳۶ توپ، و سه ویکت. با رسیدن به هدف یک ستاره می‌گیری؛ یک‌چهارم بیشتر دو ستاره و نصف بیشتر سه ستاره می‌دهد.',
+        crkKeyHit: 'زدن ضربه',
+        crkKeyAim: 'هدف‌گیری چپ و راست',
+        crkKeyLoft: 'هوایی یا زمینی',
+        crkChoose: 'انتخاب مرحله',
+        crkTapStart: 'برای شروع بزن',
+        crkTapGo: 'برای ادامه بزن',
+        crkLevelN: 'مرحله‌ی {n}',
+        crkLocked: 'قفل است. اول مرحله‌ی قبل را تمام کن.',
+        crkLevel: 'مرحله',
+        crkAll: 'هر دوازده مرحله را گذراندی!',
+        crkShort: 'کمی کم آمد؛ دوباره',
+        crkNextUp: 'بعدی: مرحله‌ی {n}',
+        crkNext: 'مرحله‌ی بعد',
+        crkKeyPause: 'مکث',
+        crkKeyLevels: 'فهرست مرحله‌ها',
+        crkBest: 'بهترین دنباله'
+      },
+      en: {
+        crkDaily: 'Daily innings',
+        crkTarget: 'Target',
+        crkWickets: 'Wickets',
+        crkOver: 'Over {n}',
+        crkWon: 'Target chased!',
+        crkSixes: 'Sixes',
+        crkFours: 'Fours',
+        crkBowled: 'Bowled!',
+        crkCaught: 'Caught!',
+        crkDot: 'Dot ball',
+        crkEarly: 'Too early',
+        crkLate: 'Too late',
+        crkSweet: 'Sweet timing',
+        crkMode: 'Players',
+        crkSolo: 'One player',
+        crkDuo: 'Two players (pass and play)',
+        crkPlayerN: 'Player {n}',
+        crkPass: 'Pass the phone to player {n}',
+        crkWinner: 'Player {n} wins',
+        crkTie: 'A tie',
+        crkTut1T: 'Time the ball',
+        crkTut1: 'Tap just as the ball reaches the bat. A perfect moment hits it cleanly; too early or too late and you edge it or miss. Leave the wide ones alone.',
+        crkTut2T: 'Pick a gap',
+        crkTut2: 'Touch the part of the field where you want the ball to go, and swipe up to loft it. Fielders stop ground shots; a lofted shot over them scores four or six, but a mistimed one is caught.',
+        crkTut3T: 'Chase the target',
+        crkTut3: 'You have six overs, 36 balls, and three wickets. Reach the target for one star; a quarter more earns two, half more earns three.',
+        crkKeyHit: 'Play the shot',
+        crkKeyAim: 'Aim left or right',
+        crkKeyLoft: 'Lofted or ground',
+        crkChoose: 'Choose level',
+        crkTapStart: 'Tap to start',
+        crkTapGo: 'Tap to continue',
+        crkLevelN: 'Level {n}',
+        crkLocked: 'Locked. Finish the level before it first.',
+        crkLevel: 'Level',
+        crkAll: 'You cleared all twelve levels!',
+        crkShort: 'Just short; try again',
+        crkNextUp: 'Next: level {n}',
+        crkNext: 'Next level',
+        crkKeyPause: 'Pause',
+        crkKeyLevels: 'Level list',
+        crkBest: 'Best streak'
+      },
+      zh: {
+        crkDaily: '每日一局',
+        crkTarget: '目标',
+        crkWickets: '出局',
+        crkOver: '投球轮 {n}',
+        crkWon: '成功追分!',
+        crkSixes: '六分球',
+        crkFours: '四分球',
+        crkBowled: '被击倒三柱门!',
+        crkCaught: '被接杀!',
+        crkDot: '无分球',
+        crkEarly: '太早了',
+        crkLate: '太晚了',
+        crkSweet: '时机完美',
+        crkMode: '玩家',
+        crkSolo: '单人',
+        crkDuo: '双人(轮流)',
+        crkPlayerN: '玩家 {n}',
+        crkPass: '把手机交给玩家 {n}',
+        crkWinner: '玩家 {n} 获胜',
+        crkTie: '平局',
+        crkTut1T: '把握时机',
+        crkTut1: '在球到达球棒的瞬间点按。时机完美才能打得干净;太早或太晚会擦到边或打空。偏得很远的球不要打。',
+        crkTut2T: '找个空档',
+        crkTut2: '点按你想让球飞去的场地区域,向上滑动则击高飞球。守场员会拦住地面球;高飞球越过他们能得四分或六分,但时机不准就会被接杀。',
+        crkTut3T: '追上目标',
+        crkTut3: '你有六轮投球共 36 个球,以及三个出局机会。达到目标得一颗星;多四分之一得两颗星,多一半得三颗星。',
+        crkKeyHit: '击球',
+        crkKeyAim: '向左或向右瞄准',
+        crkKeyLoft: '高飞或地面',
+        crkChoose: '选择关卡',
+        crkTapStart: '点按开始',
+        crkTapGo: '点按继续',
+        crkLevelN: '第 {n} 关',
+        crkLocked: '未解锁。请先完成上一关。',
+        crkLevel: '关卡',
+        crkAll: '十二关全部通过!',
+        crkShort: '差一点,再试一次',
+        crkNextUp: '下一关:第 {n} 关',
+        crkNext: '下一关',
+        crkKeyPause: '暂停',
+        crkKeyLevels: '关卡列表',
+        crkBest: '最长连击'
+      },
+      de: {
+        crkDaily: 'Tägliches Innings',
+        crkTarget: 'Ziel',
+        crkWickets: 'Wickets',
+        crkOver: 'Over {n}',
+        crkWon: 'Ziel erreicht!',
+        crkSixes: 'Sechser',
+        crkFours: 'Vierer',
+        crkBowled: 'Ausgebowlt!',
+        crkCaught: 'Gefangen!',
+        crkDot: 'Ball ohne Lauf',
+        crkEarly: 'Zu früh',
+        crkLate: 'Zu spät',
+        crkSweet: 'Perfektes Timing',
+        crkMode: 'Spieler',
+        crkSolo: 'Ein Spieler',
+        crkDuo: 'Zwei Spieler (abwechselnd)',
+        crkPlayerN: 'Spieler {n}',
+        crkPass: 'Gib das Handy an Spieler {n}',
+        crkWinner: 'Sieger: Spieler {n}',
+        crkTie: 'Unentschieden',
+        crkTut1T: 'Das Timing',
+        crkTut1: 'Tippe genau dann, wenn der Ball den Schläger erreicht. Im perfekten Moment sitzt der Treffer sauber; zu früh oder zu spät streifst du ihn nur oder verfehlst. Lass die weiten Bälle liegen.',
+        crkTut2T: 'Such eine Lücke',
+        crkTut2: 'Tippe auf den Teil des Feldes, in den der Ball soll, und wische nach oben für einen Hochschuss. Feldspieler stoppen flache Schläge; hoch über sie hinweg gibt es vier oder sechs, doch bei schlechtem Timing wird er gefangen.',
+        crkTut3T: 'Das Ziel jagen',
+        crkTut3: 'Du hast sechs Overs, 36 Bälle und drei Wickets. Das Ziel erreichen gibt einen Stern; ein Viertel mehr zwei, die Hälfte mehr drei.',
+        crkKeyHit: 'Schlag ausführen',
+        crkKeyAim: 'Nach links oder rechts zielen',
+        crkKeyLoft: 'Hoch oder flach',
+        crkChoose: 'Level wählen',
+        crkTapStart: 'Tippen zum Start',
+        crkTapGo: 'Tippen zum Weiterspielen',
+        crkLevelN: 'Level {n}',
+        crkLocked: 'Gesperrt. Schließe zuerst das vorherige Level ab.',
+        crkLevel: 'Level',
+        crkAll: 'Du hast alle zwölf Level geschafft!',
+        crkShort: 'Knapp daneben; versuch es noch mal',
+        crkNextUp: 'Weiter: Level {n}',
+        crkNext: 'Nächstes Level',
+        crkKeyPause: 'Pause',
+        crkKeyLevels: 'Levelliste',
+        crkBest: 'Beste Serie'
+      },
+      es: {
+        crkDaily: 'Entrada diaria',
+        crkTarget: 'Objetivo',
+        crkWickets: 'Wickets',
+        crkOver: 'Over {n}',
+        crkWon: '¡Objetivo alcanzado!',
+        crkSixes: 'Seises',
+        crkFours: 'Cuatros',
+        crkBowled: '¡Bowled!',
+        crkCaught: '¡Atrapado!',
+        crkDot: 'Bola sin carrera',
+        crkEarly: 'Muy pronto',
+        crkLate: 'Muy tarde',
+        crkSweet: 'Tiempo perfecto',
+        crkMode: 'Jugadores',
+        crkSolo: 'Un jugador',
+        crkDuo: 'Dos jugadores (por turnos)',
+        crkPlayerN: 'Jugador {n}',
+        crkPass: 'Pasa el móvil al jugador {n}',
+        crkWinner: 'Gana el jugador {n}',
+        crkTie: 'Empate',
+        crkTut1T: 'Calcula el momento',
+        crkTut1: 'Toca justo cuando la pelota llega al bate. El momento perfecto la golpea limpia; si es pronto o tarde, la rozas o fallas. Deja pasar las muy abiertas.',
+        crkTut2T: 'Busca un hueco',
+        crkTut2: 'Toca la zona del campo a la que quieres enviar la pelota y desliza hacia arriba para elevarla. Los jugadores de campo paran los tiros rasos; uno alto por encima vale cuatro o seis, pero si lo fallas de tiempo te lo atrapan.',
+        crkTut3T: 'Persigue el objetivo',
+        crkTut3: 'Tienes seis overs, 36 pelotas y tres wickets. Alcanza el objetivo para una estrella; un cuarto más da dos y la mitad más da tres.',
+        crkKeyHit: 'Jugar el tiro',
+        crkKeyAim: 'Apuntar a izquierda o derecha',
+        crkKeyLoft: 'Alto o raso',
+        crkChoose: 'Elegir nivel',
+        crkTapStart: 'Toca para empezar',
+        crkTapGo: 'Toca para continuar',
+        crkLevelN: 'Nivel {n}',
+        crkLocked: 'Bloqueado. Termina antes el nivel anterior.',
+        crkLevel: 'Nivel',
+        crkAll: '¡Superaste los doce niveles!',
+        crkShort: 'Por poco; inténtalo otra vez',
+        crkNextUp: 'Siguiente: nivel {n}',
+        crkNext: 'Siguiente nivel',
+        crkKeyPause: 'Pausa',
+        crkKeyLevels: 'Lista de niveles',
+        crkBest: 'Mejor racha'
+      },
+      pl: {
+        crkDaily: 'Dzienna runda',
+        crkTarget: 'Cel',
+        crkWickets: 'Wickety',
+        crkOver: 'Over {n}',
+        crkWon: 'Cel osiągnięty!',
+        crkSixes: 'Szóstki',
+        crkFours: 'Czwórki',
+        crkBowled: 'Wybity!',
+        crkCaught: 'Złapany!',
+        crkDot: 'Piłka bez biegu',
+        crkEarly: 'Za wcześnie',
+        crkLate: 'Za późno',
+        crkSweet: 'Idealny moment',
+        crkMode: 'Gracze',
+        crkSolo: 'Jeden gracz',
+        crkDuo: 'Dwóch graczy (na zmianę)',
+        crkPlayerN: 'Gracz {n}',
+        crkPass: 'Podaj telefon graczowi {n}',
+        crkWinner: 'Gracz {n} wygrywa',
+        crkTie: 'Remis',
+        crkTut1T: 'Wyczuj moment',
+        crkTut1: 'Dotknij w chwili, gdy piłka dociera do kija. Idealny moment daje czyste uderzenie; zbyt wcześnie lub za późno i tylko ją muśniesz albo chybisz. Piłki daleko poza zasięgiem odpuść.',
+        crkTut2T: 'Znajdź lukę',
+        crkTut2: 'Dotknij części boiska, w którą ma polecieć piłka, i przesuń w górę, by uderzyć górą. Obrońcy zatrzymują uderzenia po ziemi; piłka górą nad nimi daje cztery lub sześć punktów, ale źle wymierzona zostanie złapana.',
+        crkTut3T: 'Dogoń cel',
+        crkTut3: 'Masz sześć overów, 36 piłek i trzy wickety. Osiągnięcie celu daje jedną gwiazdkę; ćwierć więcej to dwie, połowa więcej to trzy.',
+        crkKeyHit: 'Wykonaj uderzenie',
+        crkKeyAim: 'Celuj w lewo lub prawo',
+        crkKeyLoft: 'Górą lub po ziemi',
+        crkChoose: 'Wybierz poziom',
+        crkTapStart: 'Dotknij, aby zacząć',
+        crkTapGo: 'Dotknij, aby kontynuować',
+        crkLevelN: 'Poziom {n}',
+        crkLocked: 'Zablokowane. Najpierw ukończ poprzedni poziom.',
+        crkLevel: 'Poziom',
+        crkAll: 'Ukończyłeś wszystkie dwanaście poziomów!',
+        crkShort: 'Niewiele zabrakło; spróbuj jeszcze raz',
+        crkNextUp: 'Dalej: poziom {n}',
+        crkNext: 'Następny poziom',
+        crkKeyPause: 'Pauza',
+        crkKeyLevels: 'Lista poziomów',
+        crkBest: 'Najdłuższa seria'
+      },
+      fr: {
+        crkDaily: 'Manche du jour',
+        crkTarget: 'Objectif',
+        crkWickets: 'Guichets',
+        crkOver: 'Over {n}',
+        crkWon: 'Objectif atteint !',
+        crkSixes: 'Sixes',
+        crkFours: 'Fours',
+        crkBowled: 'Éliminé !',
+        crkCaught: 'Attrapé !',
+        crkDot: 'Balle sans point',
+        crkEarly: 'Trop tôt',
+        crkLate: 'Trop tard',
+        crkSweet: 'Timing parfait',
+        crkMode: 'Joueurs',
+        crkSolo: 'Un joueur',
+        crkDuo: 'Deux joueurs (à tour de rôle)',
+        crkPlayerN: 'Joueur {n}',
+        crkPass: 'Passez le téléphone au joueur {n}',
+        crkWinner: 'Le joueur {n} gagne',
+        crkTie: 'Égalité',
+        crkTut1T: 'Le bon moment',
+        crkTut1: 'Touchez au moment où la balle atteint la batte. Le moment parfait la frappe proprement ; trop tôt ou trop tard, vous la touchez du bord ou la ratez. Laissez passer les balles trop écartées.',
+        crkTut2T: 'Visez un espace',
+        crkTut2: 'Touchez la zone du terrain où vous voulez envoyer la balle et glissez vers le haut pour la lever. Les joueurs de champ arrêtent les frappes au sol ; une frappe levée au-dessus d’eux vaut quatre ou six, mais mal chronométrée, elle est attrapée.',
+        crkTut3T: 'Poursuivez l’objectif',
+        crkTut3: 'Vous avez six overs, 36 balles et trois guichets. Atteindre l’objectif donne une étoile ; un quart de plus en donne deux, la moitié de plus en donne trois.',
+        crkKeyHit: 'Jouer la frappe',
+        crkKeyAim: 'Viser à gauche ou à droite',
+        crkKeyLoft: 'En l’air ou au sol',
+        crkChoose: 'Choisir le niveau',
+        crkTapStart: 'Touchez pour commencer',
+        crkTapGo: 'Touchez pour continuer',
+        crkLevelN: 'Niveau {n}',
+        crkLocked: 'Verrouillé. Terminez d’abord le niveau précédent.',
+        crkLevel: 'Niveau',
+        crkAll: 'Vous avez réussi les douze niveaux !',
+        crkShort: 'Presque ; réessayez',
+        crkNextUp: 'Suivant : niveau {n}',
+        crkNext: 'Niveau suivant',
+        crkKeyPause: 'Pause',
+        crkKeyLevels: 'Liste des niveaux',
+        crkBest: 'Meilleure série'
+      },
+      ar: {
+        crkDaily: 'جولة اليوم',
+        crkTarget: 'الهدف',
+        crkWickets: 'الويكيت',
+        crkOver: 'الأوفر {n}',
+        crkWon: 'حققت الهدف!',
+        crkSixes: 'ستات',
+        crkFours: 'رباعيات',
+        crkBowled: 'خرج!',
+        crkCaught: 'تم الإمساك!',
+        crkDot: 'كرة بلا نقاط',
+        crkEarly: 'مبكر جدًا',
+        crkLate: 'متأخر جدًا',
+        crkSweet: 'توقيت مثالي',
+        crkMode: 'اللاعبون',
+        crkSolo: 'لاعب واحد',
+        crkDuo: 'لاعبان (بالتناوب)',
+        crkPlayerN: 'اللاعب {n}',
+        crkPass: 'سلّم الهاتف إلى اللاعب {n}',
+        crkWinner: 'اللاعب {n} يفوز',
+        crkTie: 'تعادل',
+        crkTut1T: 'اضبط التوقيت',
+        crkTut1: 'المس لحظة وصول الكرة إلى المضرب. التوقيت المثالي يضرب الكرة بنظافة؛ وإن كان مبكرًا أو متأخرًا تلمسها بحافة المضرب أو تخطئها. اترك الكرات البعيدة عن الجسم.',
+        crkTut2T: 'اختر فجوة',
+        crkTut2: 'المس الجزء من الملعب الذي تريد أن تذهب إليه الكرة، واسحب لأعلى لتضربها عالية. اللاعبون في الميدان يوقفون الضربات الأرضية؛ والضربة العالية فوقهم تمنحك أربعًا أو ستًا، لكن إن اختل توقيتها تُلتقط.',
+        crkTut3T: 'طارد الهدف',
+        crkTut3: 'لديك ست جولات أوفر أي 36 كرة وثلاثة ويكيتات. بلوغ الهدف يمنحك نجمة؛ وزيادة الربع تمنحك نجمتين، وزيادة النصف ثلاثًا.',
+        crkKeyHit: 'نفّذ الضربة',
+        crkKeyAim: 'صوّب يمينًا أو يسارًا',
+        crkKeyLoft: 'عالية أو أرضية',
+        crkChoose: 'اختر المرحلة',
+        crkTapStart: 'المس للبدء',
+        crkTapGo: 'المس للمتابعة',
+        crkLevelN: 'المرحلة {n}',
+        crkLocked: 'مقفل. أنهِ المرحلة السابقة أولًا.',
+        crkLevel: 'المرحلة',
+        crkAll: 'أنهيت المراحل الاثنتي عشرة كلها!',
+        crkShort: 'أقل بقليل؛ حاول مرة أخرى',
+        crkNextUp: 'التالي: المرحلة {n}',
+        crkNext: 'المرحلة التالية',
+        crkKeyPause: 'إيقاف مؤقت',
+        crkKeyLevels: 'قائمة المراحل',
+        crkBest: 'أفضل سلسلة'
+      },
+      hi: {
+        crkDaily: 'आज की पारी',
+        crkTarget: 'लक्ष्य',
+        crkWickets: 'विकेट',
+        crkOver: 'ओवर {n}',
+        crkWon: 'लक्ष्य पूरा!',
+        crkSixes: 'छक्के',
+        crkFours: 'चौके',
+        crkBowled: 'बोल्ड!',
+        crkCaught: 'कैच आउट!',
+        crkDot: 'डॉट बॉल',
+        crkEarly: 'बहुत जल्दी',
+        crkLate: 'बहुत देर',
+        crkSweet: 'सही समय',
+        crkMode: 'खिलाड़ी',
+        crkSolo: 'एक खिलाड़ी',
+        crkDuo: 'दो खिलाड़ी (बारी-बारी)',
+        crkPlayerN: 'खिलाड़ी {n}',
+        crkPass: 'फ़ोन खिलाड़ी {n} को दें',
+        crkWinner: 'खिलाड़ी {n} जीता',
+        crkTie: 'बराबरी',
+        crkTut1T: 'सही समय पकड़ो',
+        crkTut1: 'जैसे ही गेंद बल्ले तक पहुँचे, छुएँ। सही समय पर शॉट साफ़ लगता है; जल्दी या देर से हुआ तो किनारा लगता है या गेंद छूट जाती है। बहुत बाहर की गेंदों को जाने दें।',
+        crkTut2T: 'खाली जगह चुनें',
+        crkTut2: 'मैदान का वह हिस्सा छुएँ जहाँ गेंद भेजनी है, और हवा में मारने के लिए ऊपर स्वाइप करें। फ़ील्डर ज़मीनी शॉट रोक लेते हैं; उनके ऊपर से हवाई शॉट चार या छह देता है, पर समय गड़बड़ हुआ तो कैच हो जाता है।',
+        crkTut3T: 'लक्ष्य का पीछा करें',
+        crkTut3: 'आपके पास छह ओवर यानी 36 गेंदें और तीन विकेट हैं। लक्ष्य तक पहुँचने पर एक सितारा मिलता है; एक चौथाई ज़्यादा पर दो, आधा ज़्यादा पर तीन।',
+        crkKeyHit: 'शॉट खेलें',
+        crkKeyAim: 'बाएँ या दाएँ निशाना',
+        crkKeyLoft: 'हवाई या ज़मीनी',
+        crkChoose: 'स्तर चुनें',
+        crkTapStart: 'शुरू करने के लिए छुएँ',
+        crkTapGo: 'जारी रखने के लिए छुएँ',
+        crkLevelN: 'स्तर {n}',
+        crkLocked: 'बंद है। पहले पिछला स्तर पूरा करें।',
+        crkLevel: 'स्तर',
+        crkAll: 'आपने सभी बारह स्तर पार कर लिए!',
+        crkShort: 'थोड़ा कम रहा; फिर कोशिश करें',
+        crkNextUp: 'अगला: स्तर {n}',
+        crkNext: 'अगला स्तर',
+        crkKeyPause: 'विराम',
+        crkKeyLevels: 'स्तरों की सूची',
+        crkBest: 'सबसे लंबी लय'
+      },
+      ru: {
+        crkDaily: 'Подача дня',
+        crkTarget: 'Цель',
+        crkWickets: 'Калитки',
+        crkOver: 'Овер {n}',
+        crkWon: 'Цель достигнута!',
+        crkSixes: 'Шестёрки',
+        crkFours: 'Четвёрки',
+        crkBowled: 'Выбит!',
+        crkCaught: 'Поймал!',
+        crkDot: 'Мяч без очков',
+        crkEarly: 'Слишком рано',
+        crkLate: 'Слишком поздно',
+        crkSweet: 'Идеальный момент',
+        crkMode: 'Игроки',
+        crkSolo: 'Один игрок',
+        crkDuo: 'Два игрока (по очереди)',
+        crkPlayerN: 'Игрок {n}',
+        crkPass: 'Передай телефон игроку {n}',
+        crkWinner: 'Игрок {n} побеждает',
+        crkTie: 'Ничья',
+        crkTut1T: 'Поймай момент',
+        crkTut1: 'Нажми, когда мяч достигает биты. В идеальный момент удар чистый; слишком рано или поздно — зацепишь край или промахнёшься. Мячи далеко в стороне лучше пропускать.',
+        crkTut2T: 'Выбери просвет',
+        crkTut2: 'Коснись части поля, куда нужно отправить мяч, и проведи вверх, чтобы пробить по воздуху. Полевые игроки останавливают удары по земле; удар над ними даёт четыре или шесть, но при неточном моменте мяч поймают.',
+        crkTut3T: 'Догони цель',
+        crkTut3: 'У тебя шесть оверов, то есть 36 мячей, и три калитки. Достигнешь цели — одна звезда; на четверть больше — две, наполовину больше — три.',
+        crkKeyHit: 'Сделать удар',
+        crkKeyAim: 'Целиться влево или вправо',
+        crkKeyLoft: 'По воздуху или по земле',
+        crkChoose: 'Выбор уровня',
+        crkTapStart: 'Нажми, чтобы начать',
+        crkTapGo: 'Нажми, чтобы продолжить',
+        crkLevelN: 'Уровень {n}',
+        crkLocked: 'Закрыто. Сначала пройди предыдущий уровень.',
+        crkLevel: 'Уровень',
+        crkAll: 'Ты прошёл все двенадцать уровней!',
+        crkShort: 'Чуть-чуть не хватило; ещё раз',
+        crkNextUp: 'Дальше: уровень {n}',
+        crkNext: 'Следующий уровень',
+        crkKeyPause: 'Пауза',
+        crkKeyLevels: 'Список уровней',
+        crkBest: 'Лучшая серия'
+      },
+      pt: {
+        crkDaily: 'Entrada diária',
+        crkTarget: 'Meta',
+        crkWickets: 'Wickets',
+        crkOver: 'Over {n}',
+        crkWon: 'Meta alcançada!',
+        crkSixes: 'Seises',
+        crkFours: 'Quatros',
+        crkBowled: 'Eliminado!',
+        crkCaught: 'Apanhado!',
+        crkDot: 'Bola sem corrida',
+        crkEarly: 'Cedo demais',
+        crkLate: 'Tarde demais',
+        crkSweet: 'Tempo perfeito',
+        crkMode: 'Jogadores',
+        crkSolo: 'Um jogador',
+        crkDuo: 'Dois jogadores (à vez)',
+        crkPlayerN: 'Jogador {n}',
+        crkPass: 'Passa o telemóvel ao jogador {n}',
+        crkWinner: 'O jogador {n} ganha',
+        crkTie: 'Empate',
+        crkTut1T: 'Acerta o tempo',
+        crkTut1: 'Toca no momento em que a bola chega ao taco. O momento perfeito acerta limpo; cedo ou tarde demais, tocas na aresta ou falhas. Deixa passar as bolas muito abertas.',
+        crkTut2T: 'Escolhe um espaço',
+        crkTut2: 'Toca na zona do campo para onde queres enviar a bola e desliza para cima para a levantar. Os jogadores de campo param os remates rasteiros; um remate alto por cima deles vale quatro ou seis, mas se falhares o tempo, apanham-na.',
+        crkTut3T: 'Persegue a meta',
+        crkTut3: 'Tens seis overs, 36 bolas e três wickets. Atingir a meta dá uma estrela; mais um quarto dá duas, mais metade dá três.',
+        crkKeyHit: 'Jogar o remate',
+        crkKeyAim: 'Apontar à esquerda ou à direita',
+        crkKeyLoft: 'Alto ou rasteiro',
+        crkChoose: 'Escolher nível',
+        crkTapStart: 'Toca para começar',
+        crkTapGo: 'Toca para continuar',
+        crkLevelN: 'Nível {n}',
+        crkLocked: 'Bloqueado. Termina primeiro o nível anterior.',
+        crkLevel: 'Nível',
+        crkAll: 'Passaste os doze níveis!',
+        crkShort: 'Por pouco; tenta outra vez',
+        crkNextUp: 'Seguinte: nível {n}',
+        crkNext: 'Nível seguinte',
+        crkKeyPause: 'Pausa',
+        crkKeyLevels: 'Lista de níveis',
+        crkBest: 'Melhor sequência'
+      },
+      it: {
+        crkDaily: 'Inning del giorno',
+        crkTarget: 'Obiettivo',
+        crkWickets: 'Wicket',
+        crkOver: 'Over {n}',
+        crkWon: 'Obiettivo raggiunto!',
+        crkSixes: 'Sei',
+        crkFours: 'Quattro',
+        crkBowled: 'Eliminato!',
+        crkCaught: 'Preso!',
+        crkDot: 'Palla senza punti',
+        crkEarly: 'Troppo presto',
+        crkLate: 'Troppo tardi',
+        crkSweet: 'Tempismo perfetto',
+        crkMode: 'Giocatori',
+        crkSolo: 'Un giocatore',
+        crkDuo: 'Due giocatori (a turno)',
+        crkPlayerN: 'Giocatore {n}',
+        crkPass: 'Passa il telefono al giocatore {n}',
+        crkWinner: 'Vince il giocatore {n}',
+        crkTie: 'Pareggio',
+        crkTut1T: 'Scegli il momento',
+        crkTut1: 'Tocca nel momento in cui la palla raggiunge la mazza. Il momento perfetto la colpisce pulita; troppo presto o troppo tardi la prendi di bordo o la manchi. Lascia passare quelle troppo larghe.',
+        crkTut2T: 'Trova uno spazio',
+        crkTut2: 'Tocca la parte del campo dove vuoi mandare la palla e scorri verso l’alto per alzarla. I difensori fermano i colpi a terra; un colpo alto sopra di loro vale quattro o sei, ma se sbagli il tempo ti prendono al volo.',
+        crkTut3T: 'Insegui l’obiettivo',
+        crkTut3: 'Hai sei over, 36 palle e tre wicket. Raggiungere l’obiettivo dà una stella; un quarto in più ne dà due, metà in più ne dà tre.',
+        crkKeyHit: 'Gioca il colpo',
+        crkKeyAim: 'Mira a sinistra o a destra',
+        crkKeyLoft: 'Alto o a terra',
+        crkChoose: 'Scegli il livello',
+        crkTapStart: 'Tocca per iniziare',
+        crkTapGo: 'Tocca per continuare',
+        crkLevelN: 'Livello {n}',
+        crkLocked: 'Bloccato. Finisci prima il livello precedente.',
+        crkLevel: 'Livello',
+        crkAll: 'Hai superato tutti e dodici i livelli!',
+        crkShort: 'Per poco; riprova',
+        crkNextUp: 'Prossimo: livello {n}',
+        crkNext: 'Livello successivo',
+        crkKeyPause: 'Pausa',
+        crkKeyLevels: 'Elenco dei livelli',
+        crkBest: 'Serie migliore'
+      },
+      el: {
+        crkDaily: 'Καθημερινό ίνινγκ',
+        crkTarget: 'Στόχος',
+        crkWickets: 'Γουίκετ',
+        crkOver: 'Όβερ {n}',
+        crkWon: 'Πέτυχες τον στόχο!',
+        crkSixes: 'Εξάρες',
+        crkFours: 'Τετράρες',
+        crkBowled: 'Out!',
+        crkCaught: 'Έπιασε!',
+        crkDot: 'Μπάλα χωρίς πόντους',
+        crkEarly: 'Πολύ νωρίς',
+        crkLate: 'Πολύ αργά',
+        crkSweet: 'Τέλειο timing',
+        crkMode: 'Παίκτες',
+        crkSolo: 'Ένας παίκτης',
+        crkDuo: 'Δύο παίκτες (εναλλάξ)',
+        crkPlayerN: 'Παίκτης {n}',
+        crkPass: 'Δώσε το κινητό στον παίκτη {n}',
+        crkWinner: 'Κερδίζει ο παίκτης {n}',
+        crkTie: 'Ισοπαλία',
+        crkTut1T: 'Βρες τη στιγμή',
+        crkTut1: 'Άγγιξε τη στιγμή που η μπάλα φτάνει στο ρόπαλο. Η τέλεια στιγμή τη χτυπά καθαρά· αν είναι νωρίς ή αργά, την ακουμπάς στην άκρη ή αστοχείς. Άφησε τις μπάλες που πέφτουν πολύ μακριά.',
+        crkTut2T: 'Βρες ένα κενό',
+        crkTut2: 'Άγγιξε το σημείο του γηπέδου όπου θέλεις να πάει η μπάλα και σύρε προς τα πάνω για ψηλό χτύπημα. Οι παίκτες του γηπέδου σταματούν τα χαμηλά χτυπήματα· ένα ψηλό από πάνω τους δίνει τέσσερις ή έξι πόντους, αλλά με κακό χρονισμό πιάνεται.',
+        crkTut3T: 'Κυνήγα τον στόχο',
+        crkTut3: 'Έχεις έξι όβερ, 36 μπάλες και τρία γουίκετ. Με τον στόχο παίρνεις ένα αστέρι· ένα τέταρτο παραπάνω δίνει δύο, το μισό παραπάνω τρία.',
+        crkKeyHit: 'Παίξε το χτύπημα',
+        crkKeyAim: 'Στόχευση αριστερά ή δεξιά',
+        crkKeyLoft: 'Ψηλά ή χαμηλά',
+        crkChoose: 'Επιλογή επιπέδου',
+        crkTapStart: 'Άγγιξε για να ξεκινήσεις',
+        crkTapGo: 'Άγγιξε για συνέχεια',
+        crkLevelN: 'Επίπεδο {n}',
+        crkLocked: 'Κλειδωμένο. Τελείωσε πρώτα το προηγούμενο επίπεδο.',
+        crkLevel: 'Επίπεδο',
+        crkAll: 'Ολοκλήρωσες και τα δώδεκα επίπεδα!',
+        crkShort: 'Λίγο ακόμη· ξαναδοκίμασε',
+        crkNextUp: 'Επόμενο: επίπεδο {n}',
+        crkNext: 'Επόμενο επίπεδο',
+        crkKeyPause: 'Παύση',
+        crkKeyLevels: 'Λίστα επιπέδων',
+        crkBest: 'Καλύτερη σειρά'
+      },
+      ca: {
+        crkDaily: 'Entrada diària',
+        crkTarget: 'Objectiu',
+        crkWickets: 'Wickets',
+        crkOver: 'Over {n}',
+        crkWon: 'Objectiu assolit!',
+        crkSixes: 'Sisos',
+        crkFours: 'Quatres',
+        crkBowled: 'Eliminat!',
+        crkCaught: 'Atrapat!',
+        crkDot: 'Pilota sense punts',
+        crkEarly: 'Massa aviat',
+        crkLate: 'Massa tard',
+        crkSweet: 'Moment perfecte',
+        crkMode: 'Jugadors',
+        crkSolo: 'Un jugador',
+        crkDuo: 'Dos jugadors (per torns)',
+        crkPlayerN: 'Jugador {n}',
+        crkPass: 'Passa el mòbil al jugador {n}',
+        crkWinner: 'Guanya el jugador {n}',
+        crkTie: 'Empat',
+        crkTut1T: 'Troba el moment',
+        crkTut1: 'Toca just quan la pilota arriba a la pala. El moment perfecte la colpeja net; massa aviat o massa tard, la rasques o falles. Deixa passar les molt obertes.',
+        crkTut2T: 'Busca un buit',
+        crkTut2: 'Toca la part del camp on vols enviar la pilota i llisca cap amunt per alçar-la. Els jugadors de camp aturen els cops arran de terra; un d’alt per sobre seu val quatre o sis, però si falles el moment, t’atrapen.',
+        crkTut3T: 'Persegueix l’objectiu',
+        crkTut3: 'Tens sis overs, 36 pilotes i tres wickets. Assolir l’objectiu dona una estrella; un quart més en dona dues, la meitat més en dona tres.',
+        crkKeyHit: 'Fer el cop',
+        crkKeyAim: 'Apuntar a l’esquerra o a la dreta',
+        crkKeyLoft: 'Alt o arran de terra',
+        crkChoose: 'Tria el nivell',
+        crkTapStart: 'Toca per començar',
+        crkTapGo: 'Toca per continuar',
+        crkLevelN: 'Nivell {n}',
+        crkLocked: 'Bloquejat. Acaba primer el nivell anterior.',
+        crkLevel: 'Nivell',
+        crkAll: 'Has superat els dotze nivells!',
+        crkShort: 'Per poc; torna-ho a provar',
+        crkNextUp: 'Següent: nivell {n}',
+        crkNext: 'Nivell següent',
+        crkKeyPause: 'Pausa',
+        crkKeyLevels: 'Llista de nivells',
+        crkBest: 'Millor ratxa'
+      }
+    }
+  });
+
+  var dailyDate = new URLSearchParams(location.search).get('daily');
+  var prog = ctx.store.get('progress', null);
+  if (!E.validProg(prog)) prog = E.freshProg();
+  var prefs = ctx.store.get('prefs', { last: 0, mode: 'solo' });
+  if (!prefs || typeof prefs !== 'object') prefs = { last: 0, mode: 'solo' };
+  if (prefs.mode !== 'duo') prefs.mode = 'solo';
+
+  var S = null, sched = null, raf = null, lastT = 0, acc = 0, over = false, startedAt = C.now();
+  var paused = true, pauseMsg = 'start';
+  var aim = 2, loft = false;           // the band and the kind of shot the next swing will play
+  var down = null;                     // the finger that is on the screen: { id, tb, x, y0 }
+  var swungAt = -1e9, swung = null;    // when the bat last went through, for the animation
+  var duo = null;                      // pass and play: { cur: 0|1, r0: runs of the first innings }
+  var CO = {};
+
+  var canvas = el('canvas', { class: 'crk-canvas', 'aria-hidden': 'true' });
+  var box = el('div', { class: 'crk-box' }, [canvas]);
+  var badges = el('div', { class: 'crk-badges' });
+  var gear = el('button', { class: 'ch-iconbtn crk-gear', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+  var topRow = el('div', { class: 'crk-top ch-above' }, [badges, gear]);
+  var starIcons = [];
+  var starsRow = el('div', { class: 'crk-meter__stars' });
+  for (var si = 0; si < 3; si++) { var ic = C.icon('star', 22); ic.setAttribute('fill', 'currentColor'); ic.classList.add('crk-meter__star'); starIcons.push(ic); starsRow.appendChild(ic); }
+  var meterLabel = el('span', { class: 'crk-meter__label' });
+  var overRow = el('div', { class: 'crk-over', 'aria-hidden': 'true' });
+  var meter = el('div', { class: 'crk-meter', role: 'status' }, [el('div', { class: 'crk-meter__row' }, [starsRow, meterLabel]), overRow]);
+  var wrap = el('div', { class: 'crk-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [topRow, meter])]);
+
+  ctx.stat('score', C.t('score'));
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  var levelsBtn = ctx.button({ icon: 'grid', label: C.t('crkChoose'), onClick: showLevels });
+  gear.addEventListener('click', showSettings);
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ---------------------------------------------------------- colours */
+
+  function readColors() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n, f) { return (cs.getPropertyValue(n) || f).trim() || f; }
+    CO = {
+      grass: v('--cr-grass', '#8DBE6A'), grass2: v('--cr-grass2', '#82B45F'), pitch: v('--cr-pitch', '#D9C48F'),
+      line: v('--cr-line', '#FFFFFF'), ball: v('--cr-ball', '#C62828'), fielder: v('--cr-fielder', '#26364A'),
+      accent: v('--game', '#007200'), text: v('--c-text', '#2C2620'), surface: v('--c-surface', '#FFFFFF')
+    };
+  }
+  readColors();
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(function () { readColors(); draw(); }, 60); });
+  }
+
+  /* ---------------------------------------------------------- drawing */
+
+  // the view from behind the bat: the pitch narrows toward the bowler, the outfield lies beyond him
+  var Y_BOWL = 0.36, Y_BAT = 0.82, Y_OUT = 0.1;
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function halfPitch(w, p) { return w * (0.055 + 0.17 * p); }
+  function pitchY(h, p) { return h * lerp(Y_BOWL, Y_BAT, p); }
+  function bandX(w, i) { return (i + 0.5) / E.SECTORS * w; }
+  function ell(g, x, y, rx, ry, rot) { g.beginPath(); g.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2); }
+  function bounceAt(b) { return b.bounce * 0.85; }
+
+  // where the ball is on the pitch at progress u (0 at the bowler's hand, 1 at the bat)
+  function ballPos(w, h, b, u) {
+    var p = Math.pow(u, 1.35), bu = bounceAt(b), z;
+    if (bu >= 1) z = 0.1 * (1 - u) + 0.045;                        // a full toss never lands
+    else if (u < bu) { var q = 1 - u / bu; z = 0.1 * q * q; }
+    else { var r = (u - bu) / (1 - bu); z = 0.16 * (1 - bu) * Math.sin(Math.PI * r) + 0.045 * r; }
+    var off = b.line * u + b.swing * 2.6 * Math.sin(Math.PI * u) * (1 - 0.35 * u);
+    return { x: w / 2 + off * halfPitch(w, p) * 1.15, y: pitchY(h, p) - z * h, base: pitchY(h, p), r: w * (0.012 + 0.028 * p) };
+  }
+
+  function drawBall(g, x, y, r, base) {
+    if (base !== undefined) { g.fillStyle = 'rgba(0,0,0,.25)'; ell(g, x, base + r * 0.2, r * 1.1, r * 0.4); g.fill(); }
+    g.fillStyle = CO.ball; ell(g, x, y, r, r); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = Math.max(1, r * 0.2);
+    g.beginPath(); g.arc(x, y, r * 0.62, -0.9, 0.9); g.stroke();
+  }
+
+  function drawFielder(g, x, y, s, hot) {
+    if (hot) { g.strokeStyle = '#F6C21B'; g.lineWidth = Math.max(2, s * 0.18); ell(g, x, y, s * 1.5, s * 1.5); g.stroke(); }
+    g.fillStyle = CO.fielder; C.rrect(g, x - s * 0.55, y - s * 0.1, s * 1.1, s * 1.25, s * 0.35); g.fill();
+    g.fillStyle = '#E8B98E'; ell(g, x, y - s * 0.42, s * 0.46, s * 0.46); g.fill();
+  }
+
+  function drawStumps(g, x, y, s, hit, t) {
+    g.strokeStyle = '#F4EBDA'; g.lineWidth = Math.max(2, s * 0.14); g.lineCap = 'round';
+    for (var i = -1; i <= 1; i++) {
+      var a = hit ? (i * 0.5 + 0.2) * Math.min(1, t * 4) : 0;
+      g.beginPath(); g.moveTo(x + i * s * 0.34, y); g.lineTo(x + i * s * 0.34 + Math.sin(a) * s * 1.3, y - s * 1.3 * Math.cos(a)); g.stroke();
+    }
+    if (!hit) { g.beginPath(); g.moveTo(x - s * 0.5, y - s * 1.3); g.lineTo(x + s * 0.5, y - s * 1.3); g.stroke(); }
+  }
+
+  function drawBatter(g, x, y, s, swingT, air) {
+    // body
+    g.fillStyle = '#F3F1EC'; C.rrect(g, x - s * 0.45, y - s * 1.9, s * 0.9, s * 1.9, s * 0.3); g.fill();
+    g.fillStyle = CO.accent; C.rrect(g, x - s * 0.5, y - s * 2.0, s * 1.0, s * 0.5, s * 0.2); g.fill();
+    g.fillStyle = '#E8B98E'; ell(g, x, y - s * 2.35, s * 0.4, s * 0.4); g.fill();
+    // bat: rests behind the legs, sweeps through on a swing
+    var rest = -0.55, ang = rest;
+    if (swingT >= 0 && swingT < 1) ang = rest + (air ? 2.6 : 2.0) * Math.sin(Math.min(1, swingT * 1.6) * Math.PI / 2);
+    else if (swingT >= 1) ang = rest + (air ? 2.6 : 2.0);
+    var hx = x - s * 0.1, hy = y - s * 1.1;
+    g.save(); g.translate(hx, hy); g.rotate(ang);
+    g.fillStyle = '#D9B26D'; C.rrect(g, -s * 0.18, -s * 0.1, s * 0.36, s * 2.1, s * 0.12); g.fill();
+    g.fillStyle = '#8A5E32'; C.rrect(g, -s * 0.09, -s * 0.5, s * 0.18, s * 0.5, s * 0.06); g.fill();
+    g.restore();
+  }
+
+  function drawBowler(g, x, y, s, runP, arm) {
+    g.fillStyle = '#F3F1EC'; C.rrect(g, x - s * 0.4, y - s * 1.6, s * 0.8, s * 1.6, s * 0.28); g.fill();
+    g.fillStyle = '#E8B98E'; ell(g, x, y - s * 1.95, s * 0.36, s * 0.36); g.fill();
+    g.strokeStyle = '#F3F1EC'; g.lineWidth = Math.max(2, s * 0.26); g.lineCap = 'round';
+    var a = -1.9 + 3.4 * arm;
+    g.beginPath(); g.moveTo(x, y - s * 1.4); g.lineTo(x + Math.cos(a) * s * 1.1 * (runP > 0 ? 1 : 0.6), y - s * 1.4 + Math.sin(a) * s * 1.1); g.stroke();
+  }
+
+  // The whole scene from a plain view, so the screen and the result card draw the same ground.
+  // view: { field: [bool x5], aim, loft, ball: {b, u} | null, out: {...} | null, bowlerP, arm, swingT, now }
+  function paintScene(g, w, h, view, now) {
+    var i;
+    for (i = 0; i < E.SECTORS; i++) { g.fillStyle = (i % 2) ? CO.grass2 : CO.grass; g.fillRect(i * w / E.SECTORS, 0, w / E.SECTORS + 1, h); }
+    // the rope and the pitch
+    g.strokeStyle = CO.line; g.globalAlpha = 0.7; g.lineWidth = Math.max(2, w * 0.006);
+    g.beginPath(); g.moveTo(0, h * 0.045); g.lineTo(w, h * 0.045); g.stroke();
+    g.globalAlpha = 1;
+    g.fillStyle = CO.pitch;
+    g.beginPath();
+    g.moveTo(w / 2 - halfPitch(w, 0), pitchY(h, 0)); g.lineTo(w / 2 + halfPitch(w, 0), pitchY(h, 0));
+    g.lineTo(w / 2 + halfPitch(w, 1.12), pitchY(h, 1.12)); g.lineTo(w / 2 - halfPitch(w, 1.12), pitchY(h, 1.12));
+    g.closePath(); g.fill();
+    // the aimed band, only while a ball is on its way
+    if (view.aim >= 0) {
+      g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(view.aim * w / E.SECTORS, 0, w / E.SECTORS, h * 0.3);
+      g.fillStyle = '#F6C21B'; g.globalAlpha = 0.9;
+      var ax = bandX(w, view.aim), ay = h * 0.3, as = Math.max(8, w * 0.035);
+      g.beginPath();
+      if (view.loft) { g.moveTo(ax, ay - as * 1.4); g.lineTo(ax - as, ay); g.lineTo(ax + as, ay); }
+      else { g.moveTo(ax, ay + as * 0.2); g.lineTo(ax - as, ay - as * 0.9); g.lineTo(ax + as, ay - as * 0.9); }
+      g.closePath(); g.fill(); g.globalAlpha = 1;
+    }
+    // fielders in the bands that are covered
+    var fs = Math.min(w / E.SECTORS * 0.26, h * 0.045);
+    for (i = 0; i < E.SECTORS; i++) if (view.field[i]) drawFielder(g, bandX(w, i), h * (Y_OUT + 0.035 + (i % 2) * 0.07), fs, view.hot === i);
+    // crease and stumps
+    var yb = pitchY(h, 1);
+    g.strokeStyle = CO.line; g.lineWidth = Math.max(2, w * 0.007);
+    g.beginPath(); g.moveTo(w / 2 - halfPitch(w, 1.1), yb); g.lineTo(w / 2 + halfPitch(w, 1.1), yb); g.stroke();
+    var ss = Math.max(10, w * 0.04);
+    drawStumps(g, w / 2, yb + ss * 0.9, ss, view.bowled, view.outT || 0);
+    // the bowler
+    drawBowler(g, w / 2, pitchY(h, 0) - h * 0.02 + h * 0.05 * (1 - view.bowlerP), Math.max(9, w * 0.034), view.bowlerP, view.arm);
+    // the ball on the pitch
+    if (view.ball) { var bp = ballPos(w, h, view.ball.b, view.ball.u); drawBall(g, bp.x, bp.y, bp.r, bp.base); }
+    // a ball that has been hit
+    if (view.hit) {
+      var hp = view.hit, fx = lerp(w / 2, bandX(w, hp.sector), hp.t), fy = lerp(yb - h * 0.04, h * (hp.far ? 0.03 : Y_OUT + 0.06), hp.t);
+      if (hp.loft) fy -= Math.sin(Math.PI * hp.t) * h * 0.14;
+      var hr = w * (0.026 - 0.012 * hp.t + (hp.loft ? 0.01 * Math.sin(Math.PI * hp.t) : 0));
+      drawBall(g, fx, fy, Math.max(3, hr));
+    }
+    var batX = w / 2 + halfPitch(w, 1) * 1.05 + w * 0.02;
+    drawBatter(g, batX, yb + ss * 0.5, Math.max(10, w * 0.038), view.swingT === undefined ? -1 : view.swingT, view.loft);
+  }
+
+  var wCss = 0, hCss = 0, dpr = 1;
+  function resize() {
+    var r = box.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    wCss = Math.floor(r.width); hCss = Math.floor(r.height);
+    var pw = Math.floor(wCss * dpr), ph = Math.floor(hCss * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    draw();
+  }
+
+  function viewOf() {
+    var now = performance.now(), b = E.ballOf(S), v = {
+      field: E.fieldOf(S), aim: (S.ph < 2 && !over) ? aim : -1, loft: loft, ball: null, hit: null, hot: -1, bowled: false, outT: 0,
+      bowlerP: Math.min(1, S.ph === 0 ? S.bt / E.RUN : 1), arm: 0, swingT: (now - swungAt) / 180, now: now
+    };
+    v.swingT = (now - swungAt) / 180; v.loft = S.ph === 2 && S.last && S.last.played ? S.last.loft : loft;
+    if (S.ph === 0) { v.arm = 0; }
+    if (S.ph === 1) {
+      var u = (S.bt - E.RUN) / b.flight;
+      v.arm = Math.min(1, (S.bt - E.RUN) * 6);
+      v.ball = { b: b, u: Math.min(1.3, u) };
+    } else if (S.ph === 2 && S.last) {
+      var L = S.last, t = Math.min(1, S.rt / 0.8);
+      v.arm = 1;
+      if (L.played && L.ch !== 'W') {
+        v.hit = { sector: L.sector, t: t, loft: L.loft, far: L.ch === '4' || L.ch === '6' };
+        if (L.ch === '6') v.hit.t = Math.min(1.25, S.rt / 0.55);
+        if (L.ch === 'C') v.hot = L.sector;
+      } else if (L.ch === 'W') { v.bowled = true; v.outT = S.rt; }
+      else { v.ball = { b: b, u: 1 + Math.min(0.2, S.rt * 0.35) }; }
+      if (L.ch === 'W') { v.ball = null; }
+    }
+    return v;
+  }
+
+  function bannerOf() {
+    var L = S.last;
+    if (!L || S.ph !== 2) return null;
+    var main, sub = null;
+    if (L.ch === 'W') main = C.t('crkBowled');
+    else if (L.ch === 'C') main = C.t('crkCaught');
+    else if (L.ch === '.') main = C.t('crkDot');
+    else main = C.num(L.runs);
+    if (L.ch === '4' || L.ch === '6') sub = C.t(L.ch === '6' ? 'crkSixes' : 'crkFours');
+    if (L.played && L.power === 3) sub = sub ? sub + ' · ' + C.t('crkSweet') : C.t('crkSweet');
+    else if (L.power < 3 && (L.off < -E.PERFECT)) sub = (sub ? sub + ' · ' : '') + C.t('crkEarly');
+    else if (L.power < 3 && L.off > E.PERFECT) sub = (sub ? sub + ' · ' : '') + C.t('crkLate');
+    return { main: main, sub: sub, big: L.ch === '4' || L.ch === '6', out: L.out };
+  }
+
+  function draw() {
+    if (!S || !wCss) return;
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    paintScene(g, wCss, hCss, viewOf(), performance.now());
+    var bn = bannerOf();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (bn) {
+      var fz = Math.round(Math.max(22, Math.min(wCss, hCss) * (bn.main.length > 3 ? 0.07 : 0.11)));
+      g.font = '800 ' + fz + 'px Vazirmatn, system-ui, sans-serif';
+      var tw = Math.min(wCss - 20, Math.max(g.measureText(bn.main).width, bn.sub ? 0 : 0) + 44), th = fz * (bn.sub ? 1.9 : 1.5);
+      g.fillStyle = bn.out ? '#B3261E' : (bn.big ? CO.accent : CO.surface); g.globalAlpha = 0.94;
+      C.rrect(g, (wCss - tw) / 2, hCss * 0.5 - th / 2, tw, th, Math.min(th / 2, 22)); g.fill(); g.globalAlpha = 1;
+      g.fillStyle = (bn.out || bn.big) ? '#FFFFFF' : CO.text;
+      g.fillText(bn.main, wCss / 2, hCss * 0.5 - (bn.sub ? fz * 0.28 : 0), wCss - 30);
+      if (bn.sub) { g.font = '600 ' + Math.round(fz * 0.4) + 'px Vazirmatn, system-ui, sans-serif'; g.fillText(bn.sub, wCss / 2, hCss * 0.5 + fz * 0.5, wCss - 30); }
+    }
+    if (!over && paused) {
+      var msg = (pauseMsg === 'start' ? C.t('crkTapStart') : C.t('crkTapGo'));
+      g.font = '700 ' + Math.round(Math.max(15, Math.min(wCss, hCss) * 0.05)) + 'px Vazirmatn, system-ui, sans-serif';
+      var pw = Math.min(wCss - 24, g.measureText(msg).width + 36), ph = Math.max(38, Math.min(wCss, hCss) * 0.1);
+      g.fillStyle = CO.surface; g.globalAlpha = 0.92;
+      C.rrect(g, (wCss - pw) / 2, hCss * 0.62 - ph / 2, pw, ph, ph / 2); g.fill();
+      g.globalAlpha = 1;
+      g.fillStyle = CO.text; g.fillText(msg, wCss / 2, hCss * 0.62, wCss - 40);
+    }
+  }
+
+  // The result card: the ground as it stood, drawn from the model so the player's own screen size does not matter.
+  function cardPaint(snap) {
+    var view = { field: snap.fields[0], aim: -1, loft: false, ball: null, hit: { sector: 3, t: 0.7, loft: true, far: true }, hot: -1, bowled: false, outT: 0, bowlerP: 1, arm: 1, swingT: 1 };
+    return function (g, w, h) {
+      var k = Math.min(w / 360, h / 580), sw = 360 * k, sh = 580 * k;
+      g.save();
+      g.translate((w - sw) / 2, (h - sh) / 2);
+      g.beginPath(); g.rect(0, 0, sw, sh); g.clip();
+      paintScene(g, sw, sh, view, 0);
+      g.restore();
+    };
+  }
+
+  /* ---------------------------------------------------------- the innings */
+
+  function buildSched(level, daily) {
+    if (daily) { var rnd = C.daily('cricket', dailyDate).rng; var lv = E.dailyLevel(rnd); return { level: lv, sched: E.schedule(lv, rnd) }; }
+    return { level: level, sched: E.schedule(level, E.levelRng(level)) };
+  }
+
+  function begin(level, daily, restoredSave) {
+    var b = buildSched(level, daily);
+    level = b.level;
+    sched = b.sched;
+    S = restoredSave ? E.restore(restoredSave, level, sched) : null;
+    var resumed = !!S;
+    if (!S) S = E.create(level, sched);
+    S.daily = daily || null;
+    duo = null;
+    if (!daily && prefs.mode === 'duo') {
+      var d = restoredSave && resumed && restoredSave.duo;
+      duo = d && (d.cur === 0 || d.cur === 1) && typeof d.r0 === 'number' ? { cur: d.cur, r0: d.r0 } : { cur: 0, r0: 0 };
+    }
+    startedAt = C.now() - (resumed && restoredSave.elapsed ? restoredSave.elapsed : 0);
+    acc = 0; over = false; paused = true; pauseMsg = resumed ? 'resume' : 'start';
+    down = null; loft = false; aim = 2; swungAt = -1e9; swung = null;
+    if (!daily) { prefs.last = level; ctx.store.set('prefs', prefs); }
+    afterLoad();
+    if (!resumed) save();
+  }
+
+  function afterLoad() {
+    badges.innerHTML = '';
+    if (S.daily) {
+      badges.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('crkDaily') + ' — ' + C.num(S.daily) })]));
+    }
+    badges.appendChild(el('span', { class: 'ch-badge', text: C.t('crkLevelN', { n: C.num(S.level + 1) }) }));
+    if (duo) badges.appendChild(el('span', { class: 'ch-badge ch-badge--accent', text: C.t('crkPlayerN', { n: C.num(duo.cur + 1) }) }));
+    var tgt = el('span', { class: 'ch-badge', text: C.t('crkTarget') + ' ' + C.num(S.p.target) });
+    tgt.hidden = !!duo;
+    badges.appendChild(tgt);
+    badges.appendChild(el('span', { class: 'ch-badge crk-b-wk' }));
+    badges.appendChild(el('span', { class: 'ch-badge crk-b-ov' }));
+    levelsBtn.hidden = !!S.daily;
+    hud();
+    draw();
+  }
+
+  function hud() {
+    ctx.setStat('score', S.runs);
+    var thr = E.starRuns(S.level);
+    for (var i = 0; i < 3; i++) starIcons[i].classList.toggle('crk-meter__star--off', S.runs < thr[i]);
+    meterLabel.textContent = duo ? C.t('score') + ' ' + C.num(S.runs) : C.num(thr[0]) + ' · ' + C.num(thr[1]) + ' · ' + C.num(thr[2]);
+    starsRow.hidden = !!duo;
+    var wk = badges.querySelector('.crk-b-wk'), ov = badges.querySelector('.crk-b-ov');
+    if (wk) wk.textContent = C.t('crkWickets') + ' ' + C.num(S.wkts) + '/' + C.num(E.WICKETS);
+    if (ov) ov.textContent = C.t('crkOver', { n: C.num(E.overOf(S)) }) + '/' + C.num(E.BALLS / 6);
+    // the six chips of the current over: one ball each
+    var from = Math.floor(Math.min(S.res.length, E.BALLS - 1) / 6) * 6;
+    if (S.res.length >= E.BALLS) from = E.BALLS - 6;
+    overRow.innerHTML = '';
+    for (var k = 0; k < 6; k++) {
+      var ch = S.res.charAt(from + k), cls = 'crk-chip';
+      if (ch === 'W' || ch === 'C') cls += ' crk-chip--out'; else if (ch === '4' || ch === '6') cls += ' crk-chip--big'; else if (ch) cls += ' crk-chip--run';
+      overRow.appendChild(el('span', { class: cls, text: ch === 'W' || ch === 'C' ? 'W' : (ch === '.' ? '·' : (ch ? C.num(+ch) : '')) }));
+    }
+  }
+
+  function onEvents(evs) {
+    var changed = false;
+    for (var i = 0; i < evs.length; i++) {
+      var e = evs[i];
+      if (e.type === 'runs') {
+        changed = true;
+        if (e.runs >= 4) { C.feedback('coin'); burstAtBat(['#FFFFFF', CO.accent, '#F6C21B']); } else C.audio.sfx('tap');
+      } else if (e.type === 'dot') { changed = true; C.audio.sfx('tap'); }
+      else if (e.type === 'out') { changed = true; C.audio.sfx('thud'); }
+    }
+    evs.length = 0;
+    if (changed) { hud(); save(); }
+  }
+
+  function burstAtBat(colors) {
+    if (C.ui.reduceMotion()) return;
+    var r = canvas.getBoundingClientRect();
+    C.ui.burst({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.6 }, { count: 10, speed: 200, size: 2.8, life: 520, colors: colors });
+  }
+
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    var dt = (now - lastT) / 1000;
+    lastT = now;
+    if (!S) return;
+    // any dialog, the help or the level list, holds the innings; otherwise a ball would arrive behind it
+    if (!over && !paused && document.querySelector('.ch-scrim')) setPaused(true);
+    if (!over && !paused) {
+      acc = E.advance(S, acc, dt);
+      onEvents(S.events);
+      if (S.done) endInnings();
+    } else acc = 0;
+    draw();
+  }
+
+  function setPaused(v) {
+    if (!S || over) return;
+    paused = !!v;
+    if (paused) { pauseMsg = (S.idx > 0 || S.bt > 0) ? 'resume' : 'start'; down = null; S.hold = false; save(); }
+    draw();
+  }
+
+  /* ---------------------------------------------------------- input */
+
+  function sectorAt(clientX) {
+    var r = canvas.getBoundingClientRect();
+    if (!r.width) return aim;
+    return C.clamp(Math.floor((clientX - r.left) / r.width * E.SECTORS), 0, E.SECTORS - 1);
+  }
+  function playShot(tb) {
+    var r = E.swing(S, aim, loft, tb);
+    if (r) { swungAt = performance.now(); swung = { loft: loft }; C.audio.sfx(r.power >= 2 ? 'tap' : 'pop'); }
+    return r;
+  }
+  ctx.main.addEventListener('pointerdown', function (ev) {
+    if (!S || over || document.querySelector('.ch-scrim')) return;
+    if (ev.target && ev.target.closest && ev.target.closest('button, a, input')) return;
+    if (paused) { setPaused(false); lastT = performance.now(); return; }
+    if (S.ph !== 1) { down = null; return; }
+    // the ball's own clock when the finger lands is the time of the shot, whenever it lifts
+    var late = Math.max(0, Math.min(0.05, (ev.timeStamp - lastT) / 1000));
+    aim = sectorAt(ev.clientX); loft = false;
+    down = { id: ev.pointerId, tb: S.bt + acc + late, y0: ev.clientY };
+    S.hold = true;
+    draw();
+  });
+  window.addEventListener('pointermove', function (ev) {
+    if (!down || ev.pointerId !== down.id || !S || over || paused) return;
+    aim = sectorAt(ev.clientX);
+    if (down.y0 - ev.clientY > 18) loft = true;
+  });
+  function release(ev, cancelled) {
+    if (!down || ev.pointerId !== down.id) return;
+    var d = down; down = null;
+    if (!S || over || paused) return;
+    S.hold = false;
+    if (!cancelled) { aim = sectorAt(ev.clientX); if (d.y0 - ev.clientY > 18) loft = true; playShot(d.tb); }
+  }
+  window.addEventListener('pointerup', function (ev) { release(ev, false); });
+  window.addEventListener('pointercancel', function (ev) { release(ev, true); });
+
+  window.addEventListener('keydown', function (e) {
+    if (!S || over || document.querySelector('.ch-scrim')) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
+    if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    var k = e.key;
+    // the ground is never mirrored, so the arrows are not reversed in a right-to-left language
+    if (k === 'ArrowLeft' || C.keyIs(e, 'a')) { aim = Math.max(0, aim - 1); e.preventDefault(); draw(); return; }
+    if (k === 'ArrowRight' || C.keyIs(e, 'd')) { aim = Math.min(E.SECTORS - 1, aim + 1); e.preventDefault(); draw(); return; }
+    if (k === 'ArrowUp' || C.keyIs(e, 'w')) { loft = true; e.preventDefault(); draw(); return; }
+    if (k === 'ArrowDown' || C.keyIs(e, 's')) { loft = false; e.preventDefault(); draw(); return; }
+    if (k === ' ' || k === 'Enter') {
+      e.preventDefault();
+      if (paused) { setPaused(false); lastT = performance.now(); return; }
+      if (S.ph === 1) playShot(S.bt + acc);
+      return;
+    }
+    if (C.keyIs(e, 'p')) { setPaused(!paused); lastT = performance.now(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'l') && !S.daily) { showLevels(); e.preventDefault(); }
+  });
+
+  /* ---------------------------------------------------------- the end */
+
+  function endInnings() {
+    if (over) return;
+    if (duo && duo.cur === 0) {
+      // the first player is done: the same balls go to the second
+      var r0 = S.runs, lvl0 = S.level;
+      duo.r0 = r0; duo.cur = 1;
+      S = E.create(lvl0, sched); S.daily = null;
+      acc = 0; paused = true; pauseMsg = 'start'; down = null; loft = false; aim = 2;
+      afterLoad();
+      save();
+      C.ui.modal({ title: C.t('crkPlayerN', { n: C.num(1) }) + ': ' + C.num(r0), body: [el('p', { text: C.t('crkPass', { n: C.num(2) }) })], actions: [{ label: C.t('play'), kind: 'primary' }] });
+      return;
+    }
+    over = true;
+    draw();
+    var snap = S, lvl = snap.level;
+    if (duo) { finishDuo(snap); return; }
+    var st = E.starsFor(lvl, snap.runs), won = st >= 1, last = lvl === NLEV - 1;
+    var coins = won ? 2 + Math.round(lvl / 2) + st : 1;
+    var points = won ? 12 + lvl * 2 + st * 5 : 3;
+    var wasAll = E.allCleared(prog);
+    if (snap.daily) {
+      coins += 8; points += 25;
+      var firstDaily = C.stats.daily('cricket', snap.daily, { label: C.num(snap.runs) + ' · ' + C.num(st) + '★', win: won });
+      if (!firstDaily) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
+    } else if (won) {
+      prog = E.progress(prog, lvl, st);
+      ctx.store.set('progress', prog);
+    }
+    if (won) {
+      C.achievements.unlock('crk-win');
+      if (st === 3) C.achievements.unlock('crk-stars3');
+      if (snap.sixes >= 3) C.achievements.unlock('crk-sixes');
+      if (!snap.daily && !wasAll && E.allCleared(prog)) C.achievements.unlock('crk-journey');
+    }
+    C.stats.best('cricket', 'runs' + lvl, snap.runs, false);
+    ctx.clearSave();
+    var nextIdx = (won && !last && !snap.daily) ? lvl + 1 : null;
+    var fullJourney = won && last && !snap.daily && E.allCleared(prog);
+    ctx.finish({
+      won: won,
+      title: fullJourney ? C.t('crkAll') : (won ? C.t('crkWon') : C.t('crkShort')),
+      stars: won ? st : null,
+      note: nextIdx !== null ? C.t('crkNextUp', { n: C.num(nextIdx + 1) }) : null,
+      timeMs: C.now() - startedAt, coins: coins, points: points,
+      lines: [
+        { label: C.t('crkLevel'), value: C.num(lvl + 1) + '/' + C.num(NLEV) },
+        { label: C.t('score'), value: C.num(snap.runs) + '/' + C.num(snap.p.target) },
+        { label: C.t('crkWickets'), value: C.num(snap.wkts) + '/' + C.num(E.WICKETS) },
+        { label: C.t('crkSixes'), value: C.num(snap.sixes) },
+        { label: C.t('crkFours'), value: C.num(snap.fours) },
+        { label: C.t('crkBest'), value: C.num(snap.best) }
+      ],
+      shareText: C.shareHead(snap.daily) + '\n' + C.t('crkLevelN', { n: C.num(lvl + 1) }) + ' · ' + C.t('score') + ' ' + C.num(snap.runs) + '/' + C.num(snap.p.target),
+      paint: cardPaint(snap),
+      againLabel: nextIdx !== null ? C.t('crkNext') : null,
+      onAgain: function () { begin(nextIdx !== null ? nextIdx : lvl, snap.daily, null); }
+    });
+  }
+
+  function finishDuo(snap) {
+    var r0 = duo.r0, r1 = snap.runs, lvl = snap.level;
+    var tie = r0 === r1, w = r0 > r1 ? 1 : 2;
+    ctx.clearSave();
+    ctx.finish({
+      won: true,
+      title: tie ? C.t('crkTie') : C.t('crkWinner', { n: C.num(w) }),
+      stars: null, note: null,
+      timeMs: C.now() - startedAt, coins: 0, points: 0,
+      lines: [
+        { label: C.t('crkPlayerN', { n: C.num(1) }), value: C.num(r0) },
+        { label: C.t('crkPlayerN', { n: C.num(2) }), value: C.num(r1) }
+      ],
+      shareText: C.shareHead(null) + '\n' + C.t('crkLevelN', { n: C.num(lvl + 1) }) + ' · ' + C.num(r0) + ' – ' + C.num(r1),
+      paint: cardPaint(snap),
+      againLabel: null,
+      onAgain: function () { begin(lvl, null, null); }
+    });
+  }
+
+  /* ---------------------------------------------------------- saving */
+
+  ctx.autosave(function () {
+    // an innings that has not started has nothing to come back to; the last level is in prefs
+    if (!S || over || S.done || S.res.length === 0 && !(duo && duo.cur === 1)) return { inProgress: false };
+    var s = E.serialize(S);
+    s.daily = S.daily; s.elapsed = C.now() - startedAt;
+    if (duo) s.duo = { cur: duo.cur, r0: duo.r0 };
+    return s;
+  });
+  function save() { ctx.save(); }
+
+  /* ---------------------------------------------------------- levels and settings */
+
+  function showLevels() {
+    if (!S || S.daily) return;
+    setPaused(true);
+    var grid = el('div', { class: 'crk-levels' }), m = null, open = E.unlocked(prog);
+    for (var i = 0; i < NLEV; i++) {
+      (function (idx) {
+        var locked = idx > open, best = prog.best[idx];
+        var kids = [el('b', { text: C.num(idx + 1) })];
+        if (locked) kids.push(C.icon('lock', 14));
+        else if (best) {
+          var sr = el('span', { class: 'crk-lv__stars' });
+          for (var s = 1; s <= 3; s++) {
+            var ic2 = C.icon('star', 11);
+            if (s <= best) ic2.setAttribute('fill', 'currentColor'); else ic2.style.opacity = '.4';
+            sr.appendChild(ic2);
+          }
+          kids.push(sr);
+        }
+        var b = el('button', {
+          class: 'crk-lv' + (idx === S.level ? ' crk-lv--on' : '') + (best ? ' crk-lv--done' : ''),
+          type: 'button', disabled: locked,
+          'aria-label': C.t('crkLevelN', { n: C.num(idx + 1) }) + (locked ? ' — ' + C.t('crkLocked') : '')
+        }, kids);
+        b.addEventListener('click', function () { if (m) m.close(); pick(idx); });
+        grid.appendChild(b);
+      })(i);
+    }
+    m = C.ui.modal({ title: C.t('crkChoose'), body: [grid], actions: [{ label: C.t('cancel') }] });
+  }
+
+  function pick(idx) {
+    if (S && !over && S.res.length > 0) {
+      C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { begin(idx, null, null); } });
+      return;
+    }
+    begin(idx, null, null);
+  }
+
+  function row(label, node) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: label }), node]); }
+  function showSettings() {
+    setPaused(true);
+    var mode = C.ui.segmented([{ value: 'solo', label: C.t('crkSolo') }, { value: 'duo', label: C.t('crkDuo') }], prefs.mode, function (v) {
+      if (v === prefs.mode) return;
+      prefs.mode = v; ctx.store.set('prefs', prefs);
+      // a new mode is a new innings: the old one cannot be finished by a different number of players
+      if (!S.daily) begin(S.level, null, null);
+    });
+    mode.classList.add('ch-seg--wrap');
+    C.ui.modal({
+      title: C.t('settings'), closeButton: true,
+      body: [el('div', { class: 'ch-list' }, [row(C.t('crkMode'), mode)])],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  /* ---------------------------------------------------------- help */
+
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    setPaused(true);
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('crkTut1') }),
+        el('p', { class: 'ch-dim', text: C.t('crkTut2') }),
+        el('p', { class: 'ch-dim', text: C.t('crkTut3') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kb('Space', C.t('crkKeyHit')),
+          kb('← →', C.t('crkKeyAim')),
+          kb('↑ ↓', C.t('crkKeyLoft')),
+          kb('P', C.t('crkKeyPause')),
+          kb('L', C.t('crkKeyLevels'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+
+  function ballArt(x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="8" fill="#C62828" stroke="#fff" stroke-opacity=".8" stroke-width="1.5"/>'; }
+  var BAT_ART = '<g transform="rotate(-25 130 96)"><rect x="126" y="52" width="9" height="46" rx="3" fill="#D9B26D"/><rect x="128.5" y="40" width="4" height="14" rx="2" fill="#8A5E32"/></g>';
+  var BAND_ART = '<g opacity=".9"><rect x="14" y="14" width="34" height="46" fill="#8DBE6A"/><rect x="48" y="14" width="34" height="46" fill="#82B45F"/><rect x="82" y="14" width="34" height="46" fill="#8DBE6A"/><rect x="116" y="14" width="34" height="46" fill="#82B45F"/><rect x="150" y="14" width="34" height="46" fill="#8DBE6A"/></g>';
+  var TUT = [
+    { title: C.t('crkTut1T'), text: C.t('crkTut1'),
+      art: '<svg viewBox="0 0 200 110" width="100%" direction="ltr"><path d="M92 8h16l16 90H76z" fill="#D9C48F"/><path d="M70 98h60" stroke="var(--c-text-faint)" stroke-width="3"/>' + ballArt(100, 70) + BAT_ART + '</svg>' },
+    { title: C.t('crkTut2T'), text: C.t('crkTut2'),
+      art: '<svg viewBox="0 0 200 110" width="100%" direction="ltr">' + BAND_ART + '<rect x="82" y="14" width="34" height="46" fill="#fff" opacity=".3"/><circle cx="31" cy="30" r="6" fill="#26364A"/><circle cx="99" cy="30" r="0" fill="none"/><circle cx="133" cy="44" r="6" fill="#26364A"/><path d="M99 98V54" stroke="var(--game)" stroke-width="3" stroke-linecap="round" fill="none"/><path d="M92 62l7-9 7 9" stroke="var(--game)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>' },
+    { title: C.t('crkTut3T'), text: C.t('crkTut3'),
+      art: '<svg viewBox="0 0 200 110" width="100%" direction="ltr"><g fill="var(--c-gold)"><path d="M50 30l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z"/><path d="M100 30l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z"/></g>' +
+        '<path d="M150 30l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z" fill="var(--c-gold)" opacity=".3"/>' + ballArt(100, 92) + '</svg>' }
+  ];
+
+  /* ---------------------------------------------------------- lifecycle */
+
+  // hiding the app holds the innings; coming back waits for the player's own tap
+  C.onPause(function () {
+    if (S && !over) { paused = true; pauseMsg = (S.idx > 0 || S.bt > 0) ? 'resume' : 'start'; S.hold = false; }
+    down = null;
+    if (raf) { cancelAnimationFrame(raf); raf = null; }
+  });
+  C.onResume(function () {
+    if (!raf) { lastT = performance.now(); acc = 0; raf = requestAnimationFrame(loop); }
+  });
+
+  /* ---------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (dailyDate) {
+    var dayLevel = buildSched(0, dailyDate).level;
+    begin(dayLevel, dailyDate, saved && saved.daily === dailyDate ? saved : null);
+    if (C.stats.dailyDone('cricket', dailyDate)) {
+      var rec = C.stats.dailyOf(dailyDate).cricket;
+      C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec.label });
+    }
+  } else {
+    var first = C.clamp(prefs.last | 0, 0, E.unlocked(prog));
+    var level0 = saved && typeof saved.level === 'number' && !saved.daily ? saved.level : first;
+    begin(level0, null, saved && !saved.daily ? saved : null);
+  }
+  ctx.tutorialIfNew(TUT);
+
+  if (window.ResizeObserver) new ResizeObserver(function () { resize(); }).observe(box);
+  else window.addEventListener('resize', resize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { resize(); });
+  resize();
+  setTimeout(resize, 30);
+  lastT = performance.now();
+  raf = requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
