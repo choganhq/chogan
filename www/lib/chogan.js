@@ -2244,9 +2244,31 @@
         if (done) return;
         done = true;
         voice.released = true;
+        // #1745: with the pedal down a lifted key is not damped: the note goes on along its own
+        // decay (the longer tail) until the pedal comes up. It is already 'released', so the voice
+        // limit above still drops it before a key that is still down.
+        if (pianoPedalOn) {
+          pianoPedalHeld = pianoPedalHeld.filter(function (x) { return x.v.live(); });
+          pianoPedalHeld.push({ v: voice, tau: PIANO_RELEASE[name][0], after: PIANO_RELEASE[name][1] });
+          return;
+        }
         voice.cut(PIANO_RELEASE[name][0], PIANO_RELEASE[name][1]);
       }
     };
+  };
+  // #1745: the sustain pedal. Down: notes whose key is lifted keep ringing. Up: they are released
+  // the way a lifted key releases them. Off by default; it never touches a note whose key is still down.
+  var pianoPedalOn = false, pianoPedalHeld = [];
+  audioApi.pianoPedal = function (on) {
+    on = !!on;
+    if (on === pianoPedalOn) return on;
+    pianoPedalOn = on;
+    if (!on) {
+      var held = pianoPedalHeld;
+      pianoPedalHeld = [];
+      held.forEach(function (x) { x.v.cut(x.tau, x.after); });
+    }
+    return on;
   };
   /* ==== PIANO VOICE END ==== */
 

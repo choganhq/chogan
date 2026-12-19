@@ -68,7 +68,7 @@ module.exports = function (T) {
 
     // the page
     ok(/prefs\.fx = E\.fxPref\(prefs\.fx\)/.test(html) && /function savePrefs\(\) \{ ctx\.store\.set\('prefs', prefs\); \}/.test(html) && /prefs\.fx\[id\] = !prefs\.fx\[id\]; savePrefs\(\); applyFx\(\)/.test(html) && /C\.audio\.pianoFx\(prefs\.fx\)/.test(html), 'the choice is cleaned on load, saved in the page prefs and handed to the sound');
-    ok(/instBtn, modeBtn, fxBtn, recBtn/.test(html) && /fxBtn\.addEventListener\('click', showEffects\)/.test(html) && /closeButton: true/.test(html.slice(html.indexOf('function showEffects'))) && /aria-pressed/.test(html.slice(html.indexOf('function showEffects'))), 'the top bar has the FX button; the picker has three toggles and closes with Escape or ×');
+    ok(/instBtn, modeBtn, pedalBtn, fxBtn, recBtn/.test(html) && /fxBtn\.addEventListener\('click', showEffects\)/.test(html) && /closeButton: true/.test(html.slice(html.indexOf('function showEffects'))) && /aria-pressed/.test(html.slice(html.indexOf('function showEffects'))), 'the top bar has the FX button; the picker has three toggles and closes with Escape or ×');
     const icons = html.slice(html.indexOf('var FX_ICONS'), html.indexOf('function fxIcon'));
     ok(icons.length > 150 && ['fx', 'reverb', 'echo', 'chorus'].every((id) => new RegExp('\\n    ' + id + ": '<").test(icons)) && !/https?:/.test(icons), 'the button and each effect have an inline icon');
     const blockOf = (l) => { const m = html.match(new RegExp('\\n      ' + l + ': \\{([\\s\\S]*?)\\n      \\}')); return m ? m[1] : ''; };
