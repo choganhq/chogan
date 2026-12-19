@@ -2052,18 +2052,87 @@
   // or a held bass note went silent under a fast run.
   var PIANO_VOICES = 10;
   var pianoRinging = [];
-  var pianoWave = null, pianoWaveOf = null;
-  function pianoTimbre() {
-    if (pianoWave && pianoWaveOf === AC) return pianoWave;
-    // sine amplitudes of harmonics 1-5: the old triangle, plus its 2nd at 0.6 and 3rd at
+  // #1743: six instruments. Each is one periodic wave (its partials) plus an envelope, so a
+  // note is still one oscillator and the voice limit above is unchanged. Loudness is matched
+  // to the acoustic voice by 'level' (the strike, as the envelope peak times the sum of the
+  // wave's partials); a held organ or synth is judged louder than its number, so those sit lower.
+  // 'sustain' notes hold until the key lifts (up to 8 s, then fade) instead of decaying.
+  // The wave can only carry harmonics, so the music box's bell is harmonic 3 and 6 rather than
+  // a true inharmonic overtone, and the Rhodes' bell partial cannot fade faster than the body.
+  var PIANO_WAVES = {
+    acoustic: [0, 0.81, 0.6, 0.21, 0, 0.032],
+    bright: [0, 0.6, 0.7, 0.45, 0.3, 0.18, 0.1, 0.06],
+    rhodes: [0, 1, 0.1, 0, 0.22, 0, 0, 0.05],
+    synth: [0, 1, 0.5, 0.33, 0.25, 0.18, 0.12, 0.08, 0.05],
+    musicbox: [0, 1, 0, 0.3, 0, 0, 0.18, 0, 0, 0.05],
+    organ: [0, 0.8, 0.55, 0.4, 0.25, 0, 0.15, 0, 0.1]
+  };
+  var PIANO_LEVEL = { bright: 0.85, rhodes: 0.8, synth: 0.62, musicbox: 0.8, organ: 0.6 };
+  // [tau, after] of a release by lifting the key; acoustic keeps the #1114 values
+  var PIANO_RELEASE = { acoustic: [0.06, 0.4], bright: [0.05, 0.35], rhodes: [0.08, 0.45], synth: [0.07, 0.3], musicbox: [0.05, 0.3], organ: [0.025, 0.15] };
+  var pianoWaves = {}, pianoWavesOf = null;
+  function pianoTimbre(name) {
+    if (pianoWavesOf !== AC) { pianoWaves = {}; pianoWavesOf = AC; }
+    if (pianoWaves[name]) return pianoWaves[name];
+    // acoustic: sine amplitudes of harmonics 1-5: the old triangle, plus its 2nd at 0.6 and 3rd at
     // 0.3 (strong upper partials, as a phone speaker hardly plays the low fundamentals)
-    var imag = new Float32Array([0, 0.81, 0.6, 0.21, 0, 0.032]);
-    pianoWave = AC.createPeriodicWave(new Float32Array(imag.length), imag, { disableNormalization: true });
-    pianoWaveOf = AC;
-    return pianoWave;
+    var imag = new Float32Array(PIANO_WAVES[name]);
+    pianoWaves[name] = AC.createPeriodicWave(new Float32Array(imag.length), imag, { disableNormalization: true });
+    return pianoWaves[name];
   }
-  audioApi.piano = function (freq) {
+  function pianoLife(name, freq) {
+    var life = Math.max(1.2, Math.min(4.5, 4.5 - Math.log(freq / 130) * 1.4));
+    if (name === 'bright') return Math.max(1, life * 0.75);
+    if (name === 'rhodes') return Math.max(1.5, life * 0.9);
+    if (name === 'musicbox') return Math.max(0.9, Math.min(2.2, life * 0.45));
+    if (name === 'synth' || name === 'organ') return 8;
+    return life;
+  }
+  // the envelope of one note on 'env', from t0, for a note of 'life' seconds
+  function pianoEnvelope(name, env, t0, life) {
+    var g = env.gain, peak = 0.5, sum = 0, w = PIANO_WAVES[name], i;
+    if (name !== 'acoustic') {
+      for (i = 0; i < w.length; i++) sum += w[i];
+      peak = PIANO_LEVEL[name] / sum;
+    }
+    g.setValueAtTime(0.0001, t0);
+    if (name === 'bright') {
+      g.exponentialRampToValueAtTime(peak, t0 + 0.004);
+      g.exponentialRampToValueAtTime(peak * 0.5, t0 + 0.25);
+      g.exponentialRampToValueAtTime(peak * 0.25, t0 + life * 0.6);
+      g.exponentialRampToValueAtTime(peak * 0.08, t0 + life);
+    } else if (name === 'rhodes') {
+      g.exponentialRampToValueAtTime(peak, t0 + 0.02);
+      g.exponentialRampToValueAtTime(peak * 0.55, t0 + 0.6);
+      g.exponentialRampToValueAtTime(peak * 0.28, t0 + life * 0.6);
+      g.exponentialRampToValueAtTime(peak * 0.1, t0 + life);
+    } else if (name === 'musicbox') {
+      g.exponentialRampToValueAtTime(peak, t0 + 0.003);
+      g.exponentialRampToValueAtTime(peak * 0.25, t0 + 0.35);
+      g.exponentialRampToValueAtTime(peak * 0.1, t0 + life * 0.6);
+      g.exponentialRampToValueAtTime(peak * 0.04, t0 + life);
+    } else if (name === 'synth') {
+      g.exponentialRampToValueAtTime(peak, t0 + 0.09);
+      g.exponentialRampToValueAtTime(peak * 0.8, t0 + 0.4);
+      g.exponentialRampToValueAtTime(peak * 0.8, t0 + life);
+    } else if (name === 'organ') {
+      g.exponentialRampToValueAtTime(peak, t0 + 0.015);
+      g.exponentialRampToValueAtTime(peak * 0.95, t0 + life);
+    } else {
+      g.exponentialRampToValueAtTime(peak, t0 + 0.006);
+      g.exponentialRampToValueAtTime(peak * 0.6, t0 + 0.3);
+      // #1114: the old tail held a fifth of the strike for seconds and then dropped to silence in
+      // 0.3 s, which a held note heard as "lower, then it just stops". Each stage now keeps
+      // falling and the last one is a slow fade, so no stretch is flat and no step is a cliff.
+      g.exponentialRampToValueAtTime(peak * 0.3, t0 + life * 0.6);
+      g.exponentialRampToValueAtTime(peak * 0.1, t0 + life);
+    }
+    g.exponentialRampToValueAtTime(0.0001, t0 + life + 0.8);
+  }
+  var PIANO_NAMES = ['acoustic', 'bright', 'rhodes', 'synth', 'musicbox', 'organ'];
+  audioApi.piano = function (freq, instrument) {
     if (!state.settings.sfx || !(freq > 0)) return null;
+    var name = PIANO_NAMES.indexOf(instrument) >= 0 ? instrument : 'acoustic';
     // The first key is pressed before the document's unlock listener has run (the canvas
     // sees the pointerdown first), so that note was silent. Every call comes from a key
     // press, which is a user gesture, so the context may be made right here.
@@ -2072,26 +2141,17 @@
     if (AC.state === 'suspended') AC.resume();
     var t0 = now();
     // a struck string: loud at once, then fading even while held; high notes fade sooner
-    var life = Math.max(1.2, Math.min(4.5, 4.5 - Math.log(freq / 130) * 1.4));
+    var life = pianoLife(name, freq);
     // #1019: the first voice struck at 0.2 and sank to a whisper by the time a held key was
     // a second old, so a Nokia X20 needed full volume to hear it. It now strikes harder and
     // fades to a fifth of the strike over the note's life, and only then to silence.
-    var peak = 0.5;
     var env = AC.createGain(), rel = AC.createGain();
-    env.gain.setValueAtTime(0.0001, t0);
-    env.gain.exponentialRampToValueAtTime(peak, t0 + 0.006);
-    env.gain.exponentialRampToValueAtTime(peak * 0.6, t0 + 0.3);
-    // #1114: the old tail held a fifth of the strike for seconds and then dropped to silence in
-    // 0.3 s, which a held note heard as "lower, then it just stops". Each stage now keeps
-    // falling and the last one is a slow fade, so no stretch is flat and no step is a cliff.
-    env.gain.exponentialRampToValueAtTime(peak * 0.3, t0 + life * 0.6);
-    env.gain.exponentialRampToValueAtTime(peak * 0.1, t0 + life);
-    env.gain.exponentialRampToValueAtTime(0.0001, t0 + life + 0.8);
+    pianoEnvelope(name, env, t0, life);
     // the release lives on its own gain so lifting a key never has to read back where the
     // decay had got to, which an AudioParam cannot report reliably
     rel.gain.setValueAtTime(1, t0);
     var osc = AC.createOscillator();
-    osc.setPeriodicWave(pianoTimbre());
+    osc.setPeriodicWave(pianoTimbre(name));
     osc.frequency.setValueAtTime(freq, t0);
     osc.start(t0);
     osc.stop(t0 + life + 0.85);
@@ -2124,7 +2184,7 @@
         if (done) return;
         done = true;
         voice.released = true;
-        voice.cut(0.06, 0.4);
+        voice.cut(PIANO_RELEASE[name][0], PIANO_RELEASE[name][1]);
       }
     };
   };
