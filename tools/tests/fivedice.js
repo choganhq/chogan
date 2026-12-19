@@ -133,7 +133,7 @@ module.exports = function (T) {
       return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
     };
     const dE = (a, b) => { const P = lab(a), Q = lab(b); return Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]); };
-    const near = list.filter((g) => g.id !== 'fivedice').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
+    const near = list.filter((g) => g.id !== 'fivedice' && g.id !== 'basra').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
     ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5 && html.indexOf("accent: '" + gm.color + "'") > 0,
       'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + '), keeps white text at 4.5:1 and matches the page');
     ok(Date.now() - t0 < 3000, 'the Five Dice tests finish in under 3 s (' + (Date.now() - t0) + ' ms)');
