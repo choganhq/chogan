@@ -2043,8 +2043,68 @@
     pianoBus.release.setValueAtTime(0.25, 0);
     pianoBus.connect(sfxBus);
     pianoBusOf = AC;
+    pianoFxSync();
     return pianoBus;
   }
+  // #1746: reverb, echo and chorus, off by default. Each is a wet-only send taken from the bus
+  // after the compressor, so the dry path (bus to sfxBus) is the one it always was. A switched-off
+  // effect is disconnected from the bus, not muted, and its nodes are built only the first time
+  // it is switched on: with all three off the graph is exactly the old one. Three effects in
+  // all, never one node per note, so fast playing costs nothing more (#1159).
+  var pianoFxWant = { reverb: false, echo: false, chorus: false };
+  var pianoFx = null, pianoFxOf = null;
+  function pianoFxBuild(name) {
+    var send = AC.createGain(), wet = AC.createGain(), n;
+    if (name === 'reverb') {
+      // a generated impulse response: noise fading out over 1.4 s, a different one per ear
+      var rate = AC.sampleRate || 44100, len = Math.floor(rate * 1.4), buf = AC.createBuffer(2, len, rate), ch, i, d;
+      for (ch = 0; ch < 2; ch++) {
+        d = buf.getChannelData(ch);
+        for (i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
+      }
+      n = AC.createConvolver();
+      n.buffer = buf;
+      wet.gain.setValueAtTime(0.5, 0);
+      send.connect(n); n.connect(wet);
+    } else if (name === 'echo') {
+      n = AC.createDelay(1);
+      n.delayTime.setValueAtTime(0.3, 0);
+      var fb = AC.createGain();
+      fb.gain.setValueAtTime(0.35, 0);
+      wet.gain.setValueAtTime(0.45, 0);
+      send.connect(n); n.connect(fb); fb.connect(n); n.connect(wet);
+    } else {
+      // a short delay swept slowly by a low oscillator: the copy drifts in pitch against the dry note
+      n = AC.createDelay(0.1);
+      n.delayTime.setValueAtTime(0.025, 0);
+      var lfo = AC.createOscillator(), depth = AC.createGain();
+      lfo.frequency.setValueAtTime(0.7, 0);
+      depth.gain.setValueAtTime(0.004, 0);
+      lfo.connect(depth); depth.connect(n.delayTime);
+      lfo.start(0);
+      wet.gain.setValueAtTime(0.6, 0);
+      send.connect(n); n.connect(wet);
+    }
+    wet.connect(sfxBus);
+    return { send: send, on: false };
+  }
+  function pianoFxSync() {
+    if (!AC || pianoBusOf !== AC) return;
+    if (pianoFxOf !== AC) { pianoFx = {}; pianoFxOf = AC; }
+    Object.keys(pianoFxWant).forEach(function (name) {
+      var want = pianoFxWant[name] === true;
+      if (want && !pianoFx[name]) pianoFx[name] = pianoFxBuild(name);
+      var fx = pianoFx[name];
+      if (!fx || fx.on === want) return;
+      if (want) pianoBus.connect(fx.send); else pianoBus.disconnect(fx.send);
+      fx.on = want;
+    });
+  }
+  audioApi.pianoFx = function (o) {
+    o = o || {};
+    Object.keys(pianoFxWant).forEach(function (k) { pianoFxWant[k] = o[k] === true; });
+    pianoFxSync();
+  };
   // #1159: on Android, fast playing crackled and cut out. Each note ran three oscillators,
   // three gains and its own filter, and held notes piled up past a hundred oscillators. A
   // note is now one oscillator whose wave carries the partials, and only a few ring. Ten,
@@ -2070,6 +2130,7 @@
   var PIANO_LEVEL = { bright: 0.85, rhodes: 0.8, synth: 0.62, musicbox: 0.8, organ: 0.6 };
   // [tau, after] of a release by lifting the key; acoustic keeps the #1114 values
   var PIANO_RELEASE = { acoustic: [0.06, 0.4], bright: [0.05, 0.35], rhodes: [0.08, 0.45], synth: [0.07, 0.3], musicbox: [0.05, 0.3], organ: [0.025, 0.15] };
+  var PIANO_PEDAL_FADE = 1.3; // time constant (s) of a note lifted under the pedal: a few seconds to a whisper
   var pianoWaves = {}, pianoWavesOf = null;
   function pianoTimbre(name) {
     if (pianoWavesOf !== AC) { pianoWaves = {}; pianoWavesOf = AC; }
@@ -2169,8 +2230,19 @@
           osc.stop(ends);
         } catch (e) { /* a note that already ended has nothing to release */ }
       },
+      // #1745: lifted under the pedal, the note sinks over a few seconds instead of ringing on at full strength
+      fade: function (tau) {
+        try { rel.gain.setTargetAtTime(0.0001, now(), tau); } catch (e) { /* ended already */ }
+      },
       live: function () { return ends > now(); }
     };
+    // #1745: striking a key whose earlier note the pedal is still holding restarts that note: the
+    // old voice is damped quickly, or it kept ringing underneath the new one until the pedal came up
+    pianoPedalHeld = pianoPedalHeld.filter(function (x) {
+      if (x.freq !== freq || !x.v.live()) return x.v.live();
+      x.v.cut(0.015, 0.1);
+      return false;
+    });
     pianoRinging = pianoRinging.filter(function (x) { return x.live(); });
     pianoRinging.push(voice);
     while (pianoRinging.length > PIANO_VOICES) {
@@ -2184,9 +2256,32 @@
         if (done) return;
         done = true;
         voice.released = true;
+        // #1745: with the pedal down a lifted key is not damped: the note goes on along its own
+        // decay (the longer tail) until the pedal comes up. It is already 'released', so the voice
+        // limit above still drops it before a key that is still down.
+        if (pianoPedalOn) {
+          pianoPedalHeld = pianoPedalHeld.filter(function (x) { return x.v.live(); });
+          voice.fade(PIANO_PEDAL_FADE);
+          pianoPedalHeld.push({ v: voice, freq: freq, tau: PIANO_RELEASE[name][0], after: PIANO_RELEASE[name][1] });
+          return;
+        }
         voice.cut(PIANO_RELEASE[name][0], PIANO_RELEASE[name][1]);
       }
     };
+  };
+  // #1745: the sustain pedal. Down: notes whose key is lifted keep ringing. Up: they are released
+  // the way a lifted key releases them. Off by default; it never touches a note whose key is still down.
+  var pianoPedalOn = false, pianoPedalHeld = [];
+  audioApi.pianoPedal = function (on) {
+    on = !!on;
+    if (on === pianoPedalOn) return on;
+    pianoPedalOn = on;
+    if (!on) {
+      var held = pianoPedalHeld;
+      pianoPedalHeld = [];
+      held.forEach(function (x) { x.v.cut(x.tau, x.after); });
+    }
+    return on;
   };
   /* ==== PIANO VOICE END ==== */
 
@@ -2388,6 +2483,14 @@
     { id: 'egg-stars3', icon: 'star' },
     { id: 'egg-gold', icon: 'gem' },
     { id: 'egg-journey', icon: 'crown' },
+    { id: 'crk-win', icon: 'medal' },
+    { id: 'crk-stars3', icon: 'star' },
+    { id: 'crk-sixes', icon: 'flame' },
+    { id: 'crk-journey', icon: 'crown' },
+    { id: 'mgf-win', icon: 'medal' },
+    { id: 'mgf-ace', icon: 'flag' },
+    { id: 'mgf-stars3', icon: 'trophy' },
+    { id: 'mgf-daily', icon: 'calendar' },
     { id: 'sl-win', icon: 'medal' },
     { id: 'sl-ladder', icon: 'star' },
     { id: 'sl-snake', icon: 'flame' },
@@ -2788,7 +2891,7 @@
     tw: 'towerup', dom: 'dominoes', ws: 'watersort', fb: 'football', wg: 'wrigglers', tri: 'trio',
     fr: 'fourrow', pk: 'peak', tr: 'territories', pw: 'pipes', db: 'doubles', sk: 'storekeeper',
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
-    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra',
+    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };

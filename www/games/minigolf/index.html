@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>مینی‌گلف — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .mgf-wrap > .ch-fit { --fit-ar: calc(408 / 608); }
+  .ch-fit > .mgf-box { width: 100%; height: 100%; position: relative; }
+  /* a canvas is a replaced element: without its own width and height it keeps the
+     backing-store size times the pixel ratio (#919) */
+  .mgf-box canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block;
+    touch-action: none; direction: ltr; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+  .mgf-box canvas:focus-visible { outline: 3px solid var(--game, var(--c-accent)); outline-offset: 2px; border-radius: var(--r-md); }
+  .mgf-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .mgf-side { align-items: center; }
+  .mgf-status { min-height: 1.4em; font-size: 1.25rem; font-weight: 700; color: var(--c-text-dim); font-variant-numeric: tabular-nums; text-align: center;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--s-4); }
+  .mgf-status > span { white-space: nowrap; }
+  .mgf-score { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-2); width: 100%; max-width: 480px; }
+  .mgf-p { border: 2px solid var(--c-border, rgba(127,127,127,.35)); border-radius: var(--r-md); padding: var(--s-1) var(--s-3); text-align: center;
+    display: flex; flex-direction: column; line-height: 1.15; }
+  /* one player: Total, number and Par on a single line, so the board keeps the height */
+  .mgf-score--1 .mgf-p { flex-direction: row; align-items: center; justify-content: center; gap: var(--s-3); }
+  .mgf-p b { font-size: 2rem; font-variant-numeric: tabular-nums; }
+  .mgf-p small { font-size: 1.0625rem; color: var(--c-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mgf-p[aria-current="true"] { border-color: var(--game, var(--c-accent)); }
+  .mgf-putt { min-width: 160px; font-size: 1.375rem; }
+  .mgf-opt h3 { margin: 0 0 var(--s-2); }
+  .mgf-tag { font-size: 1.5rem; font-weight: 800; color: var(--game, var(--c-accent)); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+
+<script>
+/* ==== ENGINE START ==== */
+function MiniGolfEngineFactory() {
+  'use strict';
+  // The field is 400 wide and 600 tall, y growing downwards. Everything below is arithmetic on
+  // that plane, so a hole can be replayed from its shots alone and a bot can play it by the
+  // same rules as a finger. A shot is two whole numbers: the direction in half degrees
+  // (0 = right, 180 = down, 540 = up) and the power from 1 to 100. Whole numbers keep a saved
+  // game and a bot's answer exact.
+  var W = 400, H = 600, BALL = 7, CUP = 13, WALL_R = 4;
+  var ANGLES = 720, POWERS = 100;
+  var V_PER_POWER = 0.115;      // power 100 leaves the club at 11.5 units a tick
+  var GRASS = 0.985, SAND = 0.9, DRAG = 0.004;
+  var BOUNCE = 0.78;            // a wall gives back this much of the speed it is hit with
+  var SINK_V = 7;               // faster than this the ball skips over the cup
+  var REST_V = 0.07, MAX_TICKS = 1500;
+  var PICKUP = 4;               // strokes over par at which the ball is picked up
+  var BORDER = [[0, 0, W, 0], [W, 0, W, H], [W, H, 0, H], [0, H, 0, 0]];
+
+  // x/y: tee and cup; walls [x1,y1,x2,y2]; sand and water [x,y,w,h]; mov: a wall that slides
+  // by d and back every per ticks, starting from its drawn place at the moment of the shot.
+  // sol: a stored way to sink it, found by solve() and replayed by the tests; par = sol + 1.
+  var LV = [
+    { tee: [200, 520], cup: [200, 90], walls: [], sand: [], water: [], mov: [], sol: [[540, 64]] },
+    { tee: [80, 520], cup: [80, 90], walls: [[0, 300, 250, 300]], sand: [], water: [], mov: [], sol: [[656, 100], [428, 19]] },
+    { tee: [90, 530], cup: [310, 530], walls: [[200, 200, 200, 600]], sand: [], water: [], mov: [], sol: [[72, 100], [568, 100], [181, 37]] },
+    { tee: [200, 530], cup: [200, 80], walls: [[60, 400, 150, 400], [250, 400, 340, 400]], sand: [[0, 230, 400, 90]], water: [], mov: [], sol: [[568, 100], [493, 37]] },
+    { tee: [200, 530], cup: [200, 80], walls: [], sand: [], water: [[95, 230, 210, 130]], mov: [], sol: [[624, 84], [423, 10]] },
+    { tee: [60, 540], cup: [340, 80], walls: [[0, 400, 280, 400], [120, 230, 400, 230]], sand: [], water: [], mov: [], sol: [[80, 100], [392, 100], [453, 10]] },
+    { tee: [200, 530], cup: [200, 80], walls: [], sand: [], water: [], mov: [{ s: [30, 300, 170, 300], d: [200, 0], per: 110 }], sol: [[176, 100], [442, 10]] },
+    { tee: [70, 540], cup: [300, 120], walls: [[230, 70, 370, 70], [230, 70, 230, 210], [370, 70, 370, 210]], sand: [[190, 215, 200, 80]], water: [], mov: [], sol: [[624, 84], [525, 58]] },
+    { tee: [200, 550], cup: [330, 70], walls: [[0, 340, 150, 340], [250, 340, 400, 340], [260, 150, 400, 210]], sand: [[150, 220, 100, 70]], water: [[20, 380, 120, 90], [260, 380, 120, 90]], mov: [{ s: [20, 450, 120, 450], d: [260, 0], per: 140 }], sol: [[520, 84], [704, 34]] }
+  ];
+  var LEVELS = LV.length;
+
+  function wallsOf(h) { return h._w || (h._w = BORDER.concat(h.walls)); }
+  function inRect(r, x, y) { return x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]; }
+  function inAny(list, x, y) { for (var i = 0; i < list.length; i++) if (inRect(list[i], x, y)) return true; return false; }
+  function moverAt(m, t) {
+    var k = (1 - Math.cos(2 * Math.PI * ((t % m.per) / m.per))) / 2, s = m.s;
+    return [s[0] + m.d[0] * k, s[1] + m.d[1] * k, s[2] + m.d[0] * k, s[3] + m.d[1] * k];
+  }
+
+  // Push the ball out of a wall (a segment with rounded ends) and bounce it.
+  function collide(b, w) {
+    var ax = w[0], ay = w[1], dx = w[2] - ax, dy = w[3] - ay;
+    var len2 = dx * dx + dy * dy, u = len2 ? ((b.x - ax) * dx + (b.y - ay) * dy) / len2 : 0;
+    u = u < 0 ? 0 : u > 1 ? 1 : u;
+    var px = ax + dx * u, py = ay + dy * u, nx = b.x - px, ny = b.y - py, d = Math.sqrt(nx * nx + ny * ny), r = BALL + WALL_R;
+    if (d >= r) return false;
+    if (d < 1e-6) { var l = Math.sqrt(len2) || 1; nx = -dy / l; ny = dx / l; d = 1; } else { nx /= d; ny /= d; }
+    b.x = px + nx * r; b.y = py + ny * r;
+    var vn = b.vx * nx + b.vy * ny;
+    if (vn < 0) { b.vx -= (1 + BOUNCE) * vn * nx; b.vy -= (1 + BOUNCE) * vn * ny; }
+    return true;
+  }
+
+  // One shot from (sx, sy). pts: the ball's place at every tick, x then y, for the picture.
+  function roll(h, sx, sy, a, pw) {
+    var ang = a * Math.PI / (ANGLES / 2), v0 = pw * V_PER_POWER;
+    var b = { x: sx, y: sy, vx: Math.cos(ang) * v0, vy: Math.sin(ang) * v0 };
+    var walls = wallsOf(h), pts = [sx, sy], t = 0, bounces = 0, sunk = false, splash = false;
+    while (t < MAX_TICKS && !sunk && !splash) {
+      var all = walls;
+      if (h.mov.length) { all = walls.slice(); for (var k = 0; k < h.mov.length; k++) all.push(moverAt(h.mov[k], t)); }
+      var sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy), n = Math.max(1, Math.ceil(sp / 2.5));
+      var vx0 = b.vx / n, vy0 = b.vy / n;
+      for (var i = 0; i < n && !sunk && !splash; i++) {
+        b.x += vx0; b.y += vy0;
+        for (var pass = 0; pass < 2; pass++) for (var j = 0; j < all.length; j++) if (collide(b, all[j])) bounces++;
+        vx0 = b.vx / n; vy0 = b.vy / n;
+        var cx = b.x - h.cup[0], cy = b.y - h.cup[1];
+        if (cx * cx + cy * cy < CUP * CUP && Math.sqrt(b.vx * b.vx + b.vy * b.vy) <= SINK_V) { sunk = true; b.x = h.cup[0]; b.y = h.cup[1]; }
+        else if (inAny(h.water, b.x, b.y)) splash = true;
+      }
+      if (sunk || splash) break;
+      sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+      var ns = sp * (inAny(h.sand, b.x, b.y) ? SAND : GRASS) - DRAG;
+      t++;
+      if (ns < REST_V) { b.vx = b.vy = 0; pts.push(b.x, b.y); break; }
+      b.vx *= ns / sp; b.vy *= ns / sp;
+      pts.push(b.x, b.y);
+    }
+    if (splash) { pts.push(b.x, b.y); return { x: sx, y: sy, sunk: false, splash: true, ticks: t, bounces: bounces, pts: pts, wx: b.x, wy: b.y }; }
+    return { x: b.x, y: b.y, sunk: sunk, splash: false, ticks: t, bounces: bounces, pts: pts };
+  }
+
+  /* ---- one hole being played */
+  function parOf(h) { return h.sol.length + 1; }
+  function capOf(h) { return parOf(h) + PICKUP; }
+  function newPlay(h) { return { x: h.tee[0], y: h.tee[1], strokes: 0, shots: [], done: false, sunk: false, picked: false, score: 0 }; }
+  function validShot(a, p) { return Number.isInteger(a) && a >= 0 && a < ANGLES && Number.isInteger(p) && p >= 1 && p <= POWERS; }
+  // Plays one shot. A splash costs one more stroke and the ball goes back where it was hit from.
+  function hit(h, S, a, p) {
+    if (S.done || !validShot(a, p)) return null;
+    var r = roll(h, S.x, S.y, a, p);
+    S.shots.push([a, p]);
+    S.strokes += r.splash ? 2 : 1;
+    S.x = r.x; S.y = r.y;
+    if (r.sunk) { S.done = true; S.sunk = true; S.score = S.strokes; }
+    else if (S.strokes >= capOf(h)) { S.done = true; S.picked = true; S.score = capOf(h); }
+    return r;
+  }
+  function replay(h, shots) {
+    if (!Array.isArray(shots)) return null;
+    var S = newPlay(h);
+    for (var i = 0; i < shots.length; i++) { var s = shots[i]; if (!Array.isArray(s) || hit(h, S, s[0], s[1]) === null) return null; }
+    return S;
+  }
+  // The word for a finished hole: ace, eagle, birdie, par, bogey or "over".
+  function rating(strokes, par) {
+    if (strokes === 1) return 'ace';
+    var d = strokes - par;
+    return d <= -2 ? 'eagle' : d === -1 ? 'birdie' : d === 0 ? 'par' : d === 1 ? 'bogey' : 'over';
+  }
+
+  /* ---- the bot: a search over whole-number shots, the same ones a player can make */
+  function aimAt(x, y, tx, ty) {
+    var a = Math.round(Math.atan2(ty - y, tx - x) * (ANGLES / 2) / Math.PI);
+    return ((a % ANGLES) + ANGLES) % ANGLES;
+  }
+  function solve(h, maxDepth, maxRolls) {
+    var rolls = 0, frontier = [{ x: h.tee[0], y: h.tee[1], shots: [] }], seen = {};
+    for (var depth = 1; depth <= maxDepth; depth++) {
+      var next = [];
+      for (var i = 0; i < frontier.length; i++) {
+        var nd = frontier[i], base = aimAt(nd.x, nd.y, h.cup[0], h.cup[1]);
+        for (var da = 0; da <= 8; da++) for (var sg = da ? -1 : 1; sg <= 1; sg += 2) {
+          var a = (base + sg * da + ANGLES) % ANGLES;
+          for (var p = 10; p <= POWERS; p += 3) {
+            if (++rolls > maxRolls) return null;
+            var r = roll(h, nd.x, nd.y, a, p);
+            if (r.sunk) return nd.shots.concat([[a, p]]);
+          }
+        }
+      }
+      if (depth === maxDepth) break;
+      for (i = 0; i < frontier.length; i++) {
+        nd = frontier[i];
+        for (a = 0; a < ANGLES; a += 8) for (p = 20; p <= POWERS; p += 16) {
+          if (++rolls > maxRolls) return null;
+          r = roll(h, nd.x, nd.y, a, p);
+          if (r.splash || r.sunk) continue;
+          var key = Math.round(r.x / 36) + ',' + Math.round(r.y / 36);
+          if (seen[key]) continue;
+          seen[key] = 1;
+          next.push({ x: r.x, y: r.y, shots: nd.shots.concat([[a, p]]), d: Math.hypot(r.x - h.cup[0], r.y - h.cup[1]) });
+        }
+      }
+      next.sort(function (u, v) { return u.d - v.d; });
+      frontier = next.slice(0, 36);
+    }
+    return null;
+  }
+
+  /* ---- a course: one hole after another, one player after another on each hole */
+  function newCourse(holes, players) {
+    var sc = []; for (var p = 0; p < players; p++) sc.push([]);
+    return { holes: holes, players: players, scores: sc, t: 0, cur: newPlay(holes[0]) };
+  }
+  function turns(C) { return C.holes.length * C.players; }
+  function holeOf(C) { return Math.floor(C.t / C.players); }
+  function playerOf(C) { return C.t % C.players; }
+  // After a hole is finished: its score is written down and the next turn starts. False when the course is over.
+  function advance(C) {
+    if (!C.cur.done) return false;
+    C.scores[playerOf(C)].push(C.cur.score);
+    C.t++;
+    if (C.t >= turns(C)) return false;
+    C.cur = newPlay(C.holes[holeOf(C)]);
+    return true;
+  }
+  function over(C) { return C.t >= turns(C); }
+  function totals(C) { return C.scores.map(function (a) { return a.reduce(function (s, v) { return s + v; }, 0); }); }
+  function parTotal(holes) { return holes.reduce(function (s, h) { return s + parOf(h); }, 0); }
+  // log: the shots of every turn so far, the last one maybe half played. Null if it breaks a rule.
+  function replayCourse(holes, players, log) {
+    if (!Array.isArray(log) || !log.length || (players !== 1 && players !== 2)) return null;
+    var C = newCourse(holes, players);
+    for (var i = 0; i < log.length; i++) {
+      if (over(C) || !Array.isArray(log[i])) return null;
+      for (var k = 0; k < log[i].length; k++) { var s = log[i][k]; if (!Array.isArray(s) || hit(C.holes[holeOf(C)], C.cur, s[0], s[1]) === null) return null; }
+      if (i < log.length - 1) { if (!C.cur.done) return null; advance(C); }
+    }
+    if (C.cur.done && !advance(C) && over(C)) return null;
+    return C;
+  }
+  var STAR3 = 1, STAR2 = 9;     // strokes over the course's par that earn three and two stars
+  function stars(total, par) { return total <= par + STAR3 ? 3 : total <= par + STAR2 ? 2 : 1; }
+  function freshProg() { return { stars: 0, best: 0 }; }
+  function validProg(P) { return !!P && typeof P === 'object' && Number.isInteger(P.stars) && P.stars >= 0 && P.stars <= 3 && Number.isInteger(P.best) && P.best >= 0 && P.best < 1000 && (P.best > 0) === (P.stars > 0); }
+  function progress(P, total, par) {
+    var st = stars(total, par);
+    return { stars: Math.max(P.stars, st), best: P.best ? Math.min(P.best, total) : total };
+  }
+
+  /* ---- the daily hole: built from the date's random stream and only kept if the bot can sink it */
+  var DAILY_ROLLS = 2500;
+  function pick(rnd, a, b) { return a + rnd() * (b - a); }
+  function candidate(rnd) {
+    var h = { tee: [Math.round(pick(rnd, 60, 340)), Math.round(pick(rnd, 505, 545))], cup: [Math.round(pick(rnd, 60, 340)), Math.round(pick(rnd, 60, 110))], walls: [], sand: [], water: [], mov: [], sol: [] };
+    var bands = rnd() < 0.35 ? 1 : 2, left = rnd() < 0.5, y;
+    for (var i = 0; i < bands; i++) {
+      y = Math.round(bands === 1 ? pick(rnd, 250, 380) : i ? pick(rnd, 160, 230) : pick(rnd, 340, 420));
+      var len = Math.round(pick(rnd, 200, 290)), tilt = Math.round(pick(rnd, -40, 40));
+      h.walls.push(left ? [0, y, len, y + tilt] : [W - len, y + tilt, W, y]);
+      left = !left;
+    }
+    if (rnd() < 0.5) h.sand.push([Math.round(pick(rnd, 0, 180)), Math.round(pick(rnd, 120, 440)), Math.round(pick(rnd, 140, 220)), Math.round(pick(rnd, 40, 70))]);
+    if (rnd() < 0.4) h.water.push([Math.round(pick(rnd, 20, 260)), Math.round(pick(rnd, 150, 440)), Math.round(pick(rnd, 70, 120)), Math.round(pick(rnd, 50, 90))]);
+    if (rnd() < 0.4) { var my = Math.round(pick(rnd, 250, 400)), mx = Math.round(pick(rnd, 20, 120)); h.mov.push({ s: [mx, my, mx + 70, my], d: [Math.round(pick(rnd, 150, 230)), 0], per: Math.round(pick(rnd, 90, 140)) }); }
+    return h;
+  }
+  function near(h, x, y, m) {
+    var i, r;
+    for (i = 0; i < h.walls.length; i++) if (segDist(h.walls[i], x, y) < m) return true;
+    for (i = 0; i < h.mov.length; i++) { r = h.mov[i].s; if (segDist(r, x, y) < m || segDist([r[0] + h.mov[i].d[0], r[1] + h.mov[i].d[1], r[2] + h.mov[i].d[0], r[3] + h.mov[i].d[1]], x, y) < m) return true; }
+    for (i = 0; i < h.water.length; i++) { r = h.water[i]; if (x > r[0] - m && x < r[0] + r[2] + m && y > r[1] - m && y < r[1] + r[3] + m) return true; }
+    return false;
+  }
+  function segDist(w, x, y) {
+    var dx = w[2] - w[0], dy = w[3] - w[1], l2 = dx * dx + dy * dy, u = l2 ? ((x - w[0]) * dx + (y - w[1]) * dy) / l2 : 0;
+    u = u < 0 ? 0 : u > 1 ? 1 : u;
+    return Math.hypot(x - (w[0] + dx * u), y - (w[1] + dy * u));
+  }
+  function dailyHole(rnd) {
+    for (var tries = 0; tries < 30; tries++) {
+      var h = candidate(rnd);
+      if (near(h, h.tee[0], h.tee[1], 40) || near(h, h.cup[0], h.cup[1], 40)) continue;
+      var sol = solve(h, 3, DAILY_ROLLS);
+      if (sol) { h.sol = sol; return h; }
+    }
+    // never reached for a sane stream; a bare straight hole is always sinkable
+    var f = { tee: [200, 520], cup: [200, 90], walls: [], sand: [], water: [], mov: [], sol: [] };
+    f.sol = solve(f, 1, DAILY_ROLLS);
+    return f;
+  }
+
+  var api = {
+    W: W, H: H, BALL: BALL, CUP: CUP, WALL_R: WALL_R, ANGLES: ANGLES, POWERS: POWERS, V_PER_POWER: V_PER_POWER, SINK_V: SINK_V, PICKUP: PICKUP,
+    LV: LV, LEVELS: LEVELS, BORDER: BORDER, roll: roll, moverAt: moverAt, wallsOf: wallsOf, inRect: inRect, inAny: inAny,
+    parOf: parOf, capOf: capOf, newPlay: newPlay, hit: hit, replay: replay, validShot: validShot, rating: rating, aimAt: aimAt, solve: solve,
+    newCourse: newCourse, turns: turns, holeOf: holeOf, playerOf: playerOf, advance: advance, over: over, totals: totals, parTotal: parTotal, replayCourse: replayCourse,
+    stars: stars, STAR3: STAR3, STAR2: STAR2, freshProg: freshProg, validProg: validProg, progress: progress, dailyHole: dailyHole, DAILY_ROLLS: DAILY_ROLLS
+  };
+  if (typeof self !== 'undefined') self.MiniGolfEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = MiniGolfEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = MiniGolfEngineFactory();
+
+  C.boot({});
+
+  var ctx = C.game({
+    id: 'minigolf',
+    name: { fa: 'مینی‌گلف', en: 'Mini-Golf', pl: 'Minigolf', fr: 'Mini-golf', ar: 'غولف مصغّر', hi: 'मिनी-गोल्फ़', ru: 'Мини-гольф', pt: 'Minigolfe', it: 'Minigolf', el: 'Μίνι γκολφ', zh: '迷你高尔夫', de: 'Minigolf', es: 'Minigolf', ca: 'Minigolf' },
+    accent: '#568200',
+    mood: 'menu',
+    strings: {
+      fa: {
+        mgfBoard: 'زمین مینی‌گلف', mgfHoleN: 'حفره {n} از {m}', mgfPar: 'پار', mgfStrokes: 'ضربه', mgfPutt: 'بزن',
+        mgfNew: 'زمین تازه', mgfPlayers: 'بازیکن‌ها', mgfOne: 'یک‌نفره', mgfTwo: 'دونفره، یک گوشی',
+        mgfTurnOf: 'نوبت {name}', mgfWins: '{name} برد!', mgfTie: 'مساوی!', mgfTotal: 'جمع',
+        mgfAimHint: 'از هرجا به عقب بکش و رها کن',
+        mgfRules: 'نُه حفره. از هرجای زمین به عقب بکش، انگار چوب را عقب می‌بری، و رها کن: توپ به سمت مخالف می‌رود و هرچه بیشتر بکشی محکم‌تر. دیوار توپ را برمی‌گرداند، شن کندش می‌کند و آب توپ را به جای ضربه برمی‌گرداند و یک ضربه هم اضافه می‌کند. با کمترین ضربه توپ را توی سوراخ بینداز؛ بعد از پار به‌اضافه‌ی چهار، توپ برداشته می‌شود. اگر جمع ضربه‌هایت حداکثر یکی بیشتر از جمع پارها باشد، سه ستاره می‌گیری. حفره‌ی روزانه آن روز برای همه یکی است. دو نفر می‌توانند نوبتی روی یک گوشی بازی کنند. زمان‌سنجی در کار نیست و پیشرفتت ذخیره می‌شود.',
+        mgfDone: 'زمین تمام شد', mgfAce: 'یک ضربه‌ای!', mgfEagle: 'عقاب!', mgfBirdie: 'پرنده!', mgfBogey: 'یکی بیشتر',
+        mgfOver: '{n} ضربه بیشتر از پار', mgfSplash: 'توی آب افتاد! یک ضربه اضافه شد.', mgfPickup: 'توپ برداشته شد',
+ mgfDailyT: 'حفره‌ی روزانه',
+        mgfTutT1: 'به عقب بکش و رها کن', mgfTutX1: 'از هرجا به عقب بکش. توپ به سمت مخالف می‌رود و هرچه بیشتر بکشی محکم‌تر می‌رود.',
+        mgfTutT2: 'از دیوار کمک بگیر', mgfTutX2: 'دیوار توپ را برمی‌گرداند و شن کندش می‌کند. ضربه‌ی دیواری بزن و از گوشه رد شو.',
+        mgfTutT3: 'مراقب آب باش', mgfTutX3: 'توپی که توی آب بیفتد به جای ضربه برمی‌گردد و یک ضربه هم اضافه می‌شود.',
+        mgfKbAim: 'چرخاندن جهت', mgfKbFine: 'گام‌های ریزتر', mgfKbPower: 'قدرت بیشتر یا کمتر', mgfKbPutt: 'ضربه'
+      },
+      en: {
+        mgfBoard: 'Mini-golf course', mgfHoleN: 'Hole {n} of {m}', mgfPar: 'Par', mgfStrokes: 'Strokes', mgfPutt: 'Putt',
+        mgfNew: 'New course', mgfPlayers: 'Players', mgfOne: 'One player', mgfTwo: 'Two players, one phone',
+        mgfTurnOf: 'Turn of {name}', mgfWins: '{name} wins!', mgfTie: 'A tie!', mgfTotal: 'Total',
+        mgfAimHint: 'Drag back from anywhere and let go to putt',
+        mgfRules: 'Nine holes. Drag back from anywhere on the course, as if pulling a putter back, and let go: the ball rolls the other way, harder the farther you pulled. Walls bounce the ball, sand slows it, and water sends it back to where you hit from, with one extra stroke. Sink it in as few strokes as you can; a hole is picked up at par plus four. Keep your total within one of the course par for three stars. The daily hole is the same for everyone that day. Two players can take turns on one phone. There is no timer, and your progress is saved.',
+        mgfDone: 'Course finished', mgfAce: 'Hole in one!', mgfEagle: 'Eagle!', mgfBirdie: 'Birdie!', mgfBogey: 'Bogey',
+        mgfOver: '{n} over par', mgfSplash: 'Splash! One stroke added.', mgfPickup: 'Ball picked up',
+ mgfDailyT: 'Daily hole',
+        mgfTutT1: 'Drag back and let go', mgfTutX1: 'Drag back from anywhere. The ball rolls the opposite way, harder the farther you pull.',
+        mgfTutT2: 'Use the walls', mgfTutX2: 'Walls bounce the ball and sand slows it down. Plan a bank shot around the corner.',
+        mgfTutT3: 'Mind the water', mgfTutX3: 'A ball that lands in the water goes back to where you hit it, and costs one more stroke.',
+        mgfKbAim: 'Turn the aim', mgfKbFine: 'Finer steps', mgfKbPower: 'More or less power', mgfKbPutt: 'Putt'
+      },
+      pl: {
+        mgfBoard: 'Pole minigolfa', mgfHoleN: 'Dołek {n} z {m}', mgfPar: 'Par', mgfStrokes: 'Uderzenia', mgfPutt: 'Uderz',
+        mgfNew: 'Nowe pole', mgfPlayers: 'Gracze', mgfOne: 'Jeden gracz', mgfTwo: 'Dwóch graczy, jeden telefon',
+        mgfTurnOf: 'Kolej: {name}', mgfWins: '{name} wygrywa!', mgfTie: 'Remis!', mgfTotal: 'Razem',
+        mgfAimHint: 'Przeciągnij wstecz w dowolnym miejscu i puść',
+        mgfRules: 'Dziewięć dołków. Przeciągnij wstecz w dowolnym miejscu pola, jakbyś cofał kij, i puść: piłka toczy się w przeciwną stronę, tym mocniej, im dalej pociągnąłeś. Ściany odbijają piłkę, piasek ją spowalnia, a woda cofa ją tam, skąd uderzyłeś, z jednym uderzeniem karnym. Wbij ją jak najmniejszą liczbą uderzeń; dołek kończy się przy par plus cztery. Trzy gwiazdki dostaniesz, jeśli suma będzie o najwyżej jedno większa od par pola. Dołek dnia jest taki sam dla wszystkich. Dwóch graczy może grać na zmianę na jednym telefonie. Nie ma zegara, a postęp jest zapisywany.',
+        mgfDone: 'Pole ukończone', mgfAce: 'Hole in one!', mgfEagle: 'Orzeł!', mgfBirdie: 'Birdie!', mgfBogey: 'Bogey',
+        mgfOver: '{n} ponad par', mgfSplash: 'Plum! Dodatkowe uderzenie.', mgfPickup: 'Piłka podniesiona',
+ mgfDailyT: 'Dołek dnia',
+        mgfTutT1: 'Pociągnij wstecz i puść', mgfTutX1: 'Pociągnij wstecz w dowolnym miejscu. Piłka toczy się w przeciwną stronę, tym mocniej, im dalej pociągniesz.',
+        mgfTutT2: 'Wykorzystaj ściany', mgfTutX2: 'Ściany odbijają piłkę, a piasek ją spowalnia. Zaplanuj odbicie od ściany za rogiem.',
+        mgfTutT3: 'Uważaj na wodę', mgfTutX3: 'Piłka, która wpadnie do wody, wraca tam, skąd ją uderzyłeś, i kosztuje jedno uderzenie więcej.',
+        mgfKbAim: 'Obróć celowanie', mgfKbFine: 'Drobniejsze kroki', mgfKbPower: 'Więcej lub mniej siły', mgfKbPutt: 'Uderz'
+      },
+      fr: {
+        mgfBoard: 'Parcours de mini-golf', mgfHoleN: 'Trou {n} sur {m}', mgfPar: 'Par', mgfStrokes: 'Coups', mgfPutt: 'Frapper',
+        mgfNew: 'Nouveau parcours', mgfPlayers: 'Joueurs', mgfOne: 'Un joueur', mgfTwo: 'Deux joueurs, un téléphone',
+        mgfTurnOf: 'Au tour de {name}', mgfWins: '{name} gagne !', mgfTie: 'Égalité !', mgfTotal: 'Total',
+        mgfAimHint: 'Tire en arrière n’importe où puis relâche',
+        mgfRules: 'Neuf trous. Tire en arrière n’importe où sur le parcours, comme si tu reculais un putter, puis relâche : la balle part dans l’autre sens, plus fort si tu as tiré plus loin. Les murs font rebondir la balle, le sable la ralentit et l’eau la renvoie là d’où tu as frappé, avec un coup de pénalité. Rentre-la en un minimum de coups ; le trou s’arrête à par plus quatre. Reste à un coup du par du parcours pour trois étoiles. Le trou du jour est le même pour tout le monde. Deux joueurs peuvent jouer à tour de rôle sur un téléphone. Il n’y a pas de chronomètre et ta progression est sauvegardée.',
+        mgfDone: 'Parcours terminé', mgfAce: 'Trou en un !', mgfEagle: 'Eagle !', mgfBirdie: 'Birdie !', mgfBogey: 'Bogey',
+        mgfOver: '{n} au-dessus du par', mgfSplash: 'Plouf ! Un coup de plus.', mgfPickup: 'Balle ramassée',
+ mgfDailyT: 'Trou du jour',
+        mgfTutT1: 'Tire en arrière et relâche', mgfTutX1: 'Tire en arrière n’importe où. La balle part dans le sens opposé, plus fort si tu tires plus loin.',
+        mgfTutT2: 'Utilise les murs', mgfTutX2: 'Les murs font rebondir la balle et le sable la ralentit. Prépare un rebond pour passer l’angle.',
+        mgfTutT3: 'Attention à l’eau', mgfTutX3: 'Une balle tombée à l’eau revient là d’où tu as frappé et coûte un coup de plus.',
+        mgfKbAim: 'Tourner la visée', mgfKbFine: 'Pas plus fins', mgfKbPower: 'Plus ou moins de force', mgfKbPutt: 'Frapper'
+      },
+      ar: {
+        mgfBoard: 'ملعب الغولف المصغّر', mgfHoleN: 'الحفرة {n} من {m}', mgfPar: 'المعيار', mgfStrokes: 'الضربات', mgfPutt: 'اضرب',
+        mgfNew: 'ملعب جديد', mgfPlayers: 'اللاعبون', mgfOne: 'لاعب واحد', mgfTwo: 'لاعبان، هاتف واحد',
+        mgfTurnOf: 'دور {name}', mgfWins: 'فاز {name}!', mgfTie: 'تعادل!', mgfTotal: 'المجموع',
+        mgfAimHint: 'اسحب للخلف من أي مكان ثم اترك',
+        mgfRules: 'تسع حفر. اسحب للخلف من أي مكان في الملعب، كأنك تسحب المضرب، ثم اترك: تتدحرج الكرة في الاتجاه المعاكس، وبقوة أكبر كلما سحبت أكثر. الجدران ترد الكرة، والرمل يبطئها، والماء يعيدها إلى مكان ضربتك مع ضربة إضافية. أدخلها بأقل عدد من الضربات؛ تُرفع الكرة عند المعيار زائد أربع. ابقَ ضمن ضربة واحدة من معيار الملعب لتنال ثلاث نجوم. حفرة اليوم هي نفسها للجميع. يمكن للاعبين اثنين اللعب بالتناوب على هاتف واحد. لا يوجد مؤقت ويُحفظ تقدّمك.',
+        mgfDone: 'انتهى الملعب', mgfAce: 'حفرة بضربة واحدة!', mgfEagle: 'نسر!', mgfBirdie: 'عصفور!', mgfBogey: 'ضربة زائدة',
+        mgfOver: '{n} فوق المعيار', mgfSplash: 'سقطت في الماء! أُضيفت ضربة.', mgfPickup: 'رُفعت الكرة',
+ mgfDailyT: 'حفرة اليوم',
+        mgfTutT1: 'اسحب للخلف ثم اترك', mgfTutX1: 'اسحب للخلف من أي مكان. تتدحرج الكرة في الاتجاه المعاكس وبقوة أكبر كلما سحبت أكثر.',
+        mgfTutT2: 'استعن بالجدران', mgfTutX2: 'الجدران ترد الكرة والرمل يبطئها. خطط لضربة ترتد عن الجدار لتجاوز الزاوية.',
+        mgfTutT3: 'احذر الماء', mgfTutX3: 'الكرة التي تسقط في الماء تعود إلى مكان ضربتها وتكلّف ضربة إضافية.',
+        mgfKbAim: 'تدوير التصويب', mgfKbFine: 'خطوات أدق', mgfKbPower: 'قوة أكثر أو أقل', mgfKbPutt: 'اضرب'
+      },
+      hi: {
+        mgfBoard: 'मिनी-गोल्फ़ कोर्स', mgfHoleN: 'होल {n} / {m}', mgfPar: 'पार', mgfStrokes: 'स्ट्रोक', mgfPutt: 'मारो',
+        mgfNew: 'नया कोर्स', mgfPlayers: 'खिलाड़ी', mgfOne: 'एक खिलाड़ी', mgfTwo: 'दो खिलाड़ी, एक फ़ोन',
+        mgfTurnOf: '{name} की बारी', mgfWins: '{name} जीता!', mgfTie: 'बराबरी!', mgfTotal: 'कुल',
+        mgfAimHint: 'कहीं से भी पीछे खींचें और छोड़ दें',
+        mgfRules: 'नौ होल। कोर्स पर कहीं से भी पीछे खींचें, जैसे पटर पीछे ले जा रहे हों, और छोड़ दें: गेंद उलटी दिशा में लुढ़कती है, जितना ज़्यादा खींचा उतनी तेज़। दीवारें गेंद को लौटाती हैं, रेत उसे धीमा करती है, और पानी उसे वहीं लौटा देता है जहाँ से मारा था, एक अतिरिक्त स्ट्रोक के साथ। कम से कम स्ट्रोक में उसे होल में डालें; पार जमा चार पर गेंद उठा ली जाती है। तीन सितारों के लिए कुल स्ट्रोक कोर्स के पार से एक से ज़्यादा न हों। रोज़ का होल उस दिन सबके लिए एक ही है। दो खिलाड़ी एक फ़ोन पर बारी-बारी खेल सकते हैं। कोई टाइमर नहीं है और आपकी प्रगति सहेजी जाती है।',
+        mgfDone: 'कोर्स पूरा हुआ', mgfAce: 'होल इन वन!', mgfEagle: 'ईगल!', mgfBirdie: 'बर्डी!', mgfBogey: 'बोगी',
+        mgfOver: 'पार से {n} ज़्यादा', mgfSplash: 'छपाक! एक स्ट्रोक जुड़ा।', mgfPickup: 'गेंद उठा ली गई',
+ mgfDailyT: 'आज का होल',
+        mgfTutT1: 'पीछे खींचें और छोड़ें', mgfTutX1: 'कहीं से भी पीछे खींचें। गेंद उलटी दिशा में लुढ़कती है, जितना ज़्यादा खींचें उतनी तेज़।',
+        mgfTutT2: 'दीवारों का इस्तेमाल करें', mgfTutX2: 'दीवारें गेंद को लौटाती हैं और रेत उसे धीमा करती है। मोड़ के पार जाने के लिए दीवार से टकराकर मारें।',
+        mgfTutT3: 'पानी से बचें', mgfTutX3: 'पानी में गिरी गेंद वहीं लौट आती है जहाँ से मारी थी, और एक स्ट्रोक और लगता है।',
+        mgfKbAim: 'निशाना घुमाएँ', mgfKbFine: 'बारीक कदम', mgfKbPower: 'ज़्यादा या कम ताक़त', mgfKbPutt: 'मारो'
+      },
+      ru: {
+        mgfBoard: 'Поле для мини-гольфа', mgfHoleN: 'Лунка {n} из {m}', mgfPar: 'Пар', mgfStrokes: 'Удары', mgfPutt: 'Ударить',
+        mgfNew: 'Новое поле', mgfPlayers: 'Игроки', mgfOne: 'Один игрок', mgfTwo: 'Два игрока, один телефон',
+        mgfTurnOf: 'Ход: {name}', mgfWins: '{name} побеждает!', mgfTie: 'Ничья!', mgfTotal: 'Итого',
+        mgfAimHint: 'Потяните назад в любом месте и отпустите',
+        mgfRules: 'Девять лунок. Потяните назад в любом месте поля, как будто отводите клюшку, и отпустите: мяч покатится в другую сторону, тем сильнее, чем дальше вы потянули. Стены отбивают мяч, песок замедляет его, а вода возвращает туда, откуда вы били, и добавляет один удар. Загоните мяч за как можно меньшее число ударов; лунка заканчивается на пар плюс четыре. Для трёх звёзд сумма должна быть не более чем на один выше пара поля. Лунка дня у всех одинаковая. Два игрока могут ходить по очереди на одном телефоне. Таймера нет, прогресс сохраняется.',
+        mgfDone: 'Поле пройдено', mgfAce: 'Эйс!', mgfEagle: 'Игл!', mgfBirdie: 'Бёрди!', mgfBogey: 'Боги',
+        mgfOver: '{n} сверх пара', mgfSplash: 'Плюх! Добавлен один удар.', mgfPickup: 'Мяч поднят',
+ mgfDailyT: 'Лунка дня',
+        mgfTutT1: 'Потяните назад и отпустите', mgfTutX1: 'Потяните назад в любом месте. Мяч катится в обратную сторону, тем сильнее, чем дальше вы тянете.',
+        mgfTutT2: 'Используйте стены', mgfTutX2: 'Стены отбивают мяч, а песок его замедляет. Рассчитайте удар от стены, чтобы обойти угол.',
+        mgfTutT3: 'Осторожно, вода', mgfTutX3: 'Мяч, упавший в воду, возвращается туда, откуда вы били, и стоит ещё одного удара.',
+        mgfKbAim: 'Повернуть прицел', mgfKbFine: 'Более мелкие шаги', mgfKbPower: 'Больше или меньше силы', mgfKbPutt: 'Ударить'
+      },
+      pt: {
+        mgfBoard: 'Campo de minigolfe', mgfHoleN: 'Buraco {n} de {m}', mgfPar: 'Par', mgfStrokes: 'Tacadas', mgfPutt: 'Bater',
+        mgfNew: 'Novo campo', mgfPlayers: 'Jogadores', mgfOne: 'Um jogador', mgfTwo: 'Dois jogadores, um telefone',
+        mgfTurnOf: 'Vez de {name}', mgfWins: '{name} venceu!', mgfTie: 'Empate!', mgfTotal: 'Total',
+        mgfAimHint: 'Arraste para trás em qualquer lugar e solte',
+        mgfRules: 'Nove buracos. Arraste para trás em qualquer lugar do campo, como se puxasse o taco, e solte: a bola rola para o lado oposto, mais forte quanto mais você puxou. As paredes rebatem a bola, a areia a desacelera e a água a devolve ao ponto da tacada, com uma tacada a mais. Encaçape com o menor número de tacadas; o buraco acaba em par mais quatro. Fique a uma tacada do par do campo para ganhar três estrelas. O buraco do dia é o mesmo para todos. Dois jogadores podem se revezar em um telefone. Não há cronômetro e seu progresso fica salvo.',
+        mgfDone: 'Campo concluído', mgfAce: 'Buraco em um!', mgfEagle: 'Eagle!', mgfBirdie: 'Birdie!', mgfBogey: 'Bogey',
+        mgfOver: '{n} acima do par', mgfSplash: 'Splash! Uma tacada a mais.', mgfPickup: 'Bola recolhida',
+ mgfDailyT: 'Buraco do dia',
+        mgfTutT1: 'Arraste para trás e solte', mgfTutX1: 'Arraste para trás em qualquer lugar. A bola rola para o lado oposto, mais forte quanto mais você puxar.',
+        mgfTutT2: 'Use as paredes', mgfTutX2: 'As paredes rebatem a bola e a areia a desacelera. Planeje uma tacada de rebote para passar a curva.',
+        mgfTutT3: 'Cuidado com a água', mgfTutX3: 'A bola que cai na água volta ao ponto da tacada e custa mais uma tacada.',
+        mgfKbAim: 'Girar a mira', mgfKbFine: 'Passos mais finos', mgfKbPower: 'Mais ou menos força', mgfKbPutt: 'Bater'
+      },
+      it: {
+        mgfBoard: 'Campo da minigolf', mgfHoleN: 'Buca {n} di {m}', mgfPar: 'Par', mgfStrokes: 'Colpi', mgfPutt: 'Tira',
+        mgfNew: 'Nuovo campo', mgfPlayers: 'Giocatori', mgfOne: 'Un giocatore', mgfTwo: 'Due giocatori, un telefono',
+        mgfTurnOf: 'Turno di {name}', mgfWins: '{name} vince!', mgfTie: 'Pareggio!', mgfTotal: 'Totale',
+        mgfAimHint: 'Trascina indietro ovunque e rilascia',
+        mgfRules: 'Nove buche. Trascina indietro in qualsiasi punto del campo, come se tirassi indietro il putter, e rilascia: la palla rotola nel verso opposto, più forte quanto più hai tirato. I muri fanno rimbalzare la palla, la sabbia la rallenta e l’acqua la riporta dove hai colpito, con un colpo in più. Imbuca con meno colpi possibile; la buca finisce a par più quattro. Resta a un colpo dal par del campo per tre stelle. La buca del giorno è uguale per tutti. Due giocatori possono alternarsi su un solo telefono. Non c’è timer e i progressi vengono salvati.',
+        mgfDone: 'Campo finito', mgfAce: 'Buca in uno!', mgfEagle: 'Eagle!', mgfBirdie: 'Birdie!', mgfBogey: 'Bogey',
+        mgfOver: '{n} sopra il par', mgfSplash: 'Splash! Un colpo in più.', mgfPickup: 'Palla raccolta',
+ mgfDailyT: 'Buca del giorno',
+        mgfTutT1: 'Trascina indietro e rilascia', mgfTutX1: 'Trascina indietro ovunque. La palla rotola nel verso opposto, più forte quanto più tiri.',
+        mgfTutT2: 'Usa i muri', mgfTutX2: 'I muri fanno rimbalzare la palla e la sabbia la rallenta. Pianifica un rimbalzo per superare l’angolo.',
+        mgfTutT3: 'Occhio all’acqua', mgfTutX3: 'Una palla che cade in acqua torna dove l’hai colpita e costa un colpo in più.',
+        mgfKbAim: 'Ruota la mira', mgfKbFine: 'Passi più fini', mgfKbPower: 'Più o meno forza', mgfKbPutt: 'Tira'
+      },
+      el: {
+        mgfBoard: 'Γήπεδο μίνι γκολφ', mgfHoleN: 'Τρύπα {n} από {m}', mgfPar: 'Par', mgfStrokes: 'Χτυπήματα', mgfPutt: 'Χτύπα',
+        mgfNew: 'Νέο γήπεδο', mgfPlayers: 'Παίκτες', mgfOne: 'Ένας παίκτης', mgfTwo: 'Δύο παίκτες, ένα κινητό',
+        mgfTurnOf: 'Σειρά του {name}', mgfWins: 'Νικά ο {name}!', mgfTie: 'Ισοπαλία!', mgfTotal: 'Σύνολο',
+        mgfAimHint: 'Σύρε προς τα πίσω από οπουδήποτε και άφησε',
+        mgfRules: 'Εννέα τρύπες. Σύρε προς τα πίσω από οπουδήποτε στο γήπεδο, σαν να τραβάς πίσω το μπαστούνι, και άφησε: η μπάλα κυλά προς την αντίθετη κατεύθυνση, πιο δυνατά όσο περισσότερο τράβηξες. Οι τοίχοι την αναπηδούν, η άμμος την επιβραδύνει και το νερό την επιστρέφει εκεί που χτύπησες, με ένα χτύπημα παραπάνω. Βάλ’ την με όσο το δυνατόν λιγότερα χτυπήματα· η τρύπα κλείνει στο par συν τέσσερα. Μείνε σε ένα χτύπημα από το par του γηπέδου για τρία αστέρια. Η τρύπα της ημέρας είναι ίδια για όλους. Δύο παίκτες μπορούν να παίξουν εναλλάξ σε ένα κινητό. Δεν υπάρχει χρονόμετρο και η πρόοδός σου αποθηκεύεται.',
+        mgfDone: 'Το γήπεδο τελείωσε', mgfAce: 'Τρύπα με ένα!', mgfEagle: 'Eagle!', mgfBirdie: 'Birdie!', mgfBogey: 'Bogey',
+        mgfOver: '{n} πάνω από το par', mgfSplash: 'Πλατς! Ένα χτύπημα παραπάνω.', mgfPickup: 'Η μπάλα σηκώθηκε',
+ mgfDailyT: 'Τρύπα της ημέρας',
+        mgfTutT1: 'Σύρε πίσω και άφησε', mgfTutX1: 'Σύρε προς τα πίσω από οπουδήποτε. Η μπάλα κυλά προς την αντίθετη κατεύθυνση, πιο δυνατά όσο περισσότερο τραβάς.',
+        mgfTutT2: 'Χρησιμοποίησε τους τοίχους', mgfTutX2: 'Οι τοίχοι αναπηδούν την μπάλα και η άμμος την επιβραδύνει. Σχεδίασε ένα χτύπημα με αναπήδηση για να περάσεις τη γωνία.',
+        mgfTutT3: 'Πρόσεχε το νερό', mgfTutX3: 'Η μπάλα που πέφτει στο νερό επιστρέφει εκεί που χτύπησες και κοστίζει ένα χτύπημα παραπάνω.',
+        mgfKbAim: 'Στροφή στόχου', mgfKbFine: 'Λεπτότερα βήματα', mgfKbPower: 'Περισσότερη ή λιγότερη δύναμη', mgfKbPutt: 'Χτύπα'
+      },
+      zh: {
+        mgfBoard: '迷你高尔夫球场', mgfHoleN: '第 {n} 洞，共 {m} 洞', mgfPar: '标准杆', mgfStrokes: '杆数', mgfPutt: '击球',
+        mgfNew: '新球场', mgfPlayers: '玩家', mgfOne: '单人', mgfTwo: '双人，共用一部手机',
+        mgfTurnOf: '轮到 {name}', mgfWins: '{name} 获胜！', mgfTie: '平局！', mgfTotal: '总计',
+        mgfAimHint: '在任意位置向后拖动，然后松手',
+        mgfRules: '九个洞。在球场任意位置向后拖动，就像拉回推杆，然后松手：球向相反方向滚动，拉得越远越用力。墙会把球弹开，沙地会让球变慢，落水的球会回到击球处并加一杆。用尽量少的杆数进洞；达到标准杆加四杆时球会被拿起。总杆数不超过球场标准杆加一，就能拿到三颗星。每日一洞对所有人当天都相同。两人可以在一部手机上轮流玩。没有计时，进度会自动保存。',
+        mgfDone: '球场完成', mgfAce: '一杆进洞！', mgfEagle: '老鹰球！', mgfBirdie: '小鸟球！', mgfBogey: '柏忌',
+        mgfOver: '超出标准杆 {n} 杆', mgfSplash: '扑通！加一杆。', mgfPickup: '球已被拿起',
+ mgfDailyT: '每日一洞',
+        mgfTutT1: '向后拖动并松手', mgfTutX1: '在任意位置向后拖动。球向相反方向滚动，拉得越远越用力。',
+        mgfTutT2: '利用墙壁', mgfTutX2: '墙会把球弹开，沙地会让球变慢。想好借墙反弹的打法，绕过拐角。',
+        mgfTutT3: '小心水面', mgfTutX3: '落入水中的球会回到击球处，并多算一杆。',
+        mgfKbAim: '转动瞄准', mgfKbFine: '更细的步长', mgfKbPower: '加大或减小力度', mgfKbPutt: '击球'
+      },
+      de: {
+        mgfBoard: 'Minigolf-Bahn', mgfHoleN: 'Loch {n} von {m}', mgfPar: 'Par', mgfStrokes: 'Schläge', mgfPutt: 'Schlagen',
+        mgfNew: 'Neue Bahn', mgfPlayers: 'Spieler', mgfOne: 'Ein Spieler', mgfTwo: 'Zwei Spieler, ein Handy',
+        mgfTurnOf: '{name} ist dran', mgfWins: '{name} gewinnt!', mgfTie: 'Unentschieden!', mgfTotal: 'Gesamt',
+        mgfAimHint: 'Irgendwo nach hinten ziehen und loslassen',
+        mgfRules: 'Neun Löcher. Zieh irgendwo auf der Bahn nach hinten, als würdest du den Schläger zurückführen, und lass los: Der Ball rollt in die Gegenrichtung, umso kräftiger, je weiter du gezogen hast. Wände lassen den Ball abprallen, Sand bremst ihn, und Wasser schickt ihn zurück an die Schlagstelle, mit einem Strafschlag. Versenke ihn mit möglichst wenigen Schlägen; ein Loch endet bei Par plus vier. Bleib höchstens einen Schlag über dem Par der Bahn, dann gibt es drei Sterne. Das Tagesloch ist an dem Tag für alle gleich. Zwei Spieler können abwechselnd auf einem Handy spielen. Es gibt keinen Timer und dein Fortschritt wird gespeichert.',
+        mgfDone: 'Bahn geschafft', mgfAce: 'Hole in One!', mgfEagle: 'Eagle!', mgfBirdie: 'Birdie!', mgfBogey: 'Bogey',
+        mgfOver: '{n} über Par', mgfSplash: 'Platsch! Ein Schlag mehr.', mgfPickup: 'Ball aufgehoben',
+ mgfDailyT: 'Tagesloch',
+        mgfTutT1: 'Zurückziehen und loslassen', mgfTutX1: 'Zieh irgendwo nach hinten. Der Ball rollt in die Gegenrichtung, umso kräftiger, je weiter du ziehst.',
+        mgfTutT2: 'Nutze die Wände', mgfTutX2: 'Wände lassen den Ball abprallen, Sand bremst ihn. Plane einen Bandenschuss um die Ecke.',
+        mgfTutT3: 'Achtung, Wasser', mgfTutX3: 'Ein Ball im Wasser kommt zurück an die Schlagstelle und kostet einen Schlag mehr.',
+        mgfKbAim: 'Zielrichtung drehen', mgfKbFine: 'Feinere Schritte', mgfKbPower: 'Mehr oder weniger Kraft', mgfKbPutt: 'Schlagen'
+      },
+      es: {
+        mgfBoard: 'Campo de minigolf', mgfHoleN: 'Hoyo {n} de {m}', mgfPar: 'Par', mgfStrokes: 'Golpes', mgfPutt: 'Golpear',
+        mgfNew: 'Campo nuevo', mgfPlayers: 'Jugadores', mgfOne: 'Un jugador', mgfTwo: 'Dos jugadores, un móvil',
+        mgfTurnOf: 'Turno de {name}', mgfWins: '¡Gana {name}!', mgfTie: '¡Empate!', mgfTotal: 'Total',
+        mgfAimHint: 'Arrastra hacia atrás desde donde quieras y suelta',
+        mgfRules: 'Nueve hoyos. Arrastra hacia atrás desde cualquier punto del campo, como si echaras atrás el putter, y suelta: la bola rueda hacia el lado contrario, con más fuerza cuanto más tires. Las paredes la hacen rebotar, la arena la frena y el agua la devuelve al punto de golpeo, con un golpe más. Mételo con los menos golpes posibles; el hoyo se da por terminado en par más cuatro. Quédate a un golpe del par del campo para conseguir tres estrellas. El hoyo del día es el mismo para todos. Dos jugadores pueden turnarse en un móvil. No hay cronómetro y tu progreso se guarda.',
+        mgfDone: 'Campo terminado', mgfAce: '¡Hoyo en uno!', mgfEagle: '¡Eagle!', mgfBirdie: '¡Birdie!', mgfBogey: 'Bogey',
+        mgfOver: '{n} sobre el par', mgfSplash: '¡Plas! Un golpe más.', mgfPickup: 'Bola recogida',
+ mgfDailyT: 'Hoyo del día',
+        mgfTutT1: 'Arrastra hacia atrás y suelta', mgfTutX1: 'Arrastra hacia atrás desde donde quieras. La bola rueda en sentido contrario, con más fuerza cuanto más tires.',
+        mgfTutT2: 'Usa las paredes', mgfTutX2: 'Las paredes hacen rebotar la bola y la arena la frena. Planea un rebote para pasar la esquina.',
+        mgfTutT3: 'Cuidado con el agua', mgfTutX3: 'Una bola que cae al agua vuelve al punto de golpeo y cuesta un golpe más.',
+        mgfKbAim: 'Girar la puntería', mgfKbFine: 'Pasos más finos', mgfKbPower: 'Más o menos fuerza', mgfKbPutt: 'Golpear'
+      },
+      ca: {
+        mgfBoard: 'Camp de minigolf', mgfHoleN: 'Forat {n} de {m}', mgfPar: 'Par', mgfStrokes: 'Cops', mgfPutt: 'Colpeja',
+        mgfNew: 'Camp nou', mgfPlayers: 'Jugadors', mgfOne: 'Un jugador', mgfTwo: 'Dos jugadors, un mòbil',
+        mgfTurnOf: 'Torn de {name}', mgfWins: '{name} guanya!', mgfTie: 'Empat!', mgfTotal: 'Total',
+        mgfAimHint: 'Arrossega cap enrere des d’on vulguis i deixa anar',
+        mgfRules: 'Nou forats. Arrossega cap enrere des de qualsevol punt del camp, com si tiressis enrere el putter, i deixa anar: la bola roda cap al costat contrari, amb més força com més has tirat. Les parets la fan rebotar, la sorra la frena i l’aigua la torna al punt del cop, amb un cop de més. Fica-la amb els mínims cops; el forat s’acaba a par més quatre. Queda’t a un cop del par del camp per aconseguir tres estrelles. El forat del dia és el mateix per a tothom. Dos jugadors es poden anar alternant en un mòbil. No hi ha cronòmetre i el teu progrés es desa.',
+        mgfDone: 'Camp acabat', mgfAce: 'Forat en un!', mgfEagle: 'Eagle!', mgfBirdie: 'Birdie!', mgfBogey: 'Bogey',
+        mgfOver: '{n} sobre el par', mgfSplash: 'Plof! Un cop de més.', mgfPickup: 'Bola recollida',
+ mgfDailyT: 'Forat del dia',
+        mgfTutT1: 'Arrossega cap enrere i deixa anar', mgfTutX1: 'Arrossega cap enrere des d’on vulguis. La bola roda en sentit contrari, amb més força com més tires.',
+        mgfTutT2: 'Fes servir les parets', mgfTutX2: 'Les parets fan rebotar la bola i la sorra la frena. Planeja un rebot per passar la cantonada.',
+        mgfTutT3: 'Compte amb l’aigua', mgfTutX3: 'Una bola que cau a l’aigua torna al punt del cop i costa un cop de més.',
+        mgfKbAim: 'Girar la punteria', mgfKbFine: 'Passos més fins', mgfKbPower: 'Més o menys força', mgfKbPutt: 'Colpeja'
+      }
+    }
+  });
+
+  var dailyDate = new URLSearchParams(location.search).get('daily');
+  if (dailyDate && !/^\d{4}-\d{2}-\d{2}$/.test(dailyDate)) dailyDate = null;
+
+  var prog = ctx.store.get('prog', null);
+  if (!E.validProg(prog)) prog = E.freshProg();
+  var prefs = ctx.store.get('prefs', null);
+  if (!prefs || (prefs.players !== 1 && prefs.players !== 2)) prefs = { players: 1 };
+
+  // Cs: the course in play; done: the shots of every finished turn; aim: the shot the next
+  // putt makes (kept between putts); busy: a ball is rolling or a hole is being closed
+  var Cs = null, holes = E.LV, done = [], aim = { a: 0, p: 50 }, busy = false, ended = false, anim = null, ripple = null, raf = 0, timer = 0;
+  var STEP_A = 4, PULL_MAX = 140, MIN_P = 7;
+
+  var cv = el('canvas', { tabindex: '0', role: 'img', 'aria-label': C.t('mgfBoard') });
+  var box = el('div', { class: 'mgf-box' }, [cv]);
+  var top = el('div', { class: 'mgf-top ch-above' });
+  var status = el('div', { class: 'mgf-status', role: 'status', 'aria-live': 'polite' });
+  var scoreRow = el('div', { class: 'mgf-score' });
+  var putt = el('button', { class: 'ch-btn ch-btn--primary ch-btn--lg mgf-putt', type: 'button' }, [el('span', { text: C.t('mgfPutt') })]);
+  // at the end of the top row, under the game bar, where every game keeps its gear (#1558)
+  var gear = el('button', { class: 'ch-iconbtn mgf-gear', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+  gear.addEventListener('click', options);
+  var wrap = el('div', { class: 'mgf-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side mgf-side' }, [top, status, scoreRow, putt])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  if (!dailyDate) ctx.button({ icon: 'refresh', label: C.t('mgfNew'), onClick: askNew });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------- game */
+
+  function pname(p) { return C.players.name(p + 1) || C.t('pnSeat', { n: C.num(p + 1) }); }
+  function cur() { return holes[E.holeOf(Cs)]; }
+  function towardCup() { var h = cur(), S = Cs.cur; return { a: E.aimAt(S.x, S.y, h.cup[0], h.cup[1]), p: 50 }; }
+  function resetAim() { aim = towardCup(); }
+
+  // Rebuilds a course from its shots; a log that breaks a rule is dropped by the caller
+  function load(hs, players, log) {
+    holes = hs;
+    Cs = E.replayCourse(hs, players, log && log.length ? log : [[]]);
+    if (!Cs) Cs = E.newCourse(hs, players);
+    done = (log || []).slice(0, Cs.t);
+    ended = E.over(Cs); busy = false; anim = null; ripple = null;
+    if (timer) { clearTimeout(timer); timer = 0; }
+    resetAim(); render(); ctx.save();
+  }
+  function fresh(players) { load(E.LV, players || prefs.players, []); }
+  function restoreDaily() {
+    var h = E.dailyHole(C.daily('minigolf', dailyDate).rng);
+    var one = ctx.store.get('dsave', null);
+    if (one && one.date === dailyDate && Array.isArray(one.shots) && E.replay(h, one.shots)) load([h], 1, [one.shots]);
+    else load([h], 1, []);
+  }
+  function askNew() {
+    if (Cs && (done.length || Cs.cur.shots.length) && !ended) C.ui.confirm({ title: C.t('mgfNew'), body: C.t('resetWarn'), onOk: function () { fresh(prefs.players); } });
+    else fresh(prefs.players);
+  }
+
+  function ratingWord(S, par) {
+    if (S.picked) return C.t('mgfPickup');
+    var r = E.rating(S.strokes, par);
+    if (r === 'ace') return C.t('mgfAce');
+    if (r === 'eagle') return C.t('mgfEagle');
+    if (r === 'birdie') return C.t('mgfBirdie');
+    if (r === 'par') return C.t('mgfPar');
+    if (r === 'bogey') return C.t('mgfBogey');
+    return C.t('mgfOver', { n: C.num(S.strokes - par) });
+  }
+
+  function fire(a, p) {
+    if (!Cs || ended || busy || Cs.cur.done || !E.validShot(a, p)) return;
+    var h = cur(), r = E.hit(h, Cs.cur, a, p);
+    if (!r) return;
+    aim = { a: a, p: p };
+    busy = true;
+    var fast = C.ui.reduceMotion(), n = r.pts.length / 2;
+    anim = { r: r, h: h, i: fast ? n - 1 : 0, per: Math.max(3, Math.ceil(n / 150)), from: { x: r.pts[0], y: r.pts[1] } };
+    C.feedback(r.splash ? 'bad' : r.sunk ? 'good' : 'tap');
+    save();
+    renderStatus();
+    kick();
+  }
+  function endRoll() {
+    var r = anim.r, S = Cs.cur, h = anim.h;
+    if (r.splash) { ripple = { x: r.wx, y: r.wy, f: 0 }; C.ui.toast({ icon: 'info', title: C.t('mgfSplash') }); kick(); }
+    anim = null;
+    if (S.done) {
+      var par = E.parOf(h);
+      C.ui.toast({ icon: S.sunk ? 'check' : 'info', title: ratingWord(S, par) });
+      if (S.sunk && S.strokes === 1) C.achievements.unlock('mgf-ace');
+      timer = setTimeout(nextTurn, C.ui.reduceMotion() ? 250 : 1100);
+    } else busy = false;
+    renderStatus(); draw();
+  }
+  function nextTurn() {
+    timer = 0;
+    done.push(Cs.cur.shots);
+    if (E.advance(Cs)) { busy = false; resetAim(); render(); ctx.save(); }
+    else finishCourse();
+  }
+
+  function finishCourse() {
+    ended = true; busy = true;
+    var sums = E.totals(Cs), solo = Cs.players === 1, par = E.parTotal(holes);
+    if (!dailyDate) ctx.clearSave();
+    var title, won, lines, coins, points, st = null, note = null, again = function () { fresh(prefs.players); }, share, keep = false;
+    if (dailyDate) {
+      var S1 = E.replay(holes[0], done[0]), first = C.stats.daily('minigolf', dailyDate, { label: C.num(sums[0]) + ' / ' + C.num(par) });
+      ctx.store.remove('dsave');
+      won = !S1.picked; title = ratingWord(S1, par); keep = true; again = null;
+      coins = first ? 2 : 0; points = first ? 6 : 1;
+      if (sums[0] <= par) C.achievements.unlock('mgf-daily');
+      lines = [{ label: C.t('mgfStrokes'), value: C.num(sums[0]) }, { label: C.t('mgfPar'), value: C.num(par) }];
+      share = C.shareHead(true) + '\n' + C.t('mgfDailyT') + ': ' + C.num(sums[0]) + ' / ' + C.num(par);
+    } else if (solo) {
+      var old = prog.stars;
+      st = E.stars(sums[0], par);
+      prog = E.progress(prog, sums[0], par); ctx.store.set('prog', prog);
+      C.stats.best('minigolf', 'strokes', sums[0], true);
+      won = true; title = C.t('mgfDone');
+      coins = st > old ? 2 + st : 1; points = st > old ? 4 + 2 * st : 2;
+      C.achievements.unlock('mgf-win');
+      if (st === 3) C.achievements.unlock('mgf-stars3');
+      lines = [{ label: C.t('mgfStrokes'), value: C.num(sums[0]) + ' / ' + C.num(par) }, { label: C.t('best'), value: C.num(prog.best) }];
+      share = C.shareHead() + '\n' + C.t('mgfBoard') + ' ' + C.num(sums[0]) + ' / ' + C.num(par) + ' ' + '★'.repeat(st);
+    } else {
+      won = null; coins = 4; points = 10;
+      title = sums[0] === sums[1] ? C.t('mgfTie') : C.t('mgfWins', { name: pname(sums[0] < sums[1] ? 0 : 1) });
+      lines = [{ label: pname(0), value: C.num(sums[0]) }, { label: pname(1), value: C.num(sums[1]) }];
+      share = C.shareHead() + '\n' + C.t('mgfBoard') + ': ' + C.num(sums[0]) + ' - ' + C.num(sums[1]);
+      C.achievements.unlock('mgf-win');
+    }
+    draw();
+    setTimeout(function () {
+      ctx.finish({
+        won: won, title: title, note: note, stars: st, coins: coins, points: points, lines: lines, shareText: share,
+        keepSave: keep, againLabel: C.t('again'), onAgain: again
+      });
+    }, C.ui.reduceMotion() ? 250 : 700);
+  }
+
+  function save() { ctx.save(); }
+  ctx.autosave(function () {
+    if (!Cs || ended) return dailyDate ? { keep: true } : { inProgress: false };
+    var log = done.concat([Cs.cur.shots]);
+    if (dailyDate) { ctx.store.set('dsave', { date: dailyDate, shots: Cs.cur.shots }); return { keep: true }; }
+    if (!Cs.t && !Cs.cur.shots.length) return { inProgress: false };
+    return { players: Cs.players, log: log };
+  });
+  C.onPause(function () { if (Cs && !ended) ctx.save(); });
+  C.onResume(function () { draw(); });
+
+  /* --------------------------------------------------------------- view */
+
+  var PAL = { grass: '#86C06E', grassLo: '#7BB663', sand: '#EBD9A0', sandDot: 'rgba(150,120,50,.38)', water: '#4C9BE0', waterLo: '#2F78BF', waterHi: 'rgba(255,255,255,.45)',
+    wall: '#7A5230', wallHi: '#A97A4A', mover: '#B5483A', moverHi: '#E27A64', cup: '#1B2A1F', pole: '#F4F1E8', flag: '#E2483D', ball: '#FFFFFF', ink: '#1F2430' };
+  var drawn = { s: 0, ox: 0, oy: 0 };
+  function size() {
+    var r = box.getBoundingClientRect();
+    return { w: Math.max(80, Math.floor(r.width) || 0), h: Math.max(80, Math.floor(r.height) || 0) };
+  }
+  function rr(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  function seg(g, w, col, wd) {
+    g.strokeStyle = col; g.lineWidth = wd; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(w[0], w[1]); g.lineTo(w[2], w[3]); g.stroke();
+  }
+  function ballAt() {
+    if (anim) {
+      var i = Math.min(anim.i, anim.r.pts.length / 2 - 1);
+      return { x: anim.r.pts[2 * i], y: anim.r.pts[2 * i + 1], hidden: i >= anim.r.pts.length / 2 - 1 && (anim.r.sunk || anim.r.splash) };
+    }
+    var S = Cs.cur;
+    return { x: S.x, y: S.y, hidden: S.sunk };
+  }
+  function guide() {
+    if (drag && drag.moved) return { a: drag.a, p: drag.p, live: true };
+    return { a: aim.a, p: aim.p, live: false };
+  }
+
+  function draw() {
+    if (!Cs) return;
+    var Z = size(), dpr = Math.min(3, window.devicePixelRatio || 1);
+    // both sides: a new canvas is 300×150 (#359)
+    if (cv.width !== Math.round(Z.w * dpr) || cv.height !== Math.round(Z.h * dpr)) { cv.width = Math.round(Z.w * dpr); cv.height = Math.round(Z.h * dpr); }
+    var s = Math.min(Z.w / 408, Z.h / 608), ox = (Z.w - 408 * s) / 2 + 4 * s, oy = (Z.h - 608 * s) / 2 + 4 * s;
+    drawn = { s: s, ox: ox, oy: oy };
+    var g = cv.getContext('2d'), h = cur(), i, k, r;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, Z.w, Z.h);
+    g.save(); g.translate(ox, oy); g.scale(s, s);
+    rr(g, -4, -4, 408, 608, 12); g.clip();
+    g.fillStyle = PAL.grass; g.fillRect(-4, -4, 408, 608);
+    g.fillStyle = 'rgba(255,255,255,.07)';
+    for (i = 0; i < 12; i += 2) g.fillRect(-4, i * 50 - 4, 408, 50);
+    // sand, then water, then the marks on the grass
+    h.sand.forEach(function (q) {
+      g.fillStyle = PAL.sand; rr(g, q[0], q[1], q[2], q[3], 10); g.fill();
+      g.fillStyle = PAL.sandDot;
+      for (var yy = q[1] + 8; yy < q[1] + q[3] - 3; yy += 12) for (var xx = q[0] + 8 + (((yy - q[1]) / 12) % 2 ? 6 : 0); xx < q[0] + q[2] - 3; xx += 12) { g.beginPath(); g.arc(xx, yy, 1.4, 0, 6.2832); g.fill(); }
+    });
+    h.water.forEach(function (q) {
+      g.fillStyle = PAL.water; rr(g, q[0], q[1], q[2], q[3], 10); g.fill();
+      g.lineWidth = 2.5; g.strokeStyle = PAL.waterLo; g.stroke();
+      g.strokeStyle = PAL.waterHi; g.lineWidth = 2; g.lineCap = 'round';
+      for (var wy = q[1] + 14; wy < q[1] + q[3] - 6; wy += 20) {
+        g.beginPath(); g.moveTo(q[0] + 10, wy);
+        for (var wx = q[0] + 10; wx < q[0] + q[2] - 14; wx += 20) g.quadraticCurveTo(wx + 5, wy - 5, wx + 10, wy), g.quadraticCurveTo(wx + 15, wy + 5, wx + 20, wy);
+        g.stroke();
+      }
+    });
+    g.fillStyle = 'rgba(255,255,255,.32)'; g.beginPath(); g.ellipse(h.tee[0], h.tee[1], 15, 11, 0, 0, 6.2832); g.fill();
+    // the cup
+    g.fillStyle = PAL.cup; g.beginPath(); g.arc(h.cup[0], h.cup[1], E.CUP, 0, 6.2832); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2; g.beginPath(); g.arc(h.cup[0], h.cup[1], E.CUP + 1, 0, 6.2832); g.stroke();
+    // walls: the course edge and the ones inside it
+    var all = E.wallsOf(h);
+    for (i = 0; i < all.length; i++) seg(g, all[i], PAL.wall, 2 * E.WALL_R);
+    for (i = 0; i < all.length; i++) seg(g, all[i], PAL.wallHi, 2 * E.WALL_R - 3.5);
+    var tick = anim ? anim.i : 0;
+    h.mov.forEach(function (m) { var q = E.moverAt(m, tick); seg(g, q, PAL.mover, 2 * E.WALL_R + 2); seg(g, q, PAL.moverHi, 2 * E.WALL_R - 2.5); });
+
+    var b = ballAt(), gd = guide(), live = !busy && !ended && !Cs.cur.done;
+    if (live) {
+      var ang = gd.a * Math.PI / (E.ANGLES / 2), len = 30 + gd.p * 1.5, ex = b.x + Math.cos(ang) * len, ey = b.y + Math.sin(ang) * len;
+      if (gd.live && gd.p < MIN_P) {
+        g.strokeStyle = 'rgba(210,60,50,.9)'; g.lineWidth = 3; g.beginPath(); g.arc(b.x, b.y, E.BALL + 7, 0, 6.2832); g.stroke();
+      } else {
+        g.setLineDash([2, 9]); g.lineCap = 'round';
+        g.strokeStyle = PAL.ink; g.lineWidth = 7; g.beginPath(); g.moveTo(b.x + Math.cos(ang) * 14, b.y + Math.sin(ang) * 14); g.lineTo(ex, ey); g.stroke();
+        g.strokeStyle = '#FFFFFF'; g.lineWidth = 4.5; g.stroke(); g.setLineDash([]);
+        g.fillStyle = '#FFFFFF'; g.strokeStyle = PAL.ink; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(ex + Math.cos(ang) * 11, ey + Math.sin(ang) * 11); g.lineTo(ex + Math.cos(ang + 2.4) * 9, ey + Math.sin(ang + 2.4) * 9); g.lineTo(ex + Math.cos(ang - 2.4) * 9, ey + Math.sin(ang - 2.4) * 9); g.closePath(); g.fill(); g.stroke();
+        g.font = '800 26px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        var lx = Math.max(30, Math.min(370, ex + Math.cos(ang) * 36)), ly = Math.max(22, Math.min(578, ey + Math.sin(ang) * 36)), tx = C.num(gd.p);
+        g.lineWidth = 4.5; g.strokeStyle = 'rgba(31,36,48,.85)'; g.lineJoin = 'round'; g.strokeText(tx, lx, ly); g.fillStyle = '#FFFFFF'; g.fillText(tx, lx, ly);
+      }
+      if (gd.live) {
+        // the pull itself: the ball drawn back by as much as the finger moved
+        var pl = Math.min(PULL_MAX, Math.hypot(drag.dx, drag.dy) / s), pa = Math.atan2(drag.dy, drag.dx);
+        g.strokeStyle = 'rgba(31,36,48,.55)'; g.lineWidth = 3; g.setLineDash([]); g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x + Math.cos(pa) * pl, b.y + Math.sin(pa) * pl); g.stroke();
+        g.fillStyle = 'rgba(31,36,48,.55)'; g.beginPath(); g.arc(b.x + Math.cos(pa) * pl, b.y + Math.sin(pa) * pl, 5, 0, 6.2832); g.fill();
+      }
+    }
+    // the flag stands over the cup; the ball goes over everything but it
+    g.strokeStyle = PAL.pole; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(h.cup[0], h.cup[1]); g.lineTo(h.cup[0], h.cup[1] - 40); g.stroke();
+    g.fillStyle = PAL.flag; g.beginPath(); g.moveTo(h.cup[0], h.cup[1] - 40); g.lineTo(h.cup[0] + 22, h.cup[1] - 32); g.lineTo(h.cup[0], h.cup[1] - 24); g.closePath(); g.fill();
+    if (!b.hidden) {
+      g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(b.x + 1.6, b.y + 2.4, E.BALL, E.BALL * 0.85, 0, 0, 6.2832); g.fill();
+      g.fillStyle = PAL.ball; g.beginPath(); g.arc(b.x, b.y, E.BALL, 0, 6.2832); g.fill();
+      g.strokeStyle = 'rgba(31,36,48,.55)'; g.lineWidth = 1.4; g.stroke();
+    }
+    if (ripple) {
+      var q = ripple.f / 36;
+      if (q < 1) for (k = 0; k < 2; k++) {
+        r = 6 + (q - k * 0.2) * 28;
+        if (q - k * 0.2 > 0) { g.strokeStyle = 'rgba(255,255,255,' + (0.9 * (1 - q)).toFixed(2) + ')'; g.lineWidth = 2.5; g.beginPath(); g.arc(ripple.x, ripple.y, r, 0, 6.2832); g.stroke(); }
+      }
+    }
+    g.restore();
+  }
+  function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+  function frame() {
+    raf = 0;
+    if (anim) {
+      var n = anim.r.pts.length / 2;
+      anim.i = Math.min(n - 1, anim.i + anim.per);
+      if (anim.i >= n - 1) { endRoll(); return; }
+      draw(); kick(); return;
+    }
+    draw();
+    if (ripple) { ripple.f++; if (ripple.f < 36) kick(); else { ripple = null; draw(); } }
+  }
+
+  function render() {
+    top.innerHTML = '';
+    var n = E.holeOf(Cs) + 1;
+    top.appendChild(el('span', { class: 'mgf-tag', text: dailyDate ? C.t('mgfDailyT') : C.t('mgfHoleN', { n: C.num(Math.min(n, holes.length)), m: C.num(holes.length) }) }));
+    if (!dailyDate) top.appendChild(gear);
+    renderStatus();
+    draw();
+  }
+  function renderStatus() {
+    status.innerHTML = ''; scoreRow.innerHTML = ''; scoreRow.classList.toggle('mgf-score--1', Cs.players === 1);
+    var h = cur(), S = Cs.cur, p = E.playerOf(Cs), par = E.parOf(h);
+    var parts = [C.t('mgfPar') + ' ' + C.num(par), C.t('mgfStrokes') + ' ' + C.num(S.strokes)];
+    if (Cs.players === 2 && !ended) parts.push(C.t('mgfTurnOf', { name: pname(p) }));
+    parts.forEach(function (t) { status.appendChild(el('span', { text: t })); });
+    for (var q = 0; q < Cs.players; q++) {
+      var tot = 0, ps = 0, mine = q === p && !ended, hl = Cs.scores[q];
+      hl.forEach(function (v, hi) { tot += v; ps += E.parOf(holes[hi]); });
+      if (mine) { tot += S.strokes; ps += par; }
+      scoreRow.appendChild(el('div', { class: 'mgf-p', 'aria-current': mine ? 'true' : 'false' }, [
+        el('small', { text: Cs.players === 2 ? pname(q) : C.t('mgfTotal') }),
+        el('b', { text: C.num(tot) }),
+        el('small', { text: C.t('mgfPar') + ' ' + C.num(ps) })
+      ]));
+    }
+    putt.disabled = ended || busy || S.done;
+    cv.setAttribute('aria-label', C.t('mgfBoard') + ' · ' + C.t('mgfAimHint'));
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  // Pulling back works as on a real putter: the ball goes the opposite way, harder the
+  // longer the pull. A pull that is too short is a cancel, not a tap-sized putt.
+  var drag = null;
+  function pullShot(dx, dy) {
+    var a = Math.round(Math.atan2(-dy, -dx) * (E.ANGLES / 2) / Math.PI);
+    a = ((a % E.ANGLES) + E.ANGLES) % E.ANGLES;
+    var p = Math.round(Math.hypot(dx, dy) / (drawn.s || 1) / PULL_MAX * E.POWERS);
+    return { a: a, p: Math.max(0, Math.min(E.POWERS, p)) };
+  }
+  cv.addEventListener('pointerdown', function (e) {
+    if (!Cs || ended || busy || Cs.cur.done || !drawn.s) return;
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (er) { /* old WebViews */ }
+    drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, dx: 0, dy: 0, a: aim.a, p: 0, moved: false };
+    cv.focus({ preventScroll: true });
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    drag.dx = e.clientX - drag.ox; drag.dy = e.clientY - drag.oy;
+    var sh = pullShot(drag.dx, drag.dy);
+    drag.moved = drag.moved || Math.abs(drag.dx) + Math.abs(drag.dy) > 4;
+    drag.a = sh.a; drag.p = sh.p;
+    if (sh.p >= MIN_P) aim = { a: sh.a, p: sh.p };
+    draw();
+  });
+  function release(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    var d = drag; drag = null;
+    if (e.type === 'pointerup' && d.moved && d.p >= MIN_P) fire(d.a, d.p); else draw();
+  }
+  cv.addEventListener('pointerup', release);
+  cv.addEventListener('pointercancel', release);
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  putt.addEventListener('click', function () { fire(aim.a, aim.p); });
+
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !Cs) return;
+    if (C.keyIs(e, 'n') && !dailyDate) { askNew(); e.preventDefault(); return; }
+    if (e.key === ' ' || e.key === 'Enter') {
+      // a focused button keeps its own space and enter
+      if (document.activeElement && document.activeElement !== cv && document.activeElement !== document.body && /^(BUTTON|A|INPUT)$/.test(document.activeElement.tagName)) return;
+      e.preventDefault(); fire(aim.a, aim.p); return;
+    }
+    var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (!d || ended || busy || Cs.cur.done) return;
+    if (top.contains(document.activeElement)) return;
+    e.preventDefault();
+    aim = { a: (aim.a + d[0] * (e.shiftKey ? 1 : STEP_A) + E.ANGLES) % E.ANGLES, p: Math.max(1, Math.min(E.POWERS, aim.p + d[1] * (e.shiftKey ? 1 : 5))) };
+    draw();
+  });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function options() {
+    var pick = Cs ? Cs.players : prefs.players;
+    var body = el('div', { class: 'mgf-opt' }, [
+      el('h3', { text: C.t('mgfPlayers') }),
+      C.ui.segmented([{ value: 1, label: C.t('mgfOne') }, { value: 2, label: C.t('mgfTwo') }], pick, function (v) { pick = v; }),
+      Cs && (done.length || Cs.cur.shots.length) && !ended ? el('p', { class: 'ch-xs ch-dim', text: C.t('resetWarn') }) : null
+    ].filter(Boolean));
+    C.ui.modal({
+      title: C.t('settings'), closeButton: true, body: [body],
+      actions: [{ label: C.t('cancel') }, { label: C.t('start'), kind: 'primary', onClick: function () {
+        prefs = { players: pick }; ctx.store.set('prefs', prefs);
+        if (pick !== Cs.players || done.length || Cs.cur.shots.length || ended) fresh(pick);
+      } }]
+    });
+  }
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('mgfRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← →', C.t('mgfKbAim')), kb('↑ ↓', C.t('mgfKbPower')), kb('Shift + ← ↑ → ↓', C.t('mgfKbFine')), kb('Space / Enter', C.t('mgfKbPutt')), kb('N', C.t('mgfNew'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // Tutorial pictures in the course's own colours (literal, like the board).
+  function tArt(kind) {
+    var s = '<svg viewBox="0 0 200 110" width="100%"><rect x="40" y="4" width="120" height="102" rx="10" fill="#86C06E"/>';
+    var ball = function (x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="5" fill="#fff" stroke="#1F2430" stroke-opacity=".55"/>'; };
+    var cup = function (x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="6" fill="#1B2A1F"/><path d="M' + x + ' ' + y + 'v-20" stroke="#F4F1E8" stroke-width="2"/><path d="M' + x + ' ' + (y - 20) + 'l12 5-12 5z" fill="#E2483D"/>'; };
+    if (kind === 1) s += cup(120, 30) + ball(100, 80) + '<path d="M80 100l14-14" stroke="#1F2430" stroke-width="3" stroke-linecap="round" opacity=".6"/><circle cx="80" cy="100" r="3.5" fill="#1F2430" opacity=".6"/><path d="M104 74l12-30" stroke="#fff" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>';
+    if (kind === 2) s += '<rect x="48" y="52" width="70" height="8" rx="4" fill="#A97A4A" stroke="#7A5230" stroke-width="2"/><rect x="110" y="68" width="42" height="22" rx="6" fill="#EBD9A0"/>' + cup(138, 28) + ball(70, 88) + '<path d="M76 84L150 40" stroke="#fff" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round" opacity=".0"/><path d="M76 84l62-40" stroke="#fff" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>';
+    if (kind === 3) s += '<rect x="62" y="40" width="76" height="30" rx="8" fill="#4C9BE0" stroke="#2F78BF" stroke-width="2"/><path d="M72 52q6-5 12 0t12 0t12 0t12 0" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>' + cup(100, 22) + ball(100, 90) + '<path d="M100 82V50" stroke="#fff" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>';
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('mgfTutT1'), text: C.t('mgfTutX1'), art: tArt(1) },
+    { title: C.t('mgfTutT2'), text: C.t('mgfTutX2'), art: tArt(2) },
+    { title: C.t('mgfTutT3'), text: C.t('mgfTutX3'), art: tArt(3) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (dailyDate) {
+    restoreDaily();
+    if (C.stats.dailyDone('minigolf', dailyDate)) C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: C.stats.dailyOf(dailyDate).minigolf.label });
+  } else if (saved && (saved.players === 1 || saved.players === 2) && E.replayCourse(E.LV, saved.players, saved.log)) {
+    load(E.LV, saved.players, saved.log);
+  } else fresh(prefs.players);
+  // the board is redrawn whenever its box changes (rotation, side rows) and once the
+  // web font has arrived and moved the layout (Bowling lesson)
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); });
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>

@@ -54,6 +54,12 @@ module.exports = function (T) {
     S = pos('Rd8 Ke1 kd10');
     ok(reach(S, 'd8').indexOf('e9') >= 0 && reach(S, 'd8').indexOf('f10') >= 0, 'a chariot uses the far palace diagonal as well');
 
+    // #1739: Cho (blue) soldiers are 卒 and Han (red) soldiers 兵, and Blue is written in a handwritten hand
+    const gl = /var GLYPH = \{[\s\S]*?\n  \};/.exec(html);
+    ok(gl && /S: '卒'/.test(gl[0]) && /s: '兵'/.test(gl[0]) && /K: '楚'/.test(gl[0]) && /k: '漢'/.test(gl[0]), 'Blue (Cho) has 楚 and the 卒 soldier, Red (Han) 漢 and the 兵 soldier');
+    ok(/\.jn-piece--c \.jn-glyph[^{]*\{[^}]*(Kaiti|KaiTi|Xingkai)[^}]*font-style: italic/.test(html) && !/\.jn-piece--h \.jn-glyph[^{]*\{[^}]*italic/.test(html), 'Blue\'s characters are handwritten and italic, Red\'s stay in print');
+    ok(/octArt\(98, 82, 20, '#1B5A9B', '卒'/.test(html) && /octArt\(98, 28, 20, '#B3261E', '兵'/.test(html), 'the tutorial shows the soldiers with the right characters');
+
     // the cannon moves only by jumping: exactly one screen, never a cannon
     S = pos('Cd1 Sd4 Ke1 kf10');
     ok(reach(S, 'd1') === 'd10 d5 d6 d7 d8 d9 f1 g1 h1 i1'.split(' ').sort().join(' ') && true, 'a cannon needs a screen: it jumps over the soldier and never steps short of it');
