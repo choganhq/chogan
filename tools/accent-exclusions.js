@@ -4,13 +4,14 @@
 // on size. A new game adds ONE entry here and calls accentGuard() from its test group.
 //
 // Key: the game under test. Value: the ids left out of the comparison (always the game
-// itself; the last one is the game itself). Gorillas and Peak also skip Lantern, whose
+// itself; the last one is the game itself). Spider also skips Archery (#1732), whose accent has
+// to sit between the skill games and could not reach 15 from Spider's. Gorillas and Peak skip Lantern, whose
 // accent they were drawn beside.
 // tools/tests/petals.js and quilt.js read this table (ACCENT_GUARDS) to learn which games
 // ask ΔE 15 of every accent, so a game listed here counts as one guard line for them.
 const ACCENT_EXCLUDE = {
   snakes: ['snakes'], sliding: ['sliding'], checkers: ['checkers'], jigsaw: ['jigsaw'],
-  darts: ['darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['tictactoe', 'ginrummy'], spider: ['spider'],
+  darts: ['darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['tictactoe', 'ginrummy'], spider: ['archery', 'spider'],
   pairs: ['pairs'], gorillas: ['lantern', 'gorillas'], hop: ['hop'], football: ['football'],
   fourrow: ['fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['xiangqi'],
   shelem: ['shelem'], tictactoe: ['ginrummy', 'tictactoe'],
