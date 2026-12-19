@@ -1,0 +1,1530 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>دوز — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .tt-top { display: flex; gap: var(--s-2); flex-wrap: wrap; justify-content: center; align-items: center; width: 100%; max-width: 520px; }
+  .tt-players { width: 100%; max-width: 520px; display: flex; gap: var(--s-2); }
+  /* both cards start from the same width and the name wraps instead of being cut (#1648) */
+  .tt-player {
+    flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--s-2);
+    background: var(--c-surface); border-radius: var(--r-md); padding: 8px 12px;
+    box-shadow: var(--sh-1); border: 2px solid transparent; min-height: 48px;
+    transition: border-color var(--t-mid) var(--ease), box-shadow var(--t-mid) var(--ease);
+  }
+  .tt-player--on { border-color: var(--game); box-shadow: var(--sh-2); }
+  .tt-player__mark { width: 22px; height: 22px; flex: 0 0 22px; display: block; }
+  .tt-player__name { flex: 1 1 auto; min-width: 0; font-weight: 700; font-size: var(--fs-sm); line-height: 1.25; overflow-wrap: anywhere; }
+  .tt-player__score { font-weight: 800; font-size: var(--fs-lg, 1.25rem); font-variant-numeric: tabular-nums; min-width: 1.2em; text-align: center; }
+  .tt-thinking { animation: tt-blink 900ms infinite; }
+  @keyframes tt-blink { 50% { opacity: .55; } }
+  .tt-boardbox { aspect-ratio: 1; background: var(--c-surface); border-radius: 14px; box-shadow: var(--sh-2); }
+  .tt-canvas { width: 100%; height: 100%; display: block; touch-action: manipulation; cursor: pointer; border-radius: 14px; }
+  /* the text takes two lines and the button keeps its room while hidden, so nothing under
+     the board moves when a round ends */
+  .tt-status {
+    min-height: 100px; width: 100%; max-width: 520px; display: flex; flex-direction: column; align-items: center;
+    justify-content: flex-start; gap: var(--s-2); text-align: center;
+  }
+  .tt-status__text { min-height: 44px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--fs-sm); color: var(--c-text-dim); padding: 0 10px; }
+  .tt-status .ch-btn { min-height: 44px; }
+  .tt-status .ch-btn[hidden] { display: inline-flex; visibility: hidden; }
+  .tt-hint { font-size: var(--fs-xs); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function TicTacToeEngineFactory() {
+  'use strict';
+
+  // Three boards. 'sq' also counts a 2×2 block as a win: on a plain 4×4 board four in a row is
+  // nearly always a draw between careful players, and a block gives every game a second way to win.
+  var VARIANTS = ['3', '4', '4s'];
+  var SPEC = {
+    '3': { n: 3, k: 3, sq: false },
+    '4': { n: 4, k: 4, sq: false },
+    '4s': { n: 4, k: 4, sq: true }
+  };
+  var LEVELS = ['easy', 'medium', 'hard'];
+  var ROUNDS = 5, NEED = 3;
+
+  var winCache = {};
+  // every winning set of cells: { cells: [indices], mask: bits, kind: 'line' | 'square' }
+  function winSets(v) {
+    if (winCache[v]) return winCache[v];
+    var sp = SPEC[v], n = sp.n, k = sp.k, out = [];
+    function add(cells, kind) {
+      var mask = 0;
+      cells.forEach(function (c) { mask |= 1 << c; });
+      out.push({ cells: cells, mask: mask, kind: kind });
+    }
+    var dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) dirs.forEach(function (d) {
+      var er = r + d[0] * (k - 1), ec = c + d[1] * (k - 1);
+      if (er < 0 || er >= n || ec < 0 || ec >= n) return;
+      var cells = [];
+      for (var i = 0; i < k; i++) cells.push((r + d[0] * i) * n + c + d[1] * i);
+      add(cells, 'line');
+    });
+    if (sp.sq) for (var r2 = 0; r2 + 1 < n; r2++) for (var c2 = 0; c2 + 1 < n; c2++) {
+      add([r2 * n + c2, r2 * n + c2 + 1, (r2 + 1) * n + c2, (r2 + 1) * n + c2 + 1], 'square');
+    }
+    winCache[v] = out;
+    return out;
+  }
+
+  function newBoard(v) { return new Array(SPEC[v].n * SPEC[v].n).fill(0); }
+
+  function masksOf(board) {
+    var a = 0, b = 0;
+    for (var i = 0; i < board.length; i++) { if (board[i] === 1) a |= 1 << i; else if (board[i] === 2) b |= 1 << i; }
+    return [a, b];
+  }
+
+  // Who has won: { who, cells, kind } or null. With two winners at once (only a made-up
+  // position can have it) the first set found counts.
+  function winner(board, v) {
+    var m = masksOf(board), sets = winSets(v);
+    for (var s = 0; s < sets.length; s++) {
+      if ((m[0] & sets[s].mask) === sets[s].mask) return { who: 1, cells: sets[s].cells, kind: sets[s].kind };
+      if ((m[1] & sets[s].mask) === sets[s].mask) return { who: 2, cells: sets[s].cells, kind: sets[s].kind };
+    }
+    return null;
+  }
+
+  function emptyCells(board) {
+    var out = [];
+    for (var i = 0; i < board.length; i++) if (!board[i]) out.push(i);
+    return out;
+  }
+
+  // { over, winner (0 = draw or still going), cells, kind }
+  function judge(board, v) {
+    var w = winner(board, v);
+    if (w) return { over: true, winner: w.who, cells: w.cells, kind: w.kind };
+    if (!emptyCells(board).length) return { over: true, winner: 0, cells: null, kind: null };
+    return { over: false, winner: 0, cells: null, kind: null };
+  }
+
+  // Puts player p's mark on square i; false when the square is taken or the game is over.
+  function place(board, v, i, p) {
+    if (typeof i !== 'number' || i !== (i | 0) || i < 0 || i >= board.length || board[i] || (p !== 1 && p !== 2) || winner(board, v)) return false;
+    board[i] = p;
+    return true;
+  }
+
+  /* ----------------------------------------------------------------- search */
+
+  var WEIGHT = [0, 1, 6, 30, 120];
+  function popcount(x) { var c = 0; while (x) { x &= x - 1; c++; } return c; }
+
+  // Cells ordered centre first: good moves come early, which is what makes the cut-offs work.
+  var orderCache = {};
+  function order(v) {
+    if (orderCache[v]) return orderCache[v];
+    var n = SPEC[v].n, cs = [], mid = (n - 1) / 2;
+    for (var i = 0; i < n * n; i++) cs.push(i);
+    cs.sort(function (x, y) {
+      var dx = Math.hypot((x % n) - mid, ((x / n) | 0) - mid), dy = Math.hypot((y % n) - mid, ((y / n) | 0) - mid);
+      return dx - dy || x - y;
+    });
+    orderCache[v] = cs;
+    return cs;
+  }
+
+  // One search: negamax with alpha-beta and a table of positions already seen. Scores are from
+  // the side to move: 100 - ply for a win, the sooner the better, 0 for a draw, and a
+  // line count balance where the depth ran out.
+  function Searcher(v) {
+    var sets = winSets(v), cells = order(v), full = (1 << (SPEC[v].n * SPEC[v].n)) - 1, tt = new Map();
+    this.nodes = 0;
+    var self = this;
+    function wins(m) {
+      for (var s = 0; s < sets.length; s++) if ((m & sets[s].mask) === sets[s].mask) return true;
+      return false;
+    }
+    function heur(m, o) {
+      var h = 0;
+      for (var s = 0; s < sets.length; s++) {
+        var mk = sets[s].mask, mine = m & mk, theirs = o & mk;
+        if (mine && !theirs) h += WEIGHT[popcount(mine)];
+        else if (theirs && !mine) h -= WEIGHT[popcount(theirs)];
+      }
+      return h;
+    }
+    function nega(m, o, d, al, be, ply) {
+      self.nodes++;
+      var free = full & ~(m | o);
+      if (!free) return 0;
+      if (d <= 0) return heur(m, o);
+      var key = m * 65536 + o, hit = tt.get(key), al0 = al;
+      if (hit && hit.d >= d) {
+        if (hit.f === 0) return hit.v;
+        if (hit.f === 1 && hit.v > al) al = hit.v;
+        else if (hit.f === 2 && hit.v < be) be = hit.v;
+        if (al >= be) return hit.v;
+      }
+      var best = -1000;
+      for (var q = 0; q < cells.length; q++) {
+        var c = cells[q], bit = 1 << c;
+        if (!(free & bit)) continue;
+        var nm = m | bit, x = wins(nm) ? 100 - ply : -nega(o, nm, d - 1, -be, -al, ply + 1);
+        if (x > best) best = x;
+        if (best > al) al = best;
+        if (al >= be) break;
+      }
+      // f: 0 exact, 1 lower bound (cut off), 2 upper bound (nothing beat alpha)
+      tt.set(key, { d: d, v: best, f: best <= al0 ? 2 : best >= be ? 1 : 0 });
+      return best;
+    }
+    this.score = nega;
+    this.wins = wins;
+  }
+
+  // The value of a position for the side to move, searched to the end when depth is omitted:
+  // 1 win, 0 draw, -1 loss. Used by the tests as the truth the bot is held against.
+  function value(board, v, p) {
+    var m = masksOf(board), me = p === 1 ? m[0] : m[1], op = p === 1 ? m[1] : m[0], s = new Searcher(v);
+    if (winner(board, v)) return winner(board, v).who === p ? 1 : -1;
+    var r = s.score(me, op, emptyCells(board).length, -1000, 1000, 0);
+    return r > 0 ? 1 : r < 0 ? -1 : 0;
+  }
+
+  // How deep each level looks. Hard looks to the end of the game on 3×3 and once twelve squares
+  // or fewer are left on 4×4. Before that it searches 8 plies (13-15 free) or 5 (an empty board):
+  // the whole 4×4 tree from an empty board takes about a second, too long to wait on a phone for a
+  // first move that is a draw whatever it is, and a depth of 6 missed a forced win twice in 60
+  // games on the 2×2 board, so the middle band looks deeper where the tree is already small.
+  function depthFor(level, v, free) {
+    if (level === 'easy') return 1;
+    if (level === 'medium') return 2;
+    return v === '3' || free <= 12 ? free : free >= 16 ? 5 : 8;
+  }
+
+  // The move for player p. rnd picks among equal moves and makes the easy and medium
+  // levels slip now and then.
+  function aiMove(board, v, p, level, rnd) {
+    rnd = rnd || Math.random;
+    var free = emptyCells(board);
+    if (!free.length) return -1;
+    var m = masksOf(board), me = p === 1 ? m[0] : m[1], op = p === 1 ? m[1] : m[0];
+    var s = new Searcher(v);
+    // easy: takes a win it sees, otherwise plays anywhere
+    if (level === 'easy') {
+      var winNow = free.filter(function (c) { return s.wins(me | (1 << c)); });
+      if (winNow.length && rnd() < 0.75) return winNow[Math.floor(rnd() * winNow.length)];
+      return free[Math.floor(rnd() * free.length)];
+    }
+    // medium: sees wins and blocks, but one move in five is a slip
+    if (level === 'medium' && rnd() < 0.2) return free[Math.floor(rnd() * free.length)];
+    var d = depthFor(level, v, free.length), best = -1000, picks = [];
+    var cells = order(v);
+    for (var q = 0; q < cells.length; q++) {
+      var c = cells[q];
+      if (board[c]) continue;
+      var nm = me | (1 << c);
+      // alpha one under the best so far: a worse move is cut off at once, an equal one comes back exact
+      var x = s.wins(nm) ? 100 : -s.score(op, nm, d - 1, -1000, -(best - 1), 1);
+      if (x > best) { best = x; picks = [c]; } else if (x === best) picks.push(c);
+    }
+    return picks[Math.floor(rnd() * picks.length)];
+  }
+
+  // The day's board opens with two marks each, placed at random, so every day starts from a
+  // position nobody has won and the first player moves.
+  function dailyOpening(rnd, v) {
+    var b = newBoard(v), p = 1;
+    for (var k = 0; k < 4; k++) {
+      var cs = [];
+      for (var i = 0; i < b.length; i++) {
+        if (b[i]) continue;
+        b[i] = p;
+        if (!winner(b, v)) cs.push(i);
+        b[i] = 0;
+      }
+      b[cs[Math.floor(rnd() * cs.length)]] = p;
+      p = 3 - p;
+    }
+    return b;
+  }
+
+  // Where a match stands after the rounds played: who has won it, if anyone yet.
+  // results holds one entry per finished round: 1, 2 or 0 for a draw.
+  function matchState(results) {
+    var w = [0, 0, 0];
+    results.forEach(function (r) { w[r]++; });
+    var left = ROUNDS - results.length, over = false, who = 0;
+    if (w[1] >= NEED) { over = true; who = 1; }
+    else if (w[2] >= NEED) { over = true; who = 2; }
+    else if (!left) { over = true; who = w[1] > w[2] ? 1 : w[2] > w[1] ? 2 : 0; }
+    return { wins: [w[1], w[2]], draws: w[0], over: over, winner: who, left: left };
+  }
+
+  var api = {
+    VARIANTS: VARIANTS, SPEC: SPEC, LEVELS: LEVELS, ROUNDS: ROUNDS, NEED: NEED,
+    winSets: winSets, newBoard: newBoard, winner: winner, judge: judge, place: place, emptyCells: emptyCells,
+    value: value, aiMove: aiMove, depthFor: depthFor, dailyOpening: dailyOpening, matchState: matchState
+  };
+  if (typeof self !== 'undefined') self.TicTacToeEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = TicTacToeEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = TicTacToeEngineFactory();
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'tictactoe',
+    name: { fa: 'دوز', en: 'Tic-Tac-Toe', zh: '井字棋', de: 'Tic-Tac-Toe', es: 'Tres en raya', pl: 'Kółko i krzyżyk', fr: 'Morpion', ar: 'إكس أو', hi: 'टिक-टैक-टो', ru: 'Крестики-нолики', pt: 'Jogo da Velha', it: 'Tris', el: 'Τρίλιζα', ca: 'Tres en ratlla' },
+    accent: '#A04640',
+    // A short thinking game, like the other board games: the calm sudoku music
+    mood: 'sudoku',
+    strings: {
+      fa: {
+        vsBot: 'با ربات',
+        two: 'دو نفره',
+        modeT: 'حریف',
+        levelT: 'سطح',
+        boardT: 'تخته',
+        settingsT: 'تنظیمات بازی',
+        begin: 'شروع',
+        b3: '۳×۳',
+        b4: '۴×۴',
+        b4s: '۴×۴ + ۲×۲',
+        h3: 'سه تا در یک ردیف. بازی دقیق مساوی می‌شود.',
+        h4: 'چهار تا در یک ردیف روی تخته‌ی بزرگ‌تر. مساوی زیاد پیش می‌آید.',
+        h4s: 'چهار تا در یک ردیف، یا یک مربع ۲×۲ از علامت‌های خودت. مساوی کمتر.',
+        rival: 'ربات',
+        playerN: 'بازیکن {n}',
+        yourMove: 'نوبت توست',
+        turnOf: 'نوبت {n}',
+        thinking: 'در حال فکر کردن…',
+        roundOf: 'دور {n} از {m}',
+        roundWon: '{n} این دور را برد',
+        roundDraw: 'این دور مساوی شد',
+        matchWon: '{n} مسابقه را برد',
+        matchDraw: 'مسابقه مساوی شد',
+        drawT: 'مساوی',
+        nextRound: 'دور بعد',
+        newMatch: 'مسابقه‌ی تازه',
+        undoMove: 'برگرداندن حرکت',
+        resetWarn: 'مسابقه‌ی فعلی تمام می‌شود. ادامه؟',
+        boardL: 'تخته‌ی دوز',
+        kCursor: 'جابه‌جایی نشانگر',
+        kPlace: 'گذاشتن علامت',
+        kNext: 'دور بعد',
+        dailyT: 'دوز روزانه',
+        vsMedium: 'مقابل ربات متوسط',
+        movesL: 'حرکت‌ها',
+        rules: 'به نوبت علامتتان را در یک خانه‌ی خالی بگذارید. در دور اول X شروع می‌کند و بعد از آن در هر دور نفر شروع‌کننده عوض می‌شود. روی تخته‌ی ۳×۳ سه علامت پشت سر هم و روی ۴×۴ چهار علامت پشت سر هم برنده است، افقی، عمودی یا مورب. روی تخته‌ی ۴×۴ + ۲×۲ یک مربع ۲×۲ از چهار علامت خودت هم برد است. هر مسابقه حداکثر پنج دور است و هر که زودتر سه دور ببرد برنده است. دور مساوی هم یک دور بازی‌شده حساب می‌شود.',
+        tutTitle0: 'یک علامت بگذار',
+        tutText0: 'روی یک خانه‌ی خالی بزن تا علامتت آنجا بنشیند؛ بعد نوبت حریف است. مقابل ربات تو X هستی.',
+        tutTitle1: 'یک ردیف بساز',
+        tutText1: 'روی ۳×۳ سه علامت پشت سر هم و روی ۴×۴ چهار علامت. ردیف، ستون و مورب همه حساب می‌شوند.',
+        tutTitle2: 'مربع ۲×۲',
+        tutText2: 'روی تخته‌ی ۴×۴ + ۲×۲ چهار علامت تو در یک مربع کوچک هم برد است. وقتی جلوی حریف را می‌گیری حواست به این باشد.',
+        tutTitle3: 'مسابقه‌ی پنج دوری',
+        tutText3: 'مسابقه حداکثر پنج دور است و سه برد کافی است. دور مساوی هم دور حساب می‌شود و در هر دور شروع‌کننده عوض می‌شود. کلید U / Ctrl+Z حرکت آخر را برمی‌گرداند.'
+      },
+      en: {
+        vsBot: 'Versus bot',
+        two: 'Two players',
+        modeT: 'Opponent',
+        levelT: 'Level',
+        boardT: 'Board',
+        settingsT: 'Game setup',
+        begin: 'Start',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: 'Three in a row. Careful play ends in a draw.',
+        h4: 'Four in a row on a bigger board. Draws are common.',
+        h4s: 'Four in a row, or a 2×2 block of your marks. Fewer draws.',
+        rival: 'Bot',
+        playerN: 'Player {n}',
+        yourMove: 'Your move',
+        turnOf: '{n}’s move',
+        thinking: 'Thinking…',
+        roundOf: 'Round {n} of {m}',
+        roundWon: '{n} won the round',
+        roundDraw: 'Round drawn',
+        matchWon: '{n} won the match',
+        matchDraw: 'Match drawn',
+        drawT: 'Draw',
+        nextRound: 'Next round',
+        newMatch: 'New match',
+        undoMove: 'Undo move',
+        resetWarn: 'This ends the current match. Continue?',
+        boardL: 'Tic-tac-toe board',
+        kCursor: 'Move the cursor',
+        kPlace: 'Place a mark',
+        kNext: 'Next round',
+        dailyT: 'Daily tic-tac-toe',
+        vsMedium: 'against the medium bot',
+        movesL: 'Moves',
+        rules: 'Take turns putting your mark in an empty square. X starts the first round, and the player who goes first swaps every round. Make a row of three on 3×3, or four on 4×4, across, down or diagonally. On the 4×4 + 2×2 board a 2×2 block of four of your marks wins too. A match is up to five rounds: win three to take it. A drawn round still counts as played.',
+        tutTitle0: 'Place a mark',
+        tutText0: 'Tap an empty square to put your mark there; then it is the other side’s turn. Against the bot you are X.',
+        tutTitle1: 'Make a line',
+        tutText1: 'Three marks in a row on 3×3, four on 4×4. Rows, columns and diagonals all count.',
+        tutTitle2: 'The 2×2 block',
+        tutText2: 'On the 4×4 + 2×2 board, four of your marks in a small square win as well. Keep it in mind when you block.',
+        tutTitle3: 'A match of five',
+        tutText3: 'A match is up to five rounds; three wins take it. A draw counts as a round, and the player who goes first swaps every round. U / Ctrl+Z takes a move back.'
+      },
+      zh: {
+        vsBot: '对战电脑',
+        two: '双人',
+        modeT: '对手',
+        levelT: '难度',
+        boardT: '棋盘',
+        settingsT: '对局设置',
+        begin: '开始',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: '三子连线。认真下就是平局。',
+        h4: '更大的棋盘上四子连线。平局很常见。',
+        h4s: '四子连线，或四个己方标记组成 2×2 方块。平局更少。',
+        rival: '电脑',
+        playerN: '玩家{n}',
+        yourMove: '轮到你',
+        turnOf: '轮到{n}',
+        thinking: '思考中…',
+        roundOf: '第 {n} / {m} 局',
+        roundWon: '{n}赢了这一局',
+        roundDraw: '这一局平局',
+        matchWon: '{n}赢得比赛',
+        matchDraw: '比赛平局',
+        drawT: '平局',
+        nextRound: '下一局',
+        newMatch: '新比赛',
+        undoMove: '悔棋',
+        resetWarn: '将结束当前比赛，是否继续？',
+        boardL: '井字棋棋盘',
+        kCursor: '移动光标',
+        kPlace: '落子',
+        kNext: '下一局',
+        dailyT: '每日井字棋',
+        vsMedium: '对战中等电脑',
+        movesL: '步数',
+        rules: '双方轮流在空格里画自己的标记；第一局 X 先手，之后每局轮换先手。3×3 棋盘上连成三个，4×4 棋盘上连成四个，横、竖、斜均可。在 4×4 + 2×2 棋盘上，四个己方标记组成 2×2 方块也算赢。一场比赛最多五局，先赢三局者胜，平局也算一局。',
+        tutTitle0: '落子',
+        tutText0: '点一个空格放上你的标记，然后轮到对方。对战电脑时你执 X。',
+        tutTitle1: '连成一线',
+        tutText1: '3×3 棋盘连成三个，4×4 棋盘连成四个，横、竖、斜都算。',
+        tutTitle2: '2×2 方块',
+        tutText2: '在 4×4 + 2×2 棋盘上，四个己方标记围成小方块同样获胜。堵截时要留意。',
+        tutTitle3: '五局三胜',
+        tutText3: '一场比赛最多五局，先赢三局者胜。平局也算一局，每局轮换先手。U / Ctrl+Z 可悔棋。'
+      },
+      de: {
+        vsBot: 'Gegen Bot',
+        two: 'Zu zweit',
+        modeT: 'Gegner',
+        levelT: 'Stufe',
+        boardT: 'Brett',
+        settingsT: 'Spiel einrichten',
+        begin: 'Start',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: 'Drei in einer Reihe. Sorgfältiges Spiel endet remis.',
+        h4: 'Vier in einer Reihe auf größerem Brett. Remis sind häufig.',
+        h4s: 'Vier in einer Reihe oder ein 2×2-Block deiner Zeichen. Weniger Remis.',
+        rival: 'Bot',
+        playerN: 'Spieler {n}',
+        yourMove: 'Du bist dran',
+        turnOf: '{n} ist dran',
+        thinking: 'Denkt nach…',
+        roundOf: 'Runde {n} von {m}',
+        roundWon: '{n} gewinnt die Runde',
+        roundDraw: 'Runde unentschieden',
+        matchWon: '{n} gewinnt das Match',
+        matchDraw: 'Match unentschieden',
+        drawT: 'Unentschieden',
+        nextRound: 'Nächste Runde',
+        newMatch: 'Neues Match',
+        undoMove: 'Zug zurück',
+        resetWarn: 'Das Match endet hier. Weiter?',
+        boardL: 'Brett für Tic-Tac-Toe',
+        kCursor: 'Cursor bewegen',
+        kPlace: 'Zeichen setzen',
+        kNext: 'Nächste Runde',
+        dailyT: 'Tägliches Tic-Tac-Toe',
+        vsMedium: 'gegen den mittleren Bot',
+        movesL: 'Züge',
+        rules: 'Setzt abwechselnd euer Zeichen in ein leeres Feld. In der ersten Runde beginnt X, danach wechselt der Anfang jede Runde. Auf 3×3 zählen drei in einer Reihe, auf 4×4 vier, waagerecht, senkrecht oder diagonal. Auf dem Brett 4×4 + 2×2 gewinnt auch ein 2×2-Block aus vier eigenen Zeichen. Ein Match hat höchstens fünf Runden: Wer zuerst drei gewinnt, siegt. Ein Remis zählt als gespielte Runde.',
+        tutTitle0: 'Zeichen setzen',
+        tutText0: 'Tippe auf ein leeres Feld, um dein Zeichen zu setzen; danach ist die andere Seite dran. Gegen den Bot bist du X.',
+        tutTitle1: 'Eine Reihe bilden',
+        tutText1: 'Drei Zeichen in einer Reihe auf 3×3, vier auf 4×4. Zeilen, Spalten und Diagonalen zählen.',
+        tutTitle2: 'Der 2×2-Block',
+        tutText2: 'Auf dem Brett 4×4 + 2×2 gewinnen auch vier eigene Zeichen in einem kleinen Quadrat. Achte beim Blocken darauf.',
+        tutTitle3: 'Ein Match aus fünf',
+        tutText3: 'Ein Match geht über höchstens fünf Runden, drei Siege reichen. Remis zählt als Runde, und wer anfängt, wechselt jede Runde. U / Ctrl+Z nimmt einen Zug zurück.'
+      },
+      es: {
+        vsBot: 'Contra el bot',
+        two: 'Dos jugadores',
+        modeT: 'Rival',
+        levelT: 'Nivel',
+        boardT: 'Tablero',
+        settingsT: 'Preparar partida',
+        begin: 'Empezar',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: 'Tres en raya. Jugando con cuidado acaba en tablas.',
+        h4: 'Cuatro en raya en un tablero mayor. Las tablas son comunes.',
+        h4s: 'Cuatro en raya, o un bloque de 2×2 con tus marcas. Menos tablas.',
+        rival: 'Bot',
+        playerN: 'Jugador {n}',
+        yourMove: 'Tu turno',
+        turnOf: 'Turno de {n}',
+        thinking: 'Pensando…',
+        roundOf: 'Ronda {n} de {m}',
+        roundWon: '{n} gana la ronda',
+        roundDraw: 'Ronda en tablas',
+        matchWon: '{n} gana el encuentro',
+        matchDraw: 'Encuentro en tablas',
+        drawT: 'Tablas',
+        nextRound: 'Siguiente ronda',
+        newMatch: 'Nuevo encuentro',
+        undoMove: 'Deshacer jugada',
+        resetWarn: 'Esto termina el encuentro actual. ¿Seguir?',
+        boardL: 'Tablero de tres en raya',
+        kCursor: 'Mover el cursor',
+        kPlace: 'Poner una marca',
+        kNext: 'Siguiente ronda',
+        dailyT: 'Tres en raya diario',
+        vsMedium: 'contra el bot medio',
+        movesL: 'Jugadas',
+        rules: 'Por turnos, cada uno pone su marca en una casilla vacía. En la primera ronda empieza X y después cambia quién empieza en cada ronda. En 3×3 vale hacer tres en línea y en 4×4 cuatro, en horizontal, vertical o diagonal. En el tablero 4×4 + 2×2 también gana un bloque de 2×2 con cuatro marcas tuyas. Un encuentro dura hasta cinco rondas: gana quien llegue antes a tres. Unas tablas cuentan como ronda jugada.',
+        tutTitle0: 'Pon una marca',
+        tutText0: 'Toca una casilla vacía para poner tu marca; luego juega el otro. Contra el bot eres X.',
+        tutTitle1: 'Haz una línea',
+        tutText1: 'Tres marcas en línea en 3×3, cuatro en 4×4. Valen filas, columnas y diagonales.',
+        tutTitle2: 'El bloque 2×2',
+        tutText2: 'En el tablero 4×4 + 2×2 también gana un cuadrado pequeño de cuatro marcas tuyas. Tenlo en cuenta al bloquear.',
+        tutTitle3: 'Un encuentro de cinco',
+        tutText3: 'Un encuentro tiene hasta cinco rondas; con tres victorias es tuyo. Las tablas cuentan como ronda, y el que empieza cambia cada ronda. U / Ctrl+Z deshace una jugada.'
+      },
+      pl: {
+        vsBot: 'Z botem',
+        two: 'Dwóch graczy',
+        modeT: 'Przeciwnik',
+        levelT: 'Poziom',
+        boardT: 'Plansza',
+        settingsT: 'Ustawienia gry',
+        begin: 'Start',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: 'Trzy w rzędzie. Staranna gra kończy się remisem.',
+        h4: 'Cztery w rzędzie na większej planszy. Remisy są częste.',
+        h4s: 'Cztery w rzędzie albo blok 2×2 z twoich znaków. Mniej remisów.',
+        rival: 'Bot',
+        playerN: 'Gracz {n}',
+        yourMove: 'Twój ruch',
+        turnOf: 'Ruch: {n}',
+        thinking: 'Myśli…',
+        roundOf: 'Runda {n} z {m}',
+        roundWon: '{n} wygrywa rundę',
+        roundDraw: 'Runda zremisowana',
+        matchWon: '{n} wygrywa mecz',
+        matchDraw: 'Mecz zremisowany',
+        drawT: 'Remis',
+        nextRound: 'Następna runda',
+        newMatch: 'Nowy mecz',
+        undoMove: 'Cofnij ruch',
+        resetWarn: 'To zakończy bieżący mecz. Kontynuować?',
+        boardL: 'Plansza do kółko i krzyżyk',
+        kCursor: 'Ruch kursorem',
+        kPlace: 'Postaw znak',
+        kNext: 'Następna runda',
+        dailyT: 'Codzienne kółko i krzyżyk',
+        vsMedium: 'przeciwko średniemu botowi',
+        movesL: 'Ruchy',
+        rules: 'Gracze na przemian stawiają swój znak na pustym polu. W pierwszej rundzie zaczyna X, potem kolejność zmienia się co rundę. Na 3×3 liczą się trzy w linii, na 4×4 cztery, w poziomie, pionie lub po przekątnej. Na planszy 4×4 + 2×2 wygrywa też blok 2×2 z czterech własnych znaków. Mecz ma najwyżej pięć rund: wygrywa, kto pierwszy weźmie trzy. Remis liczy się jako rozegrana runda.',
+        tutTitle0: 'Postaw znak',
+        tutText0: 'Dotknij pustego pola, aby postawić znak; potem ruch ma druga strona. Przeciw botowi grasz X.',
+        tutTitle1: 'Ułóż linię',
+        tutText1: 'Trzy znaki w linii na 3×3, cztery na 4×4. Liczą się wiersze, kolumny i przekątne.',
+        tutTitle2: 'Blok 2×2',
+        tutText2: 'Na planszy 4×4 + 2×2 wygrywają też cztery twoje znaki w małym kwadracie. Pamiętaj o tym, blokując.',
+        tutTitle3: 'Mecz do trzech',
+        tutText3: 'Mecz ma najwyżej pięć rund; trzy wygrane dają zwycięstwo. Remis liczy się jako runda, a zaczynający zmienia się co rundę. U / Ctrl+Z cofa ruch.'
+      },
+      fr: {
+        vsBot: 'Contre le bot',
+        two: 'Deux joueurs',
+        modeT: 'Adversaire',
+        levelT: 'Niveau',
+        boardT: 'Plateau',
+        settingsT: 'Réglages de la partie',
+        begin: 'Commencer',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: 'Trois alignés. Une partie soignée finit nulle.',
+        h4: 'Quatre alignés sur un plateau plus grand. Les nulles sont fréquentes.',
+        h4s: 'Quatre alignés, ou un bloc 2×2 de tes marques. Moins de nulles.',
+        rival: 'Bot',
+        playerN: 'Joueur {n}',
+        yourMove: 'À toi',
+        turnOf: 'Au tour de {n}',
+        thinking: 'Réfléchit…',
+        roundOf: 'Manche {n} sur {m}',
+        roundWon: '{n} gagne la manche',
+        roundDraw: 'Manche nulle',
+        matchWon: '{n} gagne le match',
+        matchDraw: 'Match nul',
+        drawT: 'Nul',
+        nextRound: 'Manche suivante',
+        newMatch: 'Nouveau match',
+        undoMove: 'Annuler le coup',
+        resetWarn: 'Cela met fin au match en cours. Continuer ?',
+        boardL: 'Plateau de morpion',
+        kCursor: 'Déplacer le curseur',
+        kPlace: 'Poser une marque',
+        kNext: 'Manche suivante',
+        dailyT: 'Morpion du jour',
+        vsMedium: 'contre le bot moyen',
+        movesL: 'Coups',
+        rules: 'Chacun à son tour pose sa marque dans une case vide. À la première manche X commence, puis le premier joueur change à chaque manche. Sur 3×3 il faut trois alignés, sur 4×4 quatre, à l’horizontale, à la verticale ou en diagonale. Sur le plateau 4×4 + 2×2, un bloc 2×2 de quatre de tes marques gagne aussi. Un match compte au plus cinq manches : le premier à en gagner trois l’emporte. Une manche nulle compte comme jouée.',
+        tutTitle0: 'Pose une marque',
+        tutText0: 'Touche une case vide pour y mettre ta marque ; puis c’est à l’autre. Contre le bot, tu es X.',
+        tutTitle1: 'Fais une ligne',
+        tutText1: 'Trois marques alignées sur 3×3, quatre sur 4×4. Lignes, colonnes et diagonales comptent.',
+        tutTitle2: 'Le bloc 2×2',
+        tutText2: 'Sur le plateau 4×4 + 2×2, quatre de tes marques en petit carré gagnent aussi. Pense-y quand tu bloques.',
+        tutTitle3: 'Un match en cinq',
+        tutText3: 'Un match dure cinq manches au plus ; trois victoires suffisent. Une nulle compte comme manche, et celui qui commence change à chaque manche. U / Ctrl+Z annule un coup.'
+      },
+      ar: {
+        vsBot: 'ضد الروبوت',
+        two: 'لاعبان',
+        modeT: 'الخصم',
+        levelT: 'المستوى',
+        boardT: 'اللوحة',
+        settingsT: 'إعداد اللعبة',
+        begin: 'ابدأ',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: 'ثلاث في صف. اللعب الدقيق ينتهي بالتعادل.',
+        h4: 'أربع في صف على لوحة أكبر. التعادل شائع.',
+        h4s: 'أربع في صف أو مربع 2×2 من علاماتك. تعادل أقل.',
+        rival: 'الروبوت',
+        playerN: 'اللاعب {n}',
+        yourMove: 'دورك',
+        turnOf: 'دور {n}',
+        thinking: 'يفكر…',
+        roundOf: 'الجولة {n} من {m}',
+        roundWon: 'فاز {n} بالجولة',
+        roundDraw: 'تعادلت الجولة',
+        matchWon: 'فاز {n} بالمباراة',
+        matchDraw: 'تعادلت المباراة',
+        drawT: 'تعادل',
+        nextRound: 'الجولة التالية',
+        newMatch: 'مباراة جديدة',
+        undoMove: 'تراجع',
+        resetWarn: 'ستنتهي المباراة الحالية. المتابعة؟',
+        boardL: 'لوحة إكس أو',
+        kCursor: 'تحريك المؤشر',
+        kPlace: 'وضع علامة',
+        kNext: 'الجولة التالية',
+        dailyT: 'إكس أو اليومية',
+        vsMedium: 'ضد الروبوت المتوسط',
+        movesL: 'النقلات',
+        rules: 'يضع كل لاعب علامته بالتناوب في خانة فارغة. في الجولة الأولى يبدأ X ثم يتبدل اللاعب الأول في كل جولة. على 3×3 تكفي ثلاث علامات في صف وعلى 4×4 أربع، أفقيًا أو رأسيًا أو قطريًا. وعلى لوحة 4×4 + 2×2 يفوز أيضًا مربع 2×2 من أربع علامات لك. المباراة خمس جولات كحد أقصى، ومن يفز بثلاث يفز بها. والتعادل يُحسب جولة.',
+        tutTitle0: 'ضع علامة',
+        tutText0: 'المس خانة فارغة لتضع علامتك، ثم يأتي دور الخصم. ضد الروبوت تلعب بـ X.',
+        tutTitle1: 'كوّن صفًا',
+        tutText1: 'ثلاث علامات في صف على 3×3 وأربع على 4×4. الصفوف والأعمدة والأقطار كلها تُحتسب.',
+        tutTitle2: 'مربع 2×2',
+        tutText2: 'على لوحة 4×4 + 2×2 يفوز أيضًا أربع علامات لك في مربع صغير. انتبه لذلك عند الحجب.',
+        tutTitle3: 'مباراة من خمس',
+        tutText3: 'المباراة حتى خمس جولات، وثلاثة انتصارات تكفي. التعادل يُحسب جولة، ويتبدل من يبدأ في كل جولة. U / Ctrl+Z يتراجع عن نقلة.'
+      },
+      hi: {
+        vsBot: 'बॉट के खिलाफ',
+        two: 'दो खिलाड़ी',
+        modeT: 'प्रतिद्वंद्वी',
+        levelT: 'स्तर',
+        boardT: 'बोर्ड',
+        settingsT: 'खेल की सेटिंग',
+        begin: 'शुरू करें',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: 'एक पंक्ति में तीन। सावधानी से खेलने पर ड्रॉ होता है।',
+        h4: 'बड़े बोर्ड पर एक पंक्ति में चार। ड्रॉ आम हैं।',
+        h4s: 'एक पंक्ति में चार, या आपके निशानों का 2×2 ब्लॉक। ड्रॉ कम।',
+        rival: 'बॉट',
+        playerN: 'खिलाड़ी {n}',
+        yourMove: 'आपकी चाल',
+        turnOf: '{n} की चाल',
+        thinking: 'सोच रहा है…',
+        roundOf: 'राउंड {n} / {m}',
+        roundWon: '{n} ने राउंड जीता',
+        roundDraw: 'राउंड ड्रॉ रहा',
+        matchWon: '{n} ने मैच जीता',
+        matchDraw: 'मैच ड्रॉ रहा',
+        drawT: 'ड्रॉ',
+        nextRound: 'अगला राउंड',
+        newMatch: 'नया मैच',
+        undoMove: 'चाल वापस लें',
+        resetWarn: 'यह मौजूदा मैच खत्म कर देगा। जारी रखें?',
+        boardL: 'टिक-टैक-टो बोर्ड',
+        kCursor: 'कर्सर हिलाएँ',
+        kPlace: 'निशान लगाएँ',
+        kNext: 'अगला राउंड',
+        dailyT: 'रोज़ का टिक-टैक-टो',
+        vsMedium: 'मध्यम बॉट के खिलाफ',
+        movesL: 'चालें',
+        rules: 'बारी-बारी से खाली खाने में अपना निशान लगाएँ। पहले राउंड में X शुरू करता है, फिर हर राउंड में शुरुआत करने वाला बदलता है। 3×3 पर एक पंक्ति में तीन और 4×4 पर चार निशान चाहिए, आड़े, खड़े या तिरछे। 4×4 + 2×2 बोर्ड पर अपने चार निशानों का 2×2 ब्लॉक भी जीत है। मैच में ज़्यादा से ज़्यादा पाँच राउंड होते हैं: जो पहले तीन जीते वह जीतता है। ड्रॉ भी एक खेला गया राउंड गिना जाता है।',
+        tutTitle0: 'निशान लगाएँ',
+        tutText0: 'अपना निशान लगाने के लिए खाली खाने को छुएँ; फिर दूसरे की बारी है। बॉट के खिलाफ आप X हैं।',
+        tutTitle1: 'पंक्ति बनाएँ',
+        tutText1: '3×3 पर एक पंक्ति में तीन, 4×4 पर चार निशान। पंक्तियाँ, स्तंभ और विकर्ण सब गिने जाते हैं।',
+        tutTitle2: '2×2 ब्लॉक',
+        tutText2: '4×4 + 2×2 बोर्ड पर छोटे वर्ग में आपके चार निशान भी जीत देते हैं। रोकते समय इसका ध्यान रखें।',
+        tutTitle3: 'पाँच का मैच',
+        tutText3: 'मैच में अधिकतम पाँच राउंड होते हैं; तीन जीत काफी हैं। ड्रॉ भी राउंड गिना जाता है और हर राउंड में शुरुआत करने वाला बदलता है। U / Ctrl+Z एक चाल वापस लेता है।'
+      },
+      ru: {
+        vsBot: 'Против бота',
+        two: 'Вдвоём',
+        modeT: 'Соперник',
+        levelT: 'Уровень',
+        boardT: 'Поле',
+        settingsT: 'Настройка игры',
+        begin: 'Начать',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: 'Три в ряд. Аккуратная игра кончается ничьей.',
+        h4: 'Четыре в ряд на поле побольше. Ничьи часты.',
+        h4s: 'Четыре в ряд или блок 2×2 из твоих знаков. Ничьих меньше.',
+        rival: 'Бот',
+        playerN: 'Игрок {n}',
+        yourMove: 'Твой ход',
+        turnOf: 'Ход: {n}',
+        thinking: 'Думает…',
+        roundOf: 'Раунд {n} из {m}',
+        roundWon: '{n} выигрывает раунд',
+        roundDraw: 'Раунд вничью',
+        matchWon: '{n} выигрывает матч',
+        matchDraw: 'Матч вничью',
+        drawT: 'Ничья',
+        nextRound: 'Следующий раунд',
+        newMatch: 'Новый матч',
+        undoMove: 'Отменить ход',
+        resetWarn: 'Текущий матч будет завершён. Продолжить?',
+        boardL: 'Поле для крестиков-ноликов',
+        kCursor: 'Двигать курсор',
+        kPlace: 'Поставить знак',
+        kNext: 'Следующий раунд',
+        dailyT: 'Крестики-нолики дня',
+        vsMedium: 'против среднего бота',
+        movesL: 'Ходы',
+        rules: 'По очереди ставьте свой знак в пустую клетку. В первом раунде начинает X, затем первый ход переходит к другому в каждом раунде. На 3×3 нужны три в ряд, на 4×4 четыре: по горизонтали, вертикали или диагонали. На поле 4×4 + 2×2 побеждает и блок 2×2 из четырёх своих знаков. В матче не больше пяти раундов: кто первым выиграет три, тот и победил. Ничья считается сыгранным раундом.',
+        tutTitle0: 'Поставь знак',
+        tutText0: 'Коснись пустой клетки, чтобы поставить знак; потом ход соперника. Против бота ты играешь X.',
+        tutTitle1: 'Собери линию',
+        tutText1: 'Три знака в ряд на 3×3, четыре на 4×4. Считаются строки, столбцы и диагонали.',
+        tutTitle2: 'Блок 2×2',
+        tutText2: 'На поле 4×4 + 2×2 побеждают и четыре твоих знака в маленьком квадрате. Помни об этом, когда блокируешь.',
+        tutTitle3: 'Матч из пяти',
+        tutText3: 'В матче не больше пяти раундов; хватит трёх побед. Ничья считается раундом, а начинающий меняется каждый раунд. U / Ctrl+Z отменяет ход.'
+      },
+      pt: {
+        vsBot: 'Contra o bot',
+        two: 'Dois jogadores',
+        modeT: 'Adversário',
+        levelT: 'Nível',
+        boardT: 'Tabuleiro',
+        settingsT: 'Configurar o jogo',
+        begin: 'Começar',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: 'Três em linha. Jogando com cuidado dá empate.',
+        h4: 'Quatro em linha num tabuleiro maior. Empates são comuns.',
+        h4s: 'Quatro em linha, ou um bloco 2×2 das suas marcas. Menos empates.',
+        rival: 'Bot',
+        playerN: 'Jogador {n}',
+        yourMove: 'Sua vez',
+        turnOf: 'Vez de {n}',
+        thinking: 'Pensando…',
+        roundOf: 'Rodada {n} de {m}',
+        roundWon: '{n} ganhou a rodada',
+        roundDraw: 'Rodada empatada',
+        matchWon: '{n} ganhou a partida',
+        matchDraw: 'Partida empatada',
+        drawT: 'Empate',
+        nextRound: 'Próxima rodada',
+        newMatch: 'Nova partida',
+        undoMove: 'Desfazer jogada',
+        resetWarn: 'Isto termina a partida atual. Continuar?',
+        boardL: 'Tabuleiro do jogo da velha',
+        kCursor: 'Mover o cursor',
+        kPlace: 'Pôr uma marca',
+        kNext: 'Próxima rodada',
+        dailyT: 'Jogo da velha diário',
+        vsMedium: 'contra o bot médio',
+        movesL: 'Jogadas',
+        rules: 'Cada um coloca sua marca, por turnos, numa casa vazia. Na primeira rodada o X começa, depois quem começa muda a cada rodada. No 3×3 vale fazer três em linha e no 4×4 quatro, na horizontal, vertical ou diagonal. No tabuleiro 4×4 + 2×2, um bloco 2×2 com quatro marcas suas também ganha. Uma partida tem até cinco rodadas: vence quem ganhar três primeiro. Empate conta como rodada jogada.',
+        tutTitle0: 'Ponha uma marca',
+        tutText0: 'Toque numa casa vazia para pôr sua marca; depois é a vez do outro. Contra o bot você é o X.',
+        tutTitle1: 'Faça uma linha',
+        tutText1: 'Três marcas em linha no 3×3, quatro no 4×4. Linhas, colunas e diagonais valem.',
+        tutTitle2: 'O bloco 2×2',
+        tutText2: 'No tabuleiro 4×4 + 2×2, quatro marcas suas num quadrado pequeno também ganham. Lembre disso ao bloquear.',
+        tutTitle3: 'Partida de cinco',
+        tutText3: 'Uma partida tem até cinco rodadas; três vitórias bastam. Empate conta como rodada, e quem começa muda a cada rodada. U / Ctrl+Z desfaz uma jogada.'
+      },
+      it: {
+        vsBot: 'Contro il bot',
+        two: 'Due giocatori',
+        modeT: 'Avversario',
+        levelT: 'Livello',
+        boardT: 'Tavola',
+        settingsT: 'Impostazioni di gioco',
+        begin: 'Inizia',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: 'Tre in fila. Giocando con attenzione finisce in parità.',
+        h4: 'Quattro in fila su una tavola più grande. Le parità sono comuni.',
+        h4s: 'Quattro in fila, o un blocco 2×2 dei tuoi segni. Meno parità.',
+        rival: 'Bot',
+        playerN: 'Giocatore {n}',
+        yourMove: 'Tocca a te',
+        turnOf: 'Tocca a {n}',
+        thinking: 'Sta pensando…',
+        roundOf: 'Round {n} di {m}',
+        roundWon: '{n} vince il round',
+        roundDraw: 'Round in parità',
+        matchWon: '{n} vince la partita',
+        matchDraw: 'Partita in parità',
+        drawT: 'Parità',
+        nextRound: 'Round successivo',
+        newMatch: 'Nuova partita',
+        undoMove: 'Annulla la mossa',
+        resetWarn: 'Questo termina la partita in corso. Continuare?',
+        boardL: 'Tavola del tris',
+        kCursor: 'Sposta il cursore',
+        kPlace: 'Metti un segno',
+        kNext: 'Round successivo',
+        dailyT: 'Tris del giorno',
+        vsMedium: 'contro il bot medio',
+        movesL: 'Mosse',
+        rules: 'A turno, ognuno mette il proprio segno in una casella vuota. Nel primo round comincia X, poi chi inizia cambia a ogni round. Sul 3×3 bastano tre in fila, sul 4×4 quattro, in orizzontale, verticale o diagonale. Sulla tavola 4×4 + 2×2 vince anche un blocco 2×2 di quattro tuoi segni. Una partita dura al massimo cinque round: vince chi ne conquista tre per primo. Una parità conta come round giocato.',
+        tutTitle0: 'Metti un segno',
+        tutText0: 'Tocca una casella vuota per metterci il tuo segno; poi tocca all’altro. Contro il bot sei X.',
+        tutTitle1: 'Fai una fila',
+        tutText1: 'Tre segni in fila sul 3×3, quattro sul 4×4. Contano righe, colonne e diagonali.',
+        tutTitle2: 'Il blocco 2×2',
+        tutText2: 'Sulla tavola 4×4 + 2×2 vincono anche quattro tuoi segni in un quadrato piccolo. Pensaci quando blocchi.',
+        tutTitle3: 'Una partita da cinque',
+        tutText3: 'Una partita ha al massimo cinque round; bastano tre vittorie. La parità conta come round e chi inizia cambia a ogni round. U / Ctrl+Z annulla una mossa.'
+      },
+      el: {
+        vsBot: 'Εναντίον ρομπότ',
+        two: 'Δύο παίκτες',
+        modeT: 'Αντίπαλος',
+        levelT: 'Επίπεδο',
+        boardT: 'Ταμπλό',
+        settingsT: 'Ρύθμιση παιχνιδιού',
+        begin: 'Έναρξη',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: 'Τρία στη σειρά. Προσεκτικό παιχνίδι καταλήγει σε ισοπαλία.',
+        h4: 'Τέσσερα στη σειρά σε μεγαλύτερο ταμπλό. Οι ισοπαλίες είναι συχνές.',
+        h4s: 'Τέσσερα στη σειρά ή ένα τετράγωνο 2×2 από τα σημάδια σου. Λιγότερες ισοπαλίες.',
+        rival: 'Ρομπότ',
+        playerN: 'Παίκτης {n}',
+        yourMove: 'Η σειρά σου',
+        turnOf: 'Σειρά: {n}',
+        thinking: 'Σκέφτεται…',
+        roundOf: 'Γύρος {n} από {m}',
+        roundWon: 'Νίκη στον γύρο: {n}',
+        roundDraw: 'Ισοπαλία στον γύρο',
+        matchWon: 'Νίκη στον αγώνα: {n}',
+        matchDraw: 'Ισοπαλία στον αγώνα',
+        drawT: 'Ισοπαλία',
+        nextRound: 'Επόμενος γύρος',
+        newMatch: 'Νέος αγώνας',
+        undoMove: 'Αναίρεση κίνησης',
+        resetWarn: 'Ο τρέχων αγώνας τελειώνει. Συνέχεια;',
+        boardL: 'Ταμπλό τρίλιζας',
+        kCursor: 'Μετακίνηση δρομέα',
+        kPlace: 'Τοποθέτηση σημαδιού',
+        kNext: 'Επόμενος γύρος',
+        dailyT: 'Τρίλιζα της ημέρας',
+        vsMedium: 'εναντίον μέτριου ρομπότ',
+        movesL: 'Κινήσεις',
+        rules: 'Με τη σειρά, ο καθένας βάζει το σημάδι του σε ένα άδειο τετράγωνο. Στον πρώτο γύρο ξεκινά το X και μετά αλλάζει ο πρώτος παίκτης σε κάθε γύρο. Στο 3×3 μετράνε τρία στη σειρά, στο 4×4 τέσσερα, οριζόντια, κάθετα ή διαγώνια. Στο ταμπλό 4×4 + 2×2 κερδίζει και ένα τετράγωνο 2×2 από τέσσερα δικά σου σημάδια. Ο αγώνας έχει έως πέντε γύρους: κερδίζει όποιος πάρει πρώτος τρεις. Η ισοπαλία μετράει ως γύρος.',
+        tutTitle0: 'Βάλε σημάδι',
+        tutText0: 'Άγγιξε ένα άδειο τετράγωνο για να βάλεις το σημάδι σου· μετά παίζει ο άλλος. Απέναντι στο ρομπότ είσαι το X.',
+        tutTitle1: 'Φτιάξε σειρά',
+        tutText1: 'Τρία σημάδια στη σειρά στο 3×3, τέσσερα στο 4×4. Μετράνε γραμμές, στήλες και διαγώνιοι.',
+        tutTitle2: 'Το τετράγωνο 2×2',
+        tutText2: 'Στο ταμπλό 4×4 + 2×2 κερδίζουν και τέσσερα δικά σου σημάδια σε μικρό τετράγωνο. Θυμήσου το όταν μπλοκάρεις.',
+        tutTitle3: 'Αγώνας των πέντε',
+        tutText3: 'Ο αγώνας έχει έως πέντε γύρους· τρεις νίκες αρκούν. Η ισοπαλία μετράει ως γύρος και όποιος ξεκινά αλλάζει κάθε γύρο. Το U / Ctrl+Z αναιρεί μια κίνηση.'
+      },
+      ca: {
+        vsBot: 'Contra el bot',
+        two: 'Dos jugadors',
+        modeT: 'Rival',
+        levelT: 'Nivell',
+        boardT: 'Tauler',
+        settingsT: 'Configura la partida',
+        begin: 'Comença',
+        b3: '3×3',
+        b4: '4×4',
+        b4s: '4×4 + 2×2',
+        h3: 'Tres en ratlla. Jugant amb cura acaba en taules.',
+        h4: 'Quatre en ratlla en un tauler més gran. Les taules són habituals.',
+        h4s: 'Quatre en ratlla, o un bloc 2×2 de les teves marques. Menys taules.',
+        rival: 'Bot',
+        playerN: 'Jugador {n}',
+        yourMove: 'Et toca',
+        turnOf: 'Torn de {n}',
+        thinking: 'Pensant…',
+        roundOf: 'Ronda {n} de {m}',
+        roundWon: '{n} guanya la ronda',
+        roundDraw: 'Ronda en taules',
+        matchWon: '{n} guanya el partit',
+        matchDraw: 'Partit en taules',
+        drawT: 'Taules',
+        nextRound: 'Ronda següent',
+        newMatch: 'Partit nou',
+        undoMove: 'Desfés la jugada',
+        resetWarn: 'Això acaba el partit actual. Continuar?',
+        boardL: 'Tauler de tres en ratlla',
+        kCursor: 'Mou el cursor',
+        kPlace: 'Posa una marca',
+        kNext: 'Ronda següent',
+        dailyT: 'Tres en ratlla diari',
+        vsMedium: 'contra el bot mitjà',
+        movesL: 'Jugades',
+        rules: 'Per torns, cadascú posa la seva marca en una casella buida. A la primera ronda comença X i després qui comença canvia a cada ronda. Al 3×3 val fer tres en ratlla i al 4×4 quatre, en horitzontal, vertical o diagonal. Al tauler 4×4 + 2×2 també guanya un bloc 2×2 amb quatre marques teves. Un partit té fins a cinc rondes: guanya qui en guanyi tres primer. Unes taules compten com a ronda jugada.',
+        tutTitle0: 'Posa una marca',
+        tutText0: 'Toca una casella buida per posar-hi la teva marca; després juga l’altre. Contra el bot ets X.',
+        tutTitle1: 'Fes una ratlla',
+        tutText1: 'Tres marques en ratlla al 3×3, quatre al 4×4. Compten files, columnes i diagonals.',
+        tutTitle2: 'El bloc 2×2',
+        tutText2: 'Al tauler 4×4 + 2×2 també guanyen quatre marques teves en un quadrat petit. Tingues-ho present quan bloquegis.',
+        tutTitle3: 'Un partit de cinc',
+        tutText3: 'Un partit té fins a cinc rondes; amb tres victòries n’hi ha prou. Les taules compten com a ronda, i qui comença canvia a cada ronda. U / Ctrl+Z desfà una jugada.'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  // The day's game is one round on the 4×4 + 2×2 board against the medium bot, opened with four marks
+  var DAILY_V = '4s', DAILY_LEVEL = 'medium';
+  var prefs = ctx.store.get('prefs', { mode: 'ai', level: ctx.firstLevel('medium'), v: '3' });
+  if (E.VARIANTS.indexOf(prefs.v) < 0) prefs.v = '3';
+  if (prefs.mode !== '2p') prefs.mode = 'ai';
+  if (E.LEVELS.indexOf(prefs.level) < 0) prefs.level = 'medium';
+
+  var S = null, aiTimer = null, endTimer = null;
+  var kbOn = false, cur = { r: 0, c: 0 };
+
+  var cv = document.createElement('canvas');
+  cv.className = 'tt-canvas';
+  cv.setAttribute('role', 'img');
+  cv.setAttribute('aria-label', C.t('boardL'));
+  var boardBox = el('div', { class: 'tt-boardbox' }, [cv]);
+  var top = el('div', { class: 'tt-top ch-above' });
+  var playersRow = el('div', { class: 'tt-players ch-above' });
+  var statusText = el('div', { class: 'tt-status__text', 'aria-live': 'polite' });
+  var nextBtn = el('button', { class: 'ch-btn ch-btn--primary', type: 'button', text: C.t('nextRound'), onclick: nextRound });
+  var statusBox = el('div', { class: 'tt-status' }, [statusText, nextBtn]);
+  var wrap = el('div', { class: 'tt-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [boardBox]), el('div', { class: 'ch-side' }, [top, playersRow, statusBox])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'undo', label: C.t('undoMove'), onClick: undo });
+  ctx.button({ icon: 'refresh', label: C.t('newMatch'), onClick: askNew });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------ setup */
+
+  // The first player of round k alternates, so over a match both sides open. In a match against
+  // the bot you are always X (player 1) and the bot O.
+  function starterOf(results) { return results.length % 2 === 0 ? 1 : 2; }
+  function moverOf(k) { var p0 = starterOf(S.results); return k % 2 === 0 ? p0 : 3 - p0; }
+  function aiSide() { return 2; }
+  function busy() { return !!S && S.mode === 'ai' && !S.over && !S.roundDone && S.turn === aiSide(); }
+  function stopTimers() {
+    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+    if (endTimer) { clearTimeout(endTimer); endTimer = null; }
+  }
+
+  function newGame(o) {
+    stopTimers();
+    var daily = o.daily || null;
+    S = {
+      mode: daily ? 'ai' : o.mode, level: daily ? DAILY_LEVEL : o.level, v: daily ? DAILY_V : o.v,
+      daily: daily, results: [], over: false, startedAt: C.now()
+    };
+    if (!daily) {
+      prefs.mode = o.mode; prefs.level = o.level; prefs.v = o.v;
+      ctx.store.set('prefs', prefs);
+    }
+    startRound();
+  }
+  function fromPrefs() { return { mode: prefs.mode, level: prefs.level, v: prefs.v }; }
+  function current() { return { mode: S.mode, level: S.level, v: S.v }; }
+
+  function openBoard() {
+    return S.daily ? E.dailyOpening(C.daily('tictactoe', S.daily).rng, S.v) : E.newBoard(S.v);
+  }
+  function startRound() {
+    S.board = openBoard();
+    S.turn = starterOf(S.results);
+    S.history = [];
+    S.win = null;
+    S.roundDone = false;
+    S.last = -1;
+    cur = { r: 0, c: 0 };
+    render();
+    save();
+    maybeAi();
+  }
+  function nextRound() {
+    if (!S || S.over || !S.roundDone) return;
+    C.feedback('soft');
+    startRound();
+  }
+
+  function maybeAi() {
+    if (!busy()) return;
+    drawStatus();
+    drawPlayers();
+    aiTimer = setTimeout(function () {
+      aiTimer = null;
+      if (!busy()) return;
+      // The daily bot plays from the day's seed, so everyone meets the same opponent
+      var rnd = S.daily ? C.daily('tictactoe', S.daily + '|' + S.history.length).rng : Math.random;
+      place(E.aiMove(S.board, S.v, aiSide(), S.level, rnd));
+    }, 300 + Math.random() * 200);
+  }
+
+  /* ------------------------------------------------------------- moves */
+
+  function place(i) {
+    if (!S || S.over || S.roundDone) return;
+    var p = S.turn;
+    if (!E.place(S.board, S.v, i, p)) return;
+    S.history.push(i);
+    S.last = i;
+    C.feedback(S.mode === 'ai' && p === aiSide() ? 'soft' : 'tap');
+    var j = E.judge(S.board, S.v);
+    if (j.over) { endRound(j); return; }
+    S.turn = 3 - p;
+    render();
+    save();
+    maybeAi();
+  }
+
+  // Against the bot one undo takes back its reply and your move together, so it is your turn
+  // again; two players undo one mark at a time. Only inside the round being played.
+  function undo() {
+    if (!S || S.over || S.roundDone || !S.history.length) return;
+    var steps = S.mode === 'ai' ? (S.turn === 1 ? 2 : 1) : 1;
+    if (S.history.length < steps) return;
+    stopTimers();
+    for (var k = 0; k < steps; k++) {
+      var i = S.history.pop();
+      S.board[i] = 0;
+      S.turn = moverOf(S.history.length);
+    }
+    S.last = S.history.length ? S.history[S.history.length - 1] : -1;
+    C.feedback('soft');
+    render();
+    save();
+    maybeAi();
+  }
+
+  /* ------------------------------------------------------------ result */
+
+  function endRound(j) {
+    stopTimers();
+    S.results.push(j.winner);
+    S.win = j.cells ? { cells: j.cells, kind: j.kind } : null;
+    S.roundDone = true;
+    var vsAi = S.mode === 'ai';
+    if (vsAi && j.winner === 1 && j.kind === 'square') C.achievements.unlock('ttt-block');
+    var m = E.matchState(S.results);
+    if (S.daily || m.over) {
+      S.over = true;
+      render();
+      finish(m, j.winner);
+      return;
+    }
+    render();
+    save();
+  }
+
+  function finish(m, lastWinner) {
+    var vsAi = S.mode === 'ai';
+    var w = S.daily ? lastWinner : m.winner;
+    var tie = w === 0;
+    var won = vsAi ? w === 1 : w !== 0;
+    var base = vsAi ? ({ easy: 5, medium: 10, hard: 18 }[S.level] || 10) : 8;
+    var coins = Math.max(2, Math.round(won ? base : base * 0.35)) + (S.daily ? 8 : 0);
+    var points = Math.max(3, Math.round(won ? base * 4 : base * 1.2)) + (S.daily ? 25 : 0);
+    if (vsAi && w === 1) C.achievements.unlock('ttt-win');
+    // a whole match against the hard bot without losing a round (it cannot be beaten by force, so draws count)
+    if (vsAi && !S.daily && S.level === 'hard' && S.results.indexOf(2) < 0) C.achievements.unlock('ttt-hard');
+    if (S.daily) {
+      var first = C.stats.daily('tictactoe', S.daily, {
+        label: tie ? C.t('drawT') : (won ? C.t('won') : C.t('lost')), win: won
+      });
+      if (!first) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
+    }
+    ctx.clearSave();
+    var score = C.num(m.wins[0]) + ' – ' + C.num(m.wins[1]);
+    var data = {
+      won: vsAi ? won : null,
+      title: tie ? C.t('drawT') : (vsAi ? (won ? C.t('won') : C.t('lost')) : C.t('matchWon', { n: pname(w) })),
+      timeMs: C.now() - S.startedAt, coins: coins, points: points,
+      lines: S.daily ? [{ label: C.t('movesL'), value: C.num(S.history.length) }]
+        : [{ label: C.t('score'), value: score }, { label: C.t('movesL'), value: C.num(totalMoves) }],
+      shareText: C.shareHead(S.daily) + '\n' + (S.daily ? '' : score + ' · ') + C.t(S.v === '3' ? 'b3' : S.v === '4' ? 'b4' : 'b4s'),
+      paint: cardPaint(),
+      onAgain: S.daily ? null : function () { newGame(current()); }
+    };
+    // long enough to see the last mark and the line before the card covers it
+    endTimer = setTimeout(function () { endTimer = null; ctx.finish(data); }, C.ui.reduceMotion() ? 150 : 700);
+  }
+  var totalMoves = 0;
+
+  /* ------------------------------------------------------------- saves */
+
+  // Only the moves of the round being played and the results of the rounds before it: the
+  // position is replayed from them, so a damaged save cannot put a mark where the rules never could.
+  ctx.autosave(function () {
+    if (!S || S.over || (!S.results.length && !S.history.length)) return { inProgress: false };
+    return {
+      s: {
+        mode: S.mode, level: S.level, v: S.v, daily: S.daily, results: S.results.slice(),
+        moves: S.roundDone ? [] : S.history.slice(), elapsed: C.now() - S.startedAt, total: totalMoves
+      },
+      prefs: prefs
+    };
+  });
+  function save() { ctx.save(); }
+
+  // Replays a save through the rules; true only when every move was legal and the round is still open.
+  function restore(sv) {
+    var s = sv && sv.s;
+    if (!s || E.VARIANTS.indexOf(s.v) < 0 || (s.mode !== 'ai' && s.mode !== '2p') || E.LEVELS.indexOf(s.level) < 0) return false;
+    if (!Array.isArray(s.results) || !Array.isArray(s.moves)) return false;
+    if (!s.results.every(function (r) { return r === 0 || r === 1 || r === 2; }) || E.matchState(s.results).over) return false;
+    if (s.daily && (typeof s.daily !== 'string' || s.v !== DAILY_V || s.mode !== 'ai' || s.level !== DAILY_LEVEL || s.results.length)) return false;
+    var T = {
+      mode: s.mode, level: s.level, v: s.v, daily: s.daily || null, results: s.results.slice(), over: false,
+      startedAt: C.now() - (typeof s.elapsed === 'number' ? s.elapsed : 0)
+    };
+    var prev = S;
+    S = T;
+    T.board = openBoard();
+    T.history = [];
+    T.turn = starterOf(T.results);
+    var good = true;
+    for (var k = 0; k < s.moves.length && good; k++) {
+      var i = s.moves[k];
+      good = typeof i === 'number' && E.place(T.board, T.v, i, T.turn) && !E.judge(T.board, T.v).over;
+      if (good) { T.history.push(i); T.turn = 3 - T.turn; }
+    }
+    if (!good) { S = prev; return false; }
+    T.win = null; T.roundDone = false;
+    T.last = T.history.length ? T.history[T.history.length - 1] : -1;
+    totalMoves = typeof s.total === 'number' ? s.total : 0;
+    cur = { r: 0, c: 0 };
+    render();
+    maybeAi();
+    return true;
+  }
+
+  function askNew() {
+    var dd = S ? S.daily : null;
+    function go() { if (dd) newGame({ daily: dd }); else newGame(S ? current() : fromPrefs()); }
+    if (!S || S.over || (!S.results.length && !S.history.length)) { go(); return; }
+    C.ui.confirm({ title: C.t('newMatch'), body: C.t('resetWarn'), onOk: go });
+  }
+
+  /* ----------------------------------------------------------- settings */
+
+  function settings() {
+    var o = S && !S.daily ? current() : fromPrefs();
+    var body = el('div', { class: 'ch-col', style: { gap: 'var(--s-3)', 'align-items': 'center' } });
+    function rows() {
+      body.innerHTML = '';
+      body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('modeT') }));
+      body.appendChild(C.ui.segmented([{ value: 'ai', label: C.t('vsBot') }, { value: '2p', label: C.t('two') }], o.mode, function (v) { o.mode = v; rows(); }));
+      if (o.mode === 'ai') {
+        body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('levelT') }));
+        body.appendChild(C.ui.segmented(E.LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), o.level, function (v) { o.level = v; }));
+      }
+      body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('boardT') }));
+      body.appendChild(C.ui.segmented(E.VARIANTS.map(function (v) { return { value: v, label: vname(v) }; }), o.v, function (v) { o.v = v; rows(); }));
+      body.appendChild(el('p', { class: 'ch-xs ch-dim tt-hint', text: C.t('h' + o.v) }));
+      if (S && !S.over && (S.results.length || S.history.length)) body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('resetWarn') }));
+    }
+    rows();
+    C.ui.modal({
+      title: C.t('settingsT'), closeButton: true, body: [body],
+      actions: [{ label: C.t('cancel') }, { label: C.t('begin'), kind: 'primary', onClick: function () { newGame(o); } }]
+    });
+  }
+  function vname(v) { return C.t(v === '3' ? 'b3' : v === '4' ? 'b4' : 'b4s'); }
+
+  /* --------------------------------------------------------------- draw */
+
+  function colors() {
+    var cs = getComputedStyle(document.documentElement);
+    var v = function (k, f) { return cs.getPropertyValue(k).trim() || f; };
+    return {
+      surface: v('--c-surface', '#fff'), grid: v('--c-text-faint', '#9a928a'), text: v('--c-text', '#2a2622'),
+      mark: v('--c-gold', '#D9A441'), accent: v('--game', '#A04640')
+    };
+  }
+
+  // The board is drawn left to right in every language. pad and cell are shared by drawing and
+  // by hit-testing, so a tap lands on the square drawn under it.
+  function geo(W, n) { var pad = W * 0.07; return { pad: pad, cell: (W - pad * 2) / n }; }
+
+  function drawX(g, cx, cy, r, w, col, sc, al) {
+    g.save();
+    g.globalAlpha = al; g.translate(cx, cy); g.scale(sc, sc);
+    g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(-r, -r); g.lineTo(r, r); g.moveTo(r, -r); g.lineTo(-r, r); g.stroke();
+    g.restore();
+  }
+  function drawO(g, cx, cy, r, w, col, sc, al) {
+    g.save();
+    g.globalAlpha = al; g.translate(cx, cy); g.scale(sc, sc);
+    g.strokeStyle = col; g.lineWidth = w;
+    g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke();
+    g.restore();
+  }
+
+  function paintBoard(g, W, o, col) {
+    var n = E.SPEC[o.v].n, G = geo(W, n), pad = G.pad, cell = G.cell;
+    var centre = function (i) { return [pad + ((i % n) + 0.5) * cell, pad + (((i / n) | 0) + 0.5) * cell]; };
+    // the square just played, a faint tint under it
+    if (o.last >= 0 && !o.win) {
+      var lc = centre(o.last);
+      g.fillStyle = col.mark; g.globalAlpha = 0.16;
+      C.rrect(g, lc[0] - cell / 2 + cell * 0.04, lc[1] - cell / 2 + cell * 0.04, cell * 0.92, cell * 0.92, cell * 0.12);
+      g.fill(); g.globalAlpha = 1;
+    }
+    g.strokeStyle = col.grid; g.globalAlpha = 0.7;
+    g.lineWidth = Math.max(2, cell * 0.045); g.lineCap = 'round';
+    g.beginPath();
+    for (var k = 1; k < n; k++) {
+      var p = pad + k * cell;
+      g.moveTo(pad, p); g.lineTo(W - pad, p);
+      g.moveTo(p, pad); g.lineTo(p, W - pad);
+    }
+    g.stroke(); g.globalAlpha = 1;
+    var r = cell * 0.27, lw = Math.max(3, cell * 0.12);
+    for (var i = 0; i < o.board.length; i++) {
+      var who = o.board[i];
+      if (!who) continue;
+      var c = centre(i), sc = 1, al = 1;
+      if (o.drop && o.drop.i === i) { var de = 1 - Math.pow(1 - o.drop.k, 3); sc = 1.35 - 0.35 * de; al = 0.3 + 0.7 * de; }
+      if (who === 1) drawX(g, c[0], c[1], r, lw, col.accent, sc, al);
+      else drawO(g, c[0], c[1], r * 1.08, lw, col.text, sc, al);
+    }
+    // the winning set: a line through three or four marks, or a ring round a 2×2 block
+    if (o.win) {
+      var cells = o.win.cells, lk = o.lineK === undefined ? 1 : 1 - Math.pow(1 - o.lineK, 3);
+      g.strokeStyle = col.mark; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.lineWidth = Math.max(3, cell * 0.1);
+      if (o.win.kind === 'line') {
+        var a = centre(cells[0]), z = centre(cells[cells.length - 1]);
+        g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(a[0] + (z[0] - a[0]) * lk, a[1] + (z[1] - a[1]) * lk); g.stroke();
+      } else {
+        var s0 = centre(cells[0]), s3 = centre(cells[3]), m = cell * 0.46;
+        g.globalAlpha = lk;
+        C.rrect(g, s0[0] - m, s0[1] - m, s3[0] - s0[0] + m * 2, s3[1] - s0[1] + m * 2, cell * 0.2);
+        g.stroke(); g.globalAlpha = 1;
+      }
+    }
+    if (o.cursor) {
+      var cc = centre(o.cursor.r * n + o.cursor.c);
+      g.strokeStyle = col.accent; g.lineWidth = Math.max(2, W / 200);
+      C.rrect(g, cc[0] - cell / 2 + 2, cc[1] - cell / 2 + 2, cell - 4, cell - 4, cell * 0.12);
+      g.stroke();
+    }
+  }
+
+  function draw() {
+    if (!S) return;
+    var rect = boardBox.getBoundingClientRect();
+    var W = Math.max(1, Math.floor(Math.min(rect.width, rect.height || rect.width)));
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    // both sides: a new canvas is 300×150, so a board exactly 300px wide kept a
+    // 150px-high backing and was drawn squashed (#359)
+    if (cv.width !== W * dpr || cv.height !== W * dpr) { cv.width = W * dpr; cv.height = W * dpr; }
+    cv.style.width = W + 'px'; cv.style.height = W + 'px';
+    var g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, W);
+    var m = motion(S.history.length, !!S.win);
+    paintBoard(g, W, { v: S.v, board: S.board, last: S.last, win: S.win, cursor: kbOn && !S.over && !S.roundDone ? cur : null,
+      drop: m.drop < 1 && S.last >= 0 ? { i: S.last, k: m.drop } : null, lineK: m.line }, colors());
+    if (m.drop < 1 || m.line < 1) requestAnimationFrame(draw);
+  }
+
+  // A mark played since the last draw drops in (180 ms) and the winning set draws itself (450 ms).
+  // Restores, undo and reduced motion draw still.
+  var fx = { len: -1, t0: 0, line: false, lt0: 0 };
+  function motion(len, line) {
+    var now = performance.now(), still = C.ui.reduceMotion();
+    if (fx.len >= 0 && len === fx.len + 1 && !still) fx.t0 = now;
+    if (line && !fx.line) fx.lt0 = fx.len >= 0 && !still ? now : 0;
+    fx.line = line; fx.len = len;
+    return { drop: Math.min(1, (now - fx.t0) / 180), line: Math.min(1, (now - fx.lt0) / 450) };
+  }
+
+  function cardPaint() {
+    var o = { v: S.v, board: S.board.slice(), last: -1, win: S.win };
+    return function (g, W, H) {
+      var side = Math.min(W, H);
+      g.translate((W - side) / 2, (H - side) / 2);
+      g.fillStyle = colors().surface;
+      C.rrect(g, 0, 0, side, side, side * 0.04); g.fill();
+      paintBoard(g, side, o, colors());
+    };
+  }
+
+  /* ------------------------------------------------------------ the rest of the page */
+
+  // with two people on the phone "You" would point at nobody (#1328)
+  function pname(p) {
+    if (p === 1) return C.state.profile.name || (S.mode === '2p' ? C.t('playerN', { n: C.num(1) }) : C.t('you'));
+    if (S.mode === 'ai') return C.t('rival') + ' · ' + C.t(S.level);
+    return C.players.name(2) || C.t('playerN', { n: C.num(2) });
+  }
+
+  function markSvg(p) {
+    var s = p === 1
+      ? '<path d="M6 6l12 12M18 6L6 18" stroke="var(--game)" stroke-width="3.4" stroke-linecap="round" fill="none"/>'
+      : '<circle cx="12" cy="12" r="7.5" fill="none" stroke="var(--c-text)" stroke-width="3.2"/>';
+    return '<svg viewBox="0 0 24 24" aria-hidden="true">' + s + '</svg>';
+  }
+
+  function drawPlayers() {
+    var wins = E.matchState(S.results).wins;
+    playersRow.innerHTML = '';
+    [1, 2].forEach(function (p) {
+      var icon = el('span', { class: 'tt-player__mark' });
+      icon.innerHTML = markSvg(p);
+      var box = el('div', { class: 'tt-player' + (S.turn === p && !S.over && !S.roundDone ? ' tt-player--on' : '') }, [
+        icon,
+        el('div', { class: 'tt-player__name', text: pname(p) }),
+        el('div', { class: 'tt-player__score', text: S.daily ? '' : C.num(wins[p - 1]) })
+      ]);
+      if (p === 2 && S.mode === '2p') { box.classList.add('ch-tap'); box.addEventListener('click', renameP2); }
+      if (busy() && p === aiSide()) box.classList.add('tt-thinking');
+      playersRow.appendChild(box);
+    });
+  }
+  // #1299: one name for player 2 in every game, kept by the core
+  function renameP2() {
+    C.ui.renamePlayer(2, { placeholder: C.t('playerN', { n: C.num(2) }), onDone: function () { drawPlayers(); drawStatus(); } });
+  }
+
+  function drawStatus() {
+    var line;
+    if (S.roundDone) {
+      var r = S.results[S.results.length - 1];
+      line = r === 0 ? C.t('roundDraw') : C.t('roundWon', { n: pname(r) });
+    } else if (busy()) line = C.t('thinking');
+    else line = S.mode === 'ai' ? C.t('yourMove') : C.t('turnOf', { n: pname(S.turn) });
+    statusText.textContent = line;
+    nextBtn.hidden = !(S.roundDone && !S.over);
+    nextBtn.disabled = nextBtn.hidden;
+  }
+
+  function drawTop() {
+    top.innerHTML = '';
+    if (S.daily) {
+      top.appendChild(el('span', { class: 'ch-badge ch-badge--accent' },
+        [C.icon('calendar', 14), el('span', { text: C.t('dailyT') + ' — ' + C.num(S.daily) })]));
+      top.appendChild(el('span', { class: 'ch-badge', text: C.t('vsMedium') }));
+      return;
+    }
+    top.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: settings,
+      text: (S.mode === 'ai' ? C.t(S.level) : C.t('two')) + ' · ' + vname(S.v) }));
+    top.appendChild(el('span', { class: 'ch-badge', text: C.t('roundOf', { n: C.num(Math.min(S.results.length + (S.roundDone ? 0 : 1), E.ROUNDS)), m: C.num(E.ROUNDS) }) }));
+    var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+    gear.addEventListener('click', settings);
+    top.appendChild(gear);
+  }
+
+  function render() {
+    totalMoves = Math.max(totalMoves, 0);
+    drawTop();
+    drawPlayers();
+    drawStatus();
+    draw();
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  function cellAt(x, y) {
+    var r = cv.getBoundingClientRect(), n = E.SPEC[S.v].n, G = geo(r.width, n);
+    var c = Math.floor((x - r.left - G.pad) / G.cell), row = Math.floor((y - r.top - G.pad) / G.cell);
+    // a tap in the margin counts for the nearest square, so the edge squares are easy to hit
+    c = Math.max(0, Math.min(n - 1, c)); row = Math.max(0, Math.min(n - 1, row));
+    return row * n + c;
+  }
+
+  cv.addEventListener('pointerdown', function (e) {
+    if (!S || S.over || S.roundDone || busy()) return;
+    var i = cellAt(e.clientX, e.clientY);
+    if (S.board[i]) return;
+    e.preventDefault();
+    kbOn = false;
+    count(); place(i);
+  });
+  // the moves of a whole match, for the result card; undo takes them off again
+  function count() { totalMoves++; }
+
+  window.addEventListener('keydown', function (e) {
+    if (!S || document.querySelector('.ch-scrim')) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (S.roundDone && !S.over && (C.keyIs(e, 'n') || e.key === 'Enter')) { e.preventDefault(); nextRound(); return; }
+    if (S.over || S.roundDone || busy()) return;
+    var n = E.SPEC[S.v].n;
+    // The board is drawn left to right in every language; flipping the arrows
+    // in RTL made them run backwards in Persian (#338)
+    var d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+    if (d) {
+      e.preventDefault();
+      kbOn = true;
+      cur.r = Math.max(0, Math.min(n - 1, cur.r + d[0]));
+      cur.c = Math.max(0, Math.min(n - 1, cur.c + d[1]));
+      draw();
+      return;
+    }
+    if ((e.key === ' ' || e.key === 'Enter') && kbOn) {
+      e.preventDefault();
+      var i = cur.r * n + cur.c;
+      if (!S.board[i]) { count(); place(i); }
+    }
+  });
+
+  // the board's size follows its slot, which changes with the window and the side column
+  if (window.ResizeObserver) new ResizeObserver(function () { if (S) draw(); }).observe(boardBox);
+  else window.addEventListener('resize', function () { if (S) draw(); });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { if (S) draw(); });
+  }
+
+  /* --------------------------------------------------------------- help */
+
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('rules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kb('← ↑ → ↓', C.t('kCursor')), kb('Space / Enter', C.t('kPlace')), kb('N / Enter', C.t('kNext')), kb('U / Ctrl+Z', C.t('undoMove'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+
+  // The little boards of the tutorial: marks are [row, col, player], win is [r0, c0, r1, c1] for a line
+  function art(n, marks, win, sq) {
+    var cell = 22, size = n * cell, x0 = (220 - size) / 2, y0 = (110 - size) / 2 + (n === 3 ? 0 : 0);
+    var s = '<svg viewBox="0 0 220 110" width="100%"><g stroke="var(--c-text-faint)" stroke-width="2.5" stroke-linecap="round" opacity=".8">';
+    for (var k = 1; k < n; k++) s += '<path d="M' + (x0 + k * cell) + ' ' + y0 + 'v' + size + 'M' + x0 + ' ' + (y0 + k * cell) + 'h' + size + '"/>';
+    s += '</g>';
+    function ctr(r, c) { return [x0 + (c + 0.5) * cell, y0 + (r + 0.5) * cell]; }
+    if (win) {
+      var a = ctr(win[0], win[1]), z = ctr(win[2], win[3]);
+      s += '<path d="M' + a[0] + ' ' + a[1] + 'L' + z[0] + ' ' + z[1] + '" stroke="var(--c-gold)" stroke-width="5" stroke-linecap="round"/>';
+    }
+    if (sq) {
+      var p = ctr(sq[0], sq[1]);
+      s += '<rect x="' + (p[0] - 10) + '" y="' + (p[1] - 10) + '" width="' + (cell + 20) + '" height="' + (cell + 20) + '" rx="8" fill="none" stroke="var(--c-gold)" stroke-width="4"/>';
+    }
+    marks.forEach(function (m) {
+      var c = ctr(m[0], m[1]);
+      s += m[2] === 1
+        ? '<path d="M' + (c[0] - 6) + ' ' + (c[1] - 6) + 'l12 12m0-12l-12 12" stroke="var(--game)" stroke-width="3.4" stroke-linecap="round"/>'
+        : '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="6.5" fill="none" stroke="var(--c-text)" stroke-width="3.2"/>';
+    });
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle0'), text: C.t('tutText0'), art: art(3, [[1, 1, 1]]) },
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: art(3, [[0, 0, 1], [1, 1, 1], [2, 2, 1], [0, 2, 2], [2, 0, 2]], [0, 0, 2, 2]) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: art(4, [[1, 1, 1], [1, 2, 1], [2, 1, 1], [2, 2, 1], [0, 0, 2], [3, 3, 2], [0, 3, 2]], null, [1, 1]) },
+    { title: C.t('tutTitle3'), text: C.t('tutText3'), art: art(3, [[0, 0, 1], [1, 1, 2], [2, 2, 1], [0, 2, 2]]) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (dailyDate) {
+    // The daily game has its own save slot, so a half-played day continues
+    if (!(saved && saved.s && saved.s.daily === dailyDate && restore(saved))) newGame({ daily: dailyDate });
+    if (C.stats.dailyDone('tictactoe', dailyDate)) {
+      var rec = C.stats.dailyOf(dailyDate).tictactoe;
+      C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec.label });
+    }
+    ctx.tutorialIfNew(TUT);
+  } else {
+    if (saved && saved.prefs) {
+      if (E.VARIANTS.indexOf(saved.prefs.v) >= 0) prefs.v = saved.prefs.v;
+      if (saved.prefs.mode === 'ai' || saved.prefs.mode === '2p') prefs.mode = saved.prefs.mode;
+      if (E.LEVELS.indexOf(saved.prefs.level) >= 0) prefs.level = saved.prefs.level;
+    }
+    if (!(saved && restore(saved))) { newGame(fromPrefs()); ctx.tutorialIfNew(TUT); }
+  }
+})();
+</script>
+</body>
+</html>
