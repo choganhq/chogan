@@ -9,13 +9,15 @@
 // accent they were drawn beside. Darts also skips Basra: its terracotta sits 13 from Darts, and the
 // palette has no free colour 15 from every game (searched 2026-12-19).
 // Mini-Golf's green sits 11.3 from Snakes'; both skip the other (searched 2026-12-19: no green clears every game by 15 and stays 15 degrees from Gridlock's hue).
+// Slitherlink's green sits 12.1 from Football's (so Football skips it too); no green clears all 139 games by 15 (searched 2026-12-19) while keeping 15 from every puzzle.
 // tools/tests/petals.js and quilt.js read this table (ACCENT_GUARDS) to learn which games
 // ask ΔE 15 of every accent, so a game listed here counts as one guard line for them.
 const ACCENT_EXCLUDE = {
   snakes: ['minigolf', 'cricket', 'snakes'], sliding: ['sliding'], checkers: ['checkers'], jigsaw: ['jigsaw'],
   darts: ['basra', 'darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['tictactoe', 'ginrummy'], spider: ['archery', 'spider'],
-  pairs: ['pairs'], gorillas: ['lantern', 'gorillas'], hop: ['hop'], football: ['football'],
+  pairs: ['pairs'], gorillas: ['lantern', 'gorillas'], hop: ['hop'], football: ['slitherlink', 'football'],
   fourrow: ['fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['xiangqi'],
+  slitherlink: ['football', 'slitherlink'],
   shelem: ['shelem'], minigolf: ['snakes', 'minigolf'], tictactoe: ['ginrummy', 'tictactoe'],
 };
 
