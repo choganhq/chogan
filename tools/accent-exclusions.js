@@ -17,7 +17,7 @@ const ACCENT_EXCLUDE = {
   darts: ['basra', 'darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['stacker', 'tictactoe', 'ginrummy'], spider: ['archery', 'spider'],
   pairs: ['pairs'], gorillas: ['lantern', 'gorillas'], hop: ['hop'], football: ['football'],
   fourrow: ['fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['stacker', 'xiangqi'],
-  shelem: ['shelem'], tictactoe: ['ginrummy', 'tictactoe'],
+  shelem: ['stacker', 'shelem'], tictactoe: ['ginrummy', 'tictactoe'],
 };
 
 // The ids the guard lines name, in the shape the readers used to parse out of the source.
