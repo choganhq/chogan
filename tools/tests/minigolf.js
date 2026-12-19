@@ -190,6 +190,18 @@ module.exports = function (T) {
     const others = gamesJson.filter((g) => g.id !== 'minigolf');
     const skill = others.filter((g) => g.cat === 'skill').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
     ok(skill[1] >= 15 && others.every((g) => dE(g.color, gm.color) >= 8), 'the accent stands apart from the skill games (' + skill[0] + ' ' + skill[1].toFixed(1) + ') and at least 8 from every game');
+    // #1751: the board and the texts were too small on a phone. Sizes are read from the page itself.
+    const rem = (re) => { const m = html.match(re); return m ? parseFloat(m[1]) : 0; };
+    ok(/class: 'mgf-wrap ch-split'/.test(html) && /el\('div', \{ class: 'ch-fit' \}, \[box\]\)/.test(html) && /\.mgf-wrap > \.ch-fit \{ --fit-ar:/.test(html), 'the board sits in the core ch-split / ch-fit slot, so it takes all the room the side rows leave');
+    ok(/\.mgf-box canvas \{[^}]*width: 100%; height: 100%/.test(html) && /cv\.width !== Math\.round\(Z\.w \* dpr\) \|\| cv\.height !== Math\.round\(Z\.h \* dpr\)/.test(html), 'the canvas is 100% wide and high in CSS and its backing is compared on both sides');
+    ok(/dpr = Math\.min\(3, window\.devicePixelRatio/.test(html), 'the backing keeps up to 3x pixels so the larger drawing stays sharp on a phone');
+    ok(rem(/\.mgf-status \{[^}]*?font-size: ([\d.]+)rem/) >= 1.25, 'the status line (Par, Strokes, turn) is at least 20px');
+    ok(rem(/\.mgf-tag \{[^}]*?font-size: ([\d.]+)rem/) >= 1.5, 'the hole label is at least 24px');
+    ok(rem(/\.mgf-p small \{[^}]*?font-size: ([\d.]+)rem/) >= 1, 'the score card labels are at least 16px');
+    ok(rem(/\.mgf-p b \{[^}]*?font-size: ([\d.]+)rem/) >= 2, 'the score number is at least 32px');
+    ok(rem(/\.mgf-putt \{[^}]*?font-size: ([\d.]+)rem/) >= 1.25, 'the Putt button text is at least 20px');
+    ok(rem(/g\.font = '800 (\d+)px system-ui/) >= 24, 'the power number drawn on the board is large (>= 24 board units)');
+    ok(/\.mgf-score--1 \.mgf-p \{[^}]*flex-direction: row/.test(html) && /classList\.toggle\('mgf-score--1', Cs\.players === 1\)/.test(html), 'a one-player score card is one line, so the larger text does not shrink the board');
     ok(Date.now() - t0 < 30000, 'the Mini-Golf tests finish in under 30 s (' + (Date.now() - t0) + ' ms)');
   }
   return { testMiniGolf };

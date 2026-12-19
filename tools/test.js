@@ -6926,7 +6926,7 @@ function testJigsaw() {
   for (const n of E.COUNTS) {
     const pool = E.picsFor(n), pr = rng(0x376 + n);
     let fin = [], last = null, round = [], resets = 0;
-    for (let g = 0; g < 110; g++) {
+    for (let g = 0; g < 220; g++) {
       const got = E.pick(n, fin, last, pr);
       pickRuns++;
       if (!pool.includes(got.id)) pickBad.push(n + ': ' + got.id + ' is not for this size');
@@ -6937,12 +6937,12 @@ function testJigsaw() {
       fin = got.finished.concat([got.id]);
       last = got.id;
     }
-    if (resets < Math.floor(110 / pool.length) - 1) pickBad.push(n + ': only ' + resets + ' rounds');
+    if (resets < Math.floor(220 / pool.length) - 1) pickBad.push(n + ': only ' + resets + ' rounds');
     // a game left unfinished is not counted, and the next one is still another picture
     const a = E.pick(n, [], null, rng(1)), b = E.pick(n, a.finished, a.id, rng(1));
     if (b.id === a.id || b.finished.length) pickBad.push(n + ': an unfinished game counted or repeated');
   }
-  ok(pickRuns === 550 && !pickBad.length, 'over 110 finished games per size a picture never comes back before every one of that size is finished, never twice in a row, and an abandoned game is not counted (' + pickRuns + ' picks' + (pickBad.length ? '; ' + pickBad.slice(0, 3).join('; ') : '') + ')');
+  ok(pickRuns === 1100 && !pickBad.length, 'over 220 finished games per size a picture never comes back before every one of that size is finished, never twice in a row, and an abandoned game is not counted (' + pickRuns + ' picks' + (pickBad.length ? '; ' + pickBad.slice(0, 3).join('; ') : '') + ')');
   const other = E.picsFor(24).filter((id) => !E.picsFor(96).includes(id))[0] || E.picsFor(24)[0];
   ok(!E.pick(96, [other], null, rng(2)).finished.length || !E.picsFor(96).includes(other), 'a picture finished at 24 pieces is still new at 96');
   ok(/prefs\.done\[n\] = got;/.test(html) && /E\.pick\(n, prefs\.done\[n\], prefs\.last, rnd\)/.test(html) && /pool = E\.picsFor\(n\)/.test(html),
@@ -7012,7 +7012,7 @@ function testJigsaw() {
 
   // The pictures are our own, drawn in code
   const drawn = (html.match(/var DRAW = \{([^}]*)\}/) || [])[1] || '';
-  ok(E.PICS.length === 100 && new Set(E.PICS).size === E.PICS.length && E.PICS.every((id) => new RegExp('\\b' + id + ': ' + id + '\\b').test(drawn) && new RegExp('function ' + id + '\\(g\\)').test(html)), 'each of the ' + E.PICS.length + ' pictures has its own drawing function');
+  ok(E.PICS.length === 200 && new Set(E.PICS).size === E.PICS.length && E.PICS.every((id) => new RegExp('\\b' + id + ': ' + id + '\\b').test(drawn) && new RegExp('function ' + id + '\\(g\\)').test(html)), 'each of the ' + E.PICS.length + ' pictures has its own drawing function');
   // Every picture really draws, on a canvas that records what it is told (#376). Its shapes,
   // with the colours left out, must differ from every other picture's: a recolour is not a picture.
   const picSrc = (html.match(/function JigsawPictures\(\) \{[\s\S]*?\n\}\n/) || [''])[0];
@@ -8819,7 +8819,7 @@ function testSudokuRipple() {
   out = run(false)(0);
   ok(out.length === 9 && out.every((c) => c % 9 === 0), 'an unfinished row stays still');
   ok(run(true)(0).length === 0, 'nothing ripples with reduced motion');
-  ok(/if \(v && !noteMode && v === S\.solution\[selected\]\) ripple\(selected\);/.test(sd), 'a correct digit placed triggers the ripple; notes and mistakes do not');
+  ok(/if \(v && !note && v === S\.solution\[selected\]\) ripple\(selected\);/.test(sd), 'a correct digit placed triggers the ripple; notes and mistakes do not');
 }
 
 function testReversiMotion() {

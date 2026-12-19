@@ -2043,8 +2043,68 @@
     pianoBus.release.setValueAtTime(0.25, 0);
     pianoBus.connect(sfxBus);
     pianoBusOf = AC;
+    pianoFxSync();
     return pianoBus;
   }
+  // #1746: reverb, echo and chorus, off by default. Each is a wet-only send taken from the bus
+  // after the compressor, so the dry path (bus to sfxBus) is the one it always was. A switched-off
+  // effect is disconnected from the bus, not muted, and its nodes are built only the first time
+  // it is switched on: with all three off the graph is exactly the old one. Three effects in
+  // all, never one node per note, so fast playing costs nothing more (#1159).
+  var pianoFxWant = { reverb: false, echo: false, chorus: false };
+  var pianoFx = null, pianoFxOf = null;
+  function pianoFxBuild(name) {
+    var send = AC.createGain(), wet = AC.createGain(), n;
+    if (name === 'reverb') {
+      // a generated impulse response: noise fading out over 1.4 s, a different one per ear
+      var rate = AC.sampleRate || 44100, len = Math.floor(rate * 1.4), buf = AC.createBuffer(2, len, rate), ch, i, d;
+      for (ch = 0; ch < 2; ch++) {
+        d = buf.getChannelData(ch);
+        for (i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
+      }
+      n = AC.createConvolver();
+      n.buffer = buf;
+      wet.gain.setValueAtTime(0.5, 0);
+      send.connect(n); n.connect(wet);
+    } else if (name === 'echo') {
+      n = AC.createDelay(1);
+      n.delayTime.setValueAtTime(0.3, 0);
+      var fb = AC.createGain();
+      fb.gain.setValueAtTime(0.35, 0);
+      wet.gain.setValueAtTime(0.45, 0);
+      send.connect(n); n.connect(fb); fb.connect(n); n.connect(wet);
+    } else {
+      // a short delay swept slowly by a low oscillator: the copy drifts in pitch against the dry note
+      n = AC.createDelay(0.1);
+      n.delayTime.setValueAtTime(0.025, 0);
+      var lfo = AC.createOscillator(), depth = AC.createGain();
+      lfo.frequency.setValueAtTime(0.7, 0);
+      depth.gain.setValueAtTime(0.004, 0);
+      lfo.connect(depth); depth.connect(n.delayTime);
+      lfo.start(0);
+      wet.gain.setValueAtTime(0.6, 0);
+      send.connect(n); n.connect(wet);
+    }
+    wet.connect(sfxBus);
+    return { send: send, on: false };
+  }
+  function pianoFxSync() {
+    if (!AC || pianoBusOf !== AC) return;
+    if (pianoFxOf !== AC) { pianoFx = {}; pianoFxOf = AC; }
+    Object.keys(pianoFxWant).forEach(function (name) {
+      var want = pianoFxWant[name] === true;
+      if (want && !pianoFx[name]) pianoFx[name] = pianoFxBuild(name);
+      var fx = pianoFx[name];
+      if (!fx || fx.on === want) return;
+      if (want) pianoBus.connect(fx.send); else pianoBus.disconnect(fx.send);
+      fx.on = want;
+    });
+  }
+  audioApi.pianoFx = function (o) {
+    o = o || {};
+    Object.keys(pianoFxWant).forEach(function (k) { pianoFxWant[k] = o[k] === true; });
+    pianoFxSync();
+  };
   // #1159: on Android, fast playing crackled and cut out. Each note ran three oscillators,
   // three gains and its own filter, and held notes piled up past a hundred oscillators. A
   // note is now one oscillator whose wave carries the partials, and only a few ring. Ten,
@@ -2052,18 +2112,88 @@
   // or a held bass note went silent under a fast run.
   var PIANO_VOICES = 10;
   var pianoRinging = [];
-  var pianoWave = null, pianoWaveOf = null;
-  function pianoTimbre() {
-    if (pianoWave && pianoWaveOf === AC) return pianoWave;
-    // sine amplitudes of harmonics 1-5: the old triangle, plus its 2nd at 0.6 and 3rd at
+  // #1743: six instruments. Each is one periodic wave (its partials) plus an envelope, so a
+  // note is still one oscillator and the voice limit above is unchanged. Loudness is matched
+  // to the acoustic voice by 'level' (the strike, as the envelope peak times the sum of the
+  // wave's partials); a held organ or synth is judged louder than its number, so those sit lower.
+  // 'sustain' notes hold until the key lifts (up to 8 s, then fade) instead of decaying.
+  // The wave can only carry harmonics, so the music box's bell is harmonic 3 and 6 rather than
+  // a true inharmonic overtone, and the Rhodes' bell partial cannot fade faster than the body.
+  var PIANO_WAVES = {
+    acoustic: [0, 0.81, 0.6, 0.21, 0, 0.032],
+    bright: [0, 0.6, 0.7, 0.45, 0.3, 0.18, 0.1, 0.06],
+    rhodes: [0, 1, 0.1, 0, 0.22, 0, 0, 0.05],
+    synth: [0, 1, 0.5, 0.33, 0.25, 0.18, 0.12, 0.08, 0.05],
+    musicbox: [0, 1, 0, 0.3, 0, 0, 0.18, 0, 0, 0.05],
+    organ: [0, 0.8, 0.55, 0.4, 0.25, 0, 0.15, 0, 0.1]
+  };
+  var PIANO_LEVEL = { bright: 0.85, rhodes: 0.8, synth: 0.62, musicbox: 0.8, organ: 0.6 };
+  // [tau, after] of a release by lifting the key; acoustic keeps the #1114 values
+  var PIANO_RELEASE = { acoustic: [0.06, 0.4], bright: [0.05, 0.35], rhodes: [0.08, 0.45], synth: [0.07, 0.3], musicbox: [0.05, 0.3], organ: [0.025, 0.15] };
+  var PIANO_PEDAL_FADE = 1.3; // time constant (s) of a note lifted under the pedal: a few seconds to a whisper
+  var pianoWaves = {}, pianoWavesOf = null;
+  function pianoTimbre(name) {
+    if (pianoWavesOf !== AC) { pianoWaves = {}; pianoWavesOf = AC; }
+    if (pianoWaves[name]) return pianoWaves[name];
+    // acoustic: sine amplitudes of harmonics 1-5: the old triangle, plus its 2nd at 0.6 and 3rd at
     // 0.3 (strong upper partials, as a phone speaker hardly plays the low fundamentals)
-    var imag = new Float32Array([0, 0.81, 0.6, 0.21, 0, 0.032]);
-    pianoWave = AC.createPeriodicWave(new Float32Array(imag.length), imag, { disableNormalization: true });
-    pianoWaveOf = AC;
-    return pianoWave;
+    var imag = new Float32Array(PIANO_WAVES[name]);
+    pianoWaves[name] = AC.createPeriodicWave(new Float32Array(imag.length), imag, { disableNormalization: true });
+    return pianoWaves[name];
   }
-  audioApi.piano = function (freq) {
+  function pianoLife(name, freq) {
+    var life = Math.max(1.2, Math.min(4.5, 4.5 - Math.log(freq / 130) * 1.4));
+    if (name === 'bright') return Math.max(1, life * 0.75);
+    if (name === 'rhodes') return Math.max(1.5, life * 0.9);
+    if (name === 'musicbox') return Math.max(0.9, Math.min(2.2, life * 0.45));
+    if (name === 'synth' || name === 'organ') return 8;
+    return life;
+  }
+  // the envelope of one note on 'env', from t0, for a note of 'life' seconds
+  function pianoEnvelope(name, env, t0, life) {
+    var g = env.gain, peak = 0.5, sum = 0, w = PIANO_WAVES[name], i;
+    if (name !== 'acoustic') {
+      for (i = 0; i < w.length; i++) sum += w[i];
+      peak = PIANO_LEVEL[name] / sum;
+    }
+    g.setValueAtTime(0.0001, t0);
+    if (name === 'bright') {
+      g.exponentialRampToValueAtTime(peak, t0 + 0.004);
+      g.exponentialRampToValueAtTime(peak * 0.5, t0 + 0.25);
+      g.exponentialRampToValueAtTime(peak * 0.25, t0 + life * 0.6);
+      g.exponentialRampToValueAtTime(peak * 0.08, t0 + life);
+    } else if (name === 'rhodes') {
+      g.exponentialRampToValueAtTime(peak, t0 + 0.02);
+      g.exponentialRampToValueAtTime(peak * 0.55, t0 + 0.6);
+      g.exponentialRampToValueAtTime(peak * 0.28, t0 + life * 0.6);
+      g.exponentialRampToValueAtTime(peak * 0.1, t0 + life);
+    } else if (name === 'musicbox') {
+      g.exponentialRampToValueAtTime(peak, t0 + 0.003);
+      g.exponentialRampToValueAtTime(peak * 0.25, t0 + 0.35);
+      g.exponentialRampToValueAtTime(peak * 0.1, t0 + life * 0.6);
+      g.exponentialRampToValueAtTime(peak * 0.04, t0 + life);
+    } else if (name === 'synth') {
+      g.exponentialRampToValueAtTime(peak, t0 + 0.09);
+      g.exponentialRampToValueAtTime(peak * 0.8, t0 + 0.4);
+      g.exponentialRampToValueAtTime(peak * 0.8, t0 + life);
+    } else if (name === 'organ') {
+      g.exponentialRampToValueAtTime(peak, t0 + 0.015);
+      g.exponentialRampToValueAtTime(peak * 0.95, t0 + life);
+    } else {
+      g.exponentialRampToValueAtTime(peak, t0 + 0.006);
+      g.exponentialRampToValueAtTime(peak * 0.6, t0 + 0.3);
+      // #1114: the old tail held a fifth of the strike for seconds and then dropped to silence in
+      // 0.3 s, which a held note heard as "lower, then it just stops". Each stage now keeps
+      // falling and the last one is a slow fade, so no stretch is flat and no step is a cliff.
+      g.exponentialRampToValueAtTime(peak * 0.3, t0 + life * 0.6);
+      g.exponentialRampToValueAtTime(peak * 0.1, t0 + life);
+    }
+    g.exponentialRampToValueAtTime(0.0001, t0 + life + 0.8);
+  }
+  var PIANO_NAMES = ['acoustic', 'bright', 'rhodes', 'synth', 'musicbox', 'organ'];
+  audioApi.piano = function (freq, instrument) {
     if (!state.settings.sfx || !(freq > 0)) return null;
+    var name = PIANO_NAMES.indexOf(instrument) >= 0 ? instrument : 'acoustic';
     // The first key is pressed before the document's unlock listener has run (the canvas
     // sees the pointerdown first), so that note was silent. Every call comes from a key
     // press, which is a user gesture, so the context may be made right here.
@@ -2072,26 +2202,17 @@
     if (AC.state === 'suspended') AC.resume();
     var t0 = now();
     // a struck string: loud at once, then fading even while held; high notes fade sooner
-    var life = Math.max(1.2, Math.min(4.5, 4.5 - Math.log(freq / 130) * 1.4));
+    var life = pianoLife(name, freq);
     // #1019: the first voice struck at 0.2 and sank to a whisper by the time a held key was
     // a second old, so a Nokia X20 needed full volume to hear it. It now strikes harder and
     // fades to a fifth of the strike over the note's life, and only then to silence.
-    var peak = 0.5;
     var env = AC.createGain(), rel = AC.createGain();
-    env.gain.setValueAtTime(0.0001, t0);
-    env.gain.exponentialRampToValueAtTime(peak, t0 + 0.006);
-    env.gain.exponentialRampToValueAtTime(peak * 0.6, t0 + 0.3);
-    // #1114: the old tail held a fifth of the strike for seconds and then dropped to silence in
-    // 0.3 s, which a held note heard as "lower, then it just stops". Each stage now keeps
-    // falling and the last one is a slow fade, so no stretch is flat and no step is a cliff.
-    env.gain.exponentialRampToValueAtTime(peak * 0.3, t0 + life * 0.6);
-    env.gain.exponentialRampToValueAtTime(peak * 0.1, t0 + life);
-    env.gain.exponentialRampToValueAtTime(0.0001, t0 + life + 0.8);
+    pianoEnvelope(name, env, t0, life);
     // the release lives on its own gain so lifting a key never has to read back where the
     // decay had got to, which an AudioParam cannot report reliably
     rel.gain.setValueAtTime(1, t0);
     var osc = AC.createOscillator();
-    osc.setPeriodicWave(pianoTimbre());
+    osc.setPeriodicWave(pianoTimbre(name));
     osc.frequency.setValueAtTime(freq, t0);
     osc.start(t0);
     osc.stop(t0 + life + 0.85);
@@ -2109,8 +2230,19 @@
           osc.stop(ends);
         } catch (e) { /* a note that already ended has nothing to release */ }
       },
+      // #1745: lifted under the pedal, the note sinks over a few seconds instead of ringing on at full strength
+      fade: function (tau) {
+        try { rel.gain.setTargetAtTime(0.0001, now(), tau); } catch (e) { /* ended already */ }
+      },
       live: function () { return ends > now(); }
     };
+    // #1745: striking a key whose earlier note the pedal is still holding restarts that note: the
+    // old voice is damped quickly, or it kept ringing underneath the new one until the pedal came up
+    pianoPedalHeld = pianoPedalHeld.filter(function (x) {
+      if (x.freq !== freq || !x.v.live()) return x.v.live();
+      x.v.cut(0.015, 0.1);
+      return false;
+    });
     pianoRinging = pianoRinging.filter(function (x) { return x.live(); });
     pianoRinging.push(voice);
     while (pianoRinging.length > PIANO_VOICES) {
@@ -2124,9 +2256,32 @@
         if (done) return;
         done = true;
         voice.released = true;
-        voice.cut(0.06, 0.4);
+        // #1745: with the pedal down a lifted key is not damped: the note goes on along its own
+        // decay (the longer tail) until the pedal comes up. It is already 'released', so the voice
+        // limit above still drops it before a key that is still down.
+        if (pianoPedalOn) {
+          pianoPedalHeld = pianoPedalHeld.filter(function (x) { return x.v.live(); });
+          voice.fade(PIANO_PEDAL_FADE);
+          pianoPedalHeld.push({ v: voice, freq: freq, tau: PIANO_RELEASE[name][0], after: PIANO_RELEASE[name][1] });
+          return;
+        }
+        voice.cut(PIANO_RELEASE[name][0], PIANO_RELEASE[name][1]);
       }
     };
+  };
+  // #1745: the sustain pedal. Down: notes whose key is lifted keep ringing. Up: they are released
+  // the way a lifted key releases them. Off by default; it never touches a note whose key is still down.
+  var pianoPedalOn = false, pianoPedalHeld = [];
+  audioApi.pianoPedal = function (on) {
+    on = !!on;
+    if (on === pianoPedalOn) return on;
+    pianoPedalOn = on;
+    if (!on) {
+      var held = pianoPedalHeld;
+      pianoPedalHeld = [];
+      held.forEach(function (x) { x.v.cut(x.tau, x.after); });
+    }
+    return on;
   };
   /* ==== PIANO VOICE END ==== */
 
@@ -2324,10 +2479,6 @@
     { id: 'gcv-stars3', icon: 'star' },
     { id: 'gcv-clean', icon: 'gem' },
     { id: 'gcv-journey', icon: 'crown' },
-    { id: 'stk-win', icon: 'medal' },
-    { id: 'stk-stars3', icon: 'star' },
-    { id: 'stk-streak', icon: 'bolt' },
-    { id: 'stk-journey', icon: 'crown' },
     { id: 'egg-win', icon: 'medal' },
     { id: 'egg-stars3', icon: 'star' },
     { id: 'egg-gold', icon: 'gem' },
@@ -2688,6 +2839,10 @@
     { id: 'tk-big', icon: 'crown' },
     { id: 'tk-pure', icon: 'brain' },
     { id: 'tk-daily', icon: 'calendar' },
+    { id: 'slk-win', icon: 'grid' },
+    { id: 'slk-big', icon: 'crown' },
+    { id: 'slk-pure', icon: 'brain' },
+    { id: 'slk-daily', icon: 'calendar' },
     { id: 'ur-win', icon: 'trophy' },
     { id: 'ur-hard', icon: 'crown' },
     { id: 'ur-shutout', icon: 'shield' },
@@ -2740,7 +2895,7 @@
     tw: 'towerup', dom: 'dominoes', ws: 'watersort', fb: 'football', wg: 'wrigglers', tri: 'trio',
     fr: 'fourrow', pk: 'peak', tr: 'territories', pw: 'pipes', db: 'doubles', sk: 'storekeeper',
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
-    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', stk: 'stacker', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf',
+    hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };

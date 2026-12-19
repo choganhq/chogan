@@ -193,7 +193,7 @@ module.exports = function (T) {
       const ringing = log.slice(start).filter((n) => n.kind === 'osc' && n.stops[n.stops.length - 1] > 100 + 30 * 0.06 + 0.05);
       ok(ringing.length === 10, 'thirty fast held notes leave only the newest ten ringing (' + ringing.length + ')');
     }
-    ok(/C\.audio\.piano\(E\.freq\(m\)\)/.test(html) && !/\.(mp3|ogg|wav)\b/.test(html) && !/^\s*mood:/m.test(html), 'the page plays the synthesized voice, no audio files and no background music');
+    ok(/C\.audio\.piano\(E\.freq\(m\), prefs\.inst\)/.test(html) && !/\.(mp3|ogg|wav)\b/.test(html) && !/^\s*mood:/m.test(html), 'the page plays the synthesized voice, no audio files and no background music');
 
     // the page and its listing
     const games = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games;
@@ -229,9 +229,9 @@ module.exports = function (T) {
     const titleOf = (id) => { const i = core.indexOf("id: '" + id + "'"); const m = core.slice(i, i + 400).match(/ en: '([^']+)'/); return m ? m[1] : ''; };
     const titles = ids.map(titleOf);
     ok(titles.every((t) => t && core.split("en: '" + t + "'").length === 2), 'the award titles are unique in the core (' + titles.join(', ') + ')');
-    ok(/\.pn-canvas \{[^}]*width: 100%; height: 100%/.test(html) && /cv\.width !== Math\.round\(Z\.w \* dpr\) \|\| cv\.height !== Math\.round\(Z\.h \* dpr\)/.test(html) && /drawn = L/.test(html) && /document\.fonts\.ready/.test(html) && /class: 'ch-fit'/.test(html), 'the canvas is sized in CSS (#919), resized on both sides, read against the layout last drawn, redrawn when fonts arrive, in the core\'s board slot');
+    ok(/\.pn-canvas \{[^}]*width: 100%; height: 100%/.test(html) && /cv\.width !== Math\.round\(Z\.w \* dpr\) \|\| cv\.height !== Math\.round\(Z\.h \* dpr\)/.test(html) && /drawn = B/.test(html) && /document\.fonts\.ready/.test(html) && /class: 'ch-fit'/.test(html), 'the canvas is sized in CSS (#919), resized on both sides, read against the layout last drawn, redrawn when fonts arrive, in the core\'s board slot');
     ok(/prefs\.hold === 'off'\) \{\s*if \(E\.advance\(prac\) === 'done'\) finishTune\(\);/.test(html) && /if \(\['on', 'off'\]\.indexOf\(prefs\.hold\) < 0\) prefs\.hold = 'on'/.test(html) && /pnHold, pnHoldOn|pnHoldOn: /.test(html) && /function showLength\(\)/.test(html) && /Math\.ceil\(b\)/.test(html), 'the hold can be switched off in the gear (default on, #1014) and the note length shows as beat cells above the keys');
-    ok(/fingers\[e\.pointerId\]/.test(html) && /setPointerCapture/.test(html) && /addEventListener\('pointercancel', lift\)/.test(html) && /C\.onPause\(function \(\) \{[^}]*allOff\(\)/.test(html), 'each finger holds its own note (chords), and leaving the app lets every note go');
+    ok(/fingers\.get\(e\.pointerId\)/.test(html) && /setPointerCapture/.test(html) && /addEventListener\('pointercancel', lift\)/.test(html) && /C\.onPause\(function \(\) \{[^}]*allOff\(\)/.test(html), 'each finger holds its own note (chords), and leaving the app lets every note go');
     ok(/class: 'ch-iconbtn pn-gear', type: 'button', 'aria-label': C\.t\('settings'\)/.test(html) && !/pnLabels/.test(html.slice(html.indexOf('function showHelp'), html.indexOf('function tArt'))), 'the key labels option sits behind a gear, not in help');
     // the first draft let the muted note replace a tune's progress and "well done" (seen in Playwright)
     ok(/if \(soundOff\(\) && !prac\) t = C\.t\('pnMuted'\)/.test(html), 'with sound off a tune still shows its progress; only free play gives way to the muted note');
