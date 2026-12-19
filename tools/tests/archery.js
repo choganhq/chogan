@@ -131,7 +131,7 @@ module.exports = function (T) {
     ok(/function showHelp/.test(html) && /ctx\.tutorialIfNew\(TUT\)/.test(html) && /ArrowRight/.test(html), 'a help, a first-visit tutorial and the keyboard');
     const help = (html.match(/function showHelp\(\) \{[\s\S]*?\n  \}\n/) || [''])[0];
     ok(help.length > 200 && !/segmented|\.switch\(/.test(help), 'the help holds no options');
-    ok(/icon: 'gear'/.test(html) && /C\.ui\.segmented/.test(html), 'the player count is behind a gear');
+    ok(/C\.icon\('gear'/.test(html) && /gear\.addEventListener\('click', options\)/.test(html) && /C\.ui\.segmented/.test(html), 'the player count is behind a gear');
     ok(/ch-fit/.test(html) && /ch-split/.test(html) && /ResizeObserver/.test(html) && /devicePixelRatio/.test(html) && /touch-action: none/.test(html), 'the board fills the screen through the core\'s fit classes and takes the touch itself');
     ok(/pointerdown/.test(html) && /pointermove/.test(html) && /pointerup/.test(html) && /pointercancel/.test(html) && /setPointerCapture/.test(html), 'the sight is dragged with pointer events');
     ok(!/localStorage|history\.(push|replace)State|https?:\/\/|Date\.now|new Date|setInterval|setTimeout\([^)]*\d{5,}/.test(html), 'no direct storage, history entries, outside resources, own clock or long timers');
