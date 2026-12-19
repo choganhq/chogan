@@ -16,7 +16,7 @@ module.exports = function (T) {
     const cases = [
       ['shatranj', 'chess,janggi,shogi,sittuyin,xiangqi'], ['Shatranj', 'chess,janggi,shogi,sittuyin,xiangqi'], ['minrob', 'minesweeper'], ['minroob', 'minesweeper'],
       ['takhte nard', 'backgammon'], ['takhtenard', 'backgammon'], ['nard', 'backgammon'], ['noghte bazi', 'dots'],
-      ['jahesh', 'hop'], ['dooz', 'morris'], ['manch', 'ludo'], ['mar o pele', 'snakes'], ['shatranj chini', 'xiangqi'],
+      ['jahesh', 'hop'], ['dooz', 'morris,tictactoe'], ['manch', 'ludo'], ['mar o pele', 'snakes'], ['shatranj chini', 'xiangqi'],
       // from the start of a word only: «pasur» is not inside تپه‌سوار
       ['pasur', 'pasur'], ['qqqzz', ''],
       // h is written or left out at will (راه, قله, تخته), x is خ, and «kh» may be a suffix's k+h
