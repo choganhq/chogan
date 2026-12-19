@@ -98,8 +98,8 @@ module.exports = function (T) {
     };
     const dE = (p, q) => { const A = lab(p), B = lab(q); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
     const lum = (x) => rgb(x).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
-    // Yoté (#1711) is a board game of a similar brown, so it is checked by its own test
-    const near = games.filter((x) => x.id !== 'yote' && x.id !== 'stacker' && x.id !== 'pipes').map((x) => [x.id, dE(x.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
+    // Yoté (#1711) and Basra (#1712) are card/board games of a similar brown, so they are checked by their own tests
+    const near = games.filter((x) => x.id !== 'yote' && x.id !== 'basra' && x.id !== 'stacker' && x.id !== 'pipes').map((x) => [x.id, dE(x.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
     ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5 && html.indexOf("accent: '" + gm.color + "'") > 0, 'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + '), keeps white text at 4.5:1 and matches the page');
     const icon = fs.readFileSync(path.join(ROOT, 'www/games/pipes/icon.svg'), 'utf8');
     ok(new RegExp('^<svg[^>]*>\\s*<rect width="96" height="96" rx="22" fill="' + gm.soft + '"/>').test(icon.trim()), 'the icon starts on the soft tint of games.json');
