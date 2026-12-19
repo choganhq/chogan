@@ -39,10 +39,12 @@ module.exports = function (T) {
     ok(E.canPlace(D, 'K', sq('e3')) && E.canPlace(D, 'G', sq('a2')) && !E.canPlace(D, 'K', sq('a3')) && !E.canPlace(D, 'K', sq('a4')) && !E.canPlace(D, 'K', sq('d3')),
       'a piece goes on an empty square behind the pawns, never on a pawn or in front of them');
     ok(E.canPlace(D, 'B', sq('a1')) && E.canPlace(D, 'B', sq('h1')) && !E.canPlace(D, 'B', sq('a2')) && !E.canPlace(D, 'B', sq('e3')), 'boats only on the back row');
-    ok(E.placeables(D, 'K').length === 20 && E.placeables(D, 'B').length === 8, 'twenty squares for a king, eight for a boat (' + E.placeables(D, 'K').length + ', ' + E.placeables(D, 'B').length + ')');
-    ok(E.place(D, 'K', sq('d1')) && !E.place(D, 'K', sq('e1')) && E.place(D, 'G', sq('d2')) && !E.place(D, 'G', sq('d1')) && !E.place(D, 'G', sq('e2')),
+    // #1738: the back row is for the boats alone, as in the Burmese Chess Federation rules
+    ok(['K', 'G', 'E', 'H'].every((t) => !['a1', 'd1', 'h1'].some((s) => E.canPlace(D, t, sq(s)))) && E.placeables(D, 'K').every((i) => i >= 8), 'no piece but a boat may stand on the back row');
+    ok(E.placeables(D, 'K').length === 12 && E.placeables(D, 'B').length === 8, 'twelve squares for a king, eight for a boat (' + E.placeables(D, 'K').length + ', ' + E.placeables(D, 'B').length + ')');
+    ok(E.place(D, 'K', sq('d2')) && !E.place(D, 'K', sq('e2')) && E.place(D, 'G', sq('c2')) && !E.place(D, 'G', sq('d2')) && !E.place(D, 'G', sq('e2')),
       'one king and one general: a second one is refused, and so is an occupied square');
-    ok(E.unplace(D, sq('d2')) === 'G' && E.unplace(D, sq('a3')) === '' && E.unplace(D, sq('e8')) === '' && E.poolLeft(D, 0) === 7, 'a placed piece can be taken back; pawns and the other side\'s pieces cannot');
+    ok(E.unplace(D, sq('c2')) === 'G' && E.unplace(D, sq('a3')) === '' && E.unplace(D, sq('e8')) === '' && E.poolLeft(D, 0) === 7, 'a placed piece can be taken back; pawns and the other side\'s pieces cannot');
     ok(!E.ready(D), 'a side that still holds pieces is not ready');
     const zones = [0, 1].map((side) => { const S = E.deal(); S.placer = side; return E.placeables(S, 'K').map(nm).sort().join(' '); });
     ok(zones[1] === E.placeables((() => { const S = E.deal(); return S; })(), 'K').map((i) => nm(63 - i)).sort().join(' '), 'Black\'s placing area is Red\'s turned half way round');
