@@ -1,0 +1,1367 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>حباب‌ترکان — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The board is its own little scene, so it carries its own colours in each theme: a field
+     that is not the page's cream, so the pale bubbles never vanish into it. */
+  :root { --bb-field: #E7E3F3; --bb-wall: #B9B2D6; --bb-line: #8F86B8; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bb-field: #1F1B2E; --bb-wall: #3A3358; --bb-line: #6B628F; }
+  }
+  :root[data-theme="dark"] { --bb-field: #1F1B2E; --bb-wall: #3A3358; --bb-line: #6B628F; }
+  /* a drag anywhere aims; with manipulation the browser took it for a scroll or a zoom */
+  .ch-gamemain { touch-action: none; user-select: none; -webkit-user-select: none; }
+  .bb-wrap > .ch-fit { --fit-ar: .73; }
+  .ch-fit > .bb-box { position: relative; aspect-ratio: var(--fit-ar); }
+  /* a canvas does not stretch to its offsets alone (#919), so it gets a size too */
+  .bb-canvas { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; touch-action: none; border-radius: var(--r-lg); box-shadow: var(--sh-2); direction: ltr; }
+  .bb-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .bb-badges { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .bb-meter { display: flex; align-items: center; justify-content: center; gap: var(--s-2); padding: 6px 12px; border-radius: var(--r-md); background: var(--c-surface); box-shadow: var(--sh-1); min-height: 44px; }
+  .bb-meter__stars { display: flex; gap: 2px; direction: ltr; }
+  .bb-meter__star { color: var(--c-gold); transition: opacity var(--t-mid) var(--ease); }
+  .bb-meter__star--off { opacity: .28; }
+  .bb-meter__label { color: var(--c-text-dim); font-size: var(--fs-sm); text-align: center; }
+  .bb-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
+  .bb-lv {
+    min-height: 56px; border: 2px solid transparent; border-radius: var(--r-md);
+    background: var(--c-surface-2); color: var(--c-text); font: inherit; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    touch-action: manipulation;
+  }
+  .bb-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .bb-lv--on { border-color: var(--game); }
+  .bb-lv--done { background: var(--game-soft); }
+  .bb-lv[disabled] { opacity: .45; cursor: default; }
+  .bb-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+  .bb-set-note { color: var(--c-text-dim); font-size: var(--fs-sm); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+/* The board in field units: a bubble has radius 1, so the field is 18 wide. Rows are packed
+   (a row sits sqrt(3) below the one above) and every odd row is shifted half a bubble and holds
+   one bubble fewer. Nothing here knows the screen, so a tall phone and a wide laptop play the
+   same level. */
+function BubblesEngineFactory() {
+  'use strict';
+
+  var W = 9;                       // bubbles in an even row (an odd row holds W - 1)
+  var ROWS = 11;                   // rows a bubble can sit in
+  var LEVELS = 12;
+  var FW = 2 * W, FH = 24.6;       // the field
+  var DY = Math.sqrt(3);
+  var LX = FW / 2, LY = 22.2;      // the launcher
+  var COLL = 1.9;                  // a flying bubble stops this close to another one
+  var MAXA = 78 * Math.PI / 180;   // the steepest aim, from straight up
+  var STAR2 = 0.2, STAR3 = 0.4;    // share of the shots left over for two and three stars
+  var COLOURS = 5;
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function isCell(r, c) { return r >= 0 && r < ROWS && c >= 0 && c < (r % 2 ? W - 1 : W); }
+  function cx(r, c) { return (r % 2 ? 2 : 1) + 2 * c; }
+  function cy(r) { return 1 + DY * r; }
+  function ix(r, c) { return r * W + c; }
+
+  // a small seeded generator whose whole state is one integer, so a save can carry it
+  function rand(S) {
+    S.rs = (S.rs + 0x6D2B79F5) >>> 0;
+    var t = S.rs;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function mulberry(seed) { var s = { rs: seed >>> 0 }; return function () { return rand(s); }; }
+  function levelSeed(level) { return (0x51B0A7 + level * 7919) >>> 0; }
+
+  // The ramp is gentle: a colour more now and then, a row or two more, and a few gaps.
+  function params(level) {
+    var l = clamp(level | 0, 0, LEVELS - 1);
+    return {
+      colours: l < 3 ? 3 : (l < 7 ? 4 : 5),
+      rows: 4 + Math.round(l * 4 / 11),
+      holes: l < 2 ? 0 : 0.05 + 0.008 * l,
+      // fewer shots per bubble as the levels grow, never fewer than a careful player needs
+      pace: 0.46 - 0.012 * l
+    };
+  }
+
+  function neighbours(r, c) {
+    var out = [], d = r % 2 ? 1 : 0, list = [[r, c - 1], [r, c + 1], [r - 1, c - 1 + d], [r - 1, c + d], [r + 1, c - 1 + d], [r + 1, c + d]];
+    for (var i = 0; i < 6; i++) if (isCell(list[i][0], list[i][1])) out.push(list[i]);
+    return out;
+  }
+  function above(r, c) { var d = r % 2 ? 1 : 0, out = [], l = [[r - 1, c - 1 + d], [r - 1, c + d]]; for (var i = 0; i < 2; i++) if (isCell(l[i][0], l[i][1])) out.push(l[i]); return out; }
+
+  function count(g) { var n = 0; for (var i = 0; i < g.length; i++) if (g[i]) n++; return n; }
+
+  // bubbles joined to the ceiling through other bubbles; the rest hang in the air and fall
+  function anchored(g) {
+    var seen = {}, stack = [], r, c;
+    for (c = 0; c < W; c++) if (g[ix(0, c)]) { seen[ix(0, c)] = 1; stack.push([0, c]); }
+    while (stack.length) {
+      var p = stack.pop(), nb = neighbours(p[0], p[1]);
+      for (var k = 0; k < nb.length; k++) {
+        var j = ix(nb[k][0], nb[k][1]);
+        if (g[j] && !seen[j]) { seen[j] = 1; stack.push(nb[k]); }
+      }
+    }
+    return seen;
+  }
+
+  // the colours still on the board, in order
+  function present(g) {
+    var has = [0, 0, 0, 0, 0, 0], out = [];
+    for (var i = 0; i < g.length; i++) if (g[i]) has[g[i]] = 1;
+    for (var k = 1; k <= COLOURS; k++) if (has[k]) out.push(k);
+    return out;
+  }
+  // The next bubble is the colour of a random bubble that can be reached (one with an empty cell
+  // beside it), so the colours that are in the way come up most, and a colour with a single bubble
+  // left is still handed out sometimes. A uniform pick over the colours left the last few bubbles
+  // of a five-colour board waiting for the one shot that could clear them.
+  function pickColour(S) {
+    var p = present(S.g);
+    if (!p.length) return 1;
+    var open = [], r, c, k, nb;
+    for (r = 0; r < ROWS; r++) for (c = 0; c < (r % 2 ? W - 1 : W); c++) {
+      var col = S.g[ix(r, c)];
+      if (!col) continue;
+      nb = neighbours(r, c);
+      var free = false;
+      for (k = 0; k < nb.length && !free; k++) if (!S.g[ix(nb[k][0], nb[k][1])]) free = true;
+      if (free) open.push(col);
+    }
+    if (!open.length) return p[Math.min(p.length - 1, Math.floor(rand(S) * p.length))];
+    return open[Math.min(open.length - 1, Math.floor(rand(S) * open.length))];
+  }
+
+  function makeGrid(S, p) {
+    var g = [], i, r, c;
+    for (i = 0; i < ROWS * W; i++) g.push(0);
+    for (r = 0; r < p.rows; r++) {
+      for (c = 0; c < (r % 2 ? W - 1 : W); c++) {
+        var up = above(r, c), supported = r === 0;
+        for (i = 0; i < up.length; i++) if (g[ix(up[i][0], up[i][1])]) supported = true;
+        if (!supported) continue;
+        if (r > 1 && rand(S) < p.holes) continue;
+        // clumps: a bubble often copies a neighbour, so there is something to pop from the start
+        var col = 0, t = rand(S);
+        if (t < 0.45 && c > 0 && g[ix(r, c - 1)]) col = g[ix(r, c - 1)];
+        else if (t < 0.7 && up.length) { var u = up[Math.floor(rand(S) * up.length)]; col = g[ix(u[0], u[1])]; }
+        if (!col) col = 1 + Math.floor(rand(S) * p.colours);
+        g[ix(r, c)] = col;
+      }
+    }
+    // a gap can leave a few bubbles hanging in the air (it was supported before the gap above it appeared): drop them now
+    var seen = anchored(g);
+    for (i = 0; i < g.length; i++) if (g[i] && !seen[i]) g[i] = 0;
+    return g;
+  }
+
+  function create(level, seed) {
+    level = clamp(level | 0, 0, LEVELS - 1);
+    var p = params(level), S = { v: 1, level: level, seed: seed >>> 0, rs: seed >>> 0 };
+    S.g = makeGrid(S, p);
+    var n = count(S.g);
+    S.max = Math.ceil(n * p.pace) + 3;
+    S.shots = S.max;
+    S.cur = pickColour(S); S.next = pickColour(S);
+    S.fired = 0; S.score = 0; S.popped = 0; S.dropped = 0; S.bestDrop = 0;
+    S.done = false; S.won = false; S.daily = null;
+    return S;
+  }
+
+  /* ---------------------------------------------------------------- flight */
+
+  function clampAngle(a) { return clamp(a, -MAXA, MAXA); }
+  // the aim for a finger or pointer at a field point, or null when it is at or below the launcher
+  function aimAt(x, y) {
+    var dx = x - LX, dy = LY - y;
+    if (dy < 2.5) return null;
+    return clampAngle(Math.atan2(dx, dy));
+  }
+
+  // Where a bubble shot at this angle goes: straight, off the side walls, until it touches a
+  // bubble or the ceiling. Exact (a ray against circles), so the aiming line is the real path.
+  function trace(S, angle) {
+    var a = clampAngle(angle), x = LX, y = LY, dx = Math.sin(a), dy = -Math.cos(a);
+    var pts = [[x, y]], cs = [], i, c, r;
+    for (r = 0; r < ROWS; r++) for (c = 0; c < W; c++) if (S.g[ix(r, c)] && isCell(r, c)) cs.push([cx(r, c), cy(r)]);
+    for (var seg = 0; seg < 12; seg++) {
+      var tw = dx > 1e-12 ? (FW - 1 - x) / dx : (dx < -1e-12 ? (1 - x) / dx : Infinity);
+      var tc = (1 - y) / dy, tb = Infinity;
+      for (i = 0; i < cs.length; i++) {
+        var px = x - cs[i][0], py = y - cs[i][1];
+        var b = dx * px + dy * py, cc = px * px + py * py - COLL * COLL;
+        var disc = b * b - cc;
+        if (disc < 0) continue;
+        var t = -b - Math.sqrt(disc);
+        if (t > 1e-9 && t < tb) tb = t;
+      }
+      var tm = Math.min(tw, tc, tb);
+      if (tm === tw && tw < tc && tw < tb) {
+        x += dx * tw; y += dy * tw; pts.push([x, y]);
+        dx = -dx;
+        x = dx > 0 ? 1 : FW - 1;
+        continue;
+      }
+      x += dx * tm; y += dy * tm; pts.push([x, y]);
+      return { pts: pts, end: [x, y], hit: tm === tb ? 'bubble' : 'ceiling' };
+    }
+    return { pts: pts, end: [x, y], hit: 'ceiling' };
+  }
+
+  // the empty cell next to the stack (or in the top row) nearest to where the bubble stopped
+  function snap(S, end) {
+    var best = null, bd = 1e9, r, c, k;
+    for (r = 0; r < ROWS; r++) for (c = 0; c < (r % 2 ? W - 1 : W); c++) {
+      if (S.g[ix(r, c)]) continue;
+      var ok = r === 0;
+      if (!ok) { var nb = neighbours(r, c); for (k = 0; k < nb.length; k++) if (S.g[ix(nb[k][0], nb[k][1])]) ok = true; }
+      if (!ok) continue;
+      var d = Math.hypot(cx(r, c) - end[0], cy(r) - end[1]);
+      if (d < bd - 1e-9) { bd = d; best = [r, c]; }
+    }
+    return best && bd < 2.4 ? best : null;
+  }
+
+  // the cell a shot at this angle would fill, for the little ghost the screen draws
+  function preview(S, angle) { var t = trace(S, angle); return { path: t.pts, cell: snap(S, t.end) }; }
+
+  function group(g, r, c) {
+    var col = g[ix(r, c)], seen = {}, stack = [[r, c]], out = [];
+    seen[ix(r, c)] = 1;
+    while (stack.length) {
+      var p = stack.pop(); out.push(p);
+      var nb = neighbours(p[0], p[1]);
+      for (var k = 0; k < nb.length; k++) {
+        var j = ix(nb[k][0], nb[k][1]);
+        if (!seen[j] && g[j] === col) { seen[j] = 1; stack.push(nb[k]); }
+      }
+    }
+    return out;
+  }
+
+  function fixQueue(S) {
+    var p = present(S.g);
+    if (!p.length) return;
+    if (p.indexOf(S.cur) < 0) S.cur = pickColour(S);
+    if (p.indexOf(S.next) < 0) S.next = pickColour(S);
+  }
+
+  function swap(S) {
+    if (S.done) return false;
+    var t = S.cur; S.cur = S.next; S.next = t;
+    return true;
+  }
+
+  // Fire the bubble in the launcher. Returns what happened, for the screen to show.
+  function shoot(S, angle) {
+    if (S.done || S.shots <= 0) return null;
+    var t = trace(S, angle), cell = snap(S, t.end), col = S.cur;
+    var res = { path: t.pts, cell: cell, col: col, popped: [], fallen: [], fizzled: !cell };
+    S.shots--; S.fired++;
+    if (cell) {
+      S.g[ix(cell[0], cell[1])] = col;
+      var grp = group(S.g, cell[0], cell[1]);
+      if (grp.length >= 3) {
+        for (var i = 0; i < grp.length; i++) { res.popped.push({ r: grp[i][0], c: grp[i][1], col: col }); S.g[ix(grp[i][0], grp[i][1])] = 0; }
+        var seen = anchored(S.g);
+        for (var j = 0; j < S.g.length; j++) if (S.g[j] && !seen[j]) {
+          res.fallen.push({ r: Math.floor(j / W), c: j % W, col: S.g[j] });
+          S.g[j] = 0;
+        }
+        S.popped += res.popped.length; S.dropped += res.fallen.length;
+        S.score += 10 * res.popped.length + 20 * res.fallen.length;
+        if (res.fallen.length > S.bestDrop) S.bestDrop = res.fallen.length;
+      }
+    }
+    if (!count(S.g)) { S.done = true; S.won = true; }
+    else if (S.shots <= 0) { S.done = true; S.won = false; }
+    else { S.cur = S.next; S.next = pickColour(S); fixQueue(S); }
+    return res;
+  }
+
+  function stars(S) {
+    if (!S.won) return 0;
+    var r = S.shots / S.max;
+    return r >= STAR3 - 1e-9 ? 3 : (r >= STAR2 - 1e-9 ? 2 : 1);
+  }
+  // the most stars still possible with the shots in hand: the clearing shot itself takes one
+  function potential(S) {
+    var r = (S.shots - 1) / S.max;
+    return r >= STAR3 - 1e-9 ? 3 : (r >= STAR2 - 1e-9 ? 2 : 1);
+  }
+
+  // the daily board: a middle level, laid out by the day's own generator
+  function dailyLevel(rnd) { return 3 + Math.floor(rnd() * 6); }
+  function dailySeed(rnd) { return Math.floor(rnd() * 4294967296) >>> 0; }
+
+  /* ---------------------------------------------------------------- saving */
+
+  function serialize(S) {
+    return { v: 1, level: S.level, seed: S.seed, rs: S.rs, g: S.g.join(''), max: S.max, shots: S.shots, cur: S.cur, next: S.next,
+      fired: S.fired, score: S.score, popped: S.popped, dropped: S.dropped, bestDrop: S.bestDrop, daily: S.daily || null };
+  }
+  function isInt(v, lo, hi) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= lo && v <= hi; }
+  function restore(o) {
+    if (!o || typeof o !== 'object' || o.v !== 1) return null;
+    if (!isInt(o.level, 0, LEVELS - 1) || !isInt(o.seed, 0, 4294967295) || !isInt(o.rs, 0, 4294967295)) return null;
+    if (typeof o.g !== 'string' || o.g.length !== ROWS * W || !/^[0-5]+$/.test(o.g)) return null;
+    if (!isInt(o.max, 1, 400) || !isInt(o.shots, 1, o.max) || !isInt(o.fired, 0, 400) || o.fired + o.shots !== o.max) return null;
+    if (!isInt(o.cur, 1, COLOURS) || !isInt(o.next, 1, COLOURS)) return null;
+    if (!isInt(o.score, 0, 1e6) || !isInt(o.popped, 0, 2000) || !isInt(o.dropped, 0, 2000) || !isInt(o.bestDrop, 0, 200)) return null;
+    if (o.daily !== null && o.daily !== undefined && typeof o.daily !== 'string') return null;
+    var g = [], i, r, c, mx = params(o.level).colours;
+    for (i = 0; i < o.g.length; i++) g.push(o.g.charCodeAt(i) - 48);
+    for (r = 0; r < ROWS; r++) for (c = 0; c < W; c++) if (!isCell(r, c) && g[ix(r, c)]) return null;
+    for (i = 0; i < g.length; i++) if (g[i] > mx) return null;
+    var n = count(g), seen = anchored(g);
+    if (!n) return null;
+    for (i = 0; i < g.length; i++) if (g[i] && !seen[i]) return null;
+    return { v: 1, level: o.level, seed: o.seed, rs: o.rs, g: g, max: o.max, shots: o.shots, cur: o.cur, next: o.next,
+      fired: o.fired, score: o.score, popped: o.popped, dropped: o.dropped, bestDrop: o.bestDrop,
+      done: false, won: false, daily: o.daily || null };
+  }
+
+  function clone(S) { var o = JSON.parse(JSON.stringify(S)); return o; }
+
+  /* progress: the best stars of each level, 0 for not yet */
+  function freshProg() { var b = []; for (var i = 0; i < LEVELS; i++) b.push(0); return { best: b }; }
+  function validProg(P) {
+    if (!P || typeof P !== 'object' || !Array.isArray(P.best) || P.best.length !== LEVELS) return false;
+    for (var i = 0; i < LEVELS; i++) { var v = P.best[i]; if (v !== 0 && v !== 1 && v !== 2 && v !== 3) return false; }
+    return true;
+  }
+  // the highest level that may be played: the first one not cleared yet
+  function unlocked(P) { for (var i = 0; i < LEVELS; i++) if (!P.best[i]) return i; return LEVELS - 1; }
+  function allCleared(P) { for (var i = 0; i < LEVELS; i++) if (!P.best[i]) return false; return true; }
+  function progress(P, level, st) {
+    var b = P.best.slice();
+    if (st > b[level]) b[level] = st;
+    return { best: b };
+  }
+
+  var api = {
+    W: W, ROWS: ROWS, LEVELS: LEVELS, FW: FW, FH: FH, LX: LX, LY: LY, COLL: COLL, MAXA: MAXA, STAR2: STAR2, STAR3: STAR3, COLOURS: COLOURS,
+    isCell: isCell, cx: cx, cy: cy, ix: ix, neighbours: neighbours, count: count, anchored: anchored, present: present, mulberry: mulberry,
+    levelSeed: levelSeed, params: params, create: create, clampAngle: clampAngle, aimAt: aimAt, trace: trace, snap: snap, preview: preview,
+    group: group, swap: swap, shoot: shoot, stars: stars, potential: potential, dailyLevel: dailyLevel, dailySeed: dailySeed,
+    serialize: serialize, restore: restore, clone: clone,
+    freshProg: freshProg, validProg: validProg, unlocked: unlocked, allCleared: allCleared, progress: progress
+  };
+  if (typeof self !== 'undefined') self.BubblesEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = BubblesEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = BubblesEngineFactory();
+  var NLEV = E.LEVELS;
+
+  C.boot({});
+
+  var ACCENT = '#190A4F';
+  var ctx = C.game({
+    id: 'bubbles',
+    name: { fa: 'حباب‌ترکان', en: 'Bubble Shooter', zh: '泡泡龙', de: 'Blasenschießen', es: 'Dispara burbujas', pl: 'Strzelanie bąbelkami', fr: 'Tire-bulles', ar: 'رماية الفقاعات', hi: 'बुलबुला निशाना', ru: 'Стрельба пузырями', pt: 'Tiro às bolhas', it: 'Spara bolle', el: 'Βολή φυσαλίδων', ca: 'Dispara bombolles' },
+    accent: ACCENT,
+    mood: 'dots',
+    strings: {
+      fa: {
+        bbShots: 'شلیک',
+        bbBubbles: 'حباب',
+        bbChoose: 'انتخاب مرحله',
+        bbLevelN: 'مرحله‌ی {n}',
+        bbLocked: 'قفل است. اول مرحله‌ی قبل را تمام کن.',
+        bbDaily: 'چالش روزانه',
+        bbLevel: 'مرحله',
+        bbDone: 'صفحه پاک شد',
+        bbShort: 'شلیک‌ها تمام شد؛ دوباره',
+        bbAll: 'هر دوازده مرحله را گذراندی!',
+        bbNextUp: 'بعدی: مرحله‌ی {n}',
+        bbNext: 'مرحله‌ی بعد',
+        bbPopped: 'ترکیده',
+        bbDropped: 'افتاده',
+        bbBest: 'بزرگ‌ترین ریزش',
+        bbLeft: 'شلیک مانده',
+        bbSwap: 'جابه‌جایی حباب‌ها',
+        bbGuide: 'خط نشانه‌گیری',
+        bbGuideNote: 'یک خط نقطه‌چین نشان می‌دهد حباب کجا می‌رود.',
+        bbHint: 'بکش تا نشانه بروی، رها کن تا شلیک شود',
+        bbTut1T: 'نشانه بگیر و شلیک کن',
+        bbTut1: 'انگشتت را هرجای صفحه بگذار و بکش تا نشانه بگیری؛ رها کنی شلیک می‌شود. برای لغو، انگشت را پایین نزدیک تیرانداز برگردان. حباب از دیواره‌ها بازتاب می‌شود.',
+        bbTut2T: 'سه‌تا هم‌رنگ',
+        bbTut2: 'سه حباب یا بیشتر از یک رنگ که به هم چسبیده باشند می‌ترکند. حباب‌هایی که بالایشان چیزی نمانده بیفتند و آن‌ها هم حساب می‌شوند. هدف پاک کردن کل صفحه است.',
+        bbTut3T: 'شلیک و ستاره',
+        bbTut3: 'هر مرحله شمار مشخصی شلیک دارد و هیچ چیز دیگری زمان ندارد. هرچه شلیک بیشتری بماند ستاره‌ی بیشتری می‌گیری؛ ستاره‌های کنار صفحه نشان می‌دهند چه چیزی هنوز ممکن است. روی حباب کوچک بزن تا جایش با حباب تیرانداز عوض شود.',
+        bbKeyAim: 'نشانه‌گیری',
+        bbKeyShoot: 'شلیک',
+        bbKeySwap: 'جابه‌جایی حباب‌ها',
+        bbKeyLevels: 'فهرست مرحله‌ها'
+      },
+      en: {
+        bbShots: 'Shots',
+        bbBubbles: 'Bubbles',
+        bbChoose: 'Choose level',
+        bbLevelN: 'Level {n}',
+        bbLocked: 'Locked. Clear the previous level first.',
+        bbDaily: 'Daily challenge',
+        bbLevel: 'Level',
+        bbDone: 'Board cleared',
+        bbShort: 'Out of shots; try again',
+        bbAll: 'You cleared all twelve levels!',
+        bbNextUp: 'Next: level {n}',
+        bbNext: 'Next level',
+        bbPopped: 'Popped',
+        bbDropped: 'Dropped',
+        bbBest: 'Biggest drop',
+        bbLeft: 'Shots left',
+        bbSwap: 'Swap bubbles',
+        bbGuide: 'Aiming line',
+        bbGuideNote: 'A dotted line shows where the bubble will fly.',
+        bbHint: 'Drag to aim, let go to shoot',
+        bbTut1T: 'Aim and shoot',
+        bbTut1: 'Put a finger anywhere on the board and drag to aim; let go to shoot. Drag back down next to the launcher to cancel. The bubble bounces off the side walls.',
+        bbTut2T: 'Match three',
+        bbTut2: 'Three or more touching bubbles of one colour pop. Bubbles left hanging with nothing above them fall, and count too. Clear the whole board.',
+        bbTut3T: 'Shots and stars',
+        bbTut3: 'Each level gives you a set number of shots, and nothing else is timed. The more shots you have left, the more stars you earn; the stars beside the board show what is still possible. Tap the small bubble to swap it with the one in the launcher.',
+        bbKeyAim: 'Aim',
+        bbKeyShoot: 'Shoot',
+        bbKeySwap: 'Swap bubbles',
+        bbKeyLevels: 'Level list'
+      },
+      zh: {
+        bbShots: '发射',
+        bbBubbles: '泡泡',
+        bbChoose: '选择关卡',
+        bbLevelN: '第 {n} 关',
+        bbLocked: '已锁定。先通过上一关。',
+        bbDaily: '每日挑战',
+        bbLevel: '关卡',
+        bbDone: '清空棋盘',
+        bbShort: '发射次数用完了;再来一次',
+        bbAll: '你通关了全部十二关!',
+        bbNextUp: '下一关:第 {n} 关',
+        bbNext: '下一关',
+        bbPopped: '消除',
+        bbDropped: '掉落',
+        bbBest: '最大掉落',
+        bbLeft: '剩余发射',
+        bbSwap: '交换泡泡',
+        bbGuide: '瞄准线',
+        bbGuideNote: '虚线显示泡泡将飞向哪里。',
+        bbHint: '拖动瞄准,松手发射',
+        bbTut1T: '瞄准并发射',
+        bbTut1: '手指放在棋盘任意位置并拖动瞄准,松手即发射。拖回发射器旁边可以取消。泡泡会在两侧墙壁反弹。',
+        bbTut2T: '三个相连',
+        bbTut2: '三个或更多同色相连的泡泡会消除。上面再无依托而悬空的泡泡会掉落,也计入得分。目标是清空整个棋盘。',
+        bbTut3T: '发射与星星',
+        bbTut3: '每一关有固定的发射次数,其他都不计时。剩下的发射次数越多,星星越多;棋盘旁的星星显示还能拿到几颗。点按小泡泡可与发射器里的泡泡交换。',
+        bbKeyAim: '瞄准',
+        bbKeyShoot: '发射',
+        bbKeySwap: '交换泡泡',
+        bbKeyLevels: '关卡列表'
+      },
+      de: {
+        bbShots: 'Schüsse',
+        bbBubbles: 'Blasen',
+        bbChoose: 'Stufe wählen',
+        bbLevelN: 'Stufe {n}',
+        bbLocked: 'Gesperrt. Schließe erst die vorige Stufe ab.',
+        bbDaily: 'Tägliche Aufgabe',
+        bbLevel: 'Stufe',
+        bbDone: 'Feld geräumt',
+        bbShort: 'Keine Schüsse mehr; nochmal',
+        bbAll: 'Du hast alle zwölf Stufen geschafft!',
+        bbNextUp: 'Weiter: Stufe {n}',
+        bbNext: 'Nächste Stufe',
+        bbPopped: 'Geplatzt',
+        bbDropped: 'Gefallen',
+        bbBest: 'Größter Fall',
+        bbLeft: 'Schüsse übrig',
+        bbSwap: 'Blasen tauschen',
+        bbGuide: 'Ziellinie',
+        bbGuideNote: 'Eine gepunktete Linie zeigt, wohin die Blase fliegt.',
+        bbHint: 'Ziehen zum Zielen, loslassen zum Schießen',
+        bbTut1T: 'Zielen und schießen',
+        bbTut1: 'Leg einen Finger irgendwo auf das Feld und zieh, um zu zielen; loslassen schießt. Zieh zurück neben die Kanone, um abzubrechen. Die Blase prallt von den Seitenwänden ab.',
+        bbTut2T: 'Drei gleiche',
+        bbTut2: 'Drei oder mehr zusammenhängende Blasen einer Farbe platzen. Blasen, die ohne Halt in der Luft hängen, fallen herunter und zählen mit. Räume das ganze Feld.',
+        bbTut3T: 'Schüsse und Sterne',
+        bbTut3: 'Jede Stufe hat eine feste Zahl an Schüssen, sonst läuft keine Zeit. Je mehr Schüsse übrig bleiben, desto mehr Sterne gibt es; die Sterne neben dem Feld zeigen, was noch möglich ist. Tipp auf die kleine Blase, um sie mit der in der Kanone zu tauschen.',
+        bbKeyAim: 'Zielen',
+        bbKeyShoot: 'Schießen',
+        bbKeySwap: 'Blasen tauschen',
+        bbKeyLevels: 'Stufenliste'
+      },
+      es: {
+        bbShots: 'Disparos',
+        bbBubbles: 'Burbujas',
+        bbChoose: 'Elegir nivel',
+        bbLevelN: 'Nivel {n}',
+        bbLocked: 'Bloqueado. Termina antes el nivel anterior.',
+        bbDaily: 'Reto diario',
+        bbLevel: 'Nivel',
+        bbDone: 'Tablero limpio',
+        bbShort: 'Sin disparos; otra vez',
+        bbAll: '¡Has superado los doce niveles!',
+        bbNextUp: 'Siguiente: nivel {n}',
+        bbNext: 'Siguiente nivel',
+        bbPopped: 'Reventadas',
+        bbDropped: 'Caídas',
+        bbBest: 'Mayor caída',
+        bbLeft: 'Disparos que quedan',
+        bbSwap: 'Cambiar burbujas',
+        bbGuide: 'Línea de puntería',
+        bbGuideNote: 'Una línea de puntos muestra por dónde irá la burbuja.',
+        bbHint: 'Arrastra para apuntar, suelta para disparar',
+        bbTut1T: 'Apunta y dispara',
+        bbTut1: 'Pon un dedo en cualquier punto del tablero y arrastra para apuntar; al soltar, disparas. Arrastra de vuelta junto al lanzador para cancelar. La burbuja rebota en las paredes.',
+        bbTut2T: 'Tres iguales',
+        bbTut2: 'Tres o más burbujas del mismo color que se tocan revientan. Las que quedan colgando sin nada encima caen y también cuentan. Limpia todo el tablero.',
+        bbTut3T: 'Disparos y estrellas',
+        bbTut3: 'Cada nivel te da un número fijo de disparos y nada más tiene tiempo. Cuantos más disparos te sobren, más estrellas ganas; las estrellas junto al tablero muestran cuáles siguen posibles. Toca la burbuja pequeña para cambiarla con la del lanzador.',
+        bbKeyAim: 'Apuntar',
+        bbKeyShoot: 'Disparar',
+        bbKeySwap: 'Cambiar burbujas',
+        bbKeyLevels: 'Lista de niveles'
+      },
+      pl: {
+        bbShots: 'Strzały',
+        bbBubbles: 'Bąbelki',
+        bbChoose: 'Wybierz poziom',
+        bbLevelN: 'Poziom {n}',
+        bbLocked: 'Zablokowany. Najpierw ukończ poprzedni poziom.',
+        bbDaily: 'Wyzwanie dnia',
+        bbLevel: 'Poziom',
+        bbDone: 'Plansza wyczyszczona',
+        bbShort: 'Koniec strzałów; jeszcze raz',
+        bbAll: 'Ukończyłeś wszystkie dwanaście poziomów!',
+        bbNextUp: 'Dalej: poziom {n}',
+        bbNext: 'Następny poziom',
+        bbPopped: 'Pęknięte',
+        bbDropped: 'Spadły',
+        bbBest: 'Największy spadek',
+        bbLeft: 'Pozostałe strzały',
+        bbSwap: 'Zamień bąbelki',
+        bbGuide: 'Linia celowania',
+        bbGuideNote: 'Kropkowana linia pokazuje, gdzie poleci bąbelek.',
+        bbHint: 'Przeciągnij, aby wycelować, puść, aby strzelić',
+        bbTut1T: 'Celuj i strzelaj',
+        bbTut1: 'Połóż palec w dowolnym miejscu planszy i przeciągnij, aby wycelować; puszczenie oddaje strzał. Przeciągnij z powrotem obok wyrzutni, aby anulować. Bąbelek odbija się od bocznych ścian.',
+        bbTut2T: 'Trzy takie same',
+        bbTut2: 'Trzy lub więcej stykających się bąbelków jednego koloru pęka. Bąbelki, które zawisły bez oparcia, spadają i też się liczą. Wyczyść całą planszę.',
+        bbTut3T: 'Strzały i gwiazdki',
+        bbTut3: 'Każdy poziom daje stałą liczbę strzałów, nic innego nie jest na czas. Im więcej strzałów zostanie, tym więcej gwiazdek; gwiazdki obok planszy pokazują, co jest jeszcze możliwe. Dotknij małego bąbelka, aby zamienić go z tym w wyrzutni.',
+        bbKeyAim: 'Celowanie',
+        bbKeyShoot: 'Strzał',
+        bbKeySwap: 'Zamień bąbelki',
+        bbKeyLevels: 'Lista poziomów'
+      },
+      fr: {
+        bbShots: 'Tirs',
+        bbBubbles: 'Bulles',
+        bbChoose: 'Choisir un niveau',
+        bbLevelN: 'Niveau {n}',
+        bbLocked: 'Verrouillé. Termine d’abord le niveau précédent.',
+        bbDaily: 'Défi du jour',
+        bbLevel: 'Niveau',
+        bbDone: 'Plateau vidé',
+        bbShort: 'Plus de tirs ; encore une fois',
+        bbAll: 'Tu as fini les douze niveaux !',
+        bbNextUp: 'Suivant : niveau {n}',
+        bbNext: 'Niveau suivant',
+        bbPopped: 'Éclatées',
+        bbDropped: 'Tombées',
+        bbBest: 'Plus grosse chute',
+        bbLeft: 'Tirs restants',
+        bbSwap: 'Échanger les bulles',
+        bbGuide: 'Ligne de visée',
+        bbGuideNote: 'Une ligne pointillée montre où ira la bulle.',
+        bbHint: 'Fais glisser pour viser, relâche pour tirer',
+        bbTut1T: 'Viser et tirer',
+        bbTut1: 'Pose un doigt n’importe où sur le plateau et fais-le glisser pour viser ; relâcher tire. Ramène-le près du lanceur pour annuler. La bulle rebondit sur les parois.',
+        bbTut2T: 'Trois identiques',
+        bbTut2: 'Trois bulles ou plus de même couleur qui se touchent éclatent. Les bulles qui restent suspendues sans rien au-dessus tombent et comptent aussi. Vide tout le plateau.',
+        bbTut3T: 'Tirs et étoiles',
+        bbTut3: 'Chaque niveau donne un nombre fixe de tirs, et rien d’autre n’est chronométré. Plus il te reste de tirs, plus tu gagnes d’étoiles ; les étoiles à côté du plateau montrent ce qui reste possible. Touche la petite bulle pour l’échanger avec celle du lanceur.',
+        bbKeyAim: 'Viser',
+        bbKeyShoot: 'Tirer',
+        bbKeySwap: 'Échanger les bulles',
+        bbKeyLevels: 'Liste des niveaux'
+      },
+      ar: {
+        bbShots: 'الطلقات',
+        bbBubbles: 'الفقاعات',
+        bbChoose: 'اختيار المرحلة',
+        bbLevelN: 'المرحلة {n}',
+        bbLocked: 'مقفلة. أنهِ المرحلة التي قبلها أولًا.',
+        bbDaily: 'تحدي اليوم',
+        bbLevel: 'المرحلة',
+        bbDone: 'اللوحة نظيفة',
+        bbShort: 'نفدت الطلقات؛ أعد المحاولة',
+        bbAll: 'أنهيتَ المراحل الاثنتي عشرة كلها!',
+        bbNextUp: 'التالي: المرحلة {n}',
+        bbNext: 'المرحلة التالية',
+        bbPopped: 'انفجرت',
+        bbDropped: 'سقطت',
+        bbBest: 'أكبر سقوط',
+        bbLeft: 'الطلقات المتبقية',
+        bbSwap: 'تبديل الفقاعات',
+        bbGuide: 'خط التصويب',
+        bbGuideNote: 'يبيّن خط منقّط أين ستطير الفقاعة.',
+        bbHint: 'اسحب للتصويب وارفع إصبعك للإطلاق',
+        bbTut1T: 'صوّب وأطلق',
+        bbTut1: 'ضع إصبعك في أي مكان على اللوحة واسحب للتصويب، وارفعه للإطلاق. اسحبه عائدًا إلى جانب المدفع للإلغاء. ترتدّ الفقاعة عن الجدارين الجانبيين.',
+        bbTut2T: 'ثلاث متشابهة',
+        bbTut2: 'تنفجر ثلاث فقاعات أو أكثر من لون واحد متلاصقة. والفقاعات التي تبقى معلّقة بلا شيء فوقها تسقط وتُحسب أيضًا. المطلوب تنظيف اللوحة كلها.',
+        bbTut3T: 'الطلقات والنجوم',
+        bbTut3: 'لكل مرحلة عدد ثابت من الطلقات، ولا شيء آخر محسوب بالوقت. كلما بقيت طلقات أكثر نلتَ نجومًا أكثر؛ والنجوم بجانب اللوحة تبيّن ما زال ممكنًا. المس الفقاعة الصغيرة لتبديلها بالتي في المدفع.',
+        bbKeyAim: 'تصويب',
+        bbKeyShoot: 'إطلاق',
+        bbKeySwap: 'تبديل الفقاعات',
+        bbKeyLevels: 'قائمة المراحل'
+      },
+      hi: {
+        bbShots: 'निशाने',
+        bbBubbles: 'बुलबुले',
+        bbChoose: 'स्तर चुनें',
+        bbLevelN: 'स्तर {n}',
+        bbLocked: 'बंद है। पहले पिछला स्तर पूरा करें।',
+        bbDaily: 'आज की चुनौती',
+        bbLevel: 'स्तर',
+        bbDone: 'बोर्ड साफ़',
+        bbShort: 'निशाने खत्म; फिर कोशिश करें',
+        bbAll: 'आपने बारहों स्तर पूरे कर लिए!',
+        bbNextUp: 'अगला: स्तर {n}',
+        bbNext: 'अगला स्तर',
+        bbPopped: 'फूटे',
+        bbDropped: 'गिरे',
+        bbBest: 'सबसे बड़ी गिरावट',
+        bbLeft: 'बचे निशाने',
+        bbSwap: 'बुलबुले बदलें',
+        bbGuide: 'निशाने की रेखा',
+        bbGuideNote: 'बिंदुओं की रेखा दिखाती है कि बुलबुला कहाँ जाएगा।',
+        bbHint: 'निशाना लगाने के लिए खींचें, दागने के लिए छोड़ें',
+        bbTut1T: 'निशाना लगाएँ और दागें',
+        bbTut1: 'बोर्ड पर कहीं भी उँगली रखें और निशाना लगाने के लिए खींचें; छोड़ते ही बुलबुला दग जाता है। रद्द करने के लिए उँगली वापस लॉन्चर के पास ले आएँ। बुलबुला किनारे की दीवारों से टकराकर लौटता है।',
+        bbTut2T: 'तीन एक जैसे',
+        bbTut2: 'एक रंग के तीन या अधिक जुड़े बुलबुले फूट जाते हैं। जो बुलबुले बिना सहारे लटके रह जाएँ वे गिर जाते हैं और गिने जाते हैं। पूरा बोर्ड साफ़ करना है।',
+        bbTut3T: 'निशाने और सितारे',
+        bbTut3: 'हर स्तर में निशानों की तय संख्या होती है, और कुछ भी समय से नहीं बँधा। जितने ज़्यादा निशाने बचें, उतने ज़्यादा सितारे मिलते हैं; बोर्ड के पास के सितारे बताते हैं कि अब भी क्या संभव है। छोटे बुलबुले को छूकर उसे लॉन्चर वाले से बदलें।',
+        bbKeyAim: 'निशाना',
+        bbKeyShoot: 'दागें',
+        bbKeySwap: 'बुलबुले बदलें',
+        bbKeyLevels: 'स्तरों की सूची'
+      },
+      ru: {
+        bbShots: 'Выстрелы',
+        bbBubbles: 'Пузыри',
+        bbChoose: 'Выбор уровня',
+        bbLevelN: 'Уровень {n}',
+        bbLocked: 'Закрыто. Сначала пройди предыдущий уровень.',
+        bbDaily: 'Задание дня',
+        bbLevel: 'Уровень',
+        bbDone: 'Поле очищено',
+        bbShort: 'Выстрелы кончились; ещё раз',
+        bbAll: 'Ты прошёл все двенадцать уровней!',
+        bbNextUp: 'Дальше: уровень {n}',
+        bbNext: 'Следующий уровень',
+        bbPopped: 'Лопнуло',
+        bbDropped: 'Упало',
+        bbBest: 'Самое большое падение',
+        bbLeft: 'Осталось выстрелов',
+        bbSwap: 'Поменять пузыри',
+        bbGuide: 'Линия прицела',
+        bbGuideNote: 'Пунктирная линия показывает, куда полетит пузырь.',
+        bbHint: 'Веди пальцем, чтобы прицелиться, отпусти для выстрела',
+        bbTut1T: 'Целься и стреляй',
+        bbTut1: 'Положи палец в любое место поля и веди, чтобы прицелиться; отпусти, чтобы выстрелить. Верни палец к пушке, чтобы отменить. Пузырь отскакивает от боковых стенок.',
+        bbTut2T: 'Три одинаковых',
+        bbTut2: 'Три или больше касающихся пузыря одного цвета лопаются. Пузыри, оставшиеся висеть без опоры сверху, падают и тоже считаются. Нужно очистить всё поле.',
+        bbTut3T: 'Выстрелы и звёзды',
+        bbTut3: 'На каждом уровне дано определённое число выстрелов, и ничто другое не ограничено временем. Чем больше выстрелов останется, тем больше звёзд; звёзды рядом с полем показывают, что ещё возможно. Нажми на маленький пузырь, чтобы поменять его с тем, что в пушке.',
+        bbKeyAim: 'Прицелиться',
+        bbKeyShoot: 'Выстрел',
+        bbKeySwap: 'Поменять пузыри',
+        bbKeyLevels: 'Список уровней'
+      },
+      pt: {
+        bbShots: 'Tiros',
+        bbBubbles: 'Bolhas',
+        bbChoose: 'Escolher nível',
+        bbLevelN: 'Nível {n}',
+        bbLocked: 'Bloqueado. Termina primeiro o nível anterior.',
+        bbDaily: 'Desafio diário',
+        bbLevel: 'Nível',
+        bbDone: 'Tabuleiro limpo',
+        bbShort: 'Sem tiros; outra vez',
+        bbAll: 'Passaste os doze níveis!',
+        bbNextUp: 'Seguinte: nível {n}',
+        bbNext: 'Nível seguinte',
+        bbPopped: 'Rebentadas',
+        bbDropped: 'Caídas',
+        bbBest: 'Maior queda',
+        bbLeft: 'Tiros que restam',
+        bbSwap: 'Trocar bolhas',
+        bbGuide: 'Linha de mira',
+        bbGuideNote: 'Uma linha de pontos mostra para onde vai a bolha.',
+        bbHint: 'Arrasta para apontar, solta para disparar',
+        bbTut1T: 'Aponta e dispara',
+        bbTut1: 'Põe um dedo em qualquer ponto do tabuleiro e arrasta para apontar; ao soltar, disparas. Arrasta de volta para junto do lançador para cancelar. A bolha ressalta nas paredes laterais.',
+        bbTut2T: 'Três iguais',
+        bbTut2: 'Três ou mais bolhas da mesma cor que se tocam rebentam. As que ficam penduradas sem nada por cima caem e também contam. Limpa o tabuleiro todo.',
+        bbTut3T: 'Tiros e estrelas',
+        bbTut3: 'Cada nível dá-te um número fixo de tiros e mais nada tem tempo. Quantos mais tiros sobrarem, mais estrelas ganhas; as estrelas junto ao tabuleiro mostram quais ainda são possíveis. Toca na bolha pequena para a trocar com a do lançador.',
+        bbKeyAim: 'Apontar',
+        bbKeyShoot: 'Disparar',
+        bbKeySwap: 'Trocar bolhas',
+        bbKeyLevels: 'Lista de níveis'
+      },
+      it: {
+        bbShots: 'Tiri',
+        bbBubbles: 'Bolle',
+        bbChoose: 'Scegli il livello',
+        bbLevelN: 'Livello {n}',
+        bbLocked: 'Bloccato. Finisci prima il livello precedente.',
+        bbDaily: 'Sfida del giorno',
+        bbLevel: 'Livello',
+        bbDone: 'Campo ripulito',
+        bbShort: 'Tiri finiti; riprova',
+        bbAll: 'Hai superato tutti e dodici i livelli!',
+        bbNextUp: 'Prossimo: livello {n}',
+        bbNext: 'Livello successivo',
+        bbPopped: 'Scoppiate',
+        bbDropped: 'Cadute',
+        bbBest: 'Caduta più grande',
+        bbLeft: 'Tiri rimasti',
+        bbSwap: 'Scambia le bolle',
+        bbGuide: 'Linea di mira',
+        bbGuideNote: 'Una linea tratteggiata mostra dove andrà la bolla.',
+        bbHint: 'Trascina per mirare, rilascia per sparare',
+        bbTut1T: 'Mira e spara',
+        bbTut1: 'Appoggia un dito in un punto qualsiasi del campo e trascina per mirare; rilasciando spari. Riporta il dito vicino al lanciatore per annullare. La bolla rimbalza sulle pareti laterali.',
+        bbTut2T: 'Tre uguali',
+        bbTut2: 'Tre o più bolle dello stesso colore che si toccano scoppiano. Le bolle rimaste appese senza nulla sopra cadono e contano anch’esse. Ripulisci tutto il campo.',
+        bbTut3T: 'Tiri e stelle',
+        bbTut3: 'Ogni livello dà un numero fisso di tiri e nient’altro è a tempo. Più tiri ti restano, più stelle ottieni; le stelle accanto al campo mostrano quali sono ancora possibili. Tocca la bolla piccola per scambiarla con quella nel lanciatore.',
+        bbKeyAim: 'Mira',
+        bbKeyShoot: 'Spara',
+        bbKeySwap: 'Scambia le bolle',
+        bbKeyLevels: 'Elenco dei livelli'
+      },
+      el: {
+        bbShots: 'Βολές',
+        bbBubbles: 'Φυσαλίδες',
+        bbChoose: 'Επιλογή επιπέδου',
+        bbLevelN: 'Επίπεδο {n}',
+        bbLocked: 'Κλειδωμένο. Τελείωσε πρώτα το προηγούμενο επίπεδο.',
+        bbDaily: 'Καθημερινή πρόκληση',
+        bbLevel: 'Επίπεδο',
+        bbDone: 'Το ταμπλό καθάρισε',
+        bbShort: 'Τέλος οι βολές· ξαναδοκίμασε',
+        bbAll: 'Ολοκλήρωσες και τα δώδεκα επίπεδα!',
+        bbNextUp: 'Επόμενο: επίπεδο {n}',
+        bbNext: 'Επόμενο επίπεδο',
+        bbPopped: 'Έσκασαν',
+        bbDropped: 'Έπεσαν',
+        bbBest: 'Μεγαλύτερη πτώση',
+        bbLeft: 'Βολές που απομένουν',
+        bbSwap: 'Αλλαγή φυσαλίδων',
+        bbGuide: 'Γραμμή στόχευσης',
+        bbGuideNote: 'Μια διακεκομμένη γραμμή δείχνει πού θα πάει η φυσαλίδα.',
+        bbHint: 'Σύρε για να σκοπεύσεις, άφησε για να ρίξεις',
+        bbTut1T: 'Σκόπευσε και ρίξε',
+        bbTut1: 'Βάλε το δάχτυλο οπουδήποτε στο ταμπλό και σύρε για να σκοπεύσεις· όταν το αφήσεις, ρίχνεις. Σύρε πίσω δίπλα στον εκτοξευτή για ακύρωση. Η φυσαλίδα αναπηδά στα πλαϊνά τοιχώματα.',
+        bbTut2T: 'Τρία ίδια',
+        bbTut2: 'Τρεις ή περισσότερες φυσαλίδες του ίδιου χρώματος που ακουμπούν σκάνε. Όσες μένουν να κρέμονται χωρίς τίποτα από πάνω πέφτουν και μετρούν κι αυτές. Καθάρισε ολόκληρο το ταμπλό.',
+        bbTut3T: 'Βολές και αστέρια',
+        bbTut3: 'Κάθε επίπεδο δίνει σταθερό αριθμό βολών και τίποτε άλλο δεν έχει χρόνο. Όσο περισσότερες βολές σου μένουν, τόσα περισσότερα αστέρια παίρνεις· τα αστέρια δίπλα στο ταμπλό δείχνουν τι είναι ακόμη εφικτό. Άγγιξε τη μικρή φυσαλίδα για να την αλλάξεις με αυτή του εκτοξευτή.',
+        bbKeyAim: 'Στόχευση',
+        bbKeyShoot: 'Βολή',
+        bbKeySwap: 'Αλλαγή φυσαλίδων',
+        bbKeyLevels: 'Λίστα επιπέδων'
+      },
+      ca: {
+        bbShots: 'Trets',
+        bbBubbles: 'Bombolles',
+        bbChoose: 'Tria el nivell',
+        bbLevelN: 'Nivell {n}',
+        bbLocked: 'Bloquejat. Acaba primer el nivell anterior.',
+        bbDaily: 'Repte diari',
+        bbLevel: 'Nivell',
+        bbDone: 'Tauler net',
+        bbShort: 'Sense trets; torna-ho a provar',
+        bbAll: 'Has superat els dotze nivells!',
+        bbNextUp: 'Següent: nivell {n}',
+        bbNext: 'Nivell següent',
+        bbPopped: 'Rebentades',
+        bbDropped: 'Caigudes',
+        bbBest: 'Caiguda més gran',
+        bbLeft: 'Trets que queden',
+        bbSwap: 'Canvia les bombolles',
+        bbGuide: 'Línia de punteria',
+        bbGuideNote: 'Una línia de punts mostra per on anirà la bombolla.',
+        bbHint: 'Arrossega per apuntar, deixa anar per disparar',
+        bbTut1T: 'Apunta i dispara',
+        bbTut1: 'Posa un dit en qualsevol punt del tauler i arrossega per apuntar; en deixar-lo anar, dispares. Arrossega’l de tornada vora el llançador per cancel·lar. La bombolla rebota a les parets laterals.',
+        bbTut2T: 'Tres d’iguals',
+        bbTut2: 'Tres o més bombolles del mateix color que es toquen rebenten. Les que queden penjades sense res a sobre cauen i també compten. Neteja tot el tauler.',
+        bbTut3T: 'Trets i estrelles',
+        bbTut3: 'Cada nivell et dona un nombre fix de trets i res més té temps. Com més trets et sobrin, més estrelles guanyes; les estrelles al costat del tauler mostren quines continuen possibles. Toca la bombolla petita per canviar-la per la del llançador.',
+        bbKeyAim: 'Apuntar',
+        bbKeyShoot: 'Disparar',
+        bbKeySwap: 'Canvia les bombolles',
+        bbKeyLevels: 'Llista de nivells'
+      }
+    }
+  });
+
+  var dailyDate = new URLSearchParams(location.search).get('daily');
+  var prog = ctx.store.get('progress', null);
+  if (!E.validProg(prog)) prog = E.freshProg();
+  var prefs = ctx.store.get('prefs', { last: 0, guide: true });
+  if (!prefs || typeof prefs !== 'object') prefs = { last: 0, guide: true };
+  if (typeof prefs.guide !== 'boolean') prefs.guide = true;
+
+  var S = null, over = false, startedAt = C.now(), aim = 0, aiming = false, anim = null, raf = null;
+  var CO = {};
+  // five colours told apart by a mark inside as well, so colour alone never decides a shot
+  var BUB = [null, '#E5584F', '#3D7FE0', '#3FA45B', '#E8B02E', '#9457D6'];
+  var BUB_DARK = [null, '#A8322C', '#245BB0', '#287A3F', '#B58410', '#6B3AA6'];
+
+  var canvas = el('canvas', { class: 'bb-canvas', 'aria-hidden': 'true' });
+  var box = el('div', { class: 'bb-box' }, [canvas]);
+  var badges = el('div', { class: 'bb-badges' });
+  var gear = el('button', { class: 'ch-iconbtn bb-gear', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+  var topRow = el('div', { class: 'bb-top ch-above' }, [badges, gear]);
+  var starIcons = [];
+  var starsRow = el('div', { class: 'bb-meter__stars' });
+  for (var si = 0; si < 3; si++) { var ic = C.icon('star', 22); ic.setAttribute('fill', 'currentColor'); ic.classList.add('bb-meter__star'); starIcons.push(ic); starsRow.appendChild(ic); }
+  var meterLabel = el('span', { class: 'bb-meter__label' });
+  var meter = el('div', { class: 'bb-meter', role: 'status' }, [starsRow, meterLabel]);
+  var wrap = el('div', { class: 'bb-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [topRow, meter])]);
+
+  ctx.stat('score', C.t('score'));
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'rotate', label: C.t('bbSwap'), onClick: doSwap });
+  var levelsBtn = ctx.button({ icon: 'grid', label: C.t('bbChoose'), onClick: showLevels });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () { if (S && S.fired > 0 && !over) C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: restartLevel }); else restartLevel(); } });
+  gear.addEventListener('click', showSettings);
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ---------------------------------------------------------- colours */
+
+  function readColors() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n, f) { return (cs.getPropertyValue(n) || f).trim() || f; }
+    CO = { field: v('--bb-field', '#E7E3F3'), wall: v('--bb-wall', '#B9B2D6'), line: v('--bb-line', '#8F86B8'),
+      text: v('--c-text', '#2C2620'), surface: v('--c-surface', '#FFFFFF') };
+  }
+  readColors();
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(function () { readColors(); draw(); }, 60); });
+  }
+
+  /* ---------------------------------------------------------- drawing */
+
+  // one bubble: a shaded ball with its own mark so colour is never the only clue
+  function drawBubble(g, x, y, col, r, alpha, scale) {
+    var rr = r * (scale || 1);
+    g.save();
+    g.globalAlpha = alpha === undefined ? 1 : alpha;
+    var grad = g.createRadialGradient(x - rr * 0.35, y - rr * 0.4, rr * 0.1, x, y, rr);
+    grad.addColorStop(0, '#FFFFFF');
+    grad.addColorStop(0.28, BUB[col]);
+    grad.addColorStop(1, BUB_DARK[col]);
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = rr * 0.07;
+    g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.55)';
+    g.beginPath(); g.ellipse(x - rr * 0.38, y - rr * 0.42, rr * 0.2, rr * 0.12, -0.7, 0, Math.PI * 2); g.fill();
+    // the mark
+    var m = rr * 0.34;
+    g.strokeStyle = col === 4 ? 'rgba(70,45,0,.8)' : 'rgba(255,255,255,.92)'; g.fillStyle = g.strokeStyle;
+    g.lineWidth = rr * 0.13; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath();
+    if (col === 1) { g.moveTo(x - m, y); g.lineTo(x + m, y); g.moveTo(x, y - m); g.lineTo(x, y + m); g.stroke(); }
+    else if (col === 2) { g.arc(x, y + rr * 0.04, m, 0, Math.PI * 2); g.stroke(); }
+    else if (col === 3) { g.moveTo(x, y - m); g.lineTo(x + m, y + m * 0.8); g.lineTo(x - m, y + m * 0.8); g.closePath(); g.stroke(); }
+    else if (col === 4) { g.moveTo(x, y - m); g.lineTo(x + m, y); g.lineTo(x, y + m); g.lineTo(x - m, y); g.closePath(); g.stroke(); }
+    else { g.moveTo(x - m, y); g.lineTo(x + m, y); g.stroke(); g.beginPath(); g.arc(x, y - m * 0.9, m * 0.18, 0, Math.PI * 2); g.fill(); g.beginPath(); g.arc(x, y + m * 0.9, m * 0.18, 0, Math.PI * 2); g.fill(); }
+    g.restore();
+  }
+
+  // The scene from a plain view, so the screen and the result card draw the same board.
+  // view: { g, cur, next, aim, guide, anim, now, prompt }
+  function paintScene(g, w, h, view, now) {
+    var k = w / E.FW, oy = (h - E.FH * k) / 2;
+    g.fillStyle = CO.field; g.fillRect(0, 0, w, h);
+    g.save();
+    g.translate(0, oy); g.scale(k, k);
+    // side walls and the line below which the stack may not grow
+    g.fillStyle = CO.wall; g.fillRect(0, 0, 0.35, E.FH); g.fillRect(E.FW - 0.35, 0, 0.35, E.FH); g.fillRect(0, 0, E.FW, 0.35);
+    g.strokeStyle = CO.line; g.lineWidth = 0.12; g.setLineDash([0.5, 0.5]);
+    g.beginPath(); g.moveTo(0.35, E.cy(E.ROWS - 1) + 1.1); g.lineTo(E.FW - 0.35, E.cy(E.ROWS - 1) + 1.1); g.stroke();
+    g.setLineDash([]);
+    var a = view.anim, hideKey = -1, flightDone = true;
+    if (a) { flightDone = now >= a.t0 + a.flight; if (!flightDone && a.res.cell) hideKey = E.ix(a.res.cell[0], a.res.cell[1]); }
+    var r, c;
+    for (r = 0; r < E.ROWS; r++) for (c = 0; c < (r % 2 ? E.W - 1 : E.W); c++) {
+      var col = view.g[E.ix(r, c)];
+      if (col && E.ix(r, c) !== hideKey) drawBubble(g, E.cx(r, c), E.cy(r), col, 1, 1);
+    }
+    // what a shot took away: still there while the bubble flies, then it pops or falls
+    if (a) {
+      var since = (now - a.t0 - a.flight) / 1000, i, p;
+      for (i = 0; i < a.res.popped.length; i++) {
+        p = a.res.popped[i];
+        if (p.r === a.res.cell[0] && p.c === a.res.cell[1] && !flightDone) continue;
+        if (flightDone) { var u = since / 0.22; if (u < 1) drawBubble(g, E.cx(p.r, p.c), E.cy(p.r), p.col, 1, 1 - u, 1 + 0.35 * u); }
+        else drawBubble(g, E.cx(p.r, p.c), E.cy(p.r), p.col, 1, 1);
+      }
+      for (i = 0; i < a.res.fallen.length; i++) {
+        p = a.res.fallen[i];
+        if (!flightDone) drawBubble(g, E.cx(p.r, p.c), E.cy(p.r), p.col, 1, 1);
+        else { var s2 = Math.max(0, since - 0.08), u2 = s2 / 0.5; if (u2 < 1) drawBubble(g, E.cx(p.r, p.c), E.cy(p.r) + 30 * s2 * s2 * 3.2, p.col, 1, 1 - u2 * u2); }
+      }
+      if (!flightDone) {
+        var tt = (now - a.t0) / 1000 * 70, pos = along(a.res.path, tt);
+        drawBubble(g, pos[0], pos[1], a.res.col, 1, 1);
+      }
+    }
+    // the launcher: a round base and a barrel pointing where the shot will go
+    g.save();
+    g.translate(E.LX, E.LY); g.rotate(view.aim);
+    g.fillStyle = CO.wall;
+    C.rrect(g, -0.55, -2.4, 1.1, 2.4, 0.5); g.fill();
+    g.restore();
+    g.fillStyle = CO.wall; g.beginPath(); g.arc(E.LX, E.LY, 1.7, 0, Math.PI * 2); g.fill();
+    if (view.guide && view.guide.path) {
+      // dotted aiming line along the real path
+      g.fillStyle = CO.text; g.globalAlpha = 0.5;
+      var pts = view.guide.path, d0 = 2.4, total = 0, n;
+      for (n = 1; n < pts.length; n++) total += Math.hypot(pts[n][0] - pts[n - 1][0], pts[n][1] - pts[n - 1][1]);
+      for (var d = d0; d < total; d += 1.25) { var q = along(pts, d); g.beginPath(); g.arc(q[0], q[1], 0.17, 0, Math.PI * 2); g.fill(); }
+      g.globalAlpha = 1;
+      if (view.guide.cell) {
+        g.strokeStyle = CO.text; g.globalAlpha = 0.45; g.lineWidth = 0.14; g.setLineDash([0.4, 0.35]);
+        g.beginPath(); g.arc(E.cx(view.guide.cell[0], view.guide.cell[1]), E.cy(view.guide.cell[0]), 0.95, 0, Math.PI * 2); g.stroke();
+        g.setLineDash([]); g.globalAlpha = 1;
+      }
+    }
+    if (view.cur && !(a && !view.keepCur)) drawBubble(g, E.LX, E.LY, view.cur, 1, 1);
+    if (view.next) {
+      drawBubble(g, E.LX - 5.6, E.LY + 0.5, view.next, 0.85, 1);
+      g.strokeStyle = CO.line; g.lineWidth = 0.14; g.beginPath(); g.arc(E.LX - 5.6, E.LY + 0.5, 1.25, 0, Math.PI * 2); g.stroke();
+    }
+    g.restore();
+    if (view.prompt) {
+      var msg = view.prompt, fs = Math.round(Math.max(13, Math.min(w, h) * 0.04));
+      g.font = '700 ' + fs + 'px Vazirmatn, system-ui, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      var tw = Math.min(w - 24, g.measureText(msg).width + 32), th = fs * 2.2;
+      g.fillStyle = CO.surface; g.globalAlpha = 0.92;
+      C.rrect(g, (w - tw) / 2, h * 0.62 - th / 2, tw, th, th / 2); g.fill();
+      g.globalAlpha = 1;
+      g.fillStyle = CO.text; g.fillText(msg, w / 2, h * 0.62, w - 40);
+    }
+  }
+
+  // the point a distance along a polyline
+  function along(pts, d) {
+    for (var i = 1; i < pts.length; i++) {
+      var l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (d <= l || i === pts.length - 1) { var t = l ? Math.min(1, d / l) : 1; return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]; }
+      d -= l;
+    }
+    return pts[0];
+  }
+  function pathLen(pts) { var t = 0; for (var i = 1; i < pts.length; i++) t += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return t; }
+
+  var wCss = 0, hCss = 0, dpr = 1;
+  function resize() {
+    var r = box.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    wCss = Math.floor(r.width); hCss = Math.floor(r.height);
+    var pw = Math.floor(wCss * dpr), ph = Math.floor(hCss * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    draw();
+  }
+
+  function draw() {
+    if (!S || !wCss) return;
+    var g = canvas.getContext('2d'), now = performance.now();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var guide = null;
+    if (!over && !anim && prefs.guide) guide = E.preview(S, aim);
+    paintScene(g, wCss, hCss, { g: S.g, cur: S.won ? 0 : S.cur, next: S.won ? 0 : S.next, aim: aim, guide: guide, anim: anim,
+      keepCur: false, prompt: (!over && !anim && S.fired === 0) ? C.t('bbHint') : null }, now);
+  }
+
+  // The result card: a fresh board of the level as it first stood, drawn from the model so the player's own screen size does not matter.
+  function cardPaint(snap) {
+    var T = E.create(snap.level, snap.seed);
+    return function (g, w, h, col) {
+      var save = CO; CO = { field: col.surface2, wall: col.line || '#B9B2D6', line: col.line || '#8F86B8', text: col.text || '#2C2620', surface: col.surface || '#FFFFFF' };
+      var k = Math.min(w / E.FW, h / E.FH), sw = E.FW * k, sh = E.FH * k;
+      g.save();
+      g.translate((w - sw) / 2, (h - sh) / 2);
+      g.beginPath(); g.rect(0, 0, sw, sh); g.clip();
+      paintScene(g, sw, sh, { g: T.g, cur: T.cur, next: T.next, aim: 0, guide: null, anim: null, prompt: null }, 0);
+      g.restore();
+      CO = save;
+    };
+  }
+
+  /* ---------------------------------------------------------- the round */
+
+  function build(level, daily) {
+    if (daily) { var rnd = C.daily('bubbles', dailyDate).rng; var lv = E.dailyLevel(rnd); return E.create(lv, E.dailySeed(rnd)); }
+    return E.create(level, E.levelSeed(level));
+  }
+
+  function begin(level, daily, saved) {
+    var T = saved ? E.restore(saved) : null;
+    if (T && daily && saved.daily !== daily) T = null;
+    var resumed = !!T;
+    S = T || build(level, daily);
+    S.daily = daily || null;
+    startedAt = C.now() - (resumed && saved.elapsed ? saved.elapsed : 0);
+    over = false; anim = null; aiming = false; aim = 0;
+    if (!daily) { prefs.last = S.level; ctx.store.set('prefs', prefs); }
+    afterLoad();
+    if (!resumed) save();
+  }
+
+  function restartLevel() { begin(S.level, S.daily, null); }
+
+  function afterLoad() {
+    badges.innerHTML = '';
+    if (S.daily) {
+      badges.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('bbDaily') + ' — ' + C.num(S.daily) })]));
+    }
+    badges.appendChild(el('span', { class: 'ch-badge', text: C.t('bbLevelN', { n: C.num(S.level + 1) }) }));
+    levelsBtn.hidden = !!S.daily;
+    hud();
+    draw();
+  }
+
+  function hud() {
+    ctx.setStat('score', S.score);
+    var pot = S.done ? E.stars(S) : E.potential(S), th = [0, E.STAR2, E.STAR3];
+    for (var i = 0; i < 3; i++) {
+      var on = i === 0 ? true : (S.shots - 1) / S.max >= th[i] - 1e-9;
+      starIcons[i].classList.toggle('bb-meter__star--off', !on);
+    }
+    meterLabel.textContent = C.t('bbLeft') + ' ' + C.num(S.shots) + '/' + C.num(S.max) + ' · ' + C.t('bbBubbles') + ' ' + C.num(E.count(S.g));
+    return pot;
+  }
+
+  function doSwap() {
+    if (!S || over || anim) return;
+    if (E.swap(S)) { C.audio.sfx('tap'); save(); draw(); }
+  }
+
+  function fire() {
+    if (!S || over || anim || document.querySelector('.ch-scrim')) return;
+    var res = E.shoot(S, aim);
+    if (!res) return;
+    C.audio.sfx('whoosh');
+    var reduce = C.ui.reduceMotion();
+    var flight = reduce ? 0 : pathLen(res.path) / 70 * 1000;
+    var tail = (res.popped.length || res.fallen.length) && !reduce ? 700 : 60;
+    anim = { t0: performance.now(), flight: flight, end: performance.now() + flight + tail, res: res };
+    hud();
+    save();
+    if (!raf) raf = requestAnimationFrame(loop);
+    draw();
+  }
+
+  var resolved = null;
+  function afterShot(res) {
+    if (res.popped.length) {
+      C.audio.sfx('pop');
+      if (res.popped.length + res.fallen.length >= 6) C.feedback('good');
+      var r0 = canvas.getBoundingClientRect(), k = r0.width / E.FW;
+      if (!C.ui.reduceMotion()) {
+        var cols = [BUB[res.col], '#FFFFFF', BUB[res.col]];
+        for (var i = 0; i < res.popped.length && i < 6; i++) {
+          var p = res.popped[i];
+          C.ui.burst({ x: r0.left + E.cx(p.r, p.c) * k, y: r0.top + (r0.height - E.FH * k) / 2 + E.cy(p.r) * k }, { count: 4, speed: 130, size: 2.4, life: 420, colors: cols });
+        }
+      }
+    } else C.audio.sfx('thud');
+  }
+
+  function loop(now) {
+    raf = null;
+    if (anim) {
+      if (!anim.landed && now >= anim.t0 + anim.flight) { anim.landed = true; afterShot(anim.res); }
+      if (now >= anim.end) {
+        anim = null;
+        hud();
+        if (S.done) finish();
+      }
+      draw();
+      raf = requestAnimationFrame(loop);
+    }
+  }
+
+  /* ---------------------------------------------------------- input */
+
+  function fieldPoint(ev) {
+    var r = canvas.getBoundingClientRect(), k = r.width / E.FW, oy = (r.height - E.FH * k) / 2;
+    return [(ev.clientX - r.left) / k, (ev.clientY - r.top - oy) / k];
+  }
+  function setAimFrom(ev) {
+    var p = fieldPoint(ev), a = E.aimAt(p[0], p[1]);
+    if (a === null) return false;
+    aim = a; draw();
+    return true;
+  }
+  var armed = false;   // a press that began on the field and may still shoot
+  canvas.addEventListener('pointerdown', function (ev) {
+    if (!S || over || anim || document.querySelector('.ch-scrim')) return;
+    var p = fieldPoint(ev);
+    // the small bubble beside the launcher swaps
+    if (Math.hypot(p[0] - (E.LX - 5.6), p[1] - (E.LY + 0.5)) < 2) { doSwap(); return; }
+    aiming = true; armed = setAimFrom(ev);
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+    ev.preventDefault();
+  });
+  canvas.addEventListener('pointermove', function (ev) {
+    if (!S || over || anim) return;
+    if (aiming) armed = setAimFrom(ev);
+    else if (ev.pointerType === 'mouse') setAimFrom(ev);
+  });
+  function release(ev, cancel) {
+    if (!aiming) return;
+    aiming = false;
+    try { canvas.releasePointerCapture(ev.pointerId); } catch (e) { /* none held */ }
+    if (!cancel && armed) fire(); else draw();
+    armed = false;
+  }
+  canvas.addEventListener('pointerup', function (ev) { release(ev, false); });
+  canvas.addEventListener('pointercancel', function (ev) { release(ev, true); });
+
+  window.addEventListener('keydown', function (e) {
+    if (!S || over || document.querySelector('.ch-scrim')) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
+    if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    var k = e.key, step = (e.shiftKey ? 0.5 : 2) * Math.PI / 180;
+    // the board is never mirrored, so the arrows are not reversed in a right-to-left language
+    if (k === 'ArrowLeft' || C.keyIs(e, 'a')) { aim = E.clampAngle(aim - step); draw(); e.preventDefault(); return; }
+    if (k === 'ArrowRight' || C.keyIs(e, 'd')) { aim = E.clampAngle(aim + step); draw(); e.preventDefault(); return; }
+    if (k === ' ' || k === 'Enter' || k === 'ArrowUp') { fire(); e.preventDefault(); return; }
+    if (C.keyIs(e, 's')) { doSwap(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'l') && !S.daily) { showLevels(); e.preventDefault(); }
+  });
+
+  /* ---------------------------------------------------------- the end */
+
+  function finish() {
+    if (over) return;
+    over = true;
+    draw();
+    var snap = S, lvl = snap.level, st = E.stars(snap), won = snap.won, last = lvl === NLEV - 1;
+    var coins = won ? 2 + Math.round(lvl / 2) + st : 1;
+    var points = won ? 12 + lvl * 2 + st * 5 : 3;
+    var wasAll = E.allCleared(prog);
+    if (snap.daily) {
+      coins += 8; points += 25;
+      var firstDaily = C.stats.daily('bubbles', snap.daily, { label: C.num(snap.score) + ' · ' + C.num(st) + '★', win: won });
+      if (!firstDaily) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
+      if (won && firstDaily) C.achievements.unlock('bub-daily');
+    } else if (won) {
+      prog = E.progress(prog, lvl, st);
+      ctx.store.set('progress', prog);
+    }
+    if (won) {
+      C.achievements.unlock('bub-win');
+      if (st === 3) C.achievements.unlock('bub-stars3');
+      if (snap.bestDrop >= 8) C.achievements.unlock('bub-drop');
+      C.stats.best('bubbles', 'left' + lvl, snap.shots, false);
+    }
+    ctx.clearSave();
+    var nextIdx = (won && !last && !snap.daily) ? lvl + 1 : null;
+    var fullJourney = won && last && !snap.daily && E.allCleared(prog);
+    ctx.finish({
+      won: won,
+      title: fullJourney ? C.t('bbAll') : (won ? C.t('bbDone') : C.t('bbShort')),
+      stars: won ? st : null,
+      note: nextIdx !== null ? C.t('bbNextUp', { n: C.num(nextIdx + 1) }) : null,
+      timeMs: C.now() - startedAt, coins: coins, points: points,
+      lines: [
+        { label: C.t('bbLevel'), value: C.num(lvl + 1) + '/' + C.num(NLEV) },
+        { label: C.t('bbLeft'), value: C.num(snap.shots) + '/' + C.num(snap.max) },
+        { label: C.t('score'), value: C.num(snap.score) },
+        { label: C.t('bbPopped'), value: C.num(snap.popped) },
+        { label: C.t('bbDropped'), value: C.num(snap.dropped) },
+        { label: C.t('bbBest'), value: C.num(snap.bestDrop) }
+      ],
+      shareText: C.shareHead(snap.daily) + '\n' + C.t('bbLevelN', { n: C.num(lvl + 1) }) + ' · ' + C.t('bbLeft') + ' ' + C.num(snap.shots) + '/' + C.num(snap.max) + ' · ' + C.t('score') + ' ' + C.num(snap.score),
+      paint: cardPaint(snap),
+      againLabel: nextIdx !== null ? C.t('bbNext') : null,
+      onAgain: function () { begin(nextIdx !== null ? nextIdx : lvl, snap.daily, null); }
+    });
+  }
+
+  /* ---------------------------------------------------------- saving */
+
+  ctx.autosave(function () {
+    // a board nobody has shot at has nothing to come back to; the last level is in prefs
+    if (!S || over || S.done || S.fired <= 0) return { inProgress: false };
+    var s = E.serialize(S);
+    s.elapsed = C.now() - startedAt;
+    return s;
+  });
+  function save() { ctx.save(); }
+
+  /* ---------------------------------------------------------- levels and settings */
+
+  function showLevels() {
+    if (!S || S.daily) return;
+    var grid = el('div', { class: 'bb-levels' }), m = null, open = E.unlocked(prog);
+    for (var i = 0; i < NLEV; i++) {
+      (function (idx) {
+        var locked = idx > open, best = prog.best[idx];
+        var kids = [el('b', { text: C.num(idx + 1) })];
+        if (locked) kids.push(C.icon('lock', 14));
+        else if (best) {
+          var sr = el('span', { class: 'bb-lv__stars' });
+          for (var s = 1; s <= 3; s++) {
+            var ic2 = C.icon('star', 11);
+            if (s <= best) ic2.setAttribute('fill', 'currentColor'); else ic2.style.opacity = '.4';
+            sr.appendChild(ic2);
+          }
+          kids.push(sr);
+        }
+        var b = el('button', {
+          class: 'bb-lv' + (idx === S.level ? ' bb-lv--on' : '') + (best ? ' bb-lv--done' : ''),
+          type: 'button', disabled: locked,
+          'aria-label': C.t('bbLevelN', { n: C.num(idx + 1) }) + (locked ? ' — ' + C.t('bbLocked') : '')
+        }, kids);
+        b.addEventListener('click', function () { if (m) m.close(); pick(idx); });
+        grid.appendChild(b);
+      })(i);
+    }
+    m = C.ui.modal({ title: C.t('bbChoose'), body: [grid], actions: [{ label: C.t('cancel') }] });
+  }
+
+  function pick(idx) {
+    if (S && !over && S.fired > 0) {
+      C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { begin(idx, null, null); } });
+      return;
+    }
+    begin(idx, null, null);
+  }
+
+  function showSettings() {
+    C.ui.modal({
+      title: C.t('settings'), closeButton: true,
+      body: [el('div', { class: 'ch-list' }, [
+        el('div', { class: 'ch-item' }, [
+          el('div', { class: 'ch-item__label' }, [el('div', { text: C.t('bbGuide') }), el('div', { class: 'bb-set-note', text: C.t('bbGuideNote') })]),
+          C.ui.switch(prefs.guide, function (v) { prefs.guide = v; ctx.store.set('prefs', prefs); draw(); })
+        ])
+      ])],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  /* ---------------------------------------------------------- help */
+
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('bbTut1') }),
+        el('p', { class: 'ch-dim', text: C.t('bbTut2') }),
+        el('p', { class: 'ch-dim', text: C.t('bbTut3') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kb('← →', C.t('bbKeyAim')),
+          kb('Space', C.t('bbKeyShoot')),
+          kb('S', C.t('bbKeySwap')),
+          kb('L', C.t('bbKeyLevels'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+
+  function ball(x, y, col, r) {
+    return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + BUB[col] + '" stroke="' + BUB_DARK[col] + '" stroke-width="1.5"/>';
+  }
+  var TUT = [
+    { title: C.t('bbTut1T'), text: C.t('bbTut1'),
+      art: '<svg viewBox="0 0 200 110" width="100%" direction="ltr">' + ball(70, 24, 2, 11) + ball(92, 24, 1, 11) + ball(114, 24, 3, 11) + ball(81, 43, 3, 11) + ball(103, 43, 2, 11) +
+        '<path d="M100 98L60 40" stroke="var(--c-text-faint)" stroke-width="3" stroke-dasharray="3 6" stroke-linecap="round"/>' + ball(100, 98, 1, 11) + '</svg>' },
+    { title: C.t('bbTut2T'), text: C.t('bbTut2'),
+      art: '<svg viewBox="0 0 200 110" width="100%" direction="ltr">' + ball(70, 24, 1, 11) + ball(92, 24, 1, 11) + ball(114, 24, 2, 11) + ball(81, 45, 1, 11) + ball(103, 45, 3, 11) +
+        '<g opacity=".4">' + ball(92, 70, 3, 11) + ball(114, 70, 4, 11) + '</g><path d="M92 82v14M114 82v14" stroke="var(--c-text-faint)" stroke-width="3" stroke-linecap="round"/></svg>' },
+    { title: C.t('bbTut3T'), text: C.t('bbTut3'),
+      art: '<svg viewBox="0 0 200 110" width="100%" direction="ltr"><g fill="var(--c-gold)"><path d="M50 30l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z"/><path d="M100 30l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z"/></g>' +
+        '<path d="M150 30l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z" fill="var(--c-gold)" opacity=".3"/>' + ball(100, 92, 5, 11) + ball(70, 98, 2, 8) + '</svg>' }
+  ];
+
+  /* ---------------------------------------------------------- lifecycle */
+
+  C.onPause(function () { aiming = false; armed = false; });
+  C.onResume(function () { draw(); });
+
+  /* ---------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (dailyDate) {
+    begin(0, dailyDate, saved && saved.daily === dailyDate ? saved : null);
+    if (C.stats.dailyDone('bubbles', dailyDate)) {
+      var rec = C.stats.dailyOf(dailyDate).bubbles;
+      C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec.label });
+    }
+  } else {
+    var first = C.clamp(prefs.last | 0, 0, E.unlocked(prog));
+    var level0 = saved && typeof saved.level === 'number' && !saved.daily ? saved.level : first;
+    begin(level0, null, saved && !saved.daily ? saved : null);
+  }
+  ctx.tutorialIfNew(TUT);
+
+  if (window.ResizeObserver) new ResizeObserver(function () { resize(); }).observe(box);
+  else window.addEventListener('resize', resize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { resize(); });
+  resize();
+  setTimeout(resize, 30);
+})();
+</script>
+</body>
+</html>
