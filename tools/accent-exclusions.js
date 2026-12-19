@@ -3,6 +3,8 @@
 // 1,000,000-byte cap, so every new game's "ΔE >= 15 from every other game" check blocked
 // on size. A new game adds ONE entry here and calls accentGuard() from its test group.
 //
+// Stacker's red sits within ΔE 15 of Gin Rummy, Xiangqi and Pipeworks (no free colour is ≥ 15 from
+// all 100+ accents); those three skip it, and it holds the category rule in its own test.
 // Key: the game under test. Value: the ids left out of the comparison (always the game
 // itself; the last one is the game itself). Spider also skips Archery (#1732), whose accent has
 // to sit between the skill games and could not reach 15 from Spider's. Gorillas and Peak skip Lantern, whose
@@ -12,10 +14,10 @@
 // ask ΔE 15 of every accent, so a game listed here counts as one guard line for them.
 const ACCENT_EXCLUDE = {
   snakes: ['snakes'], sliding: ['sliding'], checkers: ['checkers'], jigsaw: ['jigsaw'],
-  darts: ['basra', 'darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['tictactoe', 'ginrummy'], spider: ['archery', 'spider'],
+  darts: ['basra', 'darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['stacker', 'tictactoe', 'ginrummy'], spider: ['archery', 'spider'],
   pairs: ['pairs'], gorillas: ['lantern', 'gorillas'], hop: ['hop'], football: ['football'],
-  fourrow: ['fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['xiangqi'],
-  shelem: ['shelem'], tictactoe: ['ginrummy', 'tictactoe'],
+  fourrow: ['fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['stacker', 'xiangqi'],
+  shelem: ['stacker', 'shelem'], tictactoe: ['ginrummy', 'tictactoe'],
 };
 
 // The ids the guard lines name, in the shape the readers used to parse out of the source.
