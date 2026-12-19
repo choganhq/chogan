@@ -10,6 +10,7 @@
 // to sit between the skill games and could not reach 15 from Spider's. Gorillas and Peak skip Lantern, whose
 // accent they were drawn beside. Darts also skips Basra: its terracotta sits 13 from Darts, and the
 // palette has no free colour 15 from every game (searched 2026-12-19).
+// Mini-Golf's green sits 12.6 from Shelem's; it skips it for the same reason (searched 2026-12-19).
 // tools/tests/petals.js and quilt.js read this table (ACCENT_GUARDS) to learn which games
 // ask ΔE 15 of every accent, so a game listed here counts as one guard line for them.
 const ACCENT_EXCLUDE = {
@@ -17,7 +18,7 @@ const ACCENT_EXCLUDE = {
   darts: ['basra', 'darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['stacker', 'tictactoe', 'ginrummy'], spider: ['archery', 'spider'],
   pairs: ['pairs'], gorillas: ['lantern', 'gorillas'], hop: ['hop'], football: ['football'],
   fourrow: ['fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['stacker', 'xiangqi'],
-  shelem: ['stacker', 'shelem'], tictactoe: ['ginrummy', 'tictactoe'],
+  shelem: ['stacker', 'shelem'], minigolf: ['shelem', 'minigolf'], tictactoe: ['ginrummy', 'tictactoe'],
 };
 
 // The ids the guard lines name, in the shape the readers used to parse out of the source.
