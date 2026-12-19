@@ -1,0 +1,1118 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>تیراندازی — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .arc-wrap > .ch-fit { --fit-ar: 1; }
+  .ch-fit > .arc-box { width: 100%; height: 100%; position: relative; }
+  /* a canvas is a replaced element: without its own width and height it keeps the
+     backing-store size times the pixel ratio (#919) */
+  .arc-box canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block;
+    touch-action: none; direction: ltr; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+  .arc-box canvas:focus-visible { outline: 3px solid var(--game, var(--c-accent)); outline-offset: 2px; border-radius: var(--r-md); }
+  .arc-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .arc-side { align-items: center; }
+  .arc-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); font-variant-numeric: tabular-nums; text-align: center;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--s-4); }
+  .arc-status > span { white-space: nowrap; }
+  .arc-score { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-2); width: 100%; max-width: 360px; }
+  .arc-p { border: 2px solid var(--c-border, rgba(127,127,127,.35)); border-radius: var(--r-md); padding: var(--s-2) var(--s-3); text-align: center;
+    display: flex; flex-direction: column; line-height: 1.2; }
+  .arc-p b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+  .arc-p small { color: var(--c-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .arc-p[aria-current="true"] { border-color: var(--game, var(--c-accent)); }
+  .arc-loose { min-width: 160px; }
+  .arc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); direction: ltr; }
+  .arc-lv { flex-direction: column; gap: 0; min-height: 56px; padding: 0 2px; line-height: 1.15; }
+  .arc-lv small { font-size: .7rem; letter-spacing: 1px; }
+  .arc-opt { display: flex; flex-direction: column; gap: var(--s-3); align-items: center; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+// The whole shot is arithmetic, so a round can be replayed from its seed and the aims alone.
+// The view is the target seen from the line: x to the right, y up, the unit is the radius of
+// the outermost ring. A shot lands at the aim, pushed sideways by the wind and pulled down by
+// sag; both grow with the distance, which is why the player aims against them.
+function ArcheryEngineFactory() {
+  'use strict';
+  var ARROWS = 10, RINGS = 10, RING_W = 0.1, BULL_R = 0.05;
+  var PER_ARROW = RINGS + 1;                 // a ring and the bullseye bonus
+  var MAX_ROUND = ARROWS * PER_ARROW;
+  var SAG_K = 0.03;                          // target radii of drop per metre
+  var DRIFT_K = 0.004;                       // target radii of drift per metre per unit of wind
+  var STAR = [55, 75, 90];
+  // d: metres, w: strongest wind, sx/sy: how far the target may sit from the middle
+  var LV = [
+    { d: 15, w: 0, sx: 0, sy: 0 }, { d: 20, w: 1, sx: 0, sy: 0 }, { d: 25, w: 2, sx: 0, sy: 0 }, { d: 30, w: 3, sx: 0, sy: 0 },
+    { d: 30, w: 2, sx: 0.8, sy: 0.4 }, { d: 40, w: 3, sx: 1, sy: 0.5 }, { d: 45, w: 4, sx: 0, sy: 0 }, { d: 50, w: 4, sx: 1.2, sy: 0.6 },
+    { d: 55, w: 5, sx: 1.4, sy: 0.6 }, { d: 60, w: 5, sx: 1.6, sy: 0.8 }, { d: 70, w: 6, sx: 1.8, sy: 0.8 }, { d: 80, w: 6, sx: 2, sy: 1 }
+  ];
+  var LEVELS = LV.length;
+
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function r2(x) { return Math.round(x * 100) / 100 + 0; }
+  function sagOf(level) { return LV[level].d * SAG_K; }
+  function driftOf(level, wind) { return wind * LV[level].d * DRIFT_K; }
+  // half the width of the view: the target, its drift range and the drop all stay inside
+  function viewOf(level) {
+    var L = LV[level];
+    return r2(1.3 + Math.max(sagOf(level) + L.sy, L.w * L.d * DRIFT_K + L.sx));
+  }
+  // the wind and the place of the target for each arrow number, the same for both players
+  function plan(level, seed) {
+    var L = LV[level], r = rng(seed * 31 + level * 977 + 5), wind = [], tx = [], ty = [];
+    for (var k = 0; k < ARROWS; k++) {
+      var a = r(), b = r(), c = r();
+      wind.push(L.w ? Math.round((a * 2 - 1) * L.w * 2) / 2 + 0 : 0);
+      tx.push(r2((b * 2 - 1) * L.sx));
+      ty.push(r2((c * 2 - 1) * L.sy));
+    }
+    return { wind: wind, tx: tx, ty: ty };
+  }
+  function newRound(level, seed, players) {
+    return { level: level, seed: seed, players: players === 2 ? 2 : 1, plan: plan(level, seed), shots: [] };
+  }
+  function total(s) { return s.players * ARROWS; }
+  function done(s) { return s.shots.length >= total(s); }
+  // whose arrow is next and which arrow number it is
+  function turn(s) { var i = s.shots.length; return { p: i % s.players, k: Math.floor(i / s.players) }; }
+  function clampAim(level, v) { var H = viewOf(level); return Math.max(-H, Math.min(H, v)); }
+  function ringOf(dist) { return dist >= 1 ? 0 : RINGS - Math.floor(dist * 10 + 1e-9); }
+  function shoot(s, ax, ay) {
+    if (done(s)) return null;
+    var t = turn(s), L = s.level;
+    ax = clampAim(L, ax); ay = clampAim(L, ay);
+    var x = ax + driftOf(L, s.plan.wind[t.k]), y = ay - sagOf(L);
+    var tx = s.plan.tx[t.k], ty = s.plan.ty[t.k], rx = x - tx, ry = y - ty, dist = Math.sqrt(rx * rx + ry * ry);
+    var ring = ringOf(dist), bull = dist < BULL_R;
+    var shot = { p: t.p, k: t.k, ax: ax, ay: ay, x: x, y: y, rx: rx, ry: ry, ring: ring, bull: bull, score: ring + (bull ? 1 : 0) };
+    s.shots.push(shot);
+    return shot;
+  }
+  // where to point so that the arrow lands (ox, oy) from the middle of the target, for the next arrow
+  function aimFor(s, ox, oy) {
+    var t = turn(s), L = s.level;
+    return { x: s.plan.tx[t.k] + ox - driftOf(L, s.plan.wind[t.k]), y: s.plan.ty[t.k] + oy + sagOf(L) };
+  }
+  function totals(s) {
+    var t = [0, 0];
+    s.shots.forEach(function (h) { t[h.p] += h.score; });
+    return s.players === 2 ? t : [t[0]];
+  }
+  function stars(sum) { return sum >= STAR[2] ? 3 : sum >= STAR[1] ? 2 : sum >= STAR[0] ? 1 : 0; }
+  function replay(level, seed, players, aims) {
+    if (!(level >= 0 && level < LEVELS) || !Array.isArray(aims)) return null;
+    var s = newRound(level, seed, players);
+    for (var i = 0; i < aims.length; i++) {
+      var a = aims[i];
+      if (!Array.isArray(a) || !isFinite(a[0]) || !isFinite(a[1]) || !shoot(s, a[0], a[1])) return null;
+    }
+    return s;
+  }
+
+  function freshProg() { var z = []; for (var i = 0; i < LEVELS; i++) z.push(0); return { best: z.slice(), stars: z.slice(), plays: 0 }; }
+  function validProg(p) {
+    function arr(a, max) { if (!Array.isArray(a) || a.length !== LEVELS) return false; for (var i = 0; i < a.length; i++) if (!(a[i] === Math.floor(a[i]) && a[i] >= 0 && a[i] <= max)) return false; return true; }
+    return !!p && arr(p.best, MAX_ROUND) && arr(p.stars, 3) && p.plays === Math.floor(p.plays) && p.plays >= 0;
+  }
+  // the furthest round that may be played: one past the last round with a star in a row
+  function unlocked(p) { var n = 0; while (n < LEVELS && p.stars[n] > 0) n++; return Math.min(n, LEVELS - 1); }
+  function progress(p, level, sum) {
+    var q = { best: p.best.slice(), stars: p.stars.slice(), plays: p.plays + 1 };
+    q.best[level] = Math.max(q.best[level], sum);
+    q.stars[level] = Math.max(q.stars[level], stars(sum));
+    return q;
+  }
+  function allCleared(p) { return p.stars.every(function (n) { return n > 0; }); }
+  function seedFor(p, level) { return p.plays * 13 + level * 101 + 7; }
+
+  return {
+    ARROWS: ARROWS, RINGS: RINGS, RING_W: RING_W, BULL_R: BULL_R, MAX_ROUND: MAX_ROUND, SAG_K: SAG_K, DRIFT_K: DRIFT_K, STAR: STAR,
+    LV: LV, LEVELS: LEVELS, sagOf: sagOf, driftOf: driftOf, viewOf: viewOf, plan: plan, newRound: newRound, done: done, turn: turn,
+    shoot: shoot, aimFor: aimFor, totals: totals, stars: stars, replay: replay, ringOf: ringOf,
+    freshProg: freshProg, validProg: validProg, unlocked: unlocked, progress: progress, allCleared: allCleared, seedFor: seedFor
+  };
+}
+/* ==== ENGINE END ==== */
+if (typeof module !== 'undefined') module.exports = ArcheryEngineFactory;
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = ArcheryEngineFactory();
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'archery',
+    name: { fa: 'تیراندازی', en: 'Archery', pl: 'Łucznictwo', fr: 'Tir à l’arc', ar: 'الرماية', hi: 'तीरंदाज़ी', ru: 'Стрельба из лука', pt: 'Tiro com arco', it: 'Tiro con l’arco', el: 'Τοξοβολία', zh: '射箭', de: 'Bogenschießen', es: 'Tiro con arco', ca: 'Tir amb arc' },
+    accent: '#476185',
+    mood: 'menu',
+    strings: {
+      fa: {
+        arcBoard: 'هدف تیراندازی',
+        arcRoundN: 'دور {n}',
+        arcRounds: 'دورها',
+        arcArrowN: 'تیر {n} از {m}',
+        arcDist: '{n} متر',
+        arcWindRight: 'باد {n} به راست',
+        arcWindLeft: 'باد {n} به چپ',
+        arcCalm: 'بدون باد',
+        arcLoose: 'رها کن',
+        arcMiss: 'خطا',
+        arcBull: 'درست وسط!',
+        arcTotal: 'جمع',
+        arcStarsN: '{n} ستاره از ۳',
+        arcLocked: 'اول دور قبلی را دست‌کم با یک ستاره تمام کن.',
+        arcDone: 'دور تمام شد',
+        arcJourney: 'همه‌ی دورها را گذراندی. تیرت به هدف نشست!',
+        arcNewRound: 'دور تازه',
+        arcPlayers: 'بازیکن‌ها',
+        arcOne: 'تک‌نفره',
+        arcTwo: 'دونفره، روی یک گوشی',
+        arcTurnOf: 'نوبت {name}',
+        arcWins: '{name} برنده شد!',
+        arcTie: 'مساوی شد!',
+        arcAimHint: 'برای نشانه‌گیری روی صفحه بکش، بعد «رها کن» را بزن',
+        arcRules: 'ده تیر به سوی هدف. روی صفحه بکش تا نشانه جابه‌جا شود (انگار زه را به عقب می‌کشی)، بعد «رها کن» را بزن. تیر با فاصله پایین می‌افتد، پس کمی بالاتر از وسط نشانه بگیر؛ پرچم جهت و شدت باد را نشان می‌دهد، پس خلاف باد نشانه برو. حلقه‌ها از ۱ (لبه) تا ۱۰ (وسط) امتیاز دارند و درست وسط یک امتیاز اضافه می‌دهد. دورهای بعد بادِ تندتر، هدفِ دورتر و هدفِ متحرک دارند. می‌توانی دونفره روی یک گوشی نوبتی بزنی. زمان‌سنجی در کار نیست و پیشرفتت ذخیره می‌شود.',
+        arcTutT1: 'نشانه را بکش',
+        arcTutX1: 'روی صفحه بکش تا نشانه جابه‌جا شود، بعد «رها کن» را بزن.',
+        arcTutT2: 'کمی بالاتر نشانه بگیر',
+        arcTutX2: 'تیر با فاصله پایین می‌افتد. هدف دورتر، افتادن بیشتر.',
+        arcTutT3: 'باد را بخوان',
+        arcTutX3: 'پرچم باد را نشان می‌دهد؛ خلاف آن نشانه برو. درست وسط، امتیاز اضافه دارد.',
+        arcKbAim: 'جابه‌جایی نشانه',
+        arcKbFine: 'گام ریزتر',
+        arcKbLoose: 'رها کردن تیر',
+        arcKbRounds: 'انتخاب دور'
+      },
+      en: {
+        arcBoard: 'Archery target',
+        arcRoundN: 'Round {n}',
+        arcRounds: 'Rounds',
+        arcArrowN: 'Arrow {n} of {m}',
+        arcDist: '{n} m',
+        arcWindRight: 'Wind {n} to the right',
+        arcWindLeft: 'Wind {n} to the left',
+        arcCalm: 'No wind',
+        arcLoose: 'Loose',
+        arcMiss: 'Miss',
+        arcBull: 'Bullseye!',
+        arcTotal: 'Total',
+        arcStarsN: '{n} of 3 stars',
+        arcLocked: 'Earn at least one star in the previous round first.',
+        arcDone: 'Round complete',
+        arcJourney: 'Every round is cleared. Well shot!',
+        arcNewRound: 'New round',
+        arcPlayers: 'Players',
+        arcOne: 'One player',
+        arcTwo: 'Two players, one phone',
+        arcTurnOf: '{name}’s turn',
+        arcWins: '{name} wins!',
+        arcTie: 'A tie!',
+        arcAimHint: 'Drag to aim, then press Loose',
+        arcRules: 'Ten arrows at the target. Drag anywhere to move the sight, as if drawing the string back, then press Loose. The arrow sags over distance, so aim a little above the middle; the flag shows the wind, so aim against it. Rings score 1 at the edge up to 10 in the middle, and the exact centre earns a bonus point. Later rounds have stronger wind, farther targets and targets that move. Two players can take turns on one phone. There is no timer, and your progress is saved.',
+        arcTutT1: 'Drag to aim',
+        arcTutX1: 'Drag across the target to move the sight, then press Loose.',
+        arcTutT2: 'Aim above the middle',
+        arcTutX2: 'The arrow sags over distance. The farther the target, the more it drops.',
+        arcTutT3: 'Read the wind',
+        arcTutX3: 'The flag shows the wind: aim against it. The exact centre earns a bonus point.',
+        arcKbAim: 'Move the aim',
+        arcKbFine: 'Finer steps',
+        arcKbLoose: 'Loose the arrow',
+        arcKbRounds: 'Choose a round'
+      },
+      pl: {
+        arcBoard: 'Tarcza łucznicza',
+        arcRoundN: 'Runda {n}',
+        arcRounds: 'Rundy',
+        arcArrowN: 'Strzała {n} z {m}',
+        arcDist: '{n} m',
+        arcWindRight: 'Wiatr {n} w prawo',
+        arcWindLeft: 'Wiatr {n} w lewo',
+        arcCalm: 'Bezwietrznie',
+        arcLoose: 'Strzelaj',
+        arcMiss: 'Pudło',
+        arcBull: 'Dziesiątka!',
+        arcTotal: 'Suma',
+        arcStarsN: '{n} z 3 gwiazdek',
+        arcLocked: 'Najpierw zdobądź co najmniej jedną gwiazdkę w poprzedniej rundzie.',
+        arcDone: 'Runda zakończona',
+        arcJourney: 'Wszystkie rundy ukończone. Dobry strzał!',
+        arcNewRound: 'Nowa runda',
+        arcPlayers: 'Gracze',
+        arcOne: 'Jeden gracz',
+        arcTwo: 'Dwóch graczy, jeden telefon',
+        arcTurnOf: 'Tura: {name}',
+        arcWins: '{name} wygrywa!',
+        arcTie: 'Remis!',
+        arcAimHint: 'Przeciągnij, by celować, potem naciśnij Strzelaj',
+        arcRules: 'Dziesięć strzał do tarczy. Przeciągnij gdziekolwiek, by przesunąć celownik, jak przy naciąganiu cięciwy, potem naciśnij Strzelaj. Strzała opada wraz z odległością, więc celuj nieco nad środek; flaga pokazuje wiatr, więc celuj pod wiatr. Pierścienie dają od 1 na brzegu do 10 w środku, a sam środek daje punkt premii. Dalsze rundy mają silniejszy wiatr, dalsze i ruchome tarcze. Dwóch graczy może grać na zmianę na jednym telefonie. Nie ma zegara, a postęp jest zapisywany.',
+        arcTutT1: 'Przeciągnij, by celować',
+        arcTutX1: 'Przeciągaj po tarczy, by przesuwać celownik, potem naciśnij Strzelaj.',
+        arcTutT2: 'Celuj nad środek',
+        arcTutX2: 'Strzała opada z odległością. Im dalej tarcza, tym bardziej.',
+        arcTutT3: 'Czytaj wiatr',
+        arcTutX3: 'Flaga pokazuje wiatr: celuj pod wiatr. Dokładny środek daje punkt premii.',
+        arcKbAim: 'Przesuń celownik',
+        arcKbFine: 'Drobniejsze kroki',
+        arcKbLoose: 'Wypuść strzałę',
+        arcKbRounds: 'Wybierz rundę'
+      },
+      fr: {
+        arcBoard: 'Cible de tir à l’arc',
+        arcRoundN: 'Manche {n}',
+        arcRounds: 'Manches',
+        arcArrowN: 'Flèche {n} sur {m}',
+        arcDist: '{n} m',
+        arcWindRight: 'Vent {n} vers la droite',
+        arcWindLeft: 'Vent {n} vers la gauche',
+        arcCalm: 'Pas de vent',
+        arcLoose: 'Tirer',
+        arcMiss: 'Raté',
+        arcBull: 'En plein centre !',
+        arcTotal: 'Total',
+        arcStarsN: '{n} étoile(s) sur 3',
+        arcLocked: 'Obtiens d’abord au moins une étoile à la manche précédente.',
+        arcDone: 'Manche terminée',
+        arcJourney: 'Toutes les manches sont réussies. Beau tir !',
+        arcNewRound: 'Nouvelle manche',
+        arcPlayers: 'Joueurs',
+        arcOne: 'Un joueur',
+        arcTwo: 'Deux joueurs, un téléphone',
+        arcTurnOf: 'Au tour de {name}',
+        arcWins: '{name} gagne !',
+        arcTie: 'Égalité !',
+        arcAimHint: 'Glisse pour viser, puis touche Tirer',
+        arcRules: 'Dix flèches vers la cible. Glisse n’importe où pour déplacer le viseur, comme si tu tendais la corde, puis touche Tirer. La flèche retombe avec la distance, donc vise un peu au-dessus du centre ; le drapeau montre le vent, donc vise contre lui. Les anneaux rapportent de 1 au bord à 10 au milieu, et le centre exact donne un point de bonus. Les manches suivantes ont plus de vent, des cibles plus loin et mobiles. Deux joueurs peuvent jouer à tour de rôle sur un téléphone. Pas de minuteur, et ta progression est enregistrée.',
+        arcTutT1: 'Glisse pour viser',
+        arcTutX1: 'Glisse sur la cible pour déplacer le viseur, puis touche Tirer.',
+        arcTutT2: 'Vise au-dessus du centre',
+        arcTutX2: 'La flèche retombe avec la distance. Plus la cible est loin, plus elle baisse.',
+        arcTutT3: 'Lis le vent',
+        arcTutX3: 'Le drapeau montre le vent : vise contre lui. Le centre exact donne un point de bonus.',
+        arcKbAim: 'Déplacer le viseur',
+        arcKbFine: 'Pas plus fins',
+        arcKbLoose: 'Tirer la flèche',
+        arcKbRounds: 'Choisir une manche'
+      },
+      ar: {
+        arcBoard: 'هدف الرماية',
+        arcRoundN: 'الجولة {n}',
+        arcRounds: 'الجولات',
+        arcArrowN: 'السهم {n} من {m}',
+        arcDist: '{n} م',
+        arcWindRight: 'رياح {n} نحو اليمين',
+        arcWindLeft: 'رياح {n} نحو اليسار',
+        arcCalm: 'لا رياح',
+        arcLoose: 'أطلق',
+        arcMiss: 'أخطأت',
+        arcBull: 'في الصميم!',
+        arcTotal: 'المجموع',
+        arcStarsN: '{n} من 3 نجوم',
+        arcLocked: 'احصل أولًا على نجمة واحدة على الأقل في الجولة السابقة.',
+        arcDone: 'انتهت الجولة',
+        arcJourney: 'أنهيت كل الجولات. رماية رائعة!',
+        arcNewRound: 'جولة جديدة',
+        arcPlayers: 'اللاعبون',
+        arcOne: 'لاعب واحد',
+        arcTwo: 'لاعبان على هاتف واحد',
+        arcTurnOf: 'دور {name}',
+        arcWins: 'فاز {name}!',
+        arcTie: 'تعادل!',
+        arcAimHint: 'اسحب للتصويب ثم اضغط أطلق',
+        arcRules: 'عشرة أسهم نحو الهدف. اسحب في أي مكان لتحريك المنظار كأنك تشد الوتر، ثم اضغط أطلق. يهبط السهم مع المسافة، فصوّب أعلى قليلًا من المنتصف؛ والراية تُظهر الريح، فصوّب عكسها. تمنح الحلقات من 1 عند الحافة إلى 10 في الوسط، والمركز تمامًا يمنح نقطة إضافية. الجولات التالية فيها ريح أقوى وأهداف أبعد وأهداف متحركة. يمكن للاعبين اثنين اللعب بالتناوب على هاتف واحد. لا مؤقت، وتقدمك يُحفظ.',
+        arcTutT1: 'اسحب للتصويب',
+        arcTutX1: 'اسحب فوق الهدف لتحريك المنظار ثم اضغط أطلق.',
+        arcTutT2: 'صوّب فوق المنتصف',
+        arcTutX2: 'يهبط السهم مع المسافة. كلما بعد الهدف زاد الهبوط.',
+        arcTutT3: 'اقرأ الريح',
+        arcTutX3: 'تُظهر الراية الريح: صوّب عكسها. المركز تمامًا يمنح نقطة إضافية.',
+        arcKbAim: 'تحريك المنظار',
+        arcKbFine: 'خطوات أدق',
+        arcKbLoose: 'إطلاق السهم',
+        arcKbRounds: 'اختيار جولة'
+      },
+      hi: {
+        arcBoard: 'तीरंदाज़ी का निशाना',
+        arcRoundN: 'दौर {n}',
+        arcRounds: 'दौर',
+        arcArrowN: 'तीर {n}/{m}',
+        arcDist: '{n} मी',
+        arcWindRight: 'हवा {n}, दाईं ओर',
+        arcWindLeft: 'हवा {n}, बाईं ओर',
+        arcCalm: 'हवा नहीं',
+        arcLoose: 'छोड़ें',
+        arcMiss: 'चूक',
+        arcBull: 'ठीक निशाने पर!',
+        arcTotal: 'कुल',
+        arcStarsN: '3 में से {n} सितारे',
+        arcLocked: 'पहले पिछले दौर में कम से कम एक सितारा जीतें।',
+        arcDone: 'दौर पूरा हुआ',
+        arcJourney: 'सारे दौर पूरे हुए। बढ़िया निशाना!',
+        arcNewRound: 'नया दौर',
+        arcPlayers: 'खिलाड़ी',
+        arcOne: 'एक खिलाड़ी',
+        arcTwo: 'दो खिलाड़ी, एक फ़ोन',
+        arcTurnOf: '{name} की बारी',
+        arcWins: '{name} जीते!',
+        arcTie: 'बराबरी!',
+        arcAimHint: 'निशाना साधने के लिए खींचें, फिर छोड़ें दबाएँ',
+        arcRules: 'निशाने पर दस तीर। कहीं भी खींचकर निशाने का सिरा हिलाएँ, जैसे डोरी पीछे खींच रहे हों, फिर छोड़ें दबाएँ। दूरी के साथ तीर नीचे झुकता है, इसलिए बीच से थोड़ा ऊपर निशाना लगाएँ; झंडा हवा दिखाता है, इसलिए हवा के विपरीत निशाना लगाएँ। किनारे पर 1 से बीच में 10 तक अंक मिलते हैं, और ठीक केंद्र पर एक बोनस अंक मिलता है। आगे के दौरों में तेज़ हवा, दूर के और चलते निशाने होते हैं। दो खिलाड़ी एक फ़ोन पर बारी-बारी खेल सकते हैं। कोई टाइमर नहीं है और आपकी प्रगति सहेजी जाती है।',
+        arcTutT1: 'खींचकर निशाना लगाएँ',
+        arcTutX1: 'निशाने पर खींचकर सिरा हिलाएँ, फिर छोड़ें दबाएँ।',
+        arcTutT2: 'बीच से ऊपर निशाना लगाएँ',
+        arcTutX2: 'दूरी के साथ तीर झुकता है। निशाना जितना दूर, उतना नीचे।',
+        arcTutT3: 'हवा पढ़ें',
+        arcTutX3: 'झंडा हवा दिखाता है: उसके विपरीत निशाना लगाएँ। ठीक केंद्र पर बोनस अंक मिलता है।',
+        arcKbAim: 'निशाना हिलाएँ',
+        arcKbFine: 'बारीक कदम',
+        arcKbLoose: 'तीर छोड़ें',
+        arcKbRounds: 'दौर चुनें'
+      },
+      ru: {
+        arcBoard: 'Мишень для стрельбы из лука',
+        arcRoundN: 'Раунд {n}',
+        arcRounds: 'Раунды',
+        arcArrowN: 'Стрела {n} из {m}',
+        arcDist: '{n} м',
+        arcWindRight: 'Ветер {n} вправо',
+        arcWindLeft: 'Ветер {n} влево',
+        arcCalm: 'Безветренно',
+        arcLoose: 'Выстрел',
+        arcMiss: 'Мимо',
+        arcBull: 'В яблочко!',
+        arcTotal: 'Итого',
+        arcStarsN: '{n} из 3 звёзд',
+        arcLocked: 'Сначала получи хотя бы одну звезду в предыдущем раунде.',
+        arcDone: 'Раунд завершён',
+        arcJourney: 'Все раунды пройдены. Отличный выстрел!',
+        arcNewRound: 'Новый раунд',
+        arcPlayers: 'Игроки',
+        arcOne: 'Один игрок',
+        arcTwo: 'Двое, один телефон',
+        arcTurnOf: 'Ход: {name}',
+        arcWins: '{name} побеждает!',
+        arcTie: 'Ничья!',
+        arcAimHint: 'Потяни, чтобы прицелиться, затем нажми «Выстрел»',
+        arcRules: 'Десять стрел в мишень. Потяни в любом месте, чтобы сдвинуть прицел, будто оттягиваешь тетиву, и нажми «Выстрел». Стрела опускается с расстоянием, поэтому цель чуть выше центра; флаг показывает ветер, цель против ветра. Кольца дают от 1 на краю до 10 в середине, а точный центр приносит бонусное очко. В поздних раундах ветер сильнее, мишени дальше и они движутся. Двое могут играть по очереди на одном телефоне. Таймера нет, прогресс сохраняется.',
+        arcTutT1: 'Тяни, чтобы целиться',
+        arcTutX1: 'Води по мишени, чтобы двигать прицел, затем нажми «Выстрел».',
+        arcTutT2: 'Цель выше центра',
+        arcTutX2: 'Стрела опускается с расстоянием. Чем дальше мишень, тем сильнее.',
+        arcTutT3: 'Читай ветер',
+        arcTutX3: 'Флаг показывает ветер: цель против него. Точный центр даёт бонусное очко.',
+        arcKbAim: 'Двигать прицел',
+        arcKbFine: 'Мелкие шаги',
+        arcKbLoose: 'Выпустить стрелу',
+        arcKbRounds: 'Выбрать раунд'
+      },
+      pt: {
+        arcBoard: 'Alvo de tiro com arco',
+        arcRoundN: 'Rodada {n}',
+        arcRounds: 'Rodadas',
+        arcArrowN: 'Flecha {n} de {m}',
+        arcDist: '{n} m',
+        arcWindRight: 'Vento {n} para a direita',
+        arcWindLeft: 'Vento {n} para a esquerda',
+        arcCalm: 'Sem vento',
+        arcLoose: 'Soltar',
+        arcMiss: 'Errou',
+        arcBull: 'Na mosca!',
+        arcTotal: 'Total',
+        arcStarsN: '{n} de 3 estrelas',
+        arcLocked: 'Antes, ganhe pelo menos uma estrela na rodada anterior.',
+        arcDone: 'Rodada concluída',
+        arcJourney: 'Todas as rodadas concluídas. Belo tiro!',
+        arcNewRound: 'Nova rodada',
+        arcPlayers: 'Jogadores',
+        arcOne: 'Um jogador',
+        arcTwo: 'Dois jogadores, um celular',
+        arcTurnOf: 'Vez de {name}',
+        arcWins: '{name} venceu!',
+        arcTie: 'Empate!',
+        arcAimHint: 'Arraste para mirar e toque em Soltar',
+        arcRules: 'Dez flechas no alvo. Arraste em qualquer lugar para mover a mira, como se puxasse a corda, e toque em Soltar. A flecha cai com a distância, então mire um pouco acima do centro; a bandeira mostra o vento, então mire contra ele. Os anéis valem de 1 na borda a 10 no meio, e o centro exato dá um ponto extra. As rodadas seguintes têm vento mais forte, alvos mais longe e em movimento. Dois jogadores podem se revezar no mesmo celular. Não há cronômetro e seu progresso é salvo.',
+        arcTutT1: 'Arraste para mirar',
+        arcTutX1: 'Arraste sobre o alvo para mover a mira e toque em Soltar.',
+        arcTutT2: 'Mire acima do centro',
+        arcTutX2: 'A flecha cai com a distância. Quanto mais longe o alvo, mais ela cai.',
+        arcTutT3: 'Leia o vento',
+        arcTutX3: 'A bandeira mostra o vento: mire contra ele. O centro exato dá um ponto extra.',
+        arcKbAim: 'Mover a mira',
+        arcKbFine: 'Passos menores',
+        arcKbLoose: 'Soltar a flecha',
+        arcKbRounds: 'Escolher rodada'
+      },
+      it: {
+        arcBoard: 'Bersaglio di tiro con l’arco',
+        arcRoundN: 'Turno {n}',
+        arcRounds: 'Turni',
+        arcArrowN: 'Freccia {n} di {m}',
+        arcDist: '{n} m',
+        arcWindRight: 'Vento {n} verso destra',
+        arcWindLeft: 'Vento {n} verso sinistra',
+        arcCalm: 'Senza vento',
+        arcLoose: 'Scocca',
+        arcMiss: 'Fuori',
+        arcBull: 'Centro perfetto!',
+        arcTotal: 'Totale',
+        arcStarsN: '{n} stelle su 3',
+        arcLocked: 'Prima ottieni almeno una stella nel turno precedente.',
+        arcDone: 'Turno completato',
+        arcJourney: 'Tutti i turni superati. Bel tiro!',
+        arcNewRound: 'Nuovo turno',
+        arcPlayers: 'Giocatori',
+        arcOne: 'Un giocatore',
+        arcTwo: 'Due giocatori, un telefono',
+        arcTurnOf: 'Tocca a {name}',
+        arcWins: 'Vince {name}!',
+        arcTie: 'Pareggio!',
+        arcAimHint: 'Trascina per mirare, poi tocca Scocca',
+        arcRules: 'Dieci frecce al bersaglio. Trascina ovunque per spostare il mirino, come se tendessi la corda, poi tocca Scocca. La freccia scende con la distanza, quindi mira un po’ sopra il centro; la bandierina mostra il vento, quindi mira contro di esso. Gli anelli valgono da 1 al bordo a 10 al centro, e il centro esatto dà un punto bonus. I turni successivi hanno vento più forte, bersagli più lontani e in movimento. Due giocatori possono alternarsi su un solo telefono. Nessun timer, e i progressi vengono salvati.',
+        arcTutT1: 'Trascina per mirare',
+        arcTutX1: 'Trascina sul bersaglio per spostare il mirino, poi tocca Scocca.',
+        arcTutT2: 'Mira sopra il centro',
+        arcTutX2: 'La freccia scende con la distanza. Più il bersaglio è lontano, più scende.',
+        arcTutT3: 'Leggi il vento',
+        arcTutX3: 'La bandierina mostra il vento: mira contro di esso. Il centro esatto dà un punto bonus.',
+        arcKbAim: 'Sposta il mirino',
+        arcKbFine: 'Passi più fini',
+        arcKbLoose: 'Scoccare la freccia',
+        arcKbRounds: 'Scegli un turno'
+      },
+      el: {
+        arcBoard: 'Στόχος τοξοβολίας',
+        arcRoundN: 'Γύρος {n}',
+        arcRounds: 'Γύροι',
+        arcArrowN: 'Βέλος {n} από {m}',
+        arcDist: '{n} μ.',
+        arcWindRight: 'Άνεμος {n} προς τα δεξιά',
+        arcWindLeft: 'Άνεμος {n} προς τα αριστερά',
+        arcCalm: 'Χωρίς άνεμο',
+        arcLoose: 'Άφησε',
+        arcMiss: 'Αστοχία',
+        arcBull: 'Διάνα!',
+        arcTotal: 'Σύνολο',
+        arcStarsN: '{n} από 3 αστέρια',
+        arcLocked: 'Πρώτα κέρδισε τουλάχιστον ένα αστέρι στον προηγούμενο γύρο.',
+        arcDone: 'Ο γύρος τελείωσε',
+        arcJourney: 'Όλοι οι γύροι ολοκληρώθηκαν. Εξαιρετική βολή!',
+        arcNewRound: 'Νέος γύρος',
+        arcPlayers: 'Παίκτες',
+        arcOne: 'Ένας παίκτης',
+        arcTwo: 'Δύο παίκτες, ένα κινητό',
+        arcTurnOf: 'Σειρά του {name}',
+        arcWins: 'Νικά ο/η {name}!',
+        arcTie: 'Ισοπαλία!',
+        arcAimHint: 'Σύρε για να στοχεύσεις και μετά πάτα Άφησε',
+        arcRules: 'Δέκα βέλη στον στόχο. Σύρε οπουδήποτε για να μετακινήσεις το σκόπευτρο, σαν να τεντώνεις τη χορδή, και πάτα Άφησε. Το βέλος χαμηλώνει με την απόσταση, γι’ αυτό σημάδεψε λίγο πάνω από το κέντρο· η σημαία δείχνει τον άνεμο, γι’ αυτό σημάδεψε αντίθετα. Οι δακτύλιοι δίνουν από 1 στην άκρη έως 10 στη μέση, και το ακριβές κέντρο δίνει έναν πόντο μπόνους. Οι επόμενοι γύροι έχουν δυνατότερο άνεμο, πιο μακρινούς και κινούμενους στόχους. Δύο παίκτες μπορούν να παίζουν εναλλάξ σε ένα κινητό. Δεν υπάρχει χρονόμετρο και η πρόοδός σου αποθηκεύεται.',
+        arcTutT1: 'Σύρε για στόχευση',
+        arcTutX1: 'Σύρε πάνω στον στόχο για να κινήσεις το σκόπευτρο και πάτα Άφησε.',
+        arcTutT2: 'Σημάδεψε πάνω από το κέντρο',
+        arcTutX2: 'Το βέλος χαμηλώνει με την απόσταση. Όσο πιο μακριά ο στόχος, τόσο περισσότερο.',
+        arcTutT3: 'Διάβασε τον άνεμο',
+        arcTutX3: 'Η σημαία δείχνει τον άνεμο: σημάδεψε αντίθετα. Το ακριβές κέντρο δίνει πόντο μπόνους.',
+        arcKbAim: 'Κίνηση σκοπεύτρου',
+        arcKbFine: 'Λεπτότερα βήματα',
+        arcKbLoose: 'Άφημα του βέλους',
+        arcKbRounds: 'Επιλογή γύρου'
+      },
+      zh: {
+        arcBoard: '射箭靶',
+        arcRoundN: '第 {n} 轮',
+        arcRounds: '关卡',
+        arcArrowN: '第 {n} 支箭，共 {m} 支',
+        arcDist: '{n} 米',
+        arcWindRight: '风力 {n}，向右',
+        arcWindLeft: '风力 {n}，向左',
+        arcCalm: '无风',
+        arcLoose: '放箭',
+        arcMiss: '脱靶',
+        arcBull: '正中靶心！',
+        arcTotal: '总分',
+        arcStarsN: '3 颗星中的 {n} 颗',
+        arcLocked: '请先在上一轮获得至少一颗星。',
+        arcDone: '本轮结束',
+        arcJourney: '所有轮次都已通关。射得漂亮！',
+        arcNewRound: '重新开始本轮',
+        arcPlayers: '玩家',
+        arcOne: '单人',
+        arcTwo: '双人，同一部手机',
+        arcTurnOf: '轮到 {name}',
+        arcWins: '{name} 获胜！',
+        arcTie: '平局！',
+        arcAimHint: '拖动瞄准，然后点“放箭”',
+        arcRules: '向靶子射十支箭。在屏幕任意位置拖动来移动准星，就像拉开弓弦，然后点“放箭”。箭会随距离下坠，所以要瞄得比靶心稍高；旗子显示风向，要逆着风瞄。靶环从边缘的 1 分到中间的 10 分，正中心还有一分奖励。后面的轮次风更大、靶更远，还会移动。两人可以在同一部手机上轮流射。没有计时，进度会保存。',
+        arcTutT1: '拖动瞄准',
+        arcTutX1: '在靶上拖动来移动准星，然后点“放箭”。',
+        arcTutT2: '瞄得比靶心高',
+        arcTutX2: '箭会随距离下坠，靶越远，下坠越多。',
+        arcTutT3: '看风向',
+        arcTutX3: '旗子显示风向：逆风瞄准。正中心有一分奖励。',
+        arcKbAim: '移动准星',
+        arcKbFine: '更精细的步长',
+        arcKbLoose: '放箭',
+        arcKbRounds: '选择关卡'
+      },
+      de: {
+        arcBoard: 'Bogenschießscheibe',
+        arcRoundN: 'Runde {n}',
+        arcRounds: 'Runden',
+        arcArrowN: 'Pfeil {n} von {m}',
+        arcDist: '{n} m',
+        arcWindRight: 'Wind {n} nach rechts',
+        arcWindLeft: 'Wind {n} nach links',
+        arcCalm: 'Windstill',
+        arcLoose: 'Loslassen',
+        arcMiss: 'Daneben',
+        arcBull: 'Volltreffer!',
+        arcTotal: 'Gesamt',
+        arcStarsN: '{n} von 3 Sternen',
+        arcLocked: 'Hol zuerst mindestens einen Stern in der vorigen Runde.',
+        arcDone: 'Runde beendet',
+        arcJourney: 'Alle Runden geschafft. Gut geschossen!',
+        arcNewRound: 'Neue Runde',
+        arcPlayers: 'Spieler',
+        arcOne: 'Ein Spieler',
+        arcTwo: 'Zu zweit, ein Handy',
+        arcTurnOf: '{name} ist dran',
+        arcWins: '{name} gewinnt!',
+        arcTie: 'Unentschieden!',
+        arcAimHint: 'Zum Zielen ziehen, dann Loslassen tippen',
+        arcRules: 'Zehn Pfeile auf die Scheibe. Zieh irgendwo, um das Visier zu bewegen, als spanntest du die Sehne, und tippe dann auf Loslassen. Der Pfeil sinkt mit der Entfernung, also ziele etwas über die Mitte; die Fahne zeigt den Wind, also ziele gegen ihn. Die Ringe zählen von 1 am Rand bis 10 in der Mitte, und genau die Mitte bringt einen Bonuspunkt. Spätere Runden haben stärkeren Wind, weitere und bewegte Scheiben. Zwei Spieler können sich an einem Handy abwechseln. Es gibt keinen Timer, dein Fortschritt wird gespeichert.',
+        arcTutT1: 'Zum Zielen ziehen',
+        arcTutX1: 'Über die Scheibe ziehen, um das Visier zu bewegen, dann Loslassen tippen.',
+        arcTutT2: 'Über die Mitte zielen',
+        arcTutX2: 'Der Pfeil sinkt mit der Entfernung. Je weiter die Scheibe, desto mehr.',
+        arcTutT3: 'Wind lesen',
+        arcTutX3: 'Die Fahne zeigt den Wind: ziele gegen ihn. Genau die Mitte bringt einen Bonuspunkt.',
+        arcKbAim: 'Visier bewegen',
+        arcKbFine: 'Feinere Schritte',
+        arcKbLoose: 'Pfeil loslassen',
+        arcKbRounds: 'Runde wählen'
+      },
+      es: {
+        arcBoard: 'Diana de tiro con arco',
+        arcRoundN: 'Ronda {n}',
+        arcRounds: 'Rondas',
+        arcArrowN: 'Flecha {n} de {m}',
+        arcDist: '{n} m',
+        arcWindRight: 'Viento {n} a la derecha',
+        arcWindLeft: 'Viento {n} a la izquierda',
+        arcCalm: 'Sin viento',
+        arcLoose: 'Soltar',
+        arcMiss: 'Fallo',
+        arcBull: '¡En el centro!',
+        arcTotal: 'Total',
+        arcStarsN: '{n} de 3 estrellas',
+        arcLocked: 'Antes, consigue al menos una estrella en la ronda anterior.',
+        arcDone: 'Ronda terminada',
+        arcJourney: 'Todas las rondas superadas. ¡Buen tiro!',
+        arcNewRound: 'Nueva ronda',
+        arcPlayers: 'Jugadores',
+        arcOne: 'Un jugador',
+        arcTwo: 'Dos jugadores, un móvil',
+        arcTurnOf: 'Turno de {name}',
+        arcWins: '¡{name} gana!',
+        arcTie: '¡Empate!',
+        arcAimHint: 'Arrastra para apuntar y pulsa Soltar',
+        arcRules: 'Diez flechas a la diana. Arrastra en cualquier parte para mover la mira, como si tensaras la cuerda, y pulsa Soltar. La flecha cae con la distancia, así que apunta un poco por encima del centro; la bandera muestra el viento, así que apunta en contra. Los anillos valen de 1 en el borde a 10 en el medio, y el centro exacto da un punto extra. Las rondas siguientes tienen más viento y dianas más lejanas y en movimiento. Dos jugadores pueden turnarse en un móvil. No hay temporizador y tu progreso se guarda.',
+        arcTutT1: 'Arrastra para apuntar',
+        arcTutX1: 'Arrastra sobre la diana para mover la mira y pulsa Soltar.',
+        arcTutT2: 'Apunta sobre el centro',
+        arcTutX2: 'La flecha cae con la distancia. Cuanto más lejos la diana, más cae.',
+        arcTutT3: 'Lee el viento',
+        arcTutX3: 'La bandera muestra el viento: apunta en contra. El centro exacto da un punto extra.',
+        arcKbAim: 'Mover la mira',
+        arcKbFine: 'Pasos más finos',
+        arcKbLoose: 'Soltar la flecha',
+        arcKbRounds: 'Elegir ronda'
+      },
+      ca: {
+        arcBoard: 'Diana de tir amb arc',
+        arcRoundN: 'Ronda {n}',
+        arcRounds: 'Rondes',
+        arcArrowN: 'Fletxa {n} de {m}',
+        arcDist: '{n} m',
+        arcWindRight: 'Vent {n} cap a la dreta',
+        arcWindLeft: 'Vent {n} cap a l’esquerra',
+        arcCalm: 'Sense vent',
+        arcLoose: 'Deixa anar',
+        arcMiss: 'Fallada',
+        arcBull: 'Al mig!',
+        arcTotal: 'Total',
+        arcStarsN: '{n} de 3 estrelles',
+        arcLocked: 'Abans, aconsegueix almenys una estrella a la ronda anterior.',
+        arcDone: 'Ronda acabada',
+        arcJourney: 'Totes les rondes superades. Bon tir!',
+        arcNewRound: 'Nova ronda',
+        arcPlayers: 'Jugadors',
+        arcOne: 'Un jugador',
+        arcTwo: 'Dos jugadors, un mòbil',
+        arcTurnOf: 'Torn de {name}',
+        arcWins: '{name} guanya!',
+        arcTie: 'Empat!',
+        arcAimHint: 'Arrossega per apuntar i prem Deixa anar',
+        arcRules: 'Deu fletxes a la diana. Arrossega on vulguis per moure la mira, com si tensessis la corda, i prem Deixa anar. La fletxa cau amb la distància, així que apunta una mica per sobre del centre; la bandera mostra el vent, així que apunta en contra. Els anells valen d’1 a la vora a 10 al mig, i el centre exacte dona un punt extra. Les rondes següents tenen més vent i dianes més llunyanes i en moviment. Dos jugadors es poden alternar en un mòbil. No hi ha temporitzador i el teu progrés es desa.',
+        arcTutT1: 'Arrossega per apuntar',
+        arcTutX1: 'Arrossega sobre la diana per moure la mira i prem Deixa anar.',
+        arcTutT2: 'Apunta per sobre del centre',
+        arcTutX2: 'La fletxa cau amb la distància. Com més lluny la diana, més cau.',
+        arcTutT3: 'Llegeix el vent',
+        arcTutX3: 'La bandera mostra el vent: apunta en contra. El centre exacte dona un punt extra.',
+        arcKbAim: 'Moure la mira',
+        arcKbFine: 'Passos més fins',
+        arcKbLoose: 'Deixar anar la fletxa',
+        arcKbRounds: 'Triar ronda'
+      }
+    }
+  });
+
+  var FLY = 420, SLIDE = 320, POP = 900;
+  var prog = ctx.store.get('prog', null);
+  if (!E.validProg(prog)) prog = E.freshProg();
+  var prefs = ctx.store.get('prefs', null);
+  if (!prefs || (prefs.players !== 1 && prefs.players !== 2)) prefs = { players: 1 };
+
+  // lvl: the round on screen; S: its state; aims: one aim per player, kept between arrows
+  var lvl = 0, S = null, aims = [{ x: 0, y: 0 }, { x: 0, y: 0 }], ended = false, spent = 0, since = 0, anim = null, popup = null, slide = null;
+
+  var cv = el('canvas', { tabindex: '0', role: 'img', 'aria-label': C.t('arcBoard') });
+  var box = el('div', { class: 'arc-box' }, [cv]);
+  var top = el('div', { class: 'arc-top ch-above' });
+  var status = el('div', { class: 'arc-status', role: 'status', 'aria-live': 'polite' });
+  var scoreRow = el('div', { class: 'arc-score' });
+  var loose = el('button', { class: 'ch-btn ch-btn--primary ch-btn--lg arc-loose', type: 'button' }, [el('span', { text: C.t('arcLoose') })]);
+  var wrap = el('div', { class: 'arc-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side arc-side' }, [top, status, scoreRow, loose])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'gear', label: C.t('settings'), onClick: options });
+  ctx.button({ icon: 'refresh', label: C.t('arcNewRound'), onClick: askNew });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------- game */
+
+  function elapsed() { return spent + (since ? C.now() - since : 0); }
+  function pname(p) { return C.players.name(p + 1) || C.t('pnSeat', { n: C.num(p + 1) }); }
+
+  function load(n, seed, players, shots, savedSpent) {
+    lvl = n; S = E.replay(n, seed, players, shots) || E.newRound(n, seed, players);
+    aims = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
+    S.shots.forEach(function (h) { aims[h.p] = { x: h.ax, y: h.ay }; });
+    ended = false; since = 0; spent = savedSpent > 0 ? +savedSpent : 0; anim = null; popup = null; slide = null;
+    render(); save();
+  }
+  function fresh(n, players) { load(n, E.seedFor(prog, n), players || prefs.players, [], 0); }
+  function askNew() {
+    if (S && S.shots.length > 0 && !ended) C.ui.confirm({ title: C.t('arcNewRound'), body: C.t('resetWarn'), onOk: function () { fresh(lvl); } });
+    else fresh(lvl);
+  }
+  function goLevel(n) {
+    var go = function () { fresh(n); };
+    if (S && S.shots.length > 0 && !ended) C.ui.confirm({ title: C.t('arcRoundN', { n: C.num(n + 1) }), body: C.t('resetWarn'), onOk: go });
+    else go();
+  }
+
+  function fire() {
+    if (!S || ended || E.done(S) || (anim && anim.t1 === 0)) return;
+    var t = E.turn(S), a = aims[t.p], now = performance.now();
+    var wasK = t.k;
+    var shot = E.shoot(S, a.x, a.y);
+    if (!shot) return;
+    if (!since) since = C.now();
+    var fast = C.ui.reduceMotion();
+    anim = { t0: now, shot: shot, dur: fast ? 1 : FLY, t1: 0 };
+    popup = { t0: now + (fast ? 0 : FLY), shot: shot };
+    var nt = E.done(S) ? null : E.turn(S);
+    if (nt && nt.k !== wasK && !fast) slide = { t0: now + FLY + 250, from: { x: S.plan.tx[wasK], y: S.plan.ty[wasK] } };
+    C.feedback(shot.bull ? 'good' : shot.ring === 0 ? 'bad' : 'tap');
+    kick();
+    save();
+    setTimeout(function () {
+      if (anim && anim.shot === shot) anim.t1 = 1;
+      renderStatus();
+      if (shot.bull) { C.achievements.unlock('arc-bull'); C.ui.toast({ icon: 'star', title: C.t('arcBull') }); }
+      if (E.done(S) && !ended) finish();
+    }, fast ? 0 : FLY + 60);
+    renderStatus(true);
+  }
+
+  function finish() {
+    ended = true;
+    var ms = elapsed(), sums = E.totals(S), solo = S.players === 1;
+    ctx.clearSave();
+    var two = !solo, title, won, lines, coins, points, st = null, note = null, again;
+    if (solo) {
+      var sum = sums[0]; st = E.stars(sum);
+      var old = prog.stars[lvl], first = old === 0;
+      prog = E.progress(prog, lvl, sum); ctx.store.set('prog', prog);
+      C.stats.best('archery', 'score', sum);
+      won = st > 0; title = C.t('arcDone');
+      coins = first && won ? 2 + Math.floor(lvl / 3) : st > old ? 1 : 0;
+      points = won ? (first ? 8 + lvl * 2 : st > old ? 4 : 1) : 1;
+      if (won) C.achievements.unlock('arc-win');
+      if (st === 3) C.achievements.unlock('arc-stars3');
+      var all = E.allCleared(prog);
+      if (all) C.achievements.unlock('arc-journey');
+      if (all && first) note = C.t('arcJourney');
+      lines = [{ label: C.t('arcTotal'), value: C.num(sum) + ' / ' + C.num(E.MAX_ROUND) }, { label: C.t('best'), value: C.num(prog.best[lvl]) }];
+    } else {
+      won = null; coins = 4; points = 10;
+      title = sums[0] === sums[1] ? C.t('arcTie') : C.t('arcWins', { name: pname(sums[0] > sums[1] ? 0 : 1) });
+      lines = [{ label: pname(0), value: C.num(sums[0]) }, { label: pname(1), value: C.num(sums[1]) }];
+    }
+    var fin = { lvl: lvl, solo: solo, last: lvl >= E.LEVELS - 1, ok: won };
+    var nextLvl = solo && won && !fin.last ? lvl + 1 : lvl;
+    setTimeout(function () {
+      ctx.finish({
+        won: won, title: title, note: note, stars: st, timeMs: ms, coins: coins, points: points, lines: lines,
+        shareText: C.shareHead() + '\n' + C.t('arcRoundN', { n: C.num(fin.lvl + 1) }) + (solo ? '\n' + C.num(sums[0]) + '/' + C.num(E.MAX_ROUND) + ' ' + '★'.repeat(st) : ''),
+        againLabel: nextLvl !== lvl ? C.t('next') : C.t('again'),
+        onAgain: function () { fresh(nextLvl); }
+      });
+    }, C.ui.reduceMotion() ? 250 : 900);
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  // The range is a daylight scene in both themes, so these are literal colours; the page
+  // theme only changes what surrounds the board.
+  var PAL = { sky: '#CFE3F2', skyLo: '#EAF2E6', grass: '#8DB07A', grassLo: '#6E9461', bale: '#CDAA6B', baleLo: '#A98848', stand: '#7A5C3A',
+    rings: ['#F5F2EA', '#F5F2EA', '#2B2B30', '#2B2B30', '#3F7DC4', '#3F7DC4', '#D8453B', '#D8453B', '#F3C233', '#F3C233'],
+    line: 'rgba(0,0,0,.35)', arrow: ['#C93B2F', '#2D6CC0'], shaft: '#3B3128', ink: '#1F2430' };
+  var drawn = { u: 0, cx: 0, cy: 0, w: 0, h: 0, side: 0 }, raf = 0;
+  function size() {
+    var r = box.getBoundingClientRect();
+    return { w: Math.max(80, Math.floor(r.width) || 0), h: Math.max(80, Math.floor(r.height) || 0) };
+  }
+  function ease(p) { return 1 - (1 - p) * (1 - p); }
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+  // the target as it stands for the arrow about to fly: sliding from the old place while it moves
+  function targetNow(now) {
+    var t = E.done(S) ? { k: E.ARROWS - 1 } : E.turn(S), x = S.plan.tx[t.k], y = S.plan.ty[t.k];
+    if (anim && anim.t1 === 0 && S.shots.length) { var l = S.shots[S.shots.length - 1]; x = S.plan.tx[l.k]; y = S.plan.ty[l.k]; }
+    if (slide) {
+      var p = clamp01((now - slide.t0) / SLIDE);
+      x = slide.from.x + (x - slide.from.x) * ease(p); y = slide.from.y + (y - slide.from.y) * ease(p);
+    }
+    return { x: x, y: y };
+  }
+  function windNow() {
+    var t = E.done(S) ? { k: E.ARROWS - 1 } : E.turn(S);
+    if (anim && anim.t1 === 0 && S.shots.length) t = { k: S.shots[S.shots.length - 1].k };
+    return S.plan.wind[t.k];
+  }
+
+  function draw() {
+    if (!S) return;
+    var now = performance.now();
+    if (slide && now > slide.t0 + SLIDE) slide = null;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    // both sides: a new canvas is 300×150 (#359)
+    if (cv.width !== Math.round(Z.w * dpr) || cv.height !== Math.round(Z.h * dpr)) { cv.width = Math.round(Z.w * dpr); cv.height = Math.round(Z.h * dpr); }
+    var H = E.viewOf(lvl), side = Math.min(Z.w, Z.h), pd = Math.max(4, side * 0.02), u = (side - 2 * pd) / (2 * H);
+    var cx = Z.w / 2, cy = Z.h / 2;
+    drawn = { u: u, cx: cx, cy: cy, w: Z.w, h: Z.h, side: side, H: H };
+    var g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, Z.w, Z.h);
+    var X = function (x) { return cx + x * u; }, Y = function (y) { return cy - y * u; };
+    var x0 = cx - side / 2 + pd, y0 = cy - side / 2 + pd, sw = side - 2 * pd;
+    // the picture: sky over grass, clipped to the rounded view
+    g.save();
+    rr(g, x0, y0, sw, sw, side * 0.04); g.clip();
+    var sk = g.createLinearGradient(0, y0, 0, y0 + sw); sk.addColorStop(0, PAL.sky); sk.addColorStop(0.62, PAL.skyLo); sk.addColorStop(0.62, PAL.grass); sk.addColorStop(1, PAL.grassLo);
+    g.fillStyle = sk; g.fillRect(x0, y0, sw, sw);
+
+    var tg = targetNow(now), tx = X(tg.x), ty = Y(tg.y), R = u;
+    // stand and bale behind the face
+    g.fillStyle = PAL.stand; g.fillRect(tx - R * 0.08, ty, R * 0.16, Math.max(0, y0 + sw - ty));
+    g.fillStyle = PAL.baleLo; g.beginPath(); g.arc(tx, ty, R * 1.12, 0, Math.PI * 2); g.fill();
+    g.fillStyle = PAL.bale; g.beginPath(); g.arc(tx, ty, R * 1.09, 0, Math.PI * 2); g.fill();
+    for (var i = 0; i < E.RINGS; i++) {
+      var rad = (E.RINGS - i) * E.RING_W * R;
+      g.fillStyle = PAL.rings[i]; g.beginPath(); g.arc(tx, ty, rad, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = (i >= 2 && i < 6) ? 'rgba(255,255,255,.55)' : PAL.line; g.lineWidth = Math.max(0.6, R * 0.008); g.stroke();
+    }
+    // the bullseye bonus spot
+    g.strokeStyle = PAL.line; g.lineWidth = Math.max(0.6, R * 0.008); g.beginPath(); g.arc(tx, ty, E.BULL_R * R, 0, Math.PI * 2); g.stroke();
+
+    // arrows already in the target move with it
+    var shown = S.shots.length - ((anim && anim.t1 === 0) ? 1 : 0);
+    for (i = 0; i < shown; i++) stuck(g, tx + S.shots[i].rx * R, ty - S.shots[i].ry * R, S.shots[i].p, side);
+
+    // the arrow in flight
+    if (anim && anim.t1 === 0) {
+      var f = clamp01((now - anim.t0) / anim.dur), sh = anim.shot;
+      var ex = X(sh.x - (S.plan.tx[sh.k] - tg.x) - 0), ey = Y(sh.y - (S.plan.ty[sh.k] - tg.y));
+      // the target did not move while it flew, so the landing is the shot's own place
+      ex = tx + sh.rx * R; ey = ty - sh.ry * R;
+      var sx = cx + (ex - cx) * 0.2, sy = y0 + sw + side * 0.05;
+      var q = ease(f), px = sx + (ex - sx) * q, py = sy + (ey - sy) * q - Math.sin(Math.PI * q) * side * 0.06;
+      var ang = Math.atan2(ey - sy - Math.cos(Math.PI * q) * side * 0.19, ex - sx), len = side * 0.13 * (1 - 0.5 * q);
+      g.strokeStyle = PAL.shaft; g.lineWidth = Math.max(2, side * 0.008); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(px - Math.cos(ang) * len, py - Math.sin(ang) * len); g.lineTo(px, py); g.stroke();
+      g.strokeStyle = PAL.arrow[sh.p]; g.lineWidth = Math.max(3, side * 0.014);
+      g.beginPath(); g.moveTo(px - Math.cos(ang) * len, py - Math.sin(ang) * len); g.lineTo(px - Math.cos(ang) * len * 0.75, py - Math.sin(ang) * len * 0.75); g.stroke();
+    }
+    // the score of the last arrow, rising from where it landed
+    if (popup && now - popup.t0 >= 0 && now - popup.t0 < POP) {
+      var pp = (now - popup.t0) / POP, ph = popup.shot, pxx = tx + ph.rx * R, pyy = ty - ph.ry * R - side * (0.05 + 0.04 * pp);
+      g.globalAlpha = pp < 0.7 ? 1 : 1 - (pp - 0.7) / 0.3;
+      g.font = '800 ' + Math.round(side * 0.075) + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      var label = ph.ring === 0 ? C.t('arcMiss') : C.num(ph.score);
+      var lx = Math.max(x0 + side * 0.1, Math.min(x0 + sw - side * 0.1, pxx)), ly = Math.max(y0 + side * 0.06, pyy);
+      g.lineWidth = side * 0.014; g.strokeStyle = '#fff'; g.lineJoin = 'round'; g.strokeText(label, lx, ly);
+      g.fillStyle = PAL.ink; g.fillText(label, lx, ly); g.globalAlpha = 1;
+    } else if (popup && now - popup.t0 >= POP) popup = null;
+
+    // the sight: where the bow points. The arrow will land lower and downwind of it.
+    if (!ended && !E.done(S)) {
+      var ap = aims[E.turn(S).p], rx = X(ap.x), ry = Y(ap.y), rs = Math.max(9, side * 0.032);
+      [['rgba(255,255,255,.95)', Math.max(4, side * 0.012)], [PAL.ink, Math.max(2, side * 0.006)]].forEach(function (pair) {
+        g.strokeStyle = pair[0]; g.lineWidth = pair[1]; g.lineCap = 'round';
+        g.beginPath(); g.arc(rx, ry, rs, 0, Math.PI * 2);
+        g.moveTo(rx - rs * 1.7, ry); g.lineTo(rx - rs * 0.55, ry); g.moveTo(rx + rs * 0.55, ry); g.lineTo(rx + rs * 1.7, ry);
+        g.moveTo(rx, ry - rs * 1.7); g.lineTo(rx, ry - rs * 0.55); g.moveTo(rx, ry + rs * 0.55); g.lineTo(rx, ry + rs * 1.7); g.stroke();
+      });
+      if (drag && drag.moved) {
+        g.setLineDash([6, 6]); g.strokeStyle = PAL.ink; g.lineWidth = 2; g.beginPath(); g.moveTo(drag.sx, drag.sy); g.lineTo(drag.cx, drag.cy); g.stroke(); g.setLineDash([]);
+        g.fillStyle = PAL.ink; g.beginPath(); g.arc(drag.sx, drag.sy, 4, 0, Math.PI * 2); g.fill();
+      }
+    }
+    flag(g, x0, y0, side, windNow());
+    g.restore();
+  }
+  function rr(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  // an arrow seen from the front: the nock and three vanes
+  function stuck(g, x, y, p, side) {
+    var r = Math.max(3.2, side * 0.011);
+    g.strokeStyle = PAL.arrow[p]; g.lineWidth = Math.max(1.6, side * 0.005); g.lineCap = 'round';
+    for (var a = 0; a < 3; a++) { var an = -Math.PI / 2 + a * 2.0944; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(an) * r * 1.9, y + Math.sin(an) * r * 1.9); g.stroke(); }
+    g.fillStyle = PAL.shaft; g.beginPath(); g.arc(x, y, r * 0.75, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = Math.max(1, side * 0.003); g.beginPath(); g.arc(x, y, r * 0.75, 0, Math.PI * 2); g.stroke();
+  }
+  // the wind flag in the top corner: a pennant that streams toward where the wind goes
+  function flag(g, x0, y0, side, w) {
+    var px = x0 + side * 0.09, py = y0 + side * 0.04, ph = side * 0.16, W = E.LV[lvl].w || 1;
+    g.fillStyle = 'rgba(255,255,255,.72)'; rr(g, x0 + side * 0.015, y0 + side * 0.015, side * 0.26, side * 0.235, side * 0.02); g.fill();
+    g.strokeStyle = PAL.ink; g.lineWidth = Math.max(2, side * 0.007); g.lineCap = 'round';
+    g.beginPath(); g.moveTo(px, py); g.lineTo(px, py + ph); g.stroke();
+    var dir = w > 0 ? 1 : w < 0 ? -1 : 0, len = side * (0.03 + 0.1 * Math.abs(w) / W), fh = side * 0.05;
+    g.fillStyle = PAL.arrow[0]; g.beginPath();
+    if (dir === 0) { g.moveTo(px, py); g.lineTo(px + fh * 0.5, py + fh * 0.2); g.lineTo(px, py + fh * 1.1); }
+    else { g.moveTo(px, py); g.lineTo(px + dir * len, py + fh * 0.35 + (1 - Math.abs(w) / W) * fh * 0.3); g.lineTo(px, py + fh); }
+    g.closePath(); g.fill();
+    g.font = '800 ' + Math.round(side * 0.045) + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = PAL.ink;
+    g.fillText(w === 0 ? '0' : C.num(Math.abs(w)), px + side * 0.065, py + ph + side * 0.0);
+  }
+
+  function animating() {
+    var now = performance.now();
+    return !!((anim && anim.t1 === 0) || (popup && now < popup.t0 + POP) || (slide && now < slide.t0 + SLIDE));
+  }
+  function frame() { raf = 0; draw(); if (animating()) raf = requestAnimationFrame(frame); }
+  function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+
+  function render() {
+    top.innerHTML = '';
+    var lv = el('button', { class: 'ch-btn ch-btn--soft ch-btn--sm', type: 'button' }, [el('span', { text: C.t('arcRoundN', { n: C.num(lvl + 1) }) + '  \u2014  ' + C.t('arcDist', { n: C.num(E.LV[lvl].d) }) })]);
+    lv.addEventListener('click', C.ui.asReading(chooser));
+    top.appendChild(lv);
+    renderStatus();
+    draw();
+  }
+  function renderStatus(flying) {
+    status.innerHTML = '';
+    scoreRow.innerHTML = '';
+    var sums = E.totals(S), cur = E.done(S) ? null : E.turn(S), w = windNow();
+    var parts = [];
+    if (cur) parts.push(C.t('arcArrowN', { n: C.num(cur.k + 1), m: C.num(E.ARROWS) }));
+    if (S.players === 2 && cur) parts.push(C.t('arcTurnOf', { name: pname(cur.p) }));
+    parts.push(w === 0 ? C.t('arcCalm') : w > 0 ? C.t('arcWindRight', { n: C.num(Math.abs(w)) }) : C.t('arcWindLeft', { n: C.num(Math.abs(w)) }));
+    parts.forEach(function (t) { status.appendChild(el('span', { text: t })); });
+    sums.forEach(function (n, p) {
+      var last = null;
+      S.shots.forEach(function (h) { if (h.p === p) last = h; });
+      scoreRow.appendChild(el('div', { class: 'arc-p', 'aria-current': cur && cur.p === p ? 'true' : 'false' }, [
+        el('small', { text: S.players === 2 ? pname(p) : C.t('arcTotal') }),
+        el('b', { text: C.num(n) }),
+        el('small', { text: last ? (last.ring === 0 ? C.t('arcMiss') : '+' + C.num(last.score)) : ' ' })
+      ]));
+    });
+    loose.disabled = ended || !cur || !!flying;
+    cv.setAttribute('aria-label', C.t('arcBoard') + ' · ' + C.t('arcRoundN', { n: C.num(lvl + 1) }) + ' · ' + C.t('arcAimHint'));
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  // Dragging moves the sight the opposite way, as if pulling a string back. The sight
+  // stays where it was left, so the next arrow starts from the last aim.
+  var drag = null;
+  function setAim(x, y) {
+    if (!S || ended || E.done(S)) return;
+    var p = E.turn(S).p, H = E.viewOf(lvl);
+    aims[p] = { x: Math.max(-H, Math.min(H, x)), y: Math.max(-H, Math.min(H, y)) };
+  }
+  cv.addEventListener('pointerdown', function (e) {
+    if (!S || ended || E.done(S) || !drawn.u) return;
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (er) { /* old WebViews */ }
+    var rc = cv.getBoundingClientRect(), p = E.turn(S).p;
+    drag = { id: e.pointerId, ox: e.clientX, oy: e.clientY, ax: aims[p].x, ay: aims[p].y, p: p, moved: false, sx: e.clientX - rc.left, sy: e.clientY - rc.top, cx: 0, cy: 0 };
+    drag.cx = drag.sx; drag.cy = drag.sy;
+    cv.focus({ preventScroll: true });
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!drag || drag.id !== e.pointerId || ended || E.turn(S).p !== drag.p) return;
+    var rc = cv.getBoundingClientRect(), k = 0.5 / drawn.u;   // half a unit of aim for each pixel of the pull, for fine control
+    drag.moved = drag.moved || Math.abs(e.clientX - drag.ox) + Math.abs(e.clientY - drag.oy) > 4;
+    drag.cx = e.clientX - rc.left; drag.cy = e.clientY - rc.top;
+    // pull down to aim up, pull left to aim right
+    setAim(drag.ax + (drag.ox - e.clientX) * k, drag.ay + (e.clientY - drag.oy) * k);
+    draw();
+  });
+  function release(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    drag = null; draw();
+  }
+  cv.addEventListener('pointerup', release);
+  cv.addEventListener('pointercancel', release);
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  loose.addEventListener('click', function () { fire(); });
+
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !S) return;
+    if (C.keyIs(e, 'n')) { askNew(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'l')) { chooser(); e.preventDefault(); return; }
+    if (e.key === ' ' || e.key === 'Enter') {
+      // a focused button keeps its own space and enter
+      if (document.activeElement && document.activeElement !== cv && document.activeElement !== document.body && /^(BUTTON|A|INPUT)$/.test(document.activeElement.tagName)) return;
+      e.preventDefault(); fire(); return;
+    }
+    var d = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    if (!d || ended || E.done(S)) return;
+    if (top.contains(document.activeElement)) return;
+    e.preventDefault();
+    var st = (e.shiftKey ? 0.01 : 0.05) * E.viewOf(lvl) / 1.75, p = E.turn(S).p;
+    setAim(aims[p].x + d[0] * st, aims[p].y + d[1] * st);
+    draw();
+  });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function chooser() {
+    var open = E.unlocked(prog), grid = el('div', { class: 'arc-grid' }), m;
+    for (var i = 0; i < E.LEVELS; i++) (function (n) {
+      var b = prog.stars[n], locked = n > open;
+      // a locked round stays tappable so it can say why it is shut
+      var btn = el('button', { class: 'ch-btn ch-btn--soft arc-lv', type: 'button', 'aria-disabled': locked ? 'true' : null, style: locked ? { opacity: '0.5' } : {},
+        'aria-label': C.t('arcRoundN', { n: C.num(n + 1) }) + (b ? ' · ' + C.t('arcStarsN', { n: C.num(b) }) : '') }, [
+        el('span', { text: C.num(n + 1) }),
+        locked ? C.icon('lock', 14) : el('small', { text: '★'.repeat(b) + '☆'.repeat(3 - b) })
+      ]);
+      btn.addEventListener('click', function () {
+        if (locked) { C.ui.toast({ icon: 'lock', title: C.t('arcLocked') }); return; }
+        if (m) m.close();
+        if (n !== lvl || ended) goLevel(n);
+      });
+      grid.appendChild(btn);
+    })(i);
+    m = C.ui.modal({ title: C.t('arcRounds'), closeButton: true, body: [grid], actions: [{ label: C.t('done'), kind: 'primary' }] });
+  }
+  function options() {
+    var pick = S ? S.players : prefs.players;
+    var body = el('div', { class: 'arc-opt' }, [
+      el('h3', { text: C.t('arcPlayers') }),
+      C.ui.segmented([{ value: 1, label: C.t('arcOne') }, { value: 2, label: C.t('arcTwo') }], pick, function (v) { pick = v; }),
+      S && S.shots.length > 0 && !ended ? el('p', { class: 'ch-xs ch-dim', text: C.t('resetWarn') }) : null
+    ].filter(Boolean));
+    C.ui.modal({
+      title: C.t('settings'), closeButton: true, body: [body],
+      actions: [{ label: C.t('cancel') }, { label: C.t('start'), kind: 'primary', onClick: function () {
+        prefs = { players: pick }; ctx.store.set('prefs', prefs);
+        if (S && pick === S.players && (S.shots.length === 0 || ended)) { if (ended) fresh(lvl, pick); return; }
+        if (!S || pick !== S.players || S.shots.length > 0) fresh(lvl, pick);
+      } }]
+    });
+  }
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('arcRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('arcKbAim')), kb('Shift + ← ↑ → ↓', C.t('arcKbFine')), kb('Space / Enter', C.t('arcKbLoose')), kb('N', C.t('arcNewRound')), kb('L', C.t('arcKbRounds'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // Tutorial pictures in the range's own colours (literal, like the board).
+  function tArt(kind) {
+    var s = '<svg viewBox="0 0 200 110" width="100%"><rect x="50" y="5" width="100" height="100" rx="10" fill="#CFE3F2"/><rect x="50" y="64" width="100" height="41" fill="#8DB07A"/>';
+    var tgt = function (x, y, r) {
+      var cols = ['#F5F2EA', '#2B2B30', '#3F7DC4', '#D8453B', '#F3C233'], o = '';
+      for (var i = 0; i < 5; i++) o += '<circle cx="' + x + '" cy="' + y + '" r="' + (r * (5 - i) / 5) + '" fill="' + cols[i] + '"/>';
+      return o;
+    };
+    var sight = function (x, y) { return '<g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="' + x + '" cy="' + y + '" r="7"/><path d="M' + (x - 13) + ' ' + y + 'h6m8 0h6M' + x + ' ' + (y - 13) + 'v6m0 8v6"/></g><g fill="none" stroke="#1F2430" stroke-width="2" stroke-linecap="round"><circle cx="' + x + '" cy="' + y + '" r="7"/><path d="M' + (x - 13) + ' ' + y + 'h6m8 0h6M' + x + ' ' + (y - 13) + 'v6m0 8v6"/></g>'; };
+    if (kind === 1) s += tgt(100, 55, 36) + sight(112, 48) + '<path d="M70 92l-12 10m0 0h8m-8 0v-8" stroke="#1F2430" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>';
+    if (kind === 2) s += tgt(100, 62, 24) + sight(100, 36) + '<path d="M128 36v22m-5-5 5 5 5-5" stroke="#1F2430" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+    if (kind === 3) s += tgt(104, 62, 24) + sight(86, 62) + '<path d="M62 20v24" stroke="#1F2430" stroke-width="3" stroke-linecap="round"/><path d="M62 20l22 7-22 7z" fill="#C93B2F"/><path d="M118 30h22m-6-5 6 5-6 5" stroke="#1F2430" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('arcTutT1'), text: C.t('arcTutX1'), art: tArt(1) },
+    { title: C.t('arcTutT2'), text: C.t('arcTutX2'), art: tArt(2) },
+    { title: C.t('arcTutT3'), text: C.t('arcTutX3'), art: tArt(3) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after every arrow; a finished round is never saved, its stars live in `prog`
+  ctx.autosave(function () {
+    if (!S || ended || !S.shots.length) return { inProgress: false };
+    return { lvl: lvl, seed: S.seed, players: S.players, aims: S.shots.map(function (h) { return [h.ax, h.ay]; }), spent: elapsed() };
+  });
+  function save() { ctx.save(); }
+  C.onPause(function () { if (S && !ended) { spent = elapsed(); since = 0; ctx.save(); } });
+  C.onResume(function () { draw(); });
+  var saved = ctx.loadSave();
+  var back = saved && Number.isInteger(saved.lvl) && Number.isInteger(saved.seed) && Array.isArray(saved.aims) ? E.replay(saved.lvl, saved.seed, saved.players, saved.aims) : null;
+  if (back && !E.done(back)) load(saved.lvl, saved.seed, saved.players, saved.aims, saved.spent);
+  else fresh(E.unlocked(prog), prefs.players);
+  // the board is redrawn whenever its box changes (rotation, side rows) and once the
+  // web font has arrived and moved the layout (Bowling lesson)
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); });
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
