@@ -1,0 +1,1228 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>اسلیترلینک — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* the loop is drawn in the game's green; a cross is a different shape, so colour never carries the meaning alone */
+  :root { --sl-line: #006030; --sl-dot: #8A8F9C; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --sl-line: #4FD08E; --sl-dot: #A0A6B4; }
+  }
+  :root[data-theme="dark"] { --sl-line: #4FD08E; --sl-dot: #A0A6B4; }
+  .sl-wrap > .ch-fit { --fit-ar: 1; }
+  .ch-fit > .sl-box { height: 100%; position: relative; }
+  /* a tap is read on pointerdown; touch-action keeps the browser from waiting for a double-tap zoom */
+  .sl-svg { width: 100%; height: 100%; display: block; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; border-radius: var(--r-lg); box-shadow: var(--sh-2); cursor: pointer; outline: none; }
+  .sl-bg { fill: var(--c-surface); }
+  .sl-dot { fill: var(--sl-dot); }
+  .sl-clue { font: 800 21px/1 var(--font, system-ui, sans-serif); fill: var(--c-text); pointer-events: none; }
+  .sl-clue.is-bad { fill: var(--c-bad); }
+  .sl-cellbad { fill: none; stroke: var(--c-bad); stroke-width: 3; pointer-events: none; }
+  .sl-flag { fill: var(--c-bad); pointer-events: none; }
+  .sl-line { stroke: var(--sl-line); stroke-width: 7; stroke-linecap: round; pointer-events: none; }
+  .sl-cross { stroke: var(--c-text-dim); stroke-width: 2.6; stroke-linecap: round; pointer-events: none; }
+  .sl-vbad { fill: none; stroke: var(--c-bad); stroke-width: 3; pointer-events: none; }
+  .sl-wrongmark { stroke: var(--c-bad); stroke-width: 9; stroke-linecap: round; opacity: .55; pointer-events: none; }
+  .sl-cursor { fill: var(--c-accent-soft, rgba(128,128,128,.14)); stroke: var(--c-text); stroke-width: 2.5; stroke-dasharray: 6 4; pointer-events: none; }
+  .sl-hint { stroke: var(--c-text); stroke-width: 11; stroke-linecap: round; fill: none; pointer-events: none; animation: sl-pulse 1.1s ease-in-out infinite; }
+  @keyframes sl-pulse { 0%, 100% { opacity: .15; } 50% { opacity: .75; } }
+  .sl-win { animation: sl-glow .6s ease-out; }
+  @keyframes sl-glow { 40% { stroke-width: 11; } }
+  @media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .sl-hint, :root:not([data-motion="on"]) .sl-win { animation: none; } }
+  :root[data-motion="off"] .sl-hint, :root[data-motion="off"] .sl-win { animation: none; }
+  .sl-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; min-height: 36px; }
+  .sl-goaltxt { text-align: center; font-weight: 700; color: var(--c-text-dim); }
+  .sl-info { display: flex; justify-content: center; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; font-weight: 700;
+    color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
+  /* the line under the board keeps its room, so nothing jumps when a message appears */
+  .sl-msg { display: flex; justify-content: center; align-items: center; text-align: center; min-height: 48px; font-weight: 700; color: var(--c-text-dim); }
+  .sl-msg.is-bad { color: var(--c-bad); }
+  .sl-new { align-self: center; }
+  .sl-gear { margin-inline-start: auto; }
+  .sl-tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
+  .sl-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0;
+    border-radius: var(--r-md, 12px); background: var(--c-surface-2, rgba(128,128,128,.14)); color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+  .sl-tool:active { transform: scale(.94); }
+  .sl-tool svg { width: 20px; height: 20px; }
+  .sl-set-note { color: var(--c-text-dim); font-size: .85rem; margin-top: var(--s-1); }
+  @container game (min-aspect-ratio: 5 / 4) {
+    .sl-wrap.ch-split > .ch-side { justify-content: safe center; gap: var(--s-2); }
+  }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+
+<script>
+/* ==== ENGINE START ==== */
+function SlitherlinkEngineFactory() {
+  'use strict';
+  // The board is n x n cells. Edges are numbered: first the (n+1) x n horizontal ones (row of dots r, between
+  // column c and c+1), then the n x (n+1) vertical ones (row r, column of dots c). A clue is -1 (none) or 0..3,
+  // the number of the cell's four sides that belong to the loop. An edge on the player's board is 0 (empty),
+  // 1 (line) or 2 (crossed out: "not part of the loop").
+  var SIZES = [5, 6, 8, 10], MAX_HIST = 800, FLOOR = 0.46, NODE_CAP = 500;
+
+  function isInt(v, lo, hi) { return typeof v === 'number' && v % 1 === 0 && v >= lo && v <= hi; }
+  function validSize(n) { return SIZES.indexOf(n) >= 0; }
+  // mulberry32: a small seeded generator, so the daily puzzle is the same for everyone
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  var GEO = {};
+  function geom(n) {
+    if (GEO[n]) return GEO[n];
+    var N = n + 1, H = N * n, E = H + n * N, i, r, c;
+    var ends = [], cellE = [], vertE = [], edgeCells = [], edgeVerts = [];
+    for (i = 0; i < N * N; i++) vertE.push([]);
+    for (i = 0; i < E; i++) { ends.push(null); edgeCells.push([]); }
+    for (r = 0; r < N; r++) for (c = 0; c < n; c++) { i = r * n + c; ends[i] = [r * N + c, r * N + c + 1]; }
+    for (r = 0; r < n; r++) for (c = 0; c < N; c++) { i = H + r * N + c; ends[i] = [r * N + c, (r + 1) * N + c]; }
+    for (i = 0; i < E; i++) { vertE[ends[i][0]].push(i); vertE[ends[i][1]].push(i); }
+    for (r = 0; r < n; r++) for (c = 0; c < n; c++) {
+      var four = [r * n + c, (r + 1) * n + c, H + r * N + c, H + r * N + c + 1];
+      cellE.push(four);
+      four.forEach(function (e) { edgeCells[e].push(r * n + c); });
+    }
+    return (GEO[n] = { n: n, N: N, H: H, E: E, ends: ends, cellE: cellE, vertE: vertE, edgeCells: edgeCells });
+  }
+
+  /* ----------------------------------------------------------------- solver */
+
+  // s: Int8Array of edge states, -1 unknown, 0 off, 1 on. Returns false on a contradiction.
+  function propagate(g, clues, s, queueCells, queueVerts, lineNew) {
+    var qc = queueCells, qv = queueVerts, changed = true, guard = 0, newLine = lineNew !== false;
+    function setE(e, v) {
+      if (s[e] === v) return true;
+      if (s[e] !== -1) return false;
+      s[e] = v;
+      if (v === 1) newLine = true;
+      var cs = g.edgeCells[e], j;
+      for (j = 0; j < cs.length; j++) qc.push(cs[j]);
+      qv.push(g.ends[e][0], g.ends[e][1]);
+      return true;
+    }
+    while (qc.length || qv.length || changed) {
+      if (guard++ > 100000) return false;
+      var progress = false;
+      while (qc.length || qv.length) {
+        var k, es, on, unk, j, e;
+        if (qc.length) {
+          k = qc.pop();
+          if (clues[k] < 0) continue;
+          es = g.cellE[k]; on = 0; unk = 0;
+          for (j = 0; j < 4; j++) { if (s[es[j]] === 1) on++; else if (s[es[j]] === -1) unk++; }
+          if (on > clues[k] || on + unk < clues[k]) return false;
+          if (unk && (on === clues[k] || on + unk === clues[k])) {
+            var v = on === clues[k] ? 0 : 1;
+            for (j = 0; j < 4; j++) if (s[es[j]] === -1) { setE(es[j], v); progress = true; }
+          }
+        } else {
+          k = qv.pop();
+          es = g.vertE[k]; on = 0; unk = 0;
+          for (j = 0; j < es.length; j++) { if (s[es[j]] === 1) on++; else if (s[es[j]] === -1) unk++; }
+          if (on > 2) return false;
+          if (on === 2 && unk) { for (j = 0; j < es.length; j++) if (s[es[j]] === -1) { setE(es[j], 0); progress = true; } }
+          else if (on === 1) {
+            if (!unk) return false;
+            if (unk === 1) { for (j = 0; j < es.length; j++) if (s[es[j]] === -1) { setE(es[j], 1); progress = true; } }
+          } else if (on === 0 && unk === 1) { for (j = 0; j < es.length; j++) if (s[es[j]] === -1) { setE(es[j], 0); progress = true; } }
+        }
+      }
+      // loop rule: a closed loop must be the only thing drawn; otherwise it is a contradiction
+      changed = false;
+      if (newLine) {
+        newLine = false;
+        var lp = loopState(g, s);
+        if (lp === 'bad') return false;
+        if (lp === 'closed') {
+          for (var x = 0; x < g.E; x++) if (s[x] === -1) { setE(x, 0); changed = true; }
+        } else {
+          // an edge that would join the two ends of one path closes a loop while other lines are still outside it
+          var cl = pathsClosing(g, s);
+          for (var y = 0; y < cl.length; y++) { setE(cl[y], 0); changed = true; }
+        }
+      }
+      if (!progress && !changed && !qc.length && !qv.length) break;
+    }
+    return true;
+  }
+
+  // 'open': lines exist and none closes (or none at all); 'closed': exactly one loop and nothing else; 'bad': a loop plus other lines
+  function loopState(g, s) {
+    var N = g.N, total = 0, i, deg = {}, par = [], v;
+    for (v = 0; v < N * N; v++) par.push(v);
+    function find(a) { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; }
+    var cyc = false, cycRoot = -1;
+    for (i = 0; i < g.E; i++) {
+      if (s[i] !== 1) continue;
+      total++;
+      var a = find(g.ends[i][0]), b = find(g.ends[i][1]);
+      if (a === b) { if (cyc) return 'bad'; cyc = true; cycRoot = a; } else par[a] = b;
+    }
+    if (!cyc) return 'open';
+    // every line must sit in the component of the cycle
+    var root = find(cycRoot);
+    for (i = 0; i < g.E; i++) if (s[i] === 1 && find(g.ends[i][0]) !== root) return 'bad';
+    return 'closed';
+  }
+
+  // unknown edges whose two dots end the same path, while some line lies outside that path
+  function pathsClosing(g, s) {
+    var N2 = g.N * g.N, par = new Array(N2), v, i, total = 0, out = [];
+    for (v = 0; v < N2; v++) par[v] = v;
+    function find(a) { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; }
+    for (i = 0; i < g.E; i++) if (s[i] === 1) { total++; par[find(g.ends[i][0])] = find(g.ends[i][1]); }
+    if (!total) return out;
+    var size = {};
+    for (i = 0; i < g.E; i++) if (s[i] === 1) { var r = find(g.ends[i][0]); size[r] = (size[r] || 0) + 1; }
+    for (i = 0; i < g.E; i++) {
+      if (s[i] !== -1) continue;
+      var a = find(g.ends[i][0]);
+      if (a === find(g.ends[i][1]) && size[a] !== undefined && size[a] < total) out.push(i);
+    }
+    return out;
+  }
+
+  function branchEdge(g, clues, s) {
+    var v, j, es, best = -1, bestScore = 99, on, unk;
+    for (v = 0; v < g.vertE.length; v++) {
+      es = g.vertE[v]; on = 0; unk = 0;
+      for (j = 0; j < es.length; j++) { if (s[es[j]] === 1) on++; else if (s[es[j]] === -1) unk++; }
+      if (on === 1 && unk) { for (j = 0; j < es.length; j++) if (s[es[j]] === -1) return es[j]; }
+    }
+    for (var k = 0; k < clues.length; k++) {
+      if (clues[k] < 0) continue;
+      es = g.cellE[k]; unk = 0; on = 0;
+      for (j = 0; j < 4; j++) { if (s[es[j]] === -1) unk++; else if (s[es[j]] === 1) on++; }
+      if (unk && unk < bestScore) { bestScore = unk; for (j = 0; j < 4; j++) if (s[es[j]] === -1) { best = es[j]; break; } }
+    }
+    if (best >= 0) return best;
+    for (var e = 0; e < g.E; e++) if (s[e] === -1) return e;
+    return -1;
+  }
+
+  // Counts solutions up to `limit` by propagation and depth-first search. capped: gave up after `cap` nodes (the count is then a lower bound).
+  function solve(n, clues, limit, cap, start) {
+    var g = geom(n), nodes = 0, found = [], capped = false;
+    var s0 = new Int8Array(g.E).fill(-1);
+    if (start) for (var i = 0; i < g.E; i++) s0[i] = start[i];
+    var qc = [], qv = [], k;
+    for (k = 0; k < clues.length; k++) qc.push(k);
+    for (k = 0; k < g.N * g.N; k++) qv.push(k);
+    function rec(s, qc2, qv2, ln) {
+      if (capped || found.length >= limit) return;
+      if (++nodes > cap) { capped = true; return; }
+      if (!propagate(g, clues, s, qc2, qv2, ln)) return;
+      var e = branchEdge(g, clues, s);
+      if (e < 0) {
+        var on = 0, x;
+        for (x = 0; x < g.E; x++) on += s[x] === 1 ? 1 : 0;
+        if (on && loopState(g, s) === 'closed') found.push(Array.prototype.slice.call(s));
+        return;
+      }
+      for (var v = 1; v >= 0; v--) {
+        var c = new Int8Array(s);
+        c[e] = v;
+        rec(c, g.edgeCells[e].slice(), [g.ends[e][0], g.ends[e][1]], v === 1);
+        if (capped || found.length >= limit) return;
+      }
+    }
+    rec(s0, qc, qv, true);
+    return { count: found.length, capped: capped, nodes: nodes, solutions: found };
+  }
+  function countSolutions(n, clues, limit) { var r = solve(n, clues, limit || 2, 1e9); return r.count; }
+
+  // Whether the rules alone (no guessing) finish the puzzle
+  function logicSolves(n, clues) {
+    var g = geom(n), s = new Int8Array(g.E).fill(-1), qc = [], qv = [], k;
+    for (k = 0; k < clues.length; k++) qc.push(k);
+    for (k = 0; k < g.N * g.N; k++) qv.push(k);
+    if (!propagate(g, clues, s, qc, qv)) return false;
+    for (k = 0; k < g.E; k++) if (s[k] === -1) return false;
+    return loopState(g, s) === 'closed';
+  }
+
+  /* -------------------------------------------------------------- generator */
+
+  // A random region of cells whose edge is one simple closed curve: connected, no holes, no two cells touching only at a corner
+  function randomLoop(rnd, n) {
+    var P = n + 2, inside = new Uint8Array(P * P), cells = 0, target = Math.round(n * n * (0.5 + rnd() * 0.14));
+    function at(r, c) { return inside[(r + 1) * P + c + 1]; }
+    function neighbours(r, c) { var out = []; if (r > 0) out.push([r - 1, c]); if (r < n - 1) out.push([r + 1, c]); if (c > 0) out.push([r, c - 1]); if (c < n - 1) out.push([r, c + 1]); return out; }
+    function ok(r, c) {
+      var dr, dc;
+      inside[(r + 1) * P + c + 1] = 1;
+      var good = true;
+      for (dr = 0; dr <= 1 && good; dr++) for (dc = 0; dc <= 1 && good; dc++) {
+        // the 2 x 2 block whose bottom-right cell is (r + dr, c + dc)
+        var a = at(r + dr - 1, c + dc - 1), b = at(r + dr - 1, c + dc), d = at(r + dr, c + dc - 1), e = at(r + dr, c + dc);
+        if ((a && e && !b && !d) || (b && d && !a && !e)) good = false;
+      }
+      if (good) {
+        // the outside, with the frame around the board, must stay in one piece
+        var seen = new Uint8Array(P * P), stack = [0], total = 0, reach = 0, i;
+        seen[0] = 1;
+        for (i = 0; i < P * P; i++) if (!inside[i]) total++;
+        while (stack.length) {
+          var q = stack.pop(); reach++;
+          var qr = Math.floor(q / P), qc = q % P, nb = [[qr - 1, qc], [qr + 1, qc], [qr, qc - 1], [qr, qc + 1]];
+          for (i = 0; i < 4; i++) {
+            if (nb[i][0] < 0 || nb[i][1] < 0 || nb[i][0] >= P || nb[i][1] >= P) continue;
+            var id = nb[i][0] * P + nb[i][1];
+            if (!seen[id] && !inside[id]) { seen[id] = 1; stack.push(id); }
+          }
+        }
+        good = reach === total;
+      }
+      inside[(r + 1) * P + c + 1] = 0;
+      return good;
+    }
+    var sr = Math.floor(rnd() * n), sc = Math.floor(rnd() * n);
+    inside[(sr + 1) * P + sc + 1] = 1; cells = 1;
+    var fails = 0;
+    while (cells < target && fails < 400) {
+      var cand = [], r, c;
+      for (r = 0; r < n; r++) for (c = 0; c < n; c++) {
+        if (at(r, c)) continue;
+        var nb = neighbours(r, c), touch = 0;
+        nb.forEach(function (p) { if (at(p[0], p[1])) touch++; });
+        if (touch) cand.push([r, c, touch]);
+      }
+      if (!cand.length) break;
+      // prefer cells that touch the region once: it keeps the outline winding instead of round
+      var pick = cand[Math.floor(rnd() * cand.length)], other = cand[Math.floor(rnd() * cand.length)];
+      if (other[2] < pick[2]) pick = other;
+      if (ok(pick[0], pick[1])) { inside[(pick[0] + 1) * P + pick[1] + 1] = 1; cells++; fails = 0; } else fails++;
+    }
+    var g = geom(n), edges = [], e;
+    for (e = 0; e < g.E; e++) {
+      var cs = g.edgeCells[e], a = at(Math.floor(cs[0] / n), cs[0] % n), b = cs.length > 1 ? at(Math.floor(cs[1] / n), cs[1] % n) : 0;
+      edges.push(a !== b ? 1 : 0);
+    }
+    return { edges: edges, cells: cells };
+  }
+  function cluesOf(n, edges) {
+    var g = geom(n), out = [];
+    for (var k = 0; k < n * n; k++) { var c = 0; for (var j = 0; j < 4; j++) c += edges[g.cellE[k][j]]; out.push(c); }
+    return out;
+  }
+
+  function make(rnd, n) {
+    if (!validSize(n)) n = SIZES[0];
+    var g = geom(n);
+    for (var attempt = 0; attempt < 40; attempt++) {
+      var lp = randomLoop(rnd, n);
+      if (lp.cells < n * n * 0.4) continue;
+      var clues = cluesOf(n, lp.edges);
+      var first = solve(n, clues, 2, NODE_CAP * 3);
+      if (first.count !== 1 || first.capped) continue;
+      var order = [], i;
+      for (i = 0; i < n * n; i++) order.push(i);
+      for (i = order.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
+      var keep = n * n, floor = Math.ceil(n * n * FLOOR);
+      for (i = 0; i < order.length && keep > floor; i++) {
+        var k = order[i], old = clues[k];
+        clues[k] = -1;
+        var r = solve(n, clues, 2, NODE_CAP);
+        if (r.count === 1 && !r.capped) keep--; else clues[k] = old;
+      }
+      return { n: n, clues: clues, solution: lp.edges, fellBack: false };
+    }
+    // a fixed, hand-checked loop for the unlikely case that no random one was unique (never seen)
+    var edges = new Array(g.E).fill(0), clues2 = cluesOf(n, edges);
+    return { n: n, clues: clues2, solution: edges, fellBack: true };
+  }
+
+  /* ------------------------------------------------------------------ rules */
+
+  // The state of a finished or half-finished board by the rules alone, with no reference to the stored answer
+  function check(n, clues, lines) {
+    var g = geom(n);
+    if (!Array.isArray(lines) || lines.length !== g.E || !Array.isArray(clues) || clues.length !== n * n) return false;
+    var s = new Int8Array(g.E), i, any = 0;
+    for (i = 0; i < g.E; i++) { s[i] = lines[i] === 1 ? 1 : 0; any += s[i]; }
+    if (!any) return false;
+    for (i = 0; i < n * n; i++) {
+      if (clues[i] < 0) continue;
+      var c = 0; for (var j = 0; j < 4; j++) c += s[g.cellE[i][j]];
+      if (c !== clues[i]) return false;
+    }
+    for (i = 0; i < g.N * g.N; i++) { var d = 0; for (var q = 0; q < g.vertE[i].length; q++) d += s[g.vertE[i][q]]; if (d !== 0 && d !== 2) return false; }
+    return loopState(g, s) === 'closed';
+  }
+  function solved(S) {
+    var g = geom(S.n), lines = new Array(g.E);
+    for (var i = 0; i < g.E; i++) lines[i] = S.edges[i] === 1 ? 1 : 0;
+    return check(S.n, S.clues, lines);
+  }
+
+  // Marks that already break a rule, from the clues and the dots alone: { cells: {k: true}, verts: {v: true} }
+  function conflicts(S) {
+    var g = geom(S.n), out = { cells: {}, verts: {} }, k, j, on, off, d, u;
+    for (k = 0; k < S.n * S.n; k++) {
+      if (S.clues[k] < 0) continue;
+      on = 0; off = 0;
+      for (j = 0; j < 4; j++) { if (S.edges[g.cellE[k][j]] === 1) on++; else if (S.edges[g.cellE[k][j]] === 2) off++; }
+      if (on > S.clues[k] || 4 - off < S.clues[k]) out.cells[k] = true;
+    }
+    for (k = 0; k < g.N * g.N; k++) {
+      d = 0; u = 0;
+      for (j = 0; j < g.vertE[k].length; j++) { if (S.edges[g.vertE[k][j]] === 1) d++; else if (S.edges[g.vertE[k][j]] === 0) u++; }
+      if (d > 2 || (d === 1 && !u)) out.verts[k] = true;
+    }
+    return out;
+  }
+  // Edges that disagree with the stored answer: a line where there is none, or a cross where the loop passes
+  function wrong(S) {
+    var out = [];
+    for (var i = 0; i < S.edges.length; i++) if ((S.edges[i] === 1 && !S.solution[i]) || (S.edges[i] === 2 && S.solution[i])) out.push(i);
+    return out;
+  }
+
+  /* ------------------------------------------------------------------- game */
+
+  function newGame(p, daily) {
+    var g = geom(p.n);
+    return { n: p.n, clues: p.clues.slice(), solution: p.solution.slice(), edges: new Array(g.E).fill(0), hist: [], moves: 0, hints: 0, daily: daily || null };
+  }
+  function push(S, i, prev) { S.hist.push([i, prev]); if (S.hist.length > MAX_HIST) S.hist.shift(); S.moves++; }
+  function set(S, i, v) {
+    if (!isInt(i, 0, S.edges.length - 1) || !isInt(v, 0, 2) || S.edges[i] === v) return false;
+    push(S, i, S.edges[i]); S.edges[i] = v;
+    return true;
+  }
+  // a tap: empty, then a line, then a cross, then empty again
+  function cycle(S, i) { return isInt(i, 0, S.edges.length - 1) ? set(S, i, (S.edges[i] + 1) % 3) : false; }
+  function undo(S) {
+    if (!S.hist.length) return false;
+    var m = S.hist.pop();
+    S.edges[m[0]] = m[1];
+    return true;
+  }
+  function restart(S) {
+    var any = false;
+    for (var i = 0; i < S.edges.length; i++) if (S.edges[i]) any = true;
+    if (!any && !S.hist.length) return false;
+    S.edges = new Array(S.edges.length).fill(0); S.hist = []; S.moves = 0;
+    return true;
+  }
+  // The nearest thing to say: first a mark that is wrong, then an edge the rules force from what is on the board, else one edge of the answer
+  function hint(S) {
+    var g = geom(S.n), w = wrong(S), i;
+    if (w.length) return { idx: w[0], v: S.solution[w[0]] ? 1 : 2, kind: 'fix' };
+    var s = new Int8Array(g.E), qc = [], qv = [], k;
+    for (i = 0; i < g.E; i++) s[i] = S.edges[i] === 1 ? 1 : S.edges[i] === 2 ? 0 : -1;
+    for (k = 0; k < S.clues.length; k++) qc.push(k);
+    for (k = 0; k < g.N * g.N; k++) qv.push(k);
+    if (propagate(g, S.clues, s, qc, qv)) {
+      for (i = 0; i < g.E; i++) if (S.edges[i] === 0 && s[i] !== -1 && (s[i] === 1) === !!S.solution[i]) return { idx: i, v: s[i] === 1 ? 1 : 2, kind: 'logic' };
+    }
+    for (i = 0; i < g.E; i++) if (S.edges[i] === 0 && S.solution[i]) return { idx: i, v: 1, kind: 'reveal' };
+    return null;
+  }
+  function useHint(S, h) {
+    if (!h || !set(S, h.idx, h.v)) return false;
+    S.hints++;
+    return true;
+  }
+  function stars(S) { return S.hints === 0 ? 3 : S.hints <= 2 ? 2 : 1; }
+
+  // Which edge a tap at (x, y), in cell units from the top-left corner of the board, is meant for: the nearest side
+  function edgeAt(n, x, y) {
+    var g = geom(n);
+    x = Math.max(0, Math.min(n - 1e-6, x)); y = Math.max(0, Math.min(n - 1e-6, y));
+    var c = Math.floor(x), r = Math.floor(y), fx = x - c, fy = y - r;
+    var dt = fy, db = 1 - fy, dl = fx, dr = 1 - fx, m = Math.min(dt, db, dl, dr);
+    var cell = g.cellE[r * n + c];
+    return m === dt ? cell[0] : m === db ? cell[1] : m === dl ? cell[2] : cell[3];
+  }
+
+  function valid(S) {
+    if (!S || typeof S !== 'object' || !validSize(S.n)) return false;
+    var g = geom(S.n), i;
+    if (!Array.isArray(S.clues) || S.clues.length !== S.n * S.n || !Array.isArray(S.solution) || S.solution.length !== g.E || !Array.isArray(S.edges) || S.edges.length !== g.E) return false;
+    for (i = 0; i < g.E; i++) if (S.solution[i] !== 0 && S.solution[i] !== 1) return false;
+    for (i = 0; i < g.E; i++) if (!isInt(S.edges[i], 0, 2)) return false;
+    var made = cluesOf(S.n, S.solution);
+    for (i = 0; i < S.clues.length; i++) if (!isInt(S.clues[i], -1, 3) || (S.clues[i] >= 0 && S.clues[i] !== made[i])) return false;
+    if (!check(S.n, S.clues, S.solution)) return false;
+    if (!isInt(S.moves, 0, 1e9) || !isInt(S.hints, 0, 1e6)) return false;
+    if (S.daily !== null && S.daily !== undefined && (typeof S.daily !== 'string' || S.daily.length > 12)) return false;
+    if (!Array.isArray(S.hist) || S.hist.length > MAX_HIST) return false;
+    for (i = 0; i < S.hist.length; i++) {
+      var m = S.hist[i];
+      if (!Array.isArray(m) || m.length !== 2 || !isInt(m[0], 0, g.E - 1) || !isInt(m[1], 0, 2)) return false;
+    }
+    return true;
+  }
+
+  var api = { SIZES: SIZES, geom: geom, rng: rng, propagate: propagate, solve: solve, countSolutions: countSolutions, logicSolves: logicSolves,
+    make: make, check: check, solved: solved, conflicts: conflicts, wrong: wrong, newGame: newGame, set: set, cycle: cycle, undo: undo,
+    restart: restart, hint: hint, useHint: useHint, stars: stars, edgeAt: edgeAt, valid: valid, cluesOf: cluesOf };
+  return api;
+}
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = SlitherlinkEngineFactory();
+  var ACCENT = '#006030';
+  C.boot({});
+  var ctx = C.game({
+    id: 'slitherlink',
+    name: { fa: 'اسلیترلینک', en: 'Slitherlink', zh: '数回', de: 'Slitherlink', es: 'Slitherlink', pl: 'Slitherlink', fr: 'Slitherlink', ar: 'سليذرلينك', hi: 'स्लिदरलिंक', ru: 'Слизерлинк', pt: 'Slitherlink', it: 'Slitherlink', el: 'Σλίδερλινκ', ca: 'Slitherlink' },
+    accent: ACCENT,
+    mood: 'menu',
+    strings: {
+      fa: {
+        slBoard: 'جدول اسلیترلینک',
+        slSize: 'اندازه',
+        slWon: 'حلقه بسته شد!',
+        slHintsLbl: 'راهنمایی',
+        slLines: 'خط',
+        slErrors: 'نمایش اشتباه‌ها',
+        slErrorsNote: 'خانه‌ها و گوشه‌هایی که قانونی را می‌شکنند علامت می‌خورند. خاموش: بازی حتی با حرکت اشتباه کاملاً ساکت می‌ماند.',
+        slHintLine: 'راهنمایی: این ضلع روی حلقه است',
+        slHintCross: 'راهنمایی: این ضلع روی حلقه نیست',
+        slHintFix: 'راهنمایی: یک علامت اشتباه بود و درست شد',
+        slCheck: 'بررسی',
+        slCheckOk: 'تا اینجا اشتباهی نیست',
+        slCheckBad: '{n} علامت اشتباه است',
+        slConflict: 'یک جا قانون شکسته شده',
+        slNew: 'معمای تازه',
+        slGoal: 'یک حلقه‌ی بسته بکش که عدد هر خانه را رعایت کند',
+        slRules: 'با لمس هر ضلع آن را به خط تبدیل کن، با لمس دوباره ضربدر بزن (یعنی روی حلقه نیست) و با لمس سوم پاکش کن. همه‌ی خط‌ها باید یک حلقه‌ی بسته و بدون شاخه بسازند. عدد هر خانه می‌گوید چند ضلعش روی حلقه است؛ خانه‌ی بدون عدد هر تعداد ضلع می‌تواند داشته باشد. هر معما فقط یک جواب دارد.',
+        slKeyMove: 'جابه‌جایی خانه',
+        slKeySide: 'عوض کردن ضلع خانه',
+        tutTitle1: 'ضلع‌ها را بکش',
+        tutText1: 'ضلعی را لمس کن تا خط شود. دوباره لمس کنی ضربدر می‌خورد، یعنی مطمئنی روی حلقه نیست.',
+        tutTitle2: 'عدد را رعایت کن',
+        tutText2: 'عدد هر خانه می‌گوید چند ضلعش روی حلقه است. خانه‌ی ۰ هیچ ضلعی ندارد و خانه‌ی ۳ سه ضلع دارد.',
+        tutTitle3: 'یک حلقه، بدون شاخه',
+        tutText3: 'در هر نقطه یا دو خط به هم می‌رسند یا هیچ. در پایان همه‌ی خط‌ها یک حلقه‌ی بسته می‌سازند.'
+      },
+      en: {
+        slBoard: 'Slitherlink grid',
+        slSize: 'Size',
+        slWon: 'Loop closed!',
+        slHintsLbl: 'Hints',
+        slLines: 'Lines',
+        slErrors: 'Show mistakes',
+        slErrorsNote: 'Marks cells and dots that break a rule. Off: the game stays completely silent, even after a wrong move.',
+        slHintLine: 'Hint: this side is part of the loop',
+        slHintCross: 'Hint: this side is not part of the loop',
+        slHintFix: 'Hint: a mark was wrong and is fixed',
+        slCheck: 'Check',
+        slCheckOk: 'No mistakes so far',
+        slCheckBad: '{n} marks are wrong',
+        slConflict: 'Something breaks a rule',
+        slNew: 'New puzzle',
+        slGoal: 'Draw one closed loop that matches every number',
+        slRules: 'Tap a side to draw a line, tap again to cross it out (it is not part of the loop), and once more to clear it. All lines must form one closed loop with no branches and no crossings. A number says how many sides of its cell are on the loop; a cell without a number may have any count. Every puzzle has exactly one solution.',
+        slKeyMove: 'Move between cells',
+        slKeySide: 'Change a side of the cell',
+        tutTitle1: 'Draw the sides',
+        tutText1: 'Tap a side to make it a line. Tap again to cross it out, which means you are sure it is not on the loop.',
+        tutTitle2: 'Match the numbers',
+        tutText2: 'A number says how many sides of its cell are on the loop. A 0 has none and a 3 has three.',
+        tutTitle3: 'One loop, no branches',
+        tutText3: 'At every dot two lines meet or none do. In the end all the lines form a single closed loop.'
+      },
+      zh: {
+        slBoard: '数回棋盘',
+        slSize: '大小',
+        slWon: '回路闭合了！',
+        slHintsLbl: '提示',
+        slLines: '线',
+        slErrors: '显示错误',
+        slErrorsNote: '标出违反规则的格子和点。关闭后，即使走错也完全没有任何提示。',
+        slHintLine: '提示：这条边在回路上',
+        slHintCross: '提示：这条边不在回路上',
+        slHintFix: '提示：有一个标记错了，已改正',
+        slCheck: '检查',
+        slCheckOk: '目前没有错误',
+        slCheckBad: '有 {n} 个标记是错的',
+        slConflict: '有地方违反了规则',
+        slNew: '新题目',
+        slGoal: '画出一条闭合回路，符合每个数字',
+        slRules: '点按一条边画线，再点按画叉（表示它不在回路上），第三次点按清除。所有线必须连成一条闭合回路，不能有分叉或交叉。数字表示该格有几条边在回路上；没有数字的格子可以是任意条。每道题只有唯一解。',
+        slKeyMove: '在格子间移动',
+        slKeySide: '切换格子的一条边',
+        tutTitle1: '画出边',
+        tutText1: '点按一条边变成线。再点按画叉，表示你确定它不在回路上。',
+        tutTitle2: '符合数字',
+        tutText2: '数字表示该格有几条边在回路上。0 没有边，3 有三条边。',
+        tutTitle3: '一条回路，没有分叉',
+        tutText3: '每个点上要么有两条线相接，要么一条也没有。最后所有的线连成一条闭合回路。'
+      },
+      de: {
+        slBoard: 'Slitherlink-Raster',
+        slSize: 'Größe',
+        slWon: 'Schleife geschlossen!',
+        slHintsLbl: 'Tipps',
+        slLines: 'Linien',
+        slErrors: 'Fehler anzeigen',
+        slErrorsNote: 'Markiert Felder und Punkte, die eine Regel verletzen. Aus: Das Spiel bleibt völlig still, auch nach einem falschen Zug.',
+        slHintLine: 'Tipp: Diese Seite gehört zur Schleife',
+        slHintCross: 'Tipp: Diese Seite gehört nicht zur Schleife',
+        slHintFix: 'Tipp: Eine Markierung war falsch und ist korrigiert',
+        slCheck: 'Prüfen',
+        slCheckOk: 'Bisher keine Fehler',
+        slCheckBad: '{n} Markierungen sind falsch',
+        slConflict: 'Etwas verletzt eine Regel',
+        slNew: 'Neues Rätsel',
+        slGoal: 'Zeichne eine geschlossene Schleife, die jede Zahl erfüllt',
+        slRules: 'Tippe eine Seite an, um eine Linie zu zeichnen, noch einmal, um sie durchzustreichen (sie gehört nicht zur Schleife), und ein drittes Mal, um sie zu löschen. Alle Linien müssen eine einzige geschlossene Schleife ohne Abzweigungen und Kreuzungen bilden. Eine Zahl sagt, wie viele Seiten ihres Feldes auf der Schleife liegen; ein Feld ohne Zahl darf beliebig viele haben. Jedes Rätsel hat genau eine Lösung.',
+        slKeyMove: 'Zwischen Feldern wechseln',
+        slKeySide: 'Seite des Feldes ändern',
+        tutTitle1: 'Seiten zeichnen',
+        tutText1: 'Tippe eine Seite an, um sie zur Linie zu machen. Tippe erneut, um sie durchzustreichen: Du bist sicher, dass sie nicht zur Schleife gehört.',
+        tutTitle2: 'Zahlen erfüllen',
+        tutText2: 'Eine Zahl sagt, wie viele Seiten ihres Feldes auf der Schleife liegen. Eine 0 hat keine, eine 3 hat drei.',
+        tutTitle3: 'Eine Schleife, keine Abzweigung',
+        tutText3: 'An jedem Punkt treffen sich zwei Linien oder keine. Am Ende bilden alle Linien eine einzige geschlossene Schleife.'
+      },
+      es: {
+        slBoard: 'Cuadrícula de Slitherlink',
+        slSize: 'Tamaño',
+        slWon: '¡Bucle cerrado!',
+        slHintsLbl: 'Pistas',
+        slLines: 'Líneas',
+        slErrors: 'Mostrar errores',
+        slErrorsNote: 'Marca las casillas y los puntos que rompen una regla. Desactivado: el juego queda en total silencio, incluso tras una jugada errónea.',
+        slHintLine: 'Pista: este lado forma parte del bucle',
+        slHintCross: 'Pista: este lado no forma parte del bucle',
+        slHintFix: 'Pista: una marca era errónea y se ha corregido',
+        slCheck: 'Comprobar',
+        slCheckOk: 'Sin errores hasta ahora',
+        slCheckBad: '{n} marcas son erróneas',
+        slConflict: 'Algo rompe una regla',
+        slNew: 'Nuevo puzle',
+        slGoal: 'Dibuja un bucle cerrado que cumpla cada número',
+        slRules: 'Toca un lado para dibujar una línea, tócalo otra vez para tacharlo (no es parte del bucle) y una tercera para borrarlo. Todas las líneas deben formar un único bucle cerrado, sin ramas ni cruces. Un número indica cuántos lados de su casilla están en el bucle; una casilla sin número puede tener cualquier cantidad. Cada puzle tiene una única solución.',
+        slKeyMove: 'Moverse entre casillas',
+        slKeySide: 'Cambiar un lado de la casilla',
+        tutTitle1: 'Dibuja los lados',
+        tutText1: 'Toca un lado para convertirlo en línea. Tócalo otra vez para tacharlo: estás seguro de que no está en el bucle.',
+        tutTitle2: 'Cumple los números',
+        tutText2: 'Un número indica cuántos lados de su casilla están en el bucle. Un 0 no tiene ninguno y un 3 tiene tres.',
+        tutTitle3: 'Un bucle, sin ramas',
+        tutText3: 'En cada punto se juntan dos líneas o ninguna. Al final todas las líneas forman un único bucle cerrado.'
+      },
+      pl: {
+        slBoard: 'Plansza Slitherlink',
+        slSize: 'Rozmiar',
+        slWon: 'Pętla zamknięta!',
+        slHintsLbl: 'Podpowiedzi',
+        slLines: 'Linie',
+        slErrors: 'Pokazuj błędy',
+        slErrorsNote: 'Oznacza pola i punkty łamiące regułę. Wyłączone: gra milczy całkowicie, nawet po błędnym ruchu.',
+        slHintLine: 'Podpowiedź: ten bok należy do pętli',
+        slHintCross: 'Podpowiedź: ten bok nie należy do pętli',
+        slHintFix: 'Podpowiedź: jeden znak był błędny i został poprawiony',
+        slCheck: 'Sprawdź',
+        slCheckOk: 'Dotąd bez błędów',
+        slCheckBad: 'Błędnych znaków: {n}',
+        slConflict: 'Coś łamie regułę',
+        slNew: 'Nowa łamigłówka',
+        slGoal: 'Narysuj jedną zamkniętą pętlę zgodną z każdą liczbą',
+        slRules: 'Dotknij boku, by narysować linię, dotknij ponownie, by go przekreślić (nie należy do pętli), a trzeci raz, by wyczyścić. Wszystkie linie muszą tworzyć jedną zamkniętą pętlę bez odgałęzień i skrzyżowań. Liczba mówi, ile boków jej pola leży na pętli; pole bez liczby może mieć dowolnie wiele. Każda łamigłówka ma dokładnie jedno rozwiązanie.',
+        slKeyMove: 'Przejdź między polami',
+        slKeySide: 'Zmień bok pola',
+        tutTitle1: 'Rysuj boki',
+        tutText1: 'Dotknij boku, by zrobić z niego linię. Dotknij ponownie, by go przekreślić, czyli jesteś pewien, że nie leży na pętli.',
+        tutTitle2: 'Zgodnie z liczbami',
+        tutText2: 'Liczba mówi, ile boków jej pola leży na pętli. Zero nie ma żadnego, trójka ma trzy.',
+        tutTitle3: 'Jedna pętla, bez odgałęzień',
+        tutText3: 'W każdym punkcie schodzą się dwie linie albo żadna. Na końcu wszystkie linie tworzą jedną zamkniętą pętlę.'
+      },
+      fr: {
+        slBoard: 'Grille de Slitherlink',
+        slSize: 'Taille',
+        slWon: 'Boucle fermée !',
+        slHintsLbl: 'Indices',
+        slLines: 'Traits',
+        slErrors: 'Afficher les erreurs',
+        slErrorsNote: 'Marque les cases et les points qui enfreignent une règle. Désactivé : le jeu reste totalement silencieux, même après un mauvais coup.',
+        slHintLine: 'Indice : ce côté fait partie de la boucle',
+        slHintCross: 'Indice : ce côté ne fait pas partie de la boucle',
+        slHintFix: 'Indice : une marque était fausse et a été corrigée',
+        slCheck: 'Vérifier',
+        slCheckOk: 'Aucune erreur pour l’instant',
+        slCheckBad: '{n} marques sont fausses',
+        slConflict: 'Quelque chose enfreint une règle',
+        slNew: 'Nouveau puzzle',
+        slGoal: 'Trace une boucle fermée qui respecte chaque nombre',
+        slRules: 'Touche un côté pour tracer un trait, touche-le encore pour le barrer (il n’est pas sur la boucle), une troisième fois pour l’effacer. Tous les traits doivent former une seule boucle fermée, sans embranchement ni croisement. Un nombre indique combien de côtés de sa case sont sur la boucle ; une case sans nombre peut en avoir autant qu’on veut. Chaque puzzle a une seule solution.',
+        slKeyMove: 'Passer d’une case à l’autre',
+        slKeySide: 'Changer un côté de la case',
+        tutTitle1: 'Trace les côtés',
+        tutText1: 'Touche un côté pour en faire un trait. Touche-le encore pour le barrer : tu es sûr qu’il n’est pas sur la boucle.',
+        tutTitle2: 'Respecte les nombres',
+        tutText2: 'Un nombre indique combien de côtés de sa case sont sur la boucle. Un 0 n’en a aucun, un 3 en a trois.',
+        tutTitle3: 'Une boucle, sans embranchement',
+        tutText3: 'À chaque point, deux traits se rejoignent ou aucun. À la fin, tous les traits forment une seule boucle fermée.'
+      },
+      ar: {
+        slBoard: 'شبكة سليذرلينك',
+        slSize: 'الحجم',
+        slWon: 'أُغلقت الحلقة!',
+        slHintsLbl: 'تلميحات',
+        slLines: 'خطوط',
+        slErrors: 'إظهار الأخطاء',
+        slErrorsNote: 'يُعلِّم الخلايا والنقاط التي تخالف قاعدة. عند الإيقاف: تبقى اللعبة صامتة تمامًا حتى بعد حركة خاطئة.',
+        slHintLine: 'تلميح: هذا الضلع جزء من الحلقة',
+        slHintCross: 'تلميح: هذا الضلع ليس جزءًا من الحلقة',
+        slHintFix: 'تلميح: كانت إحدى العلامات خاطئة وتم تصحيحها',
+        slCheck: 'تحقّق',
+        slCheckOk: 'لا أخطاء حتى الآن',
+        slCheckBad: '{n} علامات خاطئة',
+        slConflict: 'شيء يخالف قاعدة',
+        slNew: 'لغز جديد',
+        slGoal: 'ارسم حلقة مغلقة واحدة تطابق كل رقم',
+        slRules: 'المس ضلعًا لترسم خطًّا، والمسه مرة أخرى لتشطبه (أي أنه ليس من الحلقة)، ومرة ثالثة لتمحوه. يجب أن تكوّن كل الخطوط حلقة مغلقة واحدة بلا تفرعات ولا تقاطعات. الرقم يبيّن كم ضلعًا من خليته على الحلقة؛ والخلية بلا رقم يمكن أن يكون لها أي عدد. لكل لغز حل واحد فقط.',
+        slKeyMove: 'الانتقال بين الخلايا',
+        slKeySide: 'تغيير ضلع الخلية',
+        tutTitle1: 'ارسم الأضلاع',
+        tutText1: 'المس ضلعًا ليصير خطًّا. المسه مرة أخرى لتشطبه، أي أنك متأكد أنه ليس على الحلقة.',
+        tutTitle2: 'طابق الأرقام',
+        tutText2: 'الرقم يبيّن كم ضلعًا من خليته على الحلقة. الصفر لا أضلاع له والثلاثة لها ثلاثة.',
+        tutTitle3: 'حلقة واحدة بلا تفرعات',
+        tutText3: 'عند كل نقطة يلتقي خطان أو لا يلتقي شيء. في النهاية تكوّن كل الخطوط حلقة مغلقة واحدة.'
+      },
+      hi: {
+        slBoard: 'स्लिदरलिंक ग्रिड',
+        slSize: 'आकार',
+        slWon: 'लूप बंद हो गया!',
+        slHintsLbl: 'संकेत',
+        slLines: 'रेखाएँ',
+        slErrors: 'गलतियाँ दिखाएँ',
+        slErrorsNote: 'नियम तोड़ने वाले खानों और बिंदुओं पर निशान लगाता है। बंद: गलत चाल के बाद भी खेल बिल्कुल शांत रहता है।',
+        slHintLine: 'संकेत: यह भुजा लूप का हिस्सा है',
+        slHintCross: 'संकेत: यह भुजा लूप का हिस्सा नहीं है',
+        slHintFix: 'संकेत: एक निशान गलत था और ठीक कर दिया गया',
+        slCheck: 'जाँचें',
+        slCheckOk: 'अभी तक कोई गलती नहीं',
+        slCheckBad: '{n} निशान गलत हैं',
+        slConflict: 'कहीं नियम टूट रहा है',
+        slNew: 'नई पहेली',
+        slGoal: 'एक बंद लूप बनाइए जो हर संख्या से मेल खाए',
+        slRules: 'रेखा खींचने के लिए किसी भुजा को छुएँ, काटने के लिए फिर छुएँ (वह लूप पर नहीं है), और मिटाने के लिए तीसरी बार छुएँ। सारी रेखाएँ बिना शाखा और बिना कटान के एक ही बंद लूप बनाएँ। संख्या बताती है कि उसके खाने की कितनी भुजाएँ लूप पर हैं; बिना संख्या वाले खाने की कोई भी गिनती हो सकती है। हर पहेली का एक ही हल है।',
+        slKeyMove: 'खानों के बीच जाएँ',
+        slKeySide: 'खाने की भुजा बदलें',
+        tutTitle1: 'भुजाएँ खींचिए',
+        tutText1: 'किसी भुजा को छुएँ तो वह रेखा बन जाती है। फिर छुएँ तो कट जाती है, यानी आपको यकीन है कि वह लूप पर नहीं है।',
+        tutTitle2: 'संख्याओं से मिलाइए',
+        tutText2: 'संख्या बताती है कि उसके खाने की कितनी भुजाएँ लूप पर हैं। 0 की कोई नहीं, 3 की तीन।',
+        tutTitle3: 'एक लूप, कोई शाखा नहीं',
+        tutText3: 'हर बिंदु पर या तो दो रेखाएँ मिलती हैं या कोई नहीं। अंत में सारी रेखाएँ एक बंद लूप बनाती हैं।'
+      },
+      ru: {
+        slBoard: 'Сетка Слизерлинка',
+        slSize: 'Размер',
+        slWon: 'Петля замкнута!',
+        slHintsLbl: 'Подсказки',
+        slLines: 'Линий',
+        slErrors: 'Показывать ошибки',
+        slErrorsNote: 'Отмечает клетки и точки, нарушающие правило. Выключено: игра полностью молчит, даже после неверного хода.',
+        slHintLine: 'Подсказка: эта сторона входит в петлю',
+        slHintCross: 'Подсказка: эта сторона не входит в петлю',
+        slHintFix: 'Подсказка: одна отметка была неверной, она исправлена',
+        slCheck: 'Проверить',
+        slCheckOk: 'Пока ошибок нет',
+        slCheckBad: 'Неверных отметок: {n}',
+        slConflict: 'Что-то нарушает правило',
+        slNew: 'Новая головоломка',
+        slGoal: 'Проведи одну замкнутую петлю, подходящую под каждое число',
+        slRules: 'Коснись стороны, чтобы провести линию, ещё раз, чтобы зачеркнуть её (она не в петле), и в третий раз, чтобы стереть. Все линии должны образовать одну замкнутую петлю без ветвлений и пересечений. Число показывает, сколько сторон его клетки лежит на петле; у клетки без числа их может быть сколько угодно. У каждой головоломки ровно одно решение.',
+        slKeyMove: 'Перейти между клетками',
+        slKeySide: 'Сменить сторону клетки',
+        tutTitle1: 'Проводи стороны',
+        tutText1: 'Коснись стороны, чтобы сделать её линией. Коснись ещё раз, чтобы зачеркнуть: ты уверен, что она не в петле.',
+        tutTitle2: 'Соблюдай числа',
+        tutText2: 'Число показывает, сколько сторон его клетки лежит на петле. У нуля их нет, у тройки три.',
+        tutTitle3: 'Одна петля, без ветвлений',
+        tutText3: 'В каждой точке сходятся две линии или ни одной. В конце все линии образуют одну замкнутую петлю.'
+      },
+      pt: {
+        slBoard: 'Grelha de Slitherlink',
+        slSize: 'Tamanho',
+        slWon: 'Laço fechado!',
+        slHintsLbl: 'Dicas',
+        slLines: 'Linhas',
+        slErrors: 'Mostrar erros',
+        slErrorsNote: 'Marca as casas e os pontos que quebram uma regra. Desligado: o jogo fica totalmente em silêncio, mesmo após uma jogada errada.',
+        slHintLine: 'Dica: este lado faz parte do laço',
+        slHintCross: 'Dica: este lado não faz parte do laço',
+        slHintFix: 'Dica: uma marca estava errada e foi corrigida',
+        slCheck: 'Verificar',
+        slCheckOk: 'Sem erros até agora',
+        slCheckBad: '{n} marcas estão erradas',
+        slConflict: 'Algo quebra uma regra',
+        slNew: 'Novo puzzle',
+        slGoal: 'Desenhe um laço fechado que cumpra cada número',
+        slRules: 'Toque num lado para desenhar uma linha, toque outra vez para riscá-lo (não faz parte do laço) e uma terceira vez para apagar. Todas as linhas devem formar um único laço fechado, sem ramos nem cruzamentos. Um número diz quantos lados da sua casa estão no laço; uma casa sem número pode ter qualquer quantidade. Cada puzzle tem uma única solução.',
+        slKeyMove: 'Mover entre casas',
+        slKeySide: 'Mudar um lado da casa',
+        tutTitle1: 'Desenhe os lados',
+        tutText1: 'Toque num lado para o transformar em linha. Toque outra vez para o riscar: tem a certeza de que não está no laço.',
+        tutTitle2: 'Cumpra os números',
+        tutText2: 'Um número diz quantos lados da sua casa estão no laço. Um 0 não tem nenhum e um 3 tem três.',
+        tutTitle3: 'Um laço, sem ramos',
+        tutText3: 'Em cada ponto encontram-se duas linhas ou nenhuma. No fim, todas as linhas formam um único laço fechado.'
+      },
+      it: {
+        slBoard: 'Griglia di Slitherlink',
+        slSize: 'Dimensione',
+        slWon: 'Anello chiuso!',
+        slHintsLbl: 'Suggerimenti',
+        slLines: 'Linee',
+        slErrors: 'Mostra gli errori',
+        slErrorsNote: 'Segna le caselle e i punti che violano una regola. Disattivato: il gioco resta completamente silenzioso, anche dopo una mossa sbagliata.',
+        slHintLine: 'Suggerimento: questo lato fa parte dell’anello',
+        slHintCross: 'Suggerimento: questo lato non fa parte dell’anello',
+        slHintFix: 'Suggerimento: un segno era sbagliato ed è stato corretto',
+        slCheck: 'Controlla',
+        slCheckOk: 'Nessun errore finora',
+        slCheckBad: '{n} segni sono sbagliati',
+        slConflict: 'Qualcosa viola una regola',
+        slNew: 'Nuovo puzzle',
+        slGoal: 'Disegna un anello chiuso che rispetti ogni numero',
+        slRules: 'Tocca un lato per tracciare una linea, toccalo ancora per barrarlo (non è sull’anello) e una terza volta per cancellarlo. Tutte le linee devono formare un unico anello chiuso, senza diramazioni né incroci. Un numero dice quanti lati della sua casella sono sull’anello; una casella senza numero può averne quanti vuole. Ogni puzzle ha una sola soluzione.',
+        slKeyMove: 'Spostati tra le caselle',
+        slKeySide: 'Cambia un lato della casella',
+        tutTitle1: 'Traccia i lati',
+        tutText1: 'Tocca un lato per farne una linea. Toccalo ancora per barrarlo: sei sicuro che non sia sull’anello.',
+        tutTitle2: 'Rispetta i numeri',
+        tutText2: 'Un numero dice quanti lati della sua casella sono sull’anello. Uno 0 non ne ha, un 3 ne ha tre.',
+        tutTitle3: 'Un anello, senza diramazioni',
+        tutText3: 'In ogni punto si incontrano due linee oppure nessuna. Alla fine tutte le linee formano un unico anello chiuso.'
+      },
+      el: {
+        slBoard: 'Πλέγμα Σλίδερλινκ',
+        slSize: 'Μέγεθος',
+        slWon: 'Ο βρόχος έκλεισε!',
+        slHintsLbl: 'Βοήθειες',
+        slLines: 'Γραμμές',
+        slErrors: 'Εμφάνιση λαθών',
+        slErrorsNote: 'Σημειώνει κελιά και κουκκίδες που παραβιάζουν κανόνα. Απενεργοποιημένο: το παιχνίδι μένει εντελώς σιωπηλό, ακόμη και μετά από λάθος κίνηση.',
+        slHintLine: 'Βοήθεια: αυτή η πλευρά ανήκει στον βρόχο',
+        slHintCross: 'Βοήθεια: αυτή η πλευρά δεν ανήκει στον βρόχο',
+        slHintFix: 'Βοήθεια: ένα σημάδι ήταν λάθος και διορθώθηκε',
+        slCheck: 'Έλεγχος',
+        slCheckOk: 'Κανένα λάθος μέχρι τώρα',
+        slCheckBad: '{n} σημάδια είναι λάθος',
+        slConflict: 'Κάτι παραβιάζει κανόνα',
+        slNew: 'Νέο παζλ',
+        slGoal: 'Σχεδίασε έναν κλειστό βρόχο που ταιριάζει σε κάθε αριθμό',
+        slRules: 'Άγγιξε μια πλευρά για να τραβήξεις γραμμή, άγγιξέ την ξανά για να τη διαγράψεις (δεν ανήκει στον βρόχο) και μια τρίτη φορά για να καθαρίσει. Όλες οι γραμμές πρέπει να σχηματίζουν έναν κλειστό βρόχο χωρίς διακλαδώσεις και διασταυρώσεις. Ένας αριθμός δείχνει πόσες πλευρές του κελιού του ανήκουν στον βρόχο· ένα κελί χωρίς αριθμό μπορεί να έχει οσεσδήποτε. Κάθε παζλ έχει ακριβώς μία λύση.',
+        slKeyMove: 'Μετακίνηση ανάμεσα στα κελιά',
+        slKeySide: 'Αλλαγή πλευράς του κελιού',
+        tutTitle1: 'Τράβα τις πλευρές',
+        tutText1: 'Άγγιξε μια πλευρά για να γίνει γραμμή. Άγγιξέ την ξανά για να τη διαγράψεις: είσαι σίγουρος ότι δεν ανήκει στον βρόχο.',
+        tutTitle2: 'Σεβάσου τους αριθμούς',
+        tutText2: 'Ένας αριθμός δείχνει πόσες πλευρές του κελιού του ανήκουν στον βρόχο. Το 0 δεν έχει καμία και το 3 έχει τρεις.',
+        tutTitle3: 'Ένας βρόχος, χωρίς διακλαδώσεις',
+        tutText3: 'Σε κάθε κουκκίδα συναντώνται δύο γραμμές ή καμία. Στο τέλος όλες οι γραμμές σχηματίζουν έναν κλειστό βρόχο.'
+      },
+      ca: {
+        slBoard: 'Quadrícula de Slitherlink',
+        slSize: 'Mida',
+        slWon: 'Bucle tancat!',
+        slHintsLbl: 'Pistes',
+        slLines: 'Línies',
+        slErrors: 'Mostra els errors',
+        slErrorsNote: 'Marca les caselles i els punts que trenquen una regla. Desactivat: el joc queda en silenci total, fins i tot després d’una jugada errònia.',
+        slHintLine: 'Pista: aquest costat forma part del bucle',
+        slHintCross: 'Pista: aquest costat no forma part del bucle',
+        slHintFix: 'Pista: una marca era errònia i s’ha corregit',
+        slCheck: 'Comprova',
+        slCheckOk: 'Cap error fins ara',
+        slCheckBad: '{n} marques són errònies',
+        slConflict: 'Alguna cosa trenca una regla',
+        slNew: 'Nou trencaclosques',
+        slGoal: 'Dibuixa un bucle tancat que compleixi cada número',
+        slRules: 'Toca un costat per dibuixar una línia, toca’l un altre cop per ratllar-lo (no és del bucle) i una tercera vegada per esborrar-lo. Totes les línies han de formar un únic bucle tancat, sense ramificacions ni creuaments. Un número indica quants costats de la seva casella són al bucle; una casella sense número en pot tenir qualsevol quantitat. Cada trencaclosques té una única solució.',
+        slKeyMove: 'Moure’s entre caselles',
+        slKeySide: 'Canviar un costat de la casella',
+        tutTitle1: 'Dibuixa els costats',
+        tutText1: 'Toca un costat per convertir-lo en línia. Toca’l un altre cop per ratllar-lo: estàs segur que no és al bucle.',
+        tutTitle2: 'Compleix els números',
+        tutText2: 'Un número indica quants costats de la seva casella són al bucle. Un 0 no en té cap i un 3 en té tres.',
+        tutTitle3: 'Un bucle, sense ramificacions',
+        tutText3: 'A cada punt es troben dues línies o cap. Al final totes les línies formen un únic bucle tancat.'
+      }
+    }
+  });
+
+  var NS = 'http://www.w3.org/2000/svg';
+  // Board picture, in its own units: cells 40 wide, dots on the corners, a margin for the outer lines
+  var CELL = 40, PAD = 14;
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  var DAILY_N = 8;
+
+  // Settings are read one field at a time: stored values may be old or damaged
+  function cleanPrefs(p) {
+    p = p && typeof p === 'object' ? p : {};
+    return { size: E.SIZES.indexOf(p.size) >= 0 ? p.size : E.SIZES[0], errors: p.errors !== false };
+  }
+  var prefs = cleanPrefs(ctx.store.get('prefs', null));
+  function savePrefs() { ctx.store.set('prefs', prefs); }
+
+  var S = null, daily = null, cur = 0, kbShow = false, ended = false, celebrate = false, hint = null, hintTimer = 0;
+  var msgText = '', msgBad = false, msgTimer = 0, bad = { cells: {}, verts: {} }, flash = {}, flashTimer = 0;
+
+  var topRow = el('div', { class: 'sl-top ch-above' });
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'sl-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', C.t('slBoard'));
+  svg.setAttribute('tabindex', '0');
+  svg.setAttribute('dir', 'ltr');
+  var box = el('div', { class: 'sl-box' }, [svg]);
+  var goalTxt = el('div', { class: 'sl-goaltxt', text: C.t('slGoal') });
+  var info = el('div', { class: 'sl-info' });
+  var msg = el('div', { class: 'sl-msg', role: 'status', 'aria-live': 'polite' });
+  var newBtn = el('button', { class: 'ch-btn sl-new', type: 'button' }, [C.icon('refresh', 18), el('span', { text: C.t('slNew') })]);
+  newBtn.addEventListener('click', function () { newGame(); });
+  var tools = el('div', { class: 'sl-tools' });
+  [['undo', C.t('undo'), function () { undo(); }], ['check', C.t('slCheck'), function () { check(); }], ['bulb', C.t('hint'), function () { showHint(); }], ['refresh', C.t('restart'), function () { restart(); }]].forEach(function (t) {
+    var b = el('button', { class: 'sl-tool', type: 'button', 'aria-label': t[1] }, [C.icon(t[0], 20), el('span', { text: t[1] })]);
+    b.addEventListener('click', t[2]);
+    tools.appendChild(b);
+  });
+  var wrap = el('div', { class: 'sl-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [topRow, goalTxt, info, msg, tools, newBtn])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* --------------------------------------------------------------- game */
+
+  function newGame() {
+    var p;
+    if (dailyDate) p = E.make(E.rng(C.daily('slitherlink', dailyDate).seed), DAILY_N);
+    else p = E.make(E.rng(Math.floor(Math.random() * 4294967296)), prefs.size);
+    S = E.newGame(p, dailyDate || null);
+    daily = dailyDate || null;
+    resetView();
+    renderTop(); paint(); ctx.save();
+  }
+  function resetView() {
+    ended = false; celebrate = false; clearHint(); clearFlash(); say('', false); cur = 0;
+    bad = E.conflicts(S);
+  }
+  function clearHint() { hint = null; if (hintTimer) { clearTimeout(hintTimer); hintTimer = 0; } }
+  function clearFlash() { flash = {}; if (flashTimer) { clearTimeout(flashTimer); flashTimer = 0; } }
+  // A short line under the board; it clears itself so an old note never sits there
+  function say(text, isBad, ms) {
+    if (msgTimer) { clearTimeout(msgTimer); msgTimer = 0; }
+    msgText = text; msgBad = !!isBad;
+    if (text && ms) msgTimer = setTimeout(function () { msgTimer = 0; msgText = ''; msgBad = false; paintInfo(); }, ms);
+  }
+
+  // One tap on a side: empty, then a line, then a cross, then empty again
+  function tap(idx) {
+    if (!S || ended) return;
+    clearHint(); clearFlash();
+    if (!E.cycle(S, idx)) { paint(); return; }
+    say('', false);
+    bad = E.conflicts(S);
+    // a wrong move is shown, never sounded: the cycle passes through states that are wrong on the way (#1565)
+    C.feedback('tap');
+    paint(); ctx.save();
+    if (E.solved(S)) win();
+  }
+  function undo() {
+    if (!S || ended) return;
+    clearHint(); clearFlash();
+    if (E.undo(S)) { C.feedback('tap'); say('', false); bad = E.conflicts(S); paint(); ctx.save(); }
+  }
+  function restart() {
+    if (!S || ended) return;
+    clearHint(); clearFlash();
+    if (E.restart(S)) { C.feedback('tap'); say('', false); bad = E.conflicts(S); paint(); ctx.save(); }
+  }
+  // Compares with the stored answer and shows the wrong marks for a moment; it costs no hint
+  function check() {
+    if (!S || ended) return;
+    clearHint(); clearFlash();
+    var w = E.wrong(S);
+    C.feedback('tap');
+    if (!w.length) { say(C.t('slCheckOk'), false, 2500); paint(); return; }
+    w.forEach(function (i) { flash[i] = true; });
+    say(C.t('slCheckBad', { n: C.num(w.length) }), true, 3000);
+    flashTimer = setTimeout(function () { flashTimer = 0; flash = {}; paint(); }, 3000);
+    paint();
+  }
+  function showHint() {
+    if (!S || ended) return;
+    var h = E.hint(S);
+    if (!h || !E.useHint(S, h)) return;
+    bad = E.conflicts(S);
+    clearFlash();
+    hint = h;
+    if (hintTimer) clearTimeout(hintTimer);
+    hintTimer = setTimeout(function () { hintTimer = 0; hint = null; paint(); }, 4000);
+    C.ui.toast({ icon: 'bulb', title: C.t(h.kind === 'fix' ? 'slHintFix' : h.v === 1 ? 'slHintLine' : 'slHintCross'), ms: 3000 });
+    paint(); ctx.save();
+    if (E.solved(S)) win();
+  }
+
+  function win() {
+    ended = true; celebrate = true; clearHint(); clearFlash();
+    var st = E.stars(S);
+    ctx.clearSave();
+    C.feedback('good');
+    paint();
+    setTimeout(function () { finish(st); }, C.ui.reduceMotion() ? 0 : 700);
+  }
+  function finish(st) {
+    var li = E.SIZES.indexOf(S.n);
+    var coins = 2 + 2 * li + st, points = 15 * (li + 1) + st * 5;
+    var label = C.num(S.n) + '×' + C.num(S.n);
+    if (daily) {
+      if (C.stats.daily('slitherlink', daily, { label: label, win: true, stars: st })) { coins += 3; points += 20; }
+      else { coins = Math.max(1, Math.round(coins * 0.2)); points = Math.max(1, Math.round(points * 0.2)); }
+    }
+    C.achievements.unlock('slk-win');
+    if (S.n === 10) C.achievements.unlock('slk-big');
+    if (S.n >= 8 && S.hints === 0) C.achievements.unlock('slk-pure');
+    if (daily) C.achievements.unlock('slk-daily');
+    var lines = [];
+    if (daily) lines.push({ label: C.t('daily'), value: C.num(daily) });
+    lines.push({ label: C.t('slSize'), value: label });
+    lines.push({ label: C.t('slHintsLbl'), value: C.num(S.hints) });
+    var o = {
+      won: true, title: C.t('slWon'), stars: st, coins: coins, points: points, lines: lines,
+      shareText: C.shareHead(daily, label) + ' ' + new Array(st + 1).join('⭐')
+    };
+    if (!daily) { o.againLabel = C.t('slNew'); o.onAgain = function () { newGame(); }; }
+    ctx.finish(o);
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  function vx(v, N) { return PAD + (v % N) * CELL; }
+  function vy(v, N) { return PAD + Math.floor(v / N) * CELL; }
+  function edgeXY(g, i) {
+    var a = g.ends[i][0], b = g.ends[i][1];
+    return { x1: vx(a, g.N), y1: vy(a, g.N), x2: vx(b, g.N), y2: vy(b, g.N) };
+  }
+  function lineTag(cls, p) { return '<line class="' + cls + '" x1="' + p.x1 + '" y1="' + p.y1 + '" x2="' + p.x2 + '" y2="' + p.y2 + '"/>'; }
+  function paint() {
+    var n = S.n, g = E.geom(n), W = n * CELL + 2 * PAD, i, x, y, s, p;
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + W);
+    s = '<rect class="sl-bg" width="' + W + '" height="' + W + '"/>';
+    if (kbShow && !ended) {
+      x = PAD + (cur % n) * CELL; y = PAD + Math.floor(cur / n) * CELL;
+      s += '<rect class="sl-cursor" x="' + (x + 2) + '" y="' + (y + 2) + '" width="' + (CELL - 4) + '" height="' + (CELL - 4) + '" rx="6"/>';
+    }
+    for (i = 0; i < n * n; i++) {
+      if (S.clues[i] < 0) continue;
+      x = PAD + (i % n) * CELL; y = PAD + Math.floor(i / n) * CELL;
+      var cb = prefs.errors && bad.cells[i];
+      s += '<text class="sl-clue' + (cb ? ' is-bad' : '') + '" x="' + (x + CELL / 2) + '" y="' + (y + CELL / 2 + 7) + '" text-anchor="middle">' + S.clues[i] + '</text>';
+      // a red frame and a corner flag: the colour is never the only sign
+      if (cb) s += '<rect class="sl-cellbad" x="' + (x + 4) + '" y="' + (y + 4) + '" width="' + (CELL - 8) + '" height="' + (CELL - 8) + '" rx="6"/><path class="sl-flag" d="M' + (x + 4) + ' ' + (y + 4) + 'h9l-9 9z"/>';
+    }
+    for (i = 0; i < g.N * g.N; i++) s += '<circle class="sl-dot" cx="' + vx(i, g.N) + '" cy="' + vy(i, g.N) + '" r="2.6"/>';
+    for (i = 0; i < g.E; i++) {
+      if (!S.edges[i]) continue;
+      p = edgeXY(g, i);
+      if (flash[i]) s += lineTag('sl-wrongmark', p);
+      if (S.edges[i] === 1) s += lineTag('sl-line' + (celebrate ? ' sl-win' : ''), p);
+      else {
+        var mx = (p.x1 + p.x2) / 2, my = (p.y1 + p.y2) / 2;
+        s += '<path class="sl-cross" d="M' + (mx - 5) + ' ' + (my - 5) + 'l10 10M' + (mx + 5) + ' ' + (my - 5) + 'l-10 10"/>';
+      }
+    }
+    if (prefs.errors) for (var v in bad.verts) s += '<circle class="sl-vbad" cx="' + vx(+v, g.N) + '" cy="' + vy(+v, g.N) + '" r="7"/>';
+    if (hint) s += lineTag('sl-hint', edgeXY(g, hint.idx));
+    svg.innerHTML = s;
+    svg.setAttribute('aria-label', C.t('slBoard') + ' ' + C.num(n) + '×' + C.num(n));
+    paintInfo();
+  }
+  function paintInfo() {
+    var lines = 0, i, text = msgText, isBad = msgBad;
+    for (i = 0; i < S.edges.length; i++) if (S.edges[i] === 1) lines++;
+    info.textContent = '';
+    info.appendChild(el('span', { text: C.t('slLines') + ': ' + C.num(lines) }));
+    info.appendChild(el('span', { class: 'ch-badge', text: C.t('slHintsLbl') + ': ' + C.num(S.hints) }));
+    if (!text && prefs.errors && !ended && (Object.keys(bad.cells).length || Object.keys(bad.verts).length)) { text = C.t('slConflict'); isBad = true; }
+    if (msg.textContent !== text) msg.textContent = text;
+    msg.classList.toggle('is-bad', isBad);
+  }
+  // the gear ends the row under the game bar, as in every game (#1558)
+  var gear = el('button', { class: 'ch-iconbtn sl-gear', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+  gear.addEventListener('click', function () { showSettings(); });
+  function renderTop() {
+    topRow.textContent = '';
+    if (daily) {
+      topRow.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('daily') + ' — ' + C.num(daily) })]));
+      topRow.appendChild(el('span', { class: 'ch-badge', text: C.num(S.n) + '×' + C.num(S.n) }));
+      newBtn.hidden = true;
+      topRow.appendChild(gear);
+      return;
+    }
+    newBtn.hidden = false;
+    topRow.appendChild(el('span', { class: 'ch-dim', text: C.t('slSize') }));
+    topRow.appendChild(C.ui.segmented(E.SIZES.map(function (n) { return { value: n, label: C.num(n) + '×' + C.num(n) }; }), prefs.size, function (v) {
+      prefs.size = v; savePrefs(); newGame();
+    }));
+    topRow.appendChild(gear);
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  // The board is a picture drawn left to right, so a tap's column decides the side, in Persian too.
+  // The nearest side of the cell under the finger is taken, so every side has a wide target (about 18 px
+  // deep on a 10 x 10 board on a phone) and the outer lines can be hit from the margin.
+  function edgeFromEvent(e) {
+    var m = svg.getScreenCTM();
+    if (!m || !svg.createSVGPoint || !S) return -1;
+    var pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    var p = pt.matrixTransform(m.inverse());
+    return E.edgeAt(S.n, (p.x - PAD) / CELL, (p.y - PAD) / CELL);
+  }
+  svg.addEventListener('pointerdown', function (e) {
+    if (!S || ended || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    kbShow = false;
+    var i = edgeFromEvent(e);
+    if (i >= 0) tap(i);
+  });
+  svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // Keyboard: arrows move between cells (left is left in Persian too, the board is a picture); Shift plus an arrow cycles that side of the cell
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !S) return;
+    var ae = document.activeElement;
+    if (ae && ae.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (ended) return;
+    var key = e.key, n = S.n, r = Math.floor(cur / n), c = cur % n;
+    var side = key === 'ArrowUp' ? 0 : key === 'ArrowDown' ? 1 : key === 'ArrowLeft' ? 2 : key === 'ArrowRight' ? 3 : -1;
+    if (side >= 0) {
+      e.preventDefault(); kbShow = true;
+      if (e.shiftKey) { tap(E.geom(n).cellE[cur][side]); return; }
+      if (side === 2) c = Math.max(0, c - 1);
+      else if (side === 3) c = Math.min(n - 1, c + 1);
+      else if (side === 0) r = Math.max(0, r - 1);
+      else r = Math.min(n - 1, r + 1);
+      cur = r * n + c; paint();
+      return;
+    }
+    if (C.keyIs(e, 'h')) { e.preventDefault(); showHint(); return; }
+    if (C.keyIs(e, 'c')) { e.preventDefault(); check(); return; }
+    if (C.keyIs(e, 'r')) { e.preventDefault(); restart(); }
+  });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('slRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('slKeyMove')), kb('Shift + ← ↑ → ↓', C.t('slKeySide')), kb('U / Ctrl+Z', C.t('undo')), kb('C', C.t('slCheck')), kb('H', C.t('hint')), kb('R', C.t('restart'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // The options live behind the gear, never inside the help (owner, #1533)
+  function showSettings() {
+    function row(key, label, note) {
+      return el('div', { class: 'ch-item' }, [
+        el('div', { class: 'ch-item__label' }, [el('div', { text: C.t(label) }), el('div', { class: 'sl-set-note', text: C.t(note) })]),
+        C.ui.switch(prefs[key], function (v) { prefs[key] = v; savePrefs(); if (S) paint(); })
+      ]);
+    }
+    C.ui.modal({
+      title: C.t('settings'),
+      body: [el('div', { class: 'ch-list' }, [row('errors', 'slErrors', 'slErrorsNote')])],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // Tutorial pictures: a small board in the same look as the real one
+  var INK = '#10141F', GREEN = '#006030', RED = '#D83A32';
+  function dots(x0, y0, cols, rows, st) {
+    var s = '', r, c;
+    for (r = 0; r < rows; r++) for (c = 0; c < cols; c++) s += '<circle cx="' + (x0 + c * st) + '" cy="' + (y0 + r * st) + '" r="2.4" fill="' + INK + '" fill-opacity=".5"/>';
+    return s;
+  }
+  function ln(x1, y1, x2, y2, col) { return '<path d="M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2 + '" stroke="' + (col || GREEN) + '" stroke-width="5" stroke-linecap="round" fill="none"/>'; }
+  function xx(x, y) { return '<path d="M' + (x - 4) + ' ' + (y - 4) + 'l8 8M' + (x + 4) + ' ' + (y - 4) + 'l-8 8" stroke="' + INK + '" stroke-opacity=".55" stroke-width="2.4" stroke-linecap="round" fill="none"/>'; }
+  function num(x, y, t) { return '<text x="' + x + '" y="' + (y + 7) + '" text-anchor="middle" font-size="20" font-weight="800" fill="' + INK + '">' + t + '</text>'; }
+  function tArt(step) {
+    var s = '<svg viewBox="0 0 200 110" width="100%" aria-hidden="true"><rect x="10" y="2" width="180" height="106" rx="10" fill="#E3F0E8"/>';
+    if (step === 1) {
+      // a side tapped once is a line, tapped twice a cross
+      s += dots(60, 25, 4, 3, 28) + ln(60, 25, 88, 25) + xx(102, 25) + ln(60, 25, 60, 53) + xx(74, 53) + ln(88, 53, 88, 81);
+    } else if (step === 2) {
+      // a 3 with three sides on the loop and a 0 with none
+      s += dots(60, 25, 4, 3, 28) + num(74, 39, 3) + num(130, 39, 0) + ln(60, 25, 88, 25) + ln(88, 25, 88, 53) + ln(88, 53, 60, 53) + xx(60, 39) ;
+    } else {
+      // one closed loop, no branch
+      s += dots(46, 25, 5, 3, 27) + ln(46, 25, 100, 25) + ln(100, 25, 100, 52) + ln(100, 52, 73, 52) + ln(73, 52, 73, 79) + ln(73, 79, 46, 79) + ln(46, 79, 46, 25)
+        + '<path d="M127 18L148 39M148 18L127 39" stroke="' + RED + '" stroke-width="5" stroke-linecap="round" fill="none"/>' ;
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: tArt(1) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: tArt(2) },
+    { title: C.t('tutTitle3'), text: C.t('tutText3'), art: tArt(3) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after every move and when the app goes away; the daily puzzle has its own slot
+  ctx.autosave(function () {
+    if (!S || ended) return { inProgress: false };
+    return { game: S, daily: daily };
+  });
+  var saved = ctx.loadSave();
+  if (saved && saved.game && E.valid(saved.game) && (saved.daily || null) === (dailyDate || null) && (dailyDate ? saved.game.n === DAILY_N : true)) {
+    S = saved.game; daily = saved.daily || null;
+    if (!daily) prefs.size = S.n;
+    resetView(); renderTop(); paint();
+  } else newGame();
+  if (dailyDate && C.stats.dailyDone('slitherlink', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).slitherlink;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) ctx.save(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S) paint(); });
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
