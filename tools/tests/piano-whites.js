@@ -21,7 +21,7 @@ module.exports = function (T) {
     const sharp = (E.TUNES || []).filter((t) => /#/.test(t.notes)).map((t) => t.id);
     ok((E.TUNES || []).length > 0 && !sharp.length, 'no tune needs a black key' + (sharp.length ? ' (' + sharp.join(', ') + ')' : ''));
     ok(/if \(\['show', 'hide'\]\.indexOf\(prefs\.blacks\) < 0\) prefs\.blacks = 'show';/.test(html), 'the black keys are shown unless hidden was chosen');
-    ok(/E\.layout\(Z\.w, Z\.h - felt, prefs\.base, noBlacks\(\)\)/.test(html), 'the drawn and touched keyboard follows the choice');
+    ok(/E\.boards\(prefs\.mode, Z\.w, Z\.h, prefs\.base, prefs\.base2, noBlacks\(\)\)/.test(html), 'the drawn and touched keyboard follows the choice');
     ok(/noBlacks\(\) && E\.isBlack\(m\)\)\) return;/.test(html), 'the computer keys of the hidden black keys play nothing');
     ok(/C\.t\('pnBlacks'\)/.test(html) && /prefs\.blacks = v; savePrefs\(\); allOff\(\); draw\(\);/.test(html), 'the choice is behind the gear and takes effect at once');
     // help drops the "(S D G H J are the black keys)" note while they are hidden, in every language
