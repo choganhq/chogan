@@ -1,0 +1,1141 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FBF6EF">
+<title>یوته — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The accent is too dark to see on the dark slab, so the move marks have their own token.
+     The pieces and the slab are the game's own tokens: one light and one dark side, re-tuned in
+     the dark theme so the dark piece still stands out */
+  :root { --yo-cell: #EBDCC8; --yo-line: #B99A78; --yo-p1: #FFFDF6; --yo-p1-rim: #7B5F3E; --yo-p2: #3B302A; --yo-p2-rim: #15100D; --yo-mark: #9A4F1E; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --yo-cell: #5F5245; --yo-line: #8D7B68; --yo-p1: #F4EEDD; --yo-p1-rim: #B7A47E; --yo-p2: #1A1614; --yo-p2-rim: #C4B8A8; --yo-mark: #F0B98A; }
+  }
+  :root[data-theme="dark"] { --yo-cell: #5F5245; --yo-line: #8D7B68; --yo-p1: #F4EEDD; --yo-p1-rim: #B7A47E; --yo-p2: #1A1614; --yo-p2-rim: #C4B8A8; --yo-mark: #F0B98A; }
+  .yo-wrap { gap: var(--s-2); }
+  .yo-wrap > .ch-fit { --fit-ar: calc(6 / 5); }
+  .yo-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .yo-player {
+    width: 100%; max-width: 480px; display: flex; align-items: center; gap: var(--s-2);
+    background: var(--c-surface); border-radius: var(--r-md); padding: 8px 12px;
+    box-shadow: var(--sh-1); border: 2px solid transparent; min-height: 48px;
+    transition: border-color var(--t-mid) var(--ease), box-shadow var(--t-mid) var(--ease);
+  }
+  .yo-player--on { border-color: var(--yo-mark); box-shadow: var(--sh-2); }
+  .yo-player__dot { width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%; border: 2px solid; }
+  .yo-player__name { flex: 1; min-width: 0; font-weight: 700; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .yo-player__what { font-size: var(--fs-xs); font-weight: 700; color: var(--c-text-dim); white-space: nowrap; }
+  .yo-count { font-weight: 800; font-size: var(--fs-md); font-variant-numeric: tabular-nums; min-width: 1.4em; text-align: center; }
+  .yo-thinking { animation: yo-blink 900ms infinite; }
+  @keyframes yo-blink { 50% { opacity: .55; } }
+  /* a small radius: with the card radius the slab's corners stuck out of it */
+  .yo-boardbox { aspect-ratio: 6 / 5; background: var(--c-surface); border-radius: 6px; box-shadow: var(--sh-2); }
+  .yo-canvas { width: 100%; height: 100%; display: block; touch-action: manipulation; cursor: pointer; }
+  /* two lines of room, so a longer hint never moves the board between two taps */
+  .yo-status {
+    min-height: 56px; max-width: 480px; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; font-weight: 700; font-size: var(--fs-sm); color: var(--c-text-dim); padding: 4px 10px;
+  }
+  .yo-status__more { font-size: var(--fs-xs); color: var(--c-bad); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function YoteEngineFactory() {
+  'use strict';
+  // 6 columns by 5 rows, 12 pieces a side, all of them in hand at the start (Wikipedia, Berkeley GamesCrafters)
+  var COLS = 6, ROWS = 5, CELLS = 30, PIECES = 12;
+  // Neither side is forced to capture, so two careful players have no natural end: after this
+  // many step moves in a row with no capture (25 each; placing does not count, the hand runs
+  // out by itself) the pieces are counted.
+  var QUIET = 50;
+  // both sides at or under this many pieces (hand and board together): a draw
+  var FEW = 3;
+  var WIN = 100000, INF = 1e9;
+  // looked up once: inside the test sandbox every global read is slow
+  var low = Math.min;
+
+  var DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  // neighbours of every square and, in the same direction, the square beyond it (-1: off the board)
+  var NEAR = [], FAR = [];
+  (function () {
+    for (var i = 0; i < CELLS; i++) {
+      var r = Math.floor(i / COLS), c = i % COLS, near = [], far = [];
+      for (var d = 0; d < 4; d++) {
+        var r1 = r + DIRS[d][0], c1 = c + DIRS[d][1], r2 = r1 + DIRS[d][0], c2 = c1 + DIRS[d][1];
+        if (r1 < 0 || r1 >= ROWS || c1 < 0 || c1 >= COLS) continue;
+        near.push(r1 * COLS + c1);
+        far.push(r2 < 0 || r2 >= ROWS || c2 < 0 || c2 >= COLS ? -1 : r2 * COLS + c2);
+      }
+      NEAR.push(near); FAR.push(far);
+    }
+  })();
+
+  function other(p) { return p === 1 ? 2 : 1; }
+  function startBoard() { var b = []; for (var i = 0; i < CELLS; i++) b.push(0); return b; }
+  function countOn(b, p) {
+    var n = 0;
+    for (var i = 0; i < CELLS; i++) if (b[i] === p) n++;
+    return n;
+  }
+  // hand and board together: a piece in hand is still a piece
+  function totalOf(b, h, p) { return countOn(b, p) + h[p]; }
+
+  // the squares a piece can step to
+  function stepsFrom(b, from) {
+    var out = [], n = NEAR[from];
+    for (var k = 0; k < n.length; k++) if (!b[n[k]]) out.push(n[k]);
+    return out;
+  }
+  // what the piece on `from` can jump: the landing square and the piece it passes over
+  function jumpsFrom(b, from) {
+    var out = [], q = other(b[from]), n = NEAR[from], f = FAR[from];
+    for (var k = 0; k < n.length; k++) if (b[n[k]] === q && f[k] >= 0 && !b[f[k]]) out.push({ to: f[k], over: n[k] });
+    return out;
+  }
+  function anyJump(b, p) {
+    for (var i = 0; i < CELLS; i++) if (b[i] === p && jumpsFrom(b, i).length) return true;
+    return false;
+  }
+  // the opponent's pieces a jump over `over` may also remove
+  function takeable(b, p, over) {
+    var q = other(p), out = [];
+    for (var i = 0; i < CELLS; i++) if (b[i] === q && i !== over) out.push(i);
+    return out;
+  }
+  // a move is {t:'d', to} (place), {t:'s', from, to} (step) or {t:'j', from, to, over, take};
+  // take is -1 only when the jumped piece was the opponent's last one on the board
+  function legal(b, h, p) {
+    var out = [], i, k, j;
+    for (i = 0; i < CELLS; i++) {
+      if (b[i] !== p) continue;
+      var js = jumpsFrom(b, i);
+      for (k = 0; k < js.length; k++) {
+        var tk = takeable(b, p, js[k].over);
+        if (!tk.length) out.push({ t: 'j', from: i, to: js[k].to, over: js[k].over, take: -1 });
+        for (j = 0; j < tk.length; j++) out.push({ t: 'j', from: i, to: js[k].to, over: js[k].over, take: tk[j] });
+      }
+    }
+    for (i = 0; i < CELLS; i++) {
+      if (b[i] !== p) continue;
+      var st = stepsFrom(b, i);
+      for (k = 0; k < st.length; k++) out.push({ t: 's', from: i, to: st[k] });
+    }
+    if (h[p] > 0) for (i = 0; i < CELLS; i++) if (!b[i]) out.push({ t: 'd', to: i });
+    return out;
+  }
+  function hasMove(b, h, p) {
+    if (h[p] > 0) return true; // the board has 30 squares and at most 24 pieces, so there is always an empty one
+    for (var i = 0; i < CELLS; i++) {
+      if (b[i] !== p) continue;
+      if (stepsFrom(b, i).length || jumpsFrom(b, i).length) return true;
+    }
+    return false;
+  }
+  // plays m on the board and hand it is given, and returns the squares it emptied
+  function doMove(b, h, m, p) {
+    var caps = [];
+    if (m.t === 'd') { b[m.to] = p; h[p]--; return caps; }
+    b[m.from] = 0; b[m.to] = p;
+    if (m.t === 'j') {
+      b[m.over] = 0; caps.push(m.over);
+      if (m.take >= 0) { b[m.take] = 0; caps.push(m.take); }
+    }
+    return caps;
+  }
+
+  function newState(mode, level) {
+    return { mode: mode || 'ai', level: level || 'medium', board: startBoard(), hand: [0, PIECES, PIECES], turn: 1, quiet: 0, history: [], result: null };
+  }
+  function keyOf(b, h, turn) { return b.join('') + '|' + h[1] + h[2] + turn; }
+  // can the piece on `from` jump to `to`? the square it passes over, or -1
+  function overOf(b, from, to) {
+    var js = jumpsFrom(b, from);
+    for (var i = 0; i < js.length; i++) if (js[i].to === to) return js[i].over;
+    return -1;
+  }
+  function isLegal(S, m) {
+    if (!m || S.result) return false;
+    var b = S.board, p = S.turn;
+    if (m.t === 'd') return m.to >= 0 && m.to < CELLS && !b[m.to] && S.hand[p] > 0;
+    if (m.t === 's') return m.from >= 0 && m.from < CELLS && m.to >= 0 && m.to < CELLS && b[m.from] === p && !b[m.to] && NEAR[m.from].indexOf(m.to) >= 0;
+    if (m.t === 'j') {
+      if (!(m.from >= 0 && m.from < CELLS && m.to >= 0 && m.to < CELLS) || b[m.from] !== p) return false;
+      var over = overOf(b, m.from, m.to);
+      if (over < 0 || (m.over !== undefined && m.over !== over)) return false;
+      var tk = takeable(b, p, over);
+      return tk.length ? tk.indexOf(m.take) >= 0 : m.take === -1;
+    }
+    return false;
+  }
+  function byCount(b, h) {
+    var a = totalOf(b, h, 1), z = totalOf(b, h, 2);
+    return { winner: a > z ? 1 : z > a ? 2 : 0, why: 'quiet' };
+  }
+  // judged after `mover` has moved, so S.turn is already the other side
+  function judge(S, mover) {
+    var b = S.board, h = S.hand, q = other(mover);
+    if (totalOf(b, h, q) === 0) return { winner: mover, why: 'all' };
+    if (totalOf(b, h, mover) <= FEW && totalOf(b, h, q) <= FEW) return { winner: 0, why: 'few' };
+    if (!hasMove(b, h, q)) return { winner: mover, why: 'blocked' };
+    if (S.quiet >= QUIET) return byCount(b, h);
+    return null;
+  }
+  function apply(S, m) {
+    if (!isLegal(S, m)) return null;
+    var p = S.turn;
+    var rec = { t: p, kind: m.t, from: m.t === 'd' ? -1 : m.from, to: m.to, over: m.t === 'j' ? overOf(S.board, m.from, m.to) : -1, take: m.t === 'j' ? m.take : -1,
+      prev: { board: S.board.slice(), hand: S.hand.slice(), quiet: S.quiet } };
+    var caps = doMove(S.board, S.hand, m.t === 'j' ? { t: 'j', from: m.from, to: m.to, over: rec.over, take: m.take } : m, p);
+    rec.caps = caps;
+    S.quiet = caps.length || m.t === 'd' ? 0 : S.quiet + 1;
+    S.turn = other(p);
+    rec.key = keyOf(S.board, S.hand, S.turn);
+    S.history.push(rec);
+    S.result = judge(S, p);
+    return { caps: caps, result: S.result };
+  }
+  function undoOne(S) {
+    var r = S.history.pop();
+    if (!r) return false;
+    S.board = r.prev.board; S.hand = r.prev.hand; S.quiet = r.prev.quiet;
+    S.turn = r.t; S.result = null;
+    return true;
+  }
+  // against the computer one undo takes back its reply and your move together
+  function takeBack(S) {
+    if (!undoOne(S)) return false;
+    if (S.mode === 'ai') while (S.turn !== 1 && undoOne(S)) { /* back to the player's turn */ }
+    return true;
+  }
+
+  /* ------------------------------------------------------------ opponent */
+
+  // Pieces first (two go with every jump); a piece still in hand is worth a little more than one
+  // on the board, being safe and free to land anywhere; the side to move scores a jump it can
+  // make, and a piece the other side could jump costs a little; the middle squares give room.
+  function evaluate(b, h, p) {
+    var q = other(p), v = (totalOf(b, h, p) - totalOf(b, h, q)) * 100 + (h[p] - h[q]) * 6, i, k;
+    if (anyJump(b, p)) v += 150;
+    for (i = 0; i < CELLS; i++) {
+      if (!b[i]) continue;
+      var own = b[i] === p ? 1 : -1, n = NEAR[i], f = FAR[i], r = Math.floor(i / COLS), c = i % COLS;
+      v += own * (low(r, ROWS - 1 - r) + low(c, COLS - 1 - c)) * 2;
+      for (k = 0; k < n.length; k++) {
+        // a piece with an opponent beside it and an empty square behind is within reach of a jump
+        if (b[n[k]] === other(b[i]) && f[k] >= 0 && !b[f[k]]) v -= own * 14;
+      }
+    }
+    return v;
+  }
+  // jumps first, which is what makes alpha-beta cut
+  function ordered(b, h, p) {
+    var all = legal(b, h, p), jumps = [], steps = [], drops = [];
+    for (var i = 0; i < all.length; i++) (all[i].t === 'j' ? jumps : all[i].t === 's' ? steps : drops).push(all[i]);
+    return jumps.concat(steps, drops);
+  }
+  function negamax(ctx, h, p, depth, alpha, beta, ply) {
+    var b = ctx.board;
+    if (totalOf(b, h, p) === 0 || !hasMove(b, h, p)) return -WIN + ply;
+    if (depth <= 0) return evaluate(b, h, p);
+    if (++ctx.nodes > ctx.limit) { ctx.stopped = true; return evaluate(b, h, p); }
+    var ms = ordered(b, h, p), best = -INF, q = other(p);
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i], sb = b.slice(), sh = [h[0], h[1], h[2]];
+      doMove(b, h, m, p);
+      var v;
+      if (totalOf(b, h, q) === 0) v = WIN - ply;
+      else if (totalOf(b, h, p) <= FEW && totalOf(b, h, q) <= FEW) v = 0;
+      else v = -negamax(ctx, h, q, depth - 1, -beta, -alpha, ply + 1);
+      for (var k = 0; k < CELLS; k++) b[k] = sb[k];
+      h[1] = sh[1]; h[2] = sh[2];
+      if (v > best) best = v;
+      if (v > alpha) alpha = v;
+      if (alpha >= beta || ctx.stopped) break;
+    }
+    return best;
+  }
+  // Hard is bounded by a count of positions, never by the clock: the daily opponent has to
+  // answer the same way on a slow phone and a fast one.
+  var LEVELS = ['easy', 'medium', 'hard'];
+  var STRENGTH = {
+    easy: { depth: 1, limit: 4000, noise: 60, blunder: 0.3 },
+    medium: { depth: 2, limit: 30000, noise: 6, blunder: 0 },
+    hard: { depth: 3, limit: 25000, noise: 2, blunder: 0 }
+  };
+  function aiMove(S, level, rnd) {
+    var L = STRENGTH[level] || STRENGTH.medium;
+    rnd = rnd || Math.random;
+    var p = S.turn, q = other(p), b = S.board.slice(), h = S.hand.slice();
+    var ms = ordered(b, h, p);
+    if (!ms.length) return null;
+    if (L.blunder && rnd() < L.blunder) return ms[Math.floor(rnd() * ms.length)];
+    // drawn before the search, so how deep it gets never changes what the seed hands out
+    var jitter = ms.map(function () { return (rnd() - 0.5) * L.noise; });
+    var past = {}, i;
+    for (i = S.history.length - 1; i >= 0; i--) {
+      if (S.history[i].caps.length || S.history[i].kind === 'd') break;
+      past[S.history[i].key] = true;
+    }
+    var done = ms.map(function (m, k) { return { m: m, j: jitter[k], v: 0 }; });
+    var ctx = { board: b, nodes: 0, limit: L.limit, stopped: false };
+    for (var depth = 1; depth <= L.depth; depth++) {
+      var next = [], alpha = -Infinity;
+      for (i = 0; i < done.length; i++) {
+        var m = done[i].m, sb = b.slice(), sh = [h[0], h[1], h[2]];
+        doMove(b, h, m, p);
+        var v;
+        if (totalOf(b, h, q) === 0) v = WIN;
+        else if (totalOf(b, h, p) <= FEW && totalOf(b, h, q) <= FEW) v = 0;
+        else v = -negamax(ctx, h, q, depth - 1, -Infinity, -(alpha - L.noise - 41), 1);
+        // going back to a position already seen is what drags a game to the count
+        if (m.t === 's' && past[keyOf(b, h, q)]) v -= 40;
+        for (var k = 0; k < CELLS; k++) b[k] = sb[k];
+        h[1] = sh[1]; h[2] = sh[2];
+        if (ctx.stopped) break;
+        next.push({ m: m, j: done[i].j, v: v });
+        if (v > alpha) alpha = v;
+      }
+      if (ctx.stopped) break; // a half-searched depth is not compared with a finished one
+      next.sort(function (x, y) { return (y.v + y.j) - (x.v + x.j); });
+      done = next;
+    }
+    return done[0].m;
+  }
+
+  // The day's game opens with two placed pieces each, so every day starts from a new position
+  // that nobody can jump from yet
+  function dailyStart(rnd) {
+    var S = newState('ai', 'medium');
+    for (var n = 0; n < 4; n++) {
+      var cells = [];
+      for (var i = 0; i < CELLS; i++) {
+        if (S.board[i]) continue;
+        var b = S.board.slice();
+        b[i] = S.turn;
+        if (!anyJump(b, 1) && !anyJump(b, 2)) cells.push(i);
+      }
+      apply(S, { t: 'd', to: cells[Math.floor(rnd() * cells.length)] });
+    }
+    S.history = []; S.quiet = 0;
+    return S;
+  }
+
+  var api = {
+    COLS: COLS, ROWS: ROWS, CELLS: CELLS, PIECES: PIECES, QUIET: QUIET, FEW: FEW, LEVELS: LEVELS, STRENGTH: STRENGTH,
+    other: other, startBoard: startBoard, countOn: countOn, totalOf: totalOf, stepsFrom: stepsFrom, jumpsFrom: jumpsFrom,
+    anyJump: anyJump, takeable: takeable, legal: legal, hasMove: hasMove, newState: newState, isLegal: isLegal, judge: judge,
+    apply: apply, undoOne: undoOne, takeBack: takeBack, evaluate: evaluate, aiMove: aiMove, dailyStart: dailyStart
+  };
+  if (typeof self !== 'undefined') self.YoteEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = YoteEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = YoteEngineFactory(), COLS = E.COLS, ROWS = E.ROWS, CELLS = E.CELLS;
+  var ACCENT = '#9A4F1E';
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'yote',
+    name: { fa: 'یوته', en: 'Yoté', zh: '约特', de: 'Yoté', es: 'Yoté', pl: 'Yoté', fr: 'Yoté', ar: 'يوتي', hi: 'योते', ru: 'Йоте', pt: 'Yoté', it: 'Yoté', el: 'Γιοτέ', ca: 'Yoté' },
+    accent: ACCENT,
+    mood: 'dots',
+    strings: {
+      fa: {
+        vsBot: 'با حریف', two: 'دو نفره', modeT: 'حریف', levelT: 'سختی', settingsT: 'تنظیم بازی', begin: 'شروع دست',
+        bot: 'حریف', playerN: 'بازیکن {n}', thinking: 'فکر می‌کند…', yourMove: 'نوبت توست', turnOf: 'نوبت {n}',
+        pickHint: 'خانه‌ی خالی را بزن تا مهره بگذاری، یا مهره‌ی خودت را برای حرکت انتخاب کن', toHint: 'حالا خانه‌ی مقصد را بزن',
+        takeHint: 'یکی از مهره‌های دیگر حریف را برای برداشتن انتخاب کن',
+        lostL: 'مهره‌هایی که حریف گرفت: {n}', quietL: 'حرکت مانده تا شمارش: {n}', handL: 'در دست', piecesL: 'مهره',
+        movesL: 'حرکت', draw: 'مساوی', playerWon: 'برنده: {n}', whyAll: 'همه‌ی مهره‌های حریف گرفته شد',
+        whyBlocked: 'راه حرکتی نماند', whyFew: 'هر دو طرف سه مهره یا کمتر دارند',
+        whyQuiet: '۲۵ حرکت برای هر طرف بدون گرفتن مهره: مهره‌ها شمرده شد', newMatch: 'دست تازه', undoMove: 'برگرداندن حرکت',
+        boardL: 'تخته‌ی یوته', kCursor: 'جابه‌جایی نشانگر', kGo: 'انتخاب و حرکت', kCancel: 'لغو انتخاب',
+        dailyT: 'یوته‌ی روزانه', vsMedium: 'مقابل حریف متوسط',
+        rules: 'یوته بازی غرب آفریقاست روی تخته‌ی ۶×۵. هر کس ۱۲ مهره در دست دارد و تخته خالی شروع می‌شود. در نوبتت یک کار می‌کنی: یک مهره از دستت روی هر خانه‌ی خالی می‌گذاری، یا یکی از مهره‌های روی تخته را یک خانه بالا، پایین، چپ یا راست می‌بری، یا می‌گیری: از روی مهره‌ی چسبیده‌ی حریف در یک خط راست می‌پری و روی خانه‌ی خالی پشتش می‌نشینی. مهره‌ای که از رویش پریدی برداشته می‌شود و یک مهره‌ی دیگرِ حریف را هم، هر کدام که خودت خواستی، از تخته برمی‌داری. گرفتن اجباری نیست. وقتی حریف مهره‌ای نداشته باشد یا نتواند حرکت کند، می‌بری. اگر هر دو طرف سه مهره یا کمتر داشته باشند، مساوی است. بعد از ۲۵ حرکت هر طرف بدون گرفتن و گذاشتن مهره، هر که مهره‌ی بیشتری دارد برنده است.',
+        tutTitle1: 'مهره بگذار یا یک خانه برو', tutText1: 'خانه‌ی خالی را بزن تا یک مهره از دستت آنجا بنشیند. یا مهره‌ات را بزن و یکی از خانه‌های کناری را: مهره یک خانه بالا، پایین، چپ یا راست می‌رود.',
+        tutTitle2: 'بپر و بگیر', tutText2: 'اگر مهره‌ی حریف کنار مهره‌ات است و پشتش خالی است، از رویش بپر. مهره‌ی پریده‌شده برداشته می‌شود.',
+        tutTitle3: 'یک مهره‌ی دیگر هم', tutText3: 'بعد از هر گرفتن، یک مهره‌ی دیگر از حریف را هم خودت انتخاب می‌کنی و از تخته برمی‌داری. مهره‌ای که هنوز در دست حریف است گرفته نمی‌شود.',
+        tutTitle4: 'برد', tutText4: 'همه‌ی مهره‌های حریف را بگیر یا راهش را ببند. اگر هر دو طرف به سه مهره برسند، مساوی است.'
+      },
+      en: {
+        vsBot: 'Computer', two: 'Two players', modeT: 'Opponent', levelT: 'Difficulty', settingsT: 'Game options',
+        begin: 'Start game', bot: 'Computer', playerN: 'Player {n}', thinking: 'Thinking…', yourMove: 'Your move',
+        turnOf: 'Turn: {n}', pickHint: 'Tap an empty square to place a piece, or one of yours to move it', toHint: 'Now tap where it goes',
+        takeHint: 'Choose another of the opponent’s pieces to remove',
+        lostL: 'Pieces taken from you: {n}', quietL: 'Moves left before the count: {n}', handL: 'In hand', piecesL: 'Pieces',
+        movesL: 'Moves', draw: 'Draw', playerWon: 'Winner: {n}', whyAll: 'Every piece of the opponent was taken',
+        whyBlocked: 'No move was left', whyFew: 'Both sides are down to three pieces or fewer',
+        whyQuiet: '25 moves each with no capture: the pieces were counted', newMatch: 'New game', undoMove: 'Undo move',
+        boardL: 'Yoté board', kCursor: 'Move the cursor', kGo: 'Choose and move', kCancel: 'Drop the choice',
+        dailyT: 'Daily Yoté', vsMedium: 'Against medium',
+        rules: 'Yoté is a West African game on a 6×5 board. Each player holds 12 pieces and the board starts empty. On your turn do one thing: place a piece from your hand on any empty square, or move one of your pieces one square up, down, left or right, or capture: jump in a straight line over an opponent’s piece next to yours onto the empty square behind it. The piece you jumped is removed, and you also remove one more opponent piece from the board, any one you choose. Capturing is never forced. You win when the opponent has no pieces left or cannot move. If both sides are down to three pieces or fewer it is a draw. After 25 moves each with no capture and no placing, the side with more pieces wins.',
+        tutTitle1: 'Place a piece or step', tutText1: 'Tap an empty square to put a piece from your hand there. Or tap one of your pieces and then a square beside it: it moves one square up, down, left or right.',
+        tutTitle2: 'Jump to capture', tutText2: 'If an opponent’s piece stands next to yours with an empty square behind it, jump over it. The piece you jumped is taken.',
+        tutTitle3: 'And one more', tutText3: 'After every capture you also pick another opponent piece on the board and remove it. A piece still in the opponent’s hand cannot be taken.',
+        tutTitle4: 'Winning', tutText4: 'Take every piece of the opponent or leave them without a move. If both sides are down to three pieces, it is a draw.'
+      },
+      zh: {
+        vsBot: '对电脑', two: '双人', modeT: '对手', levelT: '难度', settingsT: '对局设置', begin: '开始对局', bot: '电脑',
+        playerN: '玩家 {n}', thinking: '思考中…', yourMove: '轮到你了', turnOf: '轮到：{n}',
+        pickHint: '点空格放入一枚棋子，或点你的棋子来移动', toHint: '再点它要去的格子', takeHint: '再选对手的另一枚棋子拿走',
+        lostL: '你被吃掉的棋子：{n}', quietL: '距离数子还剩步数：{n}', handL: '手中', piecesL: '棋子', movesL: '步数', draw: '平局',
+        playerWon: '胜者：{n}', whyAll: '对手的棋子全被吃掉', whyBlocked: '无子可动', whyFew: '双方都只剩三枚或更少',
+        whyQuiet: '双方各 25 步没有吃子：按子数判定', newMatch: '新对局', undoMove: '悔棋', boardL: '约特棋盘',
+        kCursor: '移动光标', kGo: '选子和落子', kCancel: '取消选择', dailyT: '每日约特', vsMedium: '对战中等电脑',
+        rules: '约特（Yoté）是西非的棋戏，棋盘 6×5。每人手中有 12 枚棋子，棋盘开始时是空的。轮到你时做一件事：把手中一枚棋子放到任意空格；或把盘上一枚棋子向上、下、左、右移一格；或吃子：沿直线跳过紧邻的对方棋子，落在它后面的空格上。被跳过的棋子拿走，你还可以任选盘上另一枚对方棋子一并拿走。吃子不是强制的。对手没有棋子或无子可动时你获胜。双方都只剩三枚或更少则为平局。双方各 25 步既没有吃子也没有放子后，棋子多的一方获胜。',
+        tutTitle1: '放子或走一格', tutText1: '点空格，把手中一枚棋子放上去。或点你的棋子，再点旁边的格子：棋子向上、下、左、右走一格。',
+        tutTitle2: '跳过去吃子', tutText2: '对方棋子紧挨着你的棋子，且后面是空格，就从它上面跳过去，被跳过的棋子被吃掉。',
+        tutTitle3: '再拿一枚', tutText3: '每次吃子后，你还要再选盘上的一枚对方棋子拿走。对手手中的棋子拿不了。',
+        tutTitle4: '获胜', tutText4: '吃光对手的棋子，或让他无子可动。双方都只剩三枚时是平局。'
+      },
+      de: {
+        vsBot: 'Computer', two: 'Zu zweit', modeT: 'Gegner', levelT: 'Schwierigkeit', settingsT: 'Spieloptionen', begin: 'Spiel starten',
+        bot: 'Computer', playerN: 'Spieler {n}', thinking: 'Denkt nach…', yourMove: 'Du bist dran', turnOf: 'Am Zug: {n}',
+        pickHint: 'Tippe ein leeres Feld, um einen Stein zu setzen, oder einen eigenen Stein, um ihn zu ziehen', toHint: 'Tippe jetzt das Zielfeld',
+        takeHint: 'Wähle einen weiteren Stein des Gegners zum Entfernen',
+        lostL: 'Dir genommene Steine: {n}', quietL: 'Züge bis zur Zählung: {n}', handL: 'In der Hand', piecesL: 'Steine', movesL: 'Züge',
+        draw: 'Unentschieden', playerWon: 'Sieger: {n}', whyAll: 'Alle Steine des Gegners wurden geschlagen', whyBlocked: 'Kein Zug war mehr möglich',
+        whyFew: 'Beide Seiten haben höchstens drei Steine', whyQuiet: '25 Züge je Seite ohne Schlag: die Steine wurden gezählt',
+        newMatch: 'Neues Spiel', undoMove: 'Zug zurück', boardL: 'Yoté-Brett', kCursor: 'Cursor bewegen', kGo: 'Wählen und ziehen',
+        kCancel: 'Auswahl aufheben', dailyT: 'Tägliches Yoté', vsMedium: 'Gegen mittel',
+        rules: 'Yoté ist ein westafrikanisches Spiel auf einem 6×5-Brett. Jeder hat 12 Steine in der Hand, das Brett ist anfangs leer. Du machst pro Zug eines: einen Stein aus der Hand auf ein beliebiges leeres Feld setzen, einen Stein auf dem Brett ein Feld nach oben, unten, links oder rechts ziehen oder schlagen: In gerader Linie über einen angrenzenden gegnerischen Stein auf das leere Feld dahinter springen. Der übersprungene Stein wird entfernt, und du nimmst zusätzlich einen beliebigen weiteren Stein des Gegners vom Brett. Schlagen ist nie Pflicht. Du gewinnst, wenn der Gegner keine Steine mehr hat oder nicht ziehen kann. Haben beide höchstens drei Steine, ist es Unentschieden. Nach 25 Zügen je Seite ohne Schlag und ohne Setzen gewinnt, wer mehr Steine hat.',
+        tutTitle1: 'Setzen oder ziehen', tutText1: 'Tippe ein leeres Feld, um einen Stein aus deiner Hand dorthin zu setzen. Oder tippe einen eigenen Stein und dann ein Nachbarfeld: Er zieht ein Feld nach oben, unten, links oder rechts.',
+        tutTitle2: 'Springen und schlagen', tutText2: 'Steht ein gegnerischer Stein neben deinem und dahinter ist frei, springe darüber. Der übersprungene Stein wird geschlagen.',
+        tutTitle3: 'Und noch einer', tutText3: 'Nach jedem Schlag wählst du noch einen gegnerischen Stein auf dem Brett und entfernst ihn. Ein Stein in der Hand des Gegners ist sicher.',
+        tutTitle4: 'Gewinnen', tutText4: 'Schlage alle Steine des Gegners oder nimm ihm jeden Zug. Bei höchstens drei Steinen auf beiden Seiten ist es Unentschieden.'
+      },
+      es: {
+        vsBot: 'Ordenador', two: 'Dos jugadores', modeT: 'Rival', levelT: 'Dificultad', settingsT: 'Opciones de partida', begin: 'Empezar partida',
+        bot: 'Ordenador', playerN: 'Jugador {n}', thinking: 'Pensando…', yourMove: 'Tu turno', turnOf: 'Turno: {n}',
+        pickHint: 'Toca una casilla vacía para colocar una pieza, o una tuya para moverla', toHint: 'Ahora toca adónde va',
+        takeHint: 'Elige otra pieza del rival para retirarla',
+        lostL: 'Piezas que te han quitado: {n}', quietL: 'Jugadas hasta el recuento: {n}', handL: 'En mano', piecesL: 'Piezas', movesL: 'Jugadas',
+        draw: 'Tablas', playerWon: 'Ganador: {n}', whyAll: 'Se capturaron todas las piezas del rival', whyBlocked: 'No quedaba ninguna jugada',
+        whyFew: 'Los dos bandos tienen tres piezas o menos', whyQuiet: '25 jugadas cada uno sin captura: se contaron las piezas',
+        newMatch: 'Partida nueva', undoMove: 'Deshacer jugada', boardL: 'Tablero de Yoté', kCursor: 'Mover el cursor', kGo: 'Elegir y mover',
+        kCancel: 'Descartar la selección', dailyT: 'Yoté diario', vsMedium: 'Contra nivel medio',
+        rules: 'El Yoté es un juego de África occidental en un tablero de 6×5. Cada jugador tiene 12 piezas en la mano y el tablero empieza vacío. En tu turno haces una sola cosa: colocar una pieza de tu mano en cualquier casilla vacía, mover una de tus piezas una casilla arriba, abajo, a la izquierda o a la derecha, o capturar: saltar en línea recta sobre una pieza rival contigua a la casilla vacía de detrás. La pieza saltada se retira y además retiras del tablero otra pieza rival a tu elección. Capturar nunca es obligatorio. Ganas cuando el rival se queda sin piezas o no puede mover. Si ambos tienen tres piezas o menos, son tablas. Tras 25 jugadas cada uno sin captura ni colocación, gana quien tenga más piezas.',
+        tutTitle1: 'Colocar o mover', tutText1: 'Toca una casilla vacía para poner ahí una pieza de tu mano. O toca una pieza tuya y luego una casilla contigua: se mueve una casilla arriba, abajo, a la izquierda o a la derecha.',
+        tutTitle2: 'Salta y captura', tutText2: 'Si una pieza rival está junto a la tuya y detrás hay un hueco, salta sobre ella. La pieza saltada se captura.',
+        tutTitle3: 'Y una más', tutText3: 'Tras cada captura eliges otra pieza rival del tablero y la retiras. Una pieza que el rival aún tiene en la mano no se puede quitar.',
+        tutTitle4: 'Ganar', tutText4: 'Captura todas las piezas del rival o déjalo sin jugadas. Si los dos quedan con tres piezas, son tablas.'
+      },
+      pl: {
+        vsBot: 'Komputer', two: 'Dla dwojga', modeT: 'Przeciwnik', levelT: 'Poziom', settingsT: 'Opcje gry', begin: 'Zacznij grę',
+        bot: 'Komputer', playerN: 'Gracz {n}', thinking: 'Myśli…', yourMove: 'Twój ruch', turnOf: 'Ruch: {n}',
+        pickHint: 'Stuknij puste pole, by postawić pionek, albo swój pionek, by nim ruszyć', toHint: 'Teraz stuknij pole docelowe',
+        takeHint: 'Wybierz kolejny pionek przeciwnika do zdjęcia',
+        lostL: 'Zbite ci pionki: {n}', quietL: 'Ruchy do liczenia: {n}', handL: 'W ręce', piecesL: 'Pionki', movesL: 'Ruchy',
+        draw: 'Remis', playerWon: 'Wygrywa: {n}', whyAll: 'Zbito wszystkie pionki przeciwnika', whyBlocked: 'Nie został żaden ruch',
+        whyFew: 'Obie strony mają najwyżej trzy pionki', whyQuiet: '25 ruchów każdy bez bicia: policzono pionki',
+        newMatch: 'Nowa gra', undoMove: 'Cofnij ruch', boardL: 'Plansza Yoté', kCursor: 'Przesuń kursor', kGo: 'Wybierz i ruszaj',
+        kCancel: 'Porzuć wybór', dailyT: 'Yoté dnia', vsMedium: 'Z komputerem średnim',
+        rules: 'Yoté to gra z Afryki Zachodniej na planszy 6×5. Każdy ma w ręce 12 pionków, plansza na początku jest pusta. W swoim ruchu robisz jedno: stawiasz pionek z ręki na dowolnym pustym polu, przesuwasz pionek o jedno pole w górę, w dół, w lewo lub w prawo albo bijesz: przeskakujesz w linii prostej przez sąsiedni pionek przeciwnika na puste pole za nim. Przeskoczony pionek znika, a ty zdejmujesz z planszy jeszcze jeden pionek przeciwnika, dowolny. Bicie nigdy nie jest przymusowe. Wygrywasz, gdy przeciwnik nie ma już pionków albo nie może się ruszyć. Jeśli obie strony mają najwyżej trzy pionki, jest remis. Po 25 ruchach każdego bez bicia i stawiania wygrywa ten, kto ma więcej pionków.',
+        tutTitle1: 'Postaw lub przesuń', tutText1: 'Stuknij puste pole, by postawić tam pionek z ręki. Albo stuknij swój pionek, a potem sąsiednie pole: idzie o jedno pole w górę, w dół, w lewo lub w prawo.',
+        tutTitle2: 'Przeskocz i zbij', tutText2: 'Jeśli pionek przeciwnika stoi obok twojego, a za nim jest wolne pole, przeskocz go. Przeskoczony pionek jest zbity.',
+        tutTitle3: 'I jeszcze jeden', tutText3: 'Po każdym biciu wybierasz jeszcze jeden pionek przeciwnika na planszy i zdejmujesz go. Pionka, który przeciwnik trzyma w ręce, nie da się zdjąć.',
+        tutTitle4: 'Wygrana', tutText4: 'Zbij wszystkie pionki przeciwnika albo odbierz mu ruchy. Gdy obie strony mają po trzy pionki, jest remis.'
+      },
+      fr: {
+        vsBot: 'Ordinateur', two: 'À deux', modeT: 'Adversaire', levelT: 'Difficulté', settingsT: 'Options de la partie', begin: 'Commencer la partie',
+        bot: 'Ordinateur', playerN: 'Joueur {n}', thinking: 'Réflexion…', yourMove: 'À toi de jouer', turnOf: 'Tour : {n}',
+        pickHint: 'Touche une case vide pour poser un pion, ou l’un des tiens pour le déplacer', toHint: 'Touche maintenant la case d’arrivée',
+        takeHint: 'Choisis un autre pion de l’adversaire à retirer',
+        lostL: 'Pions qu’on t’a pris : {n}', quietL: 'Coups avant le décompte : {n}', handL: 'En main', piecesL: 'Pions', movesL: 'Coups',
+        draw: 'Nulle', playerWon: 'Vainqueur : {n}', whyAll: 'Tous les pions de l’adversaire ont été pris', whyBlocked: 'Plus aucun coup possible',
+        whyFew: 'Chaque camp a trois pions ou moins', whyQuiet: '25 coups chacun sans prise : les pions ont été comptés',
+        newMatch: 'Nouvelle partie', undoMove: 'Annuler le coup', boardL: 'Plateau de Yoté', kCursor: 'Déplacer le curseur', kGo: 'Choisir et jouer',
+        kCancel: 'Abandonner le choix', dailyT: 'Yoté du jour', vsMedium: 'Contre le niveau moyen',
+        rules: 'Le Yoté est un jeu d’Afrique de l’Ouest sur un plateau de 6×5. Chacun tient 12 pions en main et le plateau est vide au départ. À ton tour, tu fais une seule chose : poser un pion de ta main sur une case vide quelconque, déplacer un de tes pions d’une case en haut, en bas, à gauche ou à droite, ou capturer : sauter en ligne droite par-dessus un pion adverse voisin vers la case vide derrière lui. Le pion sauté est retiré, et tu retires aussi du plateau un autre pion adverse de ton choix. Capturer n’est jamais obligatoire. Tu gagnes quand l’adversaire n’a plus de pions ou ne peut plus jouer. Si les deux camps ont trois pions ou moins, c’est nul. Après 25 coups chacun sans prise ni pose, celui qui a le plus de pions gagne.',
+        tutTitle1: 'Poser ou avancer', tutText1: 'Touche une case vide pour y poser un pion de ta main. Ou touche un de tes pions puis une case voisine : il avance d’une case en haut, en bas, à gauche ou à droite.',
+        tutTitle2: 'Sauter pour prendre', tutText2: 'Si un pion adverse est contre le tien et que la case derrière est libre, saute par-dessus. Le pion sauté est pris.',
+        tutTitle3: 'Et un de plus', tutText3: 'Après chaque prise, tu choisis encore un pion adverse sur le plateau et tu le retires. Un pion encore dans la main de l’adversaire ne peut pas être pris.',
+        tutTitle4: 'Gagner', tutText4: 'Prends tous les pions de l’adversaire ou ôte-lui tout coup. Si les deux camps tombent à trois pions, c’est nul.'
+      },
+      ar: {
+        vsBot: 'الحاسوب', two: 'لاعبان', modeT: 'الخصم', levelT: 'الصعوبة', settingsT: 'خيارات اللعبة', begin: 'ابدأ اللعبة',
+        bot: 'الحاسوب', playerN: 'اللاعب {n}', thinking: 'يفكّر…', yourMove: 'دورك', turnOf: 'الدور: {n}',
+        pickHint: 'المس خانة فارغة لوضع قطعة، أو إحدى قطعك لتحريكها', toHint: 'والآن المس الخانة التي تذهب إليها',
+        takeHint: 'اختر قطعة أخرى للخصم لإزالتها',
+        lostL: 'القطع التي أخذها منك الخصم: {n}', quietL: 'حركات قبل العدّ: {n}', handL: 'في اليد', piecesL: 'القطع', movesL: 'الحركات',
+        draw: 'تعادل', playerWon: 'الفائز: {n}', whyAll: 'أُخذت كل قطع الخصم', whyBlocked: 'لم تبقَ أي حركة',
+        whyFew: 'مع كل طرف ثلاث قطع أو أقل', whyQuiet: '25 حركة لكل طرف دون أخذ: عُدّت القطع',
+        newMatch: 'لعبة جديدة', undoMove: 'تراجع عن الحركة', boardL: 'رقعة يوتي', kCursor: 'تحريك المؤشر', kGo: 'اختيار وتحريك',
+        kCancel: 'إلغاء الاختيار', dailyT: 'يوتي اليومية', vsMedium: 'ضد المتوسط',
+        rules: 'يوتي لعبة من غرب أفريقيا على رقعة 6×5. مع كل لاعب 12 قطعة في يده وتبدأ الرقعة فارغة. في دورك تفعل شيئًا واحدًا: تضع قطعة من يدك على أي خانة فارغة، أو تحرّك إحدى قطعك خانة واحدة إلى الأعلى أو الأسفل أو اليسار أو اليمين، أو تأخذ: تقفز في خط مستقيم فوق قطعة للخصم ملاصقة لقطعتك إلى الخانة الفارغة خلفها. تُزال القطعة التي قفزت فوقها، وتُزيل أيضًا قطعة أخرى للخصم من الرقعة تختارها أنت. الأخذ ليس إلزاميًا. تفوز عندما لا يبقى للخصم قطع أو لا يستطيع التحرّك. إذا بقي لكل طرف ثلاث قطع أو أقل فهو تعادل. بعد 25 حركة لكل طرف دون أخذ أو وضع، يفوز صاحب القطع الأكثر.',
+        tutTitle1: 'ضع قطعة أو تقدّم خانة', tutText1: 'المس خانة فارغة لتضع فيها قطعة من يدك. أو المس إحدى قطعك ثم خانة مجاورة: تتحرك خانة واحدة إلى الأعلى أو الأسفل أو اليسار أو اليمين.',
+        tutTitle2: 'اقفز لتأخذ', tutText2: 'إذا كانت قطعة للخصم بجانب قطعتك وخلفها خانة فارغة، فاقفز فوقها. تُؤخذ القطعة التي قفزت فوقها.',
+        tutTitle3: 'وقطعة أخرى', tutText3: 'بعد كل أخذ تختار قطعة أخرى للخصم على الرقعة وتُزيلها. القطعة التي ما زالت في يد الخصم لا تُؤخذ.',
+        tutTitle4: 'الفوز', tutText4: 'خذ كل قطع الخصم أو امنعه من أي حركة. إذا بقيت ثلاث قطع مع كل طرف فهو تعادل.'
+      },
+      hi: {
+        vsBot: 'कंप्यूटर', two: 'दो खिलाड़ी', modeT: 'विरोधी', levelT: 'कठिनाई', settingsT: 'खेल के विकल्प', begin: 'खेल शुरू करें',
+        bot: 'कंप्यूटर', playerN: 'खिलाड़ी {n}', thinking: 'सोच रहा है…', yourMove: 'आपकी चाल', turnOf: 'बारी: {n}',
+        pickHint: 'गोटी रखने के लिए खाली खाना दबाएँ, या चलाने के लिए अपनी गोटी', toHint: 'अब वह खाना दबाएँ जहाँ जाना है',
+        takeHint: 'हटाने के लिए विरोधी की एक और गोटी चुनें',
+        lostL: 'आपसे ली गई गोटियाँ: {n}', quietL: 'गिनती से पहले बची चालें: {n}', handL: 'हाथ में', piecesL: 'गोटियाँ', movesL: 'चालें',
+        draw: 'बराबरी', playerWon: 'विजेता: {n}', whyAll: 'विरोधी की सारी गोटियाँ ले ली गईं', whyBlocked: 'कोई चाल नहीं बची',
+        whyFew: 'दोनों तरफ़ तीन या कम गोटियाँ हैं', whyQuiet: 'हर तरफ़ से 25 चालें बिना गोटी लिए: गोटियाँ गिनी गईं',
+        newMatch: 'नया खेल', undoMove: 'चाल वापस लें', boardL: 'योते की बिसात', kCursor: 'कर्सर हिलाएँ', kGo: 'चुनें और चलें',
+        kCancel: 'चुनाव छोड़ें', dailyT: 'आज का योते', vsMedium: 'मध्यम कंप्यूटर के विरुद्ध',
+        rules: 'योते पश्चिम अफ़्रीका का खेल है, 6×5 की बिसात पर। हर खिलाड़ी के हाथ में 12 गोटियाँ होती हैं और बिसात शुरू में खाली रहती है। अपनी बारी में एक ही काम करें: हाथ की एक गोटी किसी भी खाली खाने में रखें, या बिसात की एक गोटी को एक खाना ऊपर, नीचे, बाएँ या दाएँ चलाएँ, या गोटी लें: सीधी रेखा में अपनी गोटी से सटी विरोधी गोटी के ऊपर से कूदकर उसके पीछे के खाली खाने में पहुँचें। कूदी गई गोटी हट जाती है, और आप बिसात से विरोधी की एक और गोटी, अपनी पसंद की, भी हटाते हैं। गोटी लेना कभी अनिवार्य नहीं। विरोधी के पास गोटियाँ न रहें या वह चल न सके तो आप जीतते हैं। दोनों तरफ़ तीन या कम गोटियाँ हों तो बराबरी। हर तरफ़ से 25 चालों तक न गोटी ली जाए न रखी जाए तो जिसकी गोटियाँ ज़्यादा हों वह जीतता है।',
+        tutTitle1: 'गोटी रखें या एक खाना चलें', tutText1: 'खाली खाना दबाएँ, हाथ की एक गोटी वहाँ रखी जाएगी। या अपनी गोटी दबाएँ और फिर पास का खाना: गोटी एक खाना ऊपर, नीचे, बाएँ या दाएँ चलती है।',
+        tutTitle2: 'कूदकर लें', tutText2: 'विरोधी की गोटी आपकी गोटी के पास हो और उसके पीछे खाना खाली हो तो उस पर से कूदें। कूदी गई गोटी ले ली जाती है।',
+        tutTitle3: 'और एक', tutText3: 'हर बार गोटी लेने के बाद आप बिसात पर विरोधी की एक और गोटी चुनकर हटाते हैं। जो गोटी अभी विरोधी के हाथ में है, वह नहीं ली जा सकती।',
+        tutTitle4: 'जीत', tutText4: 'विरोधी की सारी गोटियाँ लें या उसकी चालें बंद कर दें। दोनों तरफ़ तीन गोटियाँ बचें तो बराबरी।'
+      },
+      ru: {
+        vsBot: 'Компьютер', two: 'Вдвоём', modeT: 'Соперник', levelT: 'Сложность', settingsT: 'Настройки игры', begin: 'Начать игру',
+        bot: 'Компьютер', playerN: 'Игрок {n}', thinking: 'Думает…', yourMove: 'Ваш ход', turnOf: 'Ход: {n}',
+        pickHint: 'Коснитесь пустой клетки, чтобы поставить фишку, или своей фишки, чтобы пойти', toHint: 'Теперь коснитесь клетки, куда идти',
+        takeHint: 'Выберите ещё одну фишку соперника, чтобы убрать её',
+        lostL: 'У вас забрано фишек: {n}', quietL: 'Ходов до подсчёта: {n}', handL: 'В руке', piecesL: 'Фишки', movesL: 'Ходы',
+        draw: 'Ничья', playerWon: 'Победитель: {n}', whyAll: 'Все фишки соперника взяты', whyBlocked: 'Ходов не осталось',
+        whyFew: 'У обеих сторон не больше трёх фишек', whyQuiet: '25 ходов у каждого без взятия: фишки сосчитаны',
+        newMatch: 'Новая игра', undoMove: 'Отменить ход', boardL: 'Доска Йоте', kCursor: 'Двигать курсор', kGo: 'Выбрать и пойти',
+        kCancel: 'Отменить выбор', dailyT: 'Йоте дня', vsMedium: 'Против среднего',
+        rules: 'Йоте — игра Западной Африки на доске 6×5. У каждого в руке 12 фишек, доска вначале пуста. За ход делается одно: поставить фишку из руки на любую пустую клетку, передвинуть свою фишку на одну клетку вверх, вниз, влево или вправо либо взять: перепрыгнуть по прямой через соседнюю фишку соперника на пустую клетку за ней. Перепрыгнутая фишка снимается, и вы снимаете с доски ещё одну фишку соперника по своему выбору. Брать не обязательно. Вы выигрываете, когда у соперника нет фишек или он не может ходить. Если у обеих сторон не больше трёх фишек, ничья. После 25 ходов у каждого без взятия и без постановки выигрывает тот, у кого фишек больше.',
+        tutTitle1: 'Поставить или шагнуть', tutText1: 'Коснитесь пустой клетки, чтобы поставить туда фишку из руки. Или коснитесь своей фишки, затем соседней клетки: она идёт на одну клетку вверх, вниз, влево или вправо.',
+        tutTitle2: 'Прыгнуть и взять', tutText2: 'Если фишка соперника стоит рядом с вашей, а за ней свободно, перепрыгните через неё. Перепрыгнутая фишка взята.',
+        tutTitle3: 'И ещё одна', tutText3: 'После каждого взятия вы выбираете ещё одну фишку соперника на доске и снимаете её. Фишку, что ещё в руке соперника, взять нельзя.',
+        tutTitle4: 'Победа', tutText4: 'Возьмите все фишки соперника или лишите его ходов. Если у обеих сторон остаётся по три фишки, ничья.'
+      },
+      pt: {
+        vsBot: 'Computador', two: 'Dois jogadores', modeT: 'Adversário', levelT: 'Dificuldade', settingsT: 'Opções do jogo', begin: 'Começar o jogo',
+        bot: 'Computador', playerN: 'Jogador {n}', thinking: 'Pensando…', yourMove: 'Sua vez', turnOf: 'Vez de: {n}',
+        pickHint: 'Toque numa casa vazia para colocar uma peça, ou numa sua para movê-la', toHint: 'Agora toque onde ela vai',
+        takeHint: 'Escolha outra peça do adversário para retirar',
+        lostL: 'Peças tiradas de você: {n}', quietL: 'Jogadas até a contagem: {n}', handL: 'Na mão', piecesL: 'Peças', movesL: 'Jogadas',
+        draw: 'Empate', playerWon: 'Vencedor: {n}', whyAll: 'Todas as peças do adversário foram capturadas', whyBlocked: 'Não restou nenhuma jogada',
+        whyFew: 'Os dois lados têm três peças ou menos', whyQuiet: '25 jogadas cada um sem captura: as peças foram contadas',
+        newMatch: 'Novo jogo', undoMove: 'Desfazer jogada', boardL: 'Tabuleiro de Yoté', kCursor: 'Mover o cursor', kGo: 'Escolher e mover',
+        kCancel: 'Descartar a escolha', dailyT: 'Yoté do dia', vsMedium: 'Contra o médio',
+        rules: 'O Yoté é um jogo da África Ocidental num tabuleiro de 6×5. Cada jogador tem 12 peças na mão e o tabuleiro começa vazio. Na sua vez, você faz uma só coisa: colocar uma peça da mão em qualquer casa vazia, mover uma peça uma casa para cima, para baixo, para a esquerda ou para a direita, ou capturar: saltar em linha reta sobre uma peça adversária vizinha, para a casa vazia atrás dela. A peça saltada sai, e você retira também do tabuleiro mais uma peça do adversário, à sua escolha. Capturar nunca é obrigatório. Você vence quando o adversário fica sem peças ou sem jogadas. Se os dois lados tiverem três peças ou menos, é empate. Depois de 25 jogadas cada um sem captura nem colocação, vence quem tiver mais peças.',
+        tutTitle1: 'Colocar ou andar', tutText1: 'Toque numa casa vazia para pôr ali uma peça da mão. Ou toque numa peça sua e depois numa casa vizinha: ela anda uma casa para cima, baixo, esquerda ou direita.',
+        tutTitle2: 'Saltar e capturar', tutText2: 'Se uma peça do adversário está ao lado da sua e atrás dela há uma casa livre, salte por cima. A peça saltada é capturada.',
+        tutTitle3: 'E mais uma', tutText3: 'Depois de cada captura você escolhe mais uma peça do adversário no tabuleiro e a retira. Uma peça que ainda está na mão do adversário não pode ser tirada.',
+        tutTitle4: 'Vencer', tutText4: 'Capture todas as peças do adversário ou deixe-o sem jogadas. Se os dois ficarem com três peças, é empate.'
+      },
+      it: {
+        vsBot: 'Computer', two: 'In due', modeT: 'Avversario', levelT: 'Difficoltà', settingsT: 'Opzioni di gioco', begin: 'Inizia la partita',
+        bot: 'Computer', playerN: 'Giocatore {n}', thinking: 'Sta pensando…', yourMove: 'Tocca a te', turnOf: 'Turno: {n}',
+        pickHint: 'Tocca una casella vuota per mettere una pedina, o una tua per muoverla', toHint: 'Ora tocca dove va',
+        takeHint: 'Scegli un’altra pedina dell’avversario da togliere',
+        lostL: 'Pedine che ti hanno preso: {n}', quietL: 'Mosse al conteggio: {n}', handL: 'In mano', piecesL: 'Pedine', movesL: 'Mosse',
+        draw: 'Patta', playerWon: 'Vincitore: {n}', whyAll: 'Sono state prese tutte le pedine dell’avversario', whyBlocked: 'Nessuna mossa rimasta',
+        whyFew: 'Entrambi hanno tre pedine o meno', whyQuiet: '25 mosse a testa senza prese: le pedine sono state contate',
+        newMatch: 'Nuova partita', undoMove: 'Annulla la mossa', boardL: 'Tavoliere di Yoté', kCursor: 'Sposta il cursore', kGo: 'Scegli e muovi',
+        kCancel: 'Lascia la scelta', dailyT: 'Yoté del giorno', vsMedium: 'Contro il medio',
+        rules: 'Lo Yoté è un gioco dell’Africa occidentale su un tavoliere 6×5. Ognuno ha 12 pedine in mano e il tavoliere parte vuoto. Al tuo turno fai una cosa sola: metti una pedina dalla mano su una casella vuota qualsiasi, sposti una tua pedina di una casella in alto, in basso, a sinistra o a destra, oppure catturi: salti in linea retta una pedina avversaria vicina, sulla casella vuota dietro di essa. La pedina saltata viene tolta, e togli dal tavoliere anche un’altra pedina avversaria a tua scelta. Catturare non è mai obbligatorio. Vinci quando l’avversario non ha più pedine o non può muovere. Se entrambi hanno tre pedine o meno, è patta. Dopo 25 mosse a testa senza prese né posizionamenti vince chi ha più pedine.',
+        tutTitle1: 'Metti o muovi', tutText1: 'Tocca una casella vuota per metterci una pedina dalla mano. Oppure tocca una tua pedina e poi una casella vicina: si sposta di una casella in alto, in basso, a sinistra o a destra.',
+        tutTitle2: 'Salta e cattura', tutText2: 'Se una pedina avversaria è accanto alla tua e dietro c’è una casella libera, salta oltre. La pedina saltata è catturata.',
+        tutTitle3: 'E ancora una', tutText3: 'Dopo ogni cattura scegli un’altra pedina avversaria sul tavoliere e la togli. Una pedina ancora in mano all’avversario non si può prendere.',
+        tutTitle4: 'Vincere', tutText4: 'Prendi tutte le pedine dell’avversario o toglili ogni mossa. Se restano tre pedine a testa, è patta.'
+      },
+      el: {
+        vsBot: 'Υπολογιστής', two: 'Δύο παίκτες', modeT: 'Αντίπαλος', levelT: 'Δυσκολία', settingsT: 'Επιλογές παιχνιδιού', begin: 'Έναρξη παιχνιδιού',
+        bot: 'Υπολογιστής', playerN: 'Παίκτης {n}', thinking: 'Σκέφτεται…', yourMove: 'Η σειρά σου', turnOf: 'Σειρά: {n}',
+        pickHint: 'Άγγιξε ένα κενό τετράγωνο για να βάλεις πούλι, ή δικό σου πούλι για να το κινήσεις', toHint: 'Τώρα άγγιξε πού πάει',
+        takeHint: 'Διάλεξε άλλο πούλι του αντιπάλου για να το αφαιρέσεις',
+        lostL: 'Πούλια που σου πήραν: {n}', quietL: 'Κινήσεις ως την καταμέτρηση: {n}', handL: 'Στο χέρι', piecesL: 'Πούλια', movesL: 'Κινήσεις',
+        draw: 'Ισοπαλία', playerWon: 'Νικητής: {n}', whyAll: 'Πάρθηκαν όλα τα πούλια του αντιπάλου', whyBlocked: 'Δεν έμεινε καμία κίνηση',
+        whyFew: 'Και οι δύο πλευρές έχουν τρία πούλια ή λιγότερα', whyQuiet: '25 κινήσεις ο καθένας χωρίς αιχμαλωσία: μετρήθηκαν τα πούλια',
+        newMatch: 'Νέο παιχνίδι', undoMove: 'Αναίρεση κίνησης', boardL: 'Ταμπλό Γιοτέ', kCursor: 'Μετακίνηση δρομέα', kGo: 'Επιλογή και κίνηση',
+        kCancel: 'Ακύρωση επιλογής', dailyT: 'Γιοτέ της ημέρας', vsMedium: 'Με μέτριο υπολογιστή',
+        rules: 'Το Γιοτέ είναι παιχνίδι της Δυτικής Αφρικής σε ταμπλό 6×5. Ο καθένας κρατά 12 πούλια στο χέρι και το ταμπλό ξεκινά άδειο. Στη σειρά σου κάνεις ένα πράγμα: βάζεις πούλι από το χέρι σου σε οποιοδήποτε κενό τετράγωνο, μετακινείς ένα πούλι σου ένα τετράγωνο πάνω, κάτω, αριστερά ή δεξιά, ή αιχμαλωτίζεις: πηδάς σε ευθεία γραμμή πάνω από διπλανό πούλι του αντιπάλου στο κενό τετράγωνο πίσω του. Το πούλι που πήδηξες αφαιρείται και αφαιρείς από το ταμπλό και ένα ακόμα πούλι του αντιπάλου της επιλογής σου. Η αιχμαλωσία δεν είναι ποτέ υποχρεωτική. Κερδίζεις όταν ο αντίπαλος δεν έχει πια πούλια ή δεν μπορεί να κινηθεί. Αν και οι δύο έχουν τρία πούλια ή λιγότερα, είναι ισοπαλία. Μετά από 25 κινήσεις ο καθένας χωρίς αιχμαλωσία ή τοποθέτηση, κερδίζει όποιος έχει περισσότερα πούλια.',
+        tutTitle1: 'Βάλε ή προχώρα', tutText1: 'Άγγιξε ένα κενό τετράγωνο για να βάλεις εκεί πούλι από το χέρι σου. Ή άγγιξε δικό σου πούλι και μετά ένα διπλανό τετράγωνο: κινείται ένα τετράγωνο πάνω, κάτω, αριστερά ή δεξιά.',
+        tutTitle2: 'Πήδηξε και πάρε', tutText2: 'Αν πούλι του αντιπάλου είναι δίπλα στο δικό σου και πίσω του υπάρχει κενό, πήδηξέ το. Το πούλι που πήδηξες αιχμαλωτίζεται.',
+        tutTitle3: 'Και ένα ακόμα', tutText3: 'Μετά από κάθε αιχμαλωσία διαλέγεις κι ένα ακόμα πούλι του αντιπάλου στο ταμπλό και το αφαιρείς. Πούλι που είναι ακόμα στο χέρι του αντιπάλου δεν παίρνεται.',
+        tutTitle4: 'Νίκη', tutText4: 'Πάρε όλα τα πούλια του αντιπάλου ή άφησέ τον χωρίς κίνηση. Αν μείνουν τρία πούλια στον καθένα, είναι ισοπαλία.'
+      },
+      ca: {
+        vsBot: 'Ordinador', two: 'Dos jugadors', modeT: 'Rival', levelT: 'Dificultat', settingsT: 'Opcions de partida', begin: 'Comença la partida',
+        bot: 'Ordinador', playerN: 'Jugador {n}', thinking: 'Pensant…', yourMove: 'El teu torn', turnOf: 'Torn: {n}',
+        pickHint: 'Toca una casella buida per posar una peça, o una de teva per moure-la', toHint: 'Ara toca on ha d’anar',
+        takeHint: 'Tria una altra peça del rival per retirar-la',
+        lostL: 'Peces que t’han pres: {n}', quietL: 'Jugades fins al recompte: {n}', handL: 'A la mà', piecesL: 'Peces', movesL: 'Jugades',
+        draw: 'Taules', playerWon: 'Guanyador: {n}', whyAll: 'S’han capturat totes les peces del rival', whyBlocked: 'No quedava cap jugada',
+        whyFew: 'Els dos bàndols tenen tres peces o menys', whyQuiet: '25 jugades cadascú sense captura: s’han comptat les peces',
+        newMatch: 'Partida nova', undoMove: 'Desfés la jugada', boardL: 'Tauler de Yoté', kCursor: 'Mou el cursor', kGo: 'Tria i mou',
+        kCancel: 'Descarta la selecció', dailyT: 'Yoté diari', vsMedium: 'Contra nivell mitjà',
+        rules: 'El Yoté és un joc de l’Àfrica occidental en un tauler de 6×5. Cada jugador té 12 peces a la mà i el tauler comença buit. En el teu torn fas una sola cosa: posar una peça de la mà en qualsevol casella buida, moure una peça una casella amunt, avall, a l’esquerra o a la dreta, o capturar: saltar en línia recta sobre una peça rival veïna cap a la casella buida del darrere. La peça saltada es retira, i tu retires també del tauler una altra peça rival, la que triïs. Capturar mai no és obligatori. Guanyes quan el rival es queda sense peces o no es pot moure. Si tots dos tenen tres peces o menys, són taules. Després de 25 jugades cadascú sense captura ni col·locació, guanya qui té més peces.',
+        tutTitle1: 'Posa o mou', tutText1: 'Toca una casella buida per posar-hi una peça de la mà. O toca una peça teva i després una casella veïna: es mou una casella amunt, avall, a l’esquerra o a la dreta.',
+        tutTitle2: 'Salta i captura', tutText2: 'Si una peça rival és al costat de la teva i al darrere hi ha un buit, salta-hi per sobre. La peça saltada es captura.',
+        tutTitle3: 'I una més', tutText3: 'Després de cada captura tries una altra peça rival del tauler i la retires. Una peça que el rival encara té a la mà no es pot treure.',
+        tutTitle4: 'Guanyar', tutText4: 'Captura totes les peces del rival o deixa’l sense jugades. Si tots dos queden amb tres peces, són taules.'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  var prefs = ctx.store.get('prefs', null);
+  if (!prefs) prefs = { mode: 'ai', level: ctx.firstLevel('medium') };
+  if (prefs.mode !== '2p') prefs.mode = 'ai';
+  if (E.LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium');
+
+  var S = null, aiTimer = null;
+  // sel: the piece about to move; pend: a jump chosen but not finished, waiting for the second piece to remove
+  var sel = -1, pend = null, cur = 14, kbOn = false;
+
+  // A move slides and taken pieces fade where they stood; the board is final first, so
+  // nothing waits for the animation
+  var MOVE_MS = 200, GONE_MS = 320;
+  var fx = null, fxRaf = 0;
+  function fxStart(h) {
+    if (C.ui.reduceMotion()) return;
+    // the clock is the frame's own, set by the first frame that draws the move
+    fx = { h: h, t0: null, now: 0 };
+    if (!fxRaf) fxRaf = requestAnimationFrame(fxTick);
+  }
+  function fxTick(at) {
+    fxRaf = 0;
+    if (fx) {
+      if (fx.t0 === null) fx.t0 = at;
+      fx.now = at - fx.t0;
+    }
+    draw();
+    if (fx) fxRaf = requestAnimationFrame(fxTick);
+  }
+  function fxView() {
+    if (!fx) return null;
+    var move = Math.min(1, fx.now / MOVE_MS), gone = Math.max(0, Math.min(1, (fx.now - MOVE_MS) / GONE_MS));
+    if (move >= 1 && gone >= 1) { fx = null; return null; }
+    return { h: fx.h, move: move, gone: gone };
+  }
+
+  var canvas = el('canvas', { class: 'yo-canvas', role: 'img', 'aria-label': C.t('boardL') });
+  var boardBox = el('div', { class: 'yo-boardbox' }, [canvas]);
+  var topRow = el('div', { class: 'yo-top ch-above' });
+  var rivalCard = el('div', { class: 'yo-player ch-above' });
+  var youCard = el('div', { class: 'yo-player' });
+  var statusEl = el('div', { class: 'yo-status', role: 'status', 'aria-live': 'polite' });
+  var wrap = el('div', { class: 'yo-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [boardBox]), el('div', { class: 'ch-side' }, [topRow, rivalCard, youCard, statusEl])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'undo', label: C.t('undoMove'), onClick: undo });
+  ctx.button({ icon: 'refresh', label: C.t('newMatch'), onClick: askNew });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------ setup */
+
+  function newGame(mode, level, daily) {
+    stopAi();
+    // the day's game is the same opening against the same medium opponent for everyone
+    S = daily ? E.dailyStart(C.daily('yote', daily).rng) : E.newState(mode, level);
+    S.daily = daily || null;
+    S.done = false;
+    S.startedAt = C.now();
+    sel = -1; pend = null; fx = null; cur = 14;
+    if (!daily) { prefs.mode = S.mode; prefs.level = S.level; ctx.store.set('prefs', prefs); }
+    render();
+    save();
+    maybeAi();
+  }
+  function busy() { return !S || S.done || (S.mode === 'ai' && S.turn === 2); }
+  function lastMove() { return S.history.length ? S.history[S.history.length - 1] : null; }
+
+  /* --------------------------------------------------------------- draw */
+
+  function colors() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n, f) { return (cs.getPropertyValue(n) || '').trim() || f; }
+    return {
+      cell: v('--yo-cell', '#EBDCC8'), line: v('--yo-line', '#B99A78'),
+      piece: [null, v('--yo-p1', '#FFFDF6'), v('--yo-p2', '#3B302A')],
+      rim: [null, v('--yo-p1-rim', '#7B5F3E'), v('--yo-p2-rim', '#15100D')],
+      mark: v('--yo-mark', ACCENT), bad: v('--c-bad', '#C8574B'), text: v('--c-text', '#2C2620')
+    };
+  }
+  // shared by drawing and reading a tap, so a tap lands on the square drawn under it. The board
+  // is wider than tall, and the canvas is sized to the same ratio.
+  function geo(w, h) {
+    var pad = Math.max(2, w * 0.012);
+    return { pad: pad, step: Math.min((w - pad * 2) / COLS, (h - pad * 2) / ROWS) };
+  }
+  function piece(g, x, y, r, col, who) {
+    g.fillStyle = col.piece[who];
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = col.rim[who]; g.lineWidth = Math.max(1.5, r * 0.14);
+    g.stroke();
+    // the second ring tells the sides apart by shape as well as by shade
+    if (who === 2) { g.lineWidth = Math.max(1, r * 0.09); g.beginPath(); g.arc(x, y, r * 0.5, 0, Math.PI * 2); g.stroke(); }
+  }
+  // v: col, board, sel, targets (step squares), jumps (landing squares), takes (pieces that may go), pre (jump
+  // being finished), last, cursor, fx
+  function drawBoard(g, w, h, v) {
+    var col = v.col, G = geo(w, h), step = G.step, i;
+    var X = function (i) { return G.pad + (i % COLS) * step + step / 2; };
+    var Y = function (i) { return G.pad + Math.floor(i / COLS) * step + step / 2; };
+    var square = function (i, inset) { g.fillRect(X(i) - step / 2 + inset, Y(i) - step / 2 + inset, step - inset * 2, step - inset * 2); };
+    g.fillStyle = col.cell;
+    g.fillRect(G.pad, G.pad, step * COLS, step * ROWS);
+    var last = v.last;
+    if (last) { g.fillStyle = C.alpha(col.mark, 0.28); if (last.from >= 0) square(last.from, 0); square(last.to, 0); }
+    if (v.sel >= 0) { g.fillStyle = C.alpha(col.mark, 0.45); square(v.sel, 0); }
+    g.strokeStyle = col.line; g.lineWidth = Math.max(1, step * 0.03);
+    for (i = 0; i <= COLS; i++) { g.beginPath(); g.moveTo(G.pad + i * step, G.pad); g.lineTo(G.pad + i * step, G.pad + step * ROWS); g.stroke(); }
+    for (i = 0; i <= ROWS; i++) { g.beginPath(); g.moveTo(G.pad, G.pad + i * step); g.lineTo(G.pad + step * COLS, G.pad + i * step); g.stroke(); }
+    var F = v.fx, r = step * 0.37;
+    var cross = function (i) {
+      var d = step * 0.16;
+      g.strokeStyle = col.bad; g.lineWidth = Math.max(2, step * 0.07); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(X(i) - d, Y(i) - d); g.lineTo(X(i) + d, Y(i) + d); g.moveTo(X(i) + d, Y(i) - d); g.lineTo(X(i) - d, Y(i) + d); g.stroke();
+      g.lineCap = 'butt';
+    };
+    // where pieces were just taken, so nobody has to wonder where one went
+    if (last) {
+      for (i = 0; i < last.caps.length; i++) {
+        var q = last.caps[i];
+        if (v.board[q]) continue;
+        if (F && F.gone < 1) {
+          g.globalAlpha = 1 - F.gone;
+          piece(g, X(q), Y(q), r * (1 - 0.5 * F.gone), col, 3 - last.t);
+          g.globalAlpha = 1;
+        } else cross(q);
+      }
+    }
+    var dots = function (list, alpha) {
+      g.fillStyle = C.alpha(col.mark, alpha);
+      for (var k = 0; k < list.length; k++) { g.beginPath(); g.arc(X(list[k]), Y(list[k]), step * 0.13, 0, Math.PI * 2); g.fill(); }
+    };
+    if (v.targets) dots(v.targets, 0.8);
+    // a landing that captures is a ring, so it reads as different from a plain step
+    if (v.jumps) {
+      g.strokeStyle = col.mark; g.lineWidth = Math.max(2, step * 0.07);
+      for (i = 0; i < v.jumps.length; i++) { g.beginPath(); g.arc(X(v.jumps[i]), Y(v.jumps[i]), step * 0.2, 0, Math.PI * 2); g.stroke(); }
+    }
+    for (i = 0; i < CELLS; i++) {
+      if (!v.board[i]) continue;
+      var x = X(i), y = Y(i), rr = r;
+      if (F && F.move < 1 && F.h.to === i) {
+        var k = 1 - Math.pow(1 - F.move, 3);
+        if (F.h.from >= 0) { x = X(F.h.from) + (x - X(F.h.from)) * k; y = Y(F.h.from) + (y - Y(F.h.from)) * k; }
+        else rr = r * (0.4 + 0.6 * k);
+      }
+      piece(g, x, y, rr, col, v.board[i]);
+    }
+    if (v.takes) {
+      g.strokeStyle = col.bad; g.lineWidth = Math.max(2.5, step * 0.08);
+      for (i = 0; i < v.takes.length; i++) { g.beginPath(); g.arc(X(v.takes[i]), Y(v.takes[i]), r + step * 0.07, 0, Math.PI * 2); g.stroke(); }
+    }
+    if (v.cursor >= 0) {
+      g.strokeStyle = col.text; g.lineWidth = Math.max(2, step * 0.07);
+      g.setLineDash([step * 0.16, step * 0.1]);
+      g.strokeRect(X(v.cursor) - step / 2 + 2, Y(v.cursor) - step / 2 + 2, step - 4, step - 4);
+      g.setLineDash([]);
+    }
+  }
+  // the board as it will stand once the pending jump is finished, minus the second piece still to choose
+  function previewBoard() {
+    var b = S.board.slice();
+    b[pend.to] = b[pend.from]; b[pend.from] = 0; b[pend.over] = 0;
+    return b;
+  }
+  function draw() {
+    if (!S) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = boardBox.clientWidth || 360, h = boardBox.clientHeight || w * ROWS / COLS;
+    var pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    // both sides: a new canvas is 300×150 (#359)
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    var v = { col: colors(), board: S.board, sel: sel, targets: null, jumps: null, takes: null, last: lastMove(), cursor: kbOn && !S.done ? cur : -1, fx: fxView() };
+    if (pend) {
+      v.board = previewBoard(); v.sel = -1; v.last = null; v.fx = null;
+      v.takes = E.takeable(S.board, S.turn, pend.over);
+    } else if (sel >= 0) {
+      v.targets = E.stepsFrom(S.board, sel);
+      v.jumps = E.jumpsFrom(S.board, sel).map(function (j) { return j.to; });
+    }
+    drawBoard(g, w, h, v);
+  }
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(boardBox);
+  else window.addEventListener('resize', function () { draw(); });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(function () { render(); }, 60); });
+  }
+  // the board is the game's own colours, so the result card keeps them too
+  function cardPaint() {
+    var board = S.board.slice(), col = colors();
+    return function (g, W, H) {
+      var w = Math.min(W, H * COLS / ROWS), h = w * ROWS / COLS;
+      g.translate((W - w) / 2, (H - h) / 2);
+      drawBoard(g, w, h, { col: col, board: board, sel: -1, targets: null, jumps: null, takes: null, last: null, cursor: -1, fx: null });
+    };
+  }
+
+  /* -------------------------------------------------- players and status */
+
+  function pname(p) {
+    // with two people on the phone "You" would point at nobody (#1328)
+    if (p === 1) return C.state.profile.name || (S.mode === '2p' ? C.t('playerN', { n: C.num(1) }) : C.t('you'));
+    if (S.mode === 'ai') return C.t('bot') + ' · ' + C.t(S.level);
+    return C.players.name(2) || C.t('playerN', { n: C.num(2) });
+  }
+  function playerCard(box, p) {
+    var col = colors(), n = E.totalOf(S.board, S.hand, p);
+    box.innerHTML = '';
+    // classList, not className: the rival's row also carries the layout's ch-above (#359)
+    box.classList.toggle('yo-player--on', S.turn === p && !S.done);
+    box.classList.toggle('yo-thinking', p === 2 && S.mode === 'ai' && S.turn === 2 && !S.done);
+    box.appendChild(el('div', { class: 'yo-player__dot', style: { background: col.piece[p], 'border-color': col.rim[p] } }));
+    box.appendChild(el('div', { class: 'yo-player__name', text: pname(p) }));
+    box.appendChild(el('div', { class: 'yo-player__what', text: C.t('handL') + ' ' + C.num(S.hand[p]) + ' · ' + C.t('piecesL') }));
+    box.appendChild(el('div', { class: 'yo-count', text: C.num(n) }));
+  }
+  function whyText(w) {
+    return C.t(w === 'blocked' ? 'whyBlocked' : w === 'quiet' ? 'whyQuiet' : w === 'few' ? 'whyFew' : 'whyAll');
+  }
+  function setStatus() {
+    var line, more = '';
+    var last = lastMove();
+    if (S.done && S.result) {
+      line = (S.result.winner ? C.t('playerWon', { n: pname(S.result.winner) }) : C.t('draw')) + ' · ' + whyText(S.result.why);
+    } else {
+      if (S.mode === 'ai' && S.turn === 2) line = C.t('thinking');
+      else line = (S.mode === 'ai' ? C.t('yourMove') : C.t('turnOf', { n: pname(S.turn) })) + ' · ' + C.t(pend ? 'takeHint' : sel >= 0 ? 'toHint' : 'pickHint');
+      var left = E.QUIET - S.quiet;
+      if (S.mode === 'ai' && S.turn === 1 && last && last.t === 2 && last.caps.length) more = C.t('lostL', { n: C.num(last.caps.length) });
+      else if (left <= 20) more = C.t('quietL', { n: C.num(left) });
+    }
+    statusEl.innerHTML = '';
+    statusEl.appendChild(el('span', { text: line }));
+    if (more) statusEl.appendChild(el('span', { class: 'yo-status__more', text: more }));
+  }
+  function drawPlayers() {
+    playerCard(rivalCard, 2);
+    playerCard(youCard, 1);
+    setStatus();
+  }
+  function renderTop() {
+    topRow.innerHTML = '';
+    if (S.daily) {
+      topRow.appendChild(el('span', { class: 'ch-badge ch-badge--accent' },
+        [C.icon('calendar', 14), el('span', { text: C.t('dailyT') + ' — ' + C.num(S.daily) })]));
+      topRow.appendChild(el('span', { class: 'ch-badge', text: C.t('vsMedium') }));
+      return;
+    }
+    topRow.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: settings,
+      text: S.mode === 'ai' ? C.t('vsBot') + ' · ' + C.t(S.level) : C.t('two') }));
+    var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+    gear.addEventListener('click', settings);
+    topRow.appendChild(gear);
+  }
+  function render() {
+    renderTop();
+    if (S.mode === '2p') { rivalCard.classList.add('ch-tap'); rivalCard.onclick = renameP2; }
+    else { rivalCard.classList.remove('ch-tap'); rivalCard.onclick = null; }
+    drawPlayers();
+    draw();
+  }
+  // #1299: one name for player 2 in every game, kept by the core
+  function renameP2() {
+    C.ui.renamePlayer(2, { placeholder: C.t('playerN', { n: C.num(2) }), onDone: drawPlayers });
+  }
+  function settings() {
+    var o = S && !S.daily ? { mode: S.mode, level: S.level } : { mode: prefs.mode, level: prefs.level };
+    var body = el('div', { class: 'ch-col', style: { gap: 'var(--s-3)', 'align-items': 'center' } });
+    function rows() {
+      body.innerHTML = '';
+      body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('modeT') }));
+      body.appendChild(C.ui.segmented([{ value: 'ai', label: C.t('vsBot') }, { value: '2p', label: C.t('two') }], o.mode, function (v) { o.mode = v; rows(); }));
+      if (o.mode === 'ai') {
+        body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('levelT') }));
+        body.appendChild(C.ui.segmented(E.LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), o.level, function (v) { o.level = v; }));
+      }
+      if (S && !S.done && S.history.length) body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('resetWarn') }));
+    }
+    rows();
+    C.ui.modal({
+      title: C.t('settingsT'), closeButton: true, body: [body],
+      actions: [{ label: C.t('cancel') }, { label: C.t('begin'), kind: 'primary', onClick: function () { newGame(o.mode, o.level); } }]
+    });
+  }
+
+  /* -------------------------------------------------------------- moves */
+
+  function bad() { C.feedback('bad'); }
+  // One tap on a square. Nothing picked: an empty square places a piece, one of yours picks it up.
+  // A piece picked: its steps and landings are marked; a landing that captures asks for the second
+  // piece to remove before the move is played; any other square only lets go, so a stray tap
+  // never places a piece.
+  function pick(q) {
+    if (busy() || q < 0 || q >= CELLS) return;
+    var b = S.board, p = S.turn;
+    if (pend) {
+      if (E.takeable(b, p, pend.over).indexOf(q) >= 0) { var m = { t: 'j', from: pend.from, to: pend.to, over: pend.over, take: q }; pend = null; play(m, true); return; }
+      pend = null; draw(); setStatus();
+      if (b[q] === p) pick(q);
+      return;
+    }
+    if (b[q] === p) {
+      sel = sel === q ? -1 : q;
+      C.feedback('tap');
+      draw(); setStatus();
+      return;
+    }
+    if (sel >= 0) {
+      if (!b[q] && E.stepsFrom(b, sel).indexOf(q) >= 0) { play({ t: 's', from: sel, to: q }, true); return; }
+      var js = E.jumpsFrom(b, sel);
+      for (var i = 0; i < js.length; i++) {
+        if (js[i].to !== q) continue;
+        // the opponent's last piece on the board leaves nothing to choose
+        if (!E.takeable(b, p, js[i].over).length) { play({ t: 'j', from: sel, to: q, over: js[i].over, take: -1 }, true); return; }
+        pend = { from: sel, to: q, over: js[i].over };
+        C.feedback('tap');
+        draw(); setStatus();
+        return;
+      }
+      sel = -1; draw(); setStatus();
+      return;
+    }
+    if (!b[q] && S.hand[p] > 0) { play({ t: 'd', to: q }, true); return; }
+    bad();
+  }
+  function play(m, byHuman) {
+    var res = E.apply(S, m);
+    if (!res) { bad(); return; }
+    sel = -1; pend = null;
+    var h = lastMove();
+    if (h.t === 2 && h.caps.length) S.lost = true; // remembered: an undo restores the piece, not the clean record
+    fxStart(h);
+    if (res.caps.length) { C.audio.sfx('pop'); C.haptic(byHuman ? 'success' : 'error'); }
+    else { C.audio.sfx('place'); if (byHuman) C.haptic('tap'); }
+    draw();
+    drawPlayers();
+    if (res.result) { finish(); return; }
+    save();
+    maybeAi();
+  }
+  function maybeAi() {
+    stopAi();
+    if (!S || S.done || S.mode !== 'ai' || S.turn !== 2) return;
+    drawPlayers();
+    aiTimer = setTimeout(function () {
+      aiTimer = null;
+      if (!S || S.done || S.turn !== 2) return;
+      // the daily opponent draws from the date and the move number, the same for everyone
+      var rnd = S.daily ? C.daily('yote', S.daily + '|' + S.history.length).rng : Math.random;
+      var m = E.aiMove(S, S.level, rnd);
+      if (m) play(m, false);
+    }, 420);
+  }
+  function stopAi() { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } }
+  function undo() {
+    if (!S || S.done) return;
+    if (pend) { pend = null; draw(); setStatus(); return; }
+    if (!S.history.length) { bad(); return; }
+    stopAi();
+    E.takeBack(S);
+    sel = -1; fx = null;
+    C.feedback('tap');
+    draw();
+    drawPlayers();
+    save();
+    maybeAi();
+  }
+  function askNew() {
+    function go() {
+      if (S.daily) newGame('ai', 'medium', S.daily);
+      else newGame(S.mode, S.level);
+    }
+    if (!S || S.done || !S.history.length) { go(); return; }
+    C.ui.confirm({ title: C.t('newMatch'), body: C.t('resetWarn'), onOk: go });
+  }
+
+  /* ------------------------------------------------------------- result */
+
+  function finish() {
+    S.done = true;
+    stopAi();
+    sel = -1; pend = null;
+    draw();
+    drawPlayers();
+    var r = S.result, vsBot = S.mode === 'ai';
+    var won = r.winner === 1, tie = r.winner === 0;
+    var l1 = E.totalOf(S.board, S.hand, 1), l2 = E.totalOf(S.board, S.hand, 2);
+    // with two people there is no opponent level to set the reward by
+    var base = vsBot ? ({ easy: 5, medium: 10, hard: 18 }[S.level] || 10) : 8;
+    var k = won ? 1 : (tie ? 0.6 : 0.35);
+    var coins = Math.max(2, Math.round(base * k)) + (S.daily ? 8 : 0);
+    var points = Math.max(3, Math.round(won ? base * 4 : base * 1.2 * (tie ? 1.5 : 1))) + (S.daily ? 25 : 0);
+    if (vsBot && won) {
+      C.achievements.unlock('yo-win');
+      if (S.level === 'hard') C.achievements.unlock('yo-hard');
+      if (!S.lost) C.achievements.unlock('yo-clean');
+    }
+    if (S.daily) {
+      var first = C.stats.daily('yote', S.daily, { label: C.num(l1) + ' - ' + C.num(l2), win: won, diff: l1 - l2 });
+      if (!first) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
+    }
+    ctx.clearSave();
+    var title = tie ? C.t('draw') : (vsBot ? C.t(won ? 'won' : 'lost') : C.t('playerWon', { n: pname(r.winner) }));
+    var daily = S.daily, mode = S.mode, level = S.level;
+    var data = {
+      won: vsBot ? won : null,
+      title: title,
+      note: whyText(r.why),
+      timeMs: C.now() - S.startedAt, coins: coins, points: points,
+      lines: [
+        { label: pname(1), value: C.num(l1) },
+        { label: pname(2), value: C.num(l2) },
+        { label: C.t('movesL'), value: C.num(Math.ceil(S.history.length / 2)) }
+      ],
+      shareText: C.shareHead(daily) + '\n' + title + ' · ' + C.num(l1) + ' - ' + C.num(l2),
+      paint: cardPaint(),
+      onAgain: daily ? null : function () { newGame(mode, level); }
+    };
+    // long enough to see the last capture before the card covers it
+    setTimeout(function () { ctx.finish(data); }, C.ui.reduceMotion() ? 150 : 700);
+  }
+
+  /* -------------------------------------------------------------- saves */
+
+  ctx.autosave(function () {
+    if (!S || S.done || !S.history.length) return { inProgress: false };
+    // only the moves: the position is replayed from them, so a damaged save cannot put
+    // pieces where the rules never could
+    return {
+      s: {
+        mode: S.mode, level: S.level, daily: S.daily, elapsed: C.now() - S.startedAt, lost: !!S.lost,
+        moves: S.history.map(function (h) { return [h.kind === 'd' ? 0 : h.kind === 's' ? 1 : 2, h.from, h.to, h.take]; })
+      }
+    };
+  });
+  function save() { ctx.save(); }
+  function restore(v) {
+    if (!v || !Array.isArray(v.moves) || !v.moves.length || E.LEVELS.indexOf(v.level) < 0) return false;
+    if (v.mode !== 'ai' && v.mode !== '2p') return false;
+    var T = v.daily ? E.dailyStart(C.daily('yote', v.daily).rng) : E.newState(v.mode, v.level);
+    T.mode = v.mode; T.level = v.level;
+    for (var i = 0; i < v.moves.length; i++) {
+      var m = v.moves[i];
+      if (!m) return false;
+      if (!E.apply(T, { t: ['d', 's', 'j'][m[0]], from: m[1], to: m[2], take: m[3] })) return false;
+    }
+    if (T.result) return false;
+    S = T;
+    S.daily = v.daily || null; S.done = false;
+    S.lost = !!v.lost;
+    S.startedAt = C.now() - (v.elapsed || 0);
+    return true;
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  canvas.addEventListener('click', function (e) {
+    var r = canvas.getBoundingClientRect(), G = geo(r.width, r.height);
+    var c = Math.floor((e.clientX - r.left - G.pad) / G.step), y = Math.floor((e.clientY - r.top - G.pad) / G.step);
+    if (c < 0 || c >= COLS || y < 0 || y >= ROWS) return;
+    kbOn = false;
+    cur = y * COLS + c;
+    pick(cur);
+    draw();
+  });
+  window.addEventListener('keydown', function (e) {
+    if (!S || S.done) return;
+    if (document.querySelector('.ch-scrim')) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.key === 'Escape') {
+      if (sel >= 0 || pend) { sel = -1; pend = null; draw(); setStatus(); e.preventDefault(); }
+      return;
+    }
+    // the board is never mirrored, so the arrows stay as they point in every language (#338)
+    var d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+    if (d) {
+      e.preventDefault();
+      if (kbOn) cur = Math.max(0, Math.min(ROWS - 1, Math.floor(cur / COLS) + d[0])) * COLS + Math.max(0, Math.min(COLS - 1, (cur % COLS) + d[1]));
+      kbOn = true;
+      draw(); return;
+    }
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      if (!kbOn) { kbOn = true; draw(); return; }
+      pick(cur); draw();
+    }
+  });
+  C.onPause(function () { stopAi(); });
+  C.onResume(function () { if (S && !S.done) maybeAi(); });
+
+  /* --------------------------------------------------------------- help */
+
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('rules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('kCursor')), kb('Space / Enter', C.t('kGo')), kb('Esc', C.t('kCancel')), kb('U / Ctrl+Z', C.t('undoMove'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // a 5×3 corner of the board: 1 and 2 are the two sides' pieces, @ the piece that moves, # one that is taken, . a square it may go to
+  function art(rows) {
+    var s = '<svg viewBox="0 0 200 110" width="100%">';
+    for (var r = 0; r < rows.length; r++) {
+      for (var c = 0; c < rows[r].length; c++) {
+        var x = 25 + c * 30, y = 10 + r * 30, k = rows[r].charAt(c);
+        s += '<rect x="' + x + '" y="' + y + '" width="30" height="30" fill="var(--yo-cell)" stroke="var(--yo-line)"/>';
+        if (k === '1' || k === '@') s += '<circle cx="' + (x + 15) + '" cy="' + (y + 15) + '" r="11" fill="var(--yo-p1)" stroke="var(--yo-p1-rim)" stroke-width="2"/>';
+        if (k === '2' || k === '#') s += '<circle cx="' + (x + 15) + '" cy="' + (y + 15) + '" r="11" fill="var(--yo-p2)" stroke="var(--yo-p2-rim)" stroke-width="2"/><circle cx="' + (x + 15) + '" cy="' + (y + 15) + '" r="5.5" fill="none" stroke="var(--yo-p2-rim)" stroke-width="1.5"/>';
+        if (k === '#') s += '<path d="M' + (x + 6) + ' ' + (y + 6) + 'l18 18M' + (x + 24) + ' ' + (y + 6) + 'l-18 18" stroke="var(--c-bad)" stroke-width="3" fill="none"/>';
+        if (k === '@') s += '<circle cx="' + (x + 15) + '" cy="' + (y + 15) + '" r="14" fill="none" stroke="var(--yo-mark)" stroke-width="3"/>';
+        if (k === '.') s += '<circle cx="' + (x + 15) + '" cy="' + (y + 15) + '" r="4" fill="var(--yo-mark)"/>';
+      }
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: art(['  .  ', '.@.  ', '  .  ']) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: art(['     ', '@2.  ', '     ']) },
+    { title: C.t('tutTitle3'), text: C.t('tutText3'), art: art(['#    ', ' @   ', '  2  ']) },
+    { title: C.t('tutTitle4'), text: C.t('tutText4'), art: art(['  1  ', '1  2 ', ' 1  1']) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (saved && saved.s && (saved.s.daily || null) === (dailyDate || null) && restore(saved.s)) {
+    render();
+    maybeAi();
+  } else {
+    if (dailyDate) newGame('ai', 'medium', dailyDate);
+    else newGame(prefs.mode, prefs.level);
+  }
+  if (dailyDate && C.stats.dailyDone('yote', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).yote;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,935 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>غار گوهر — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .gc-wrap > .ch-fit { --fit-ar: 1; }
+  .ch-fit > .gc-box { width: 100%; height: 100%; position: relative; }
+  /* a canvas is a replaced element: without its own width and height it keeps the
+     backing-store size times the pixel ratio (#919) */
+  .gc-box canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block;
+    touch-action: none; direction: ltr; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .gc-box canvas:focus-visible { outline: 3px solid var(--game, var(--c-accent)); outline-offset: 2px; border-radius: var(--r-md); }
+  .gc-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .gc-side { align-items: center; }
+  .gc-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); font-variant-numeric: tabular-nums;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--s-4); }
+  .gc-status > span { white-space: nowrap; }
+  .gc-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); direction: ltr; }
+  .gc-lv { flex-direction: column; gap: 0; min-height: 56px; padding: 0 2px; line-height: 1.15; }
+  .gc-lv small { font-size: .7rem; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function GemCaveEngineFactory() {
+  'use strict';
+
+  // The cave: '#' rock, '.' open air, ':' soft earth, 'o' boulder, '*' gem, 'X' the way out,
+  // '@' where the miner starts. A level holds its picture and one shortest solution found by a
+  // solver when the level was made; the player never sees the solution, only its length.
+  var LV = [
+    { rows: ["..::.:","...:@.",":..#X.","......",".o###:",":*..o*"], sol: 'RDDDDUULLLLLDDRRLUURRRU' },
+    { rows: ["....:.",":#..o*","**#.o:","o#.:X#",":::#.:","o...:@"], sol: 'LLLUURUUULLLDDRLUURRRRRDDLD' },
+    { rows: ["..o:X.","..::..","o:o@..",":.:#.:",":#.*#.",".*.#.*"], sol: 'UULDLDRDDRLDLRUUURRRDDDUUUUUL' },
+    { rows: ["o...::.","::X.:##",".*#...#",".*o...#",".o:#.*#","#::o:@:",".##*o.."], sol: 'UDLUUUUULLLDDDRDDRDURUUUULL' },
+    { rows: [".o*#..:",".:#.#@:","o...:::","*.o#:*.",":o:#::.",".*:.X#:",":o.:#:."], sol: 'DDULLLLUDDLDDRRULUUUURLDDRRRDDD' },
+    { rows: ["o::..#.","::oX:::",".##@o:.","*o:.:..","##::#o*",".#o:o**","#:##*o*"], sol: 'DDDUULRRRRDDDULLDURUUUULULLLDLDDRRRUU' },
+    { rows: [":#*.o:.",":::.:*o",":#####:","#:.o##.","@.X#oo:",".o:*:::",":o.*##*"], sol: 'DDRLURRRRRLURRDDUUUUDDLRUUUULLLLRRRDRDDDLLDLDULU' },
+    { rows: [".:..:##:",".o#:.:#o",".@.#o:*#",":#:#*#*.",":o.o::o.",".*.o###X",".:#:#::.",":*.o..:."], sol: 'LDDRDDDRRUDRLLRUUURUDRLUURRDRDD' },
+    { rows: [".*o#..o#","::@##.#.",":::*.:.#","#:##:*.#","oX::oo.#","*.:o::.o","#::#o.:#","#:*o*:#."], sol: 'LUDDRRRRDRDDDLDLRUULRULLLDDDUULLRU' },
+    { rows: ["#.@.:..*","#:#*o#:#",".:.###:*",".:o:..::",".:X#*:.o","o:*#o:#:","o###o*..",":::.#o.:"], sol: 'LDDDUUURRDURRRRLDDRDLDLDDUULULLLDDRU' },
+    { rows: [":##:*:.*",":#o##o.:",".#*#:X#:",".*::#o:*","##oo.:##",".:@##.::","#..o.::#",":o#*:oo:"], sol: 'DRDRLURRUULLULLRDRRRURRUUULLLRRRDDDLLU' },
+    { rows: ["*:.:o..#","#*##@o..","##*#o#..",".::#o...","#.::X.:*","o....o:o","::#oo#:#","#:#:#:**"], sol: 'RULLLLDULRRRRRRDRDDDULDDDDRLUULLLULUUDDRR' },
+    { rows: [":o#.#::.#",".:..#:#.o","::.###@##","#o..o...#",".:.o:.::o",":.:#.::.o","*.#..o..o","X..::##*:","#:*.:#:#:"], sol: 'DRDDDDULLLDDLLULULD' },
+    { rows: ["oo..::...",":#o.#::#:","@#o.:.:.#",".:#.o::::",".:.**.#::","#:#*:::.:","#:.o:X#.:",".:*#..o::","..#o..#o#"], sol: 'DRDDDUURRRDDLLDURRR' },
+    { rows: ["X..*::#:.","::.:..::.","*#.:#o.##","#*..:####",":#.##::#:","#::#.:#..","#...ooo.o","#*##:#@#:","oo.*:..:#"], sol: 'DLLUDLRUULLLDUURUULRUUURDLLLDUU' }
+  ];
+  var LEVELS = LV.length, STAR2_K = 2.5, STAR3_K = 1.5;
+  var DX = { U: 0, D: 0, L: -1, R: 1 }, DY = { U: -1, D: 1, L: 0, R: 0 }, DIRS = ['U', 'R', 'D', 'L'];
+
+  function sizeOf(lvl) { return LV[lvl].rows.length; }
+  function parOf(lvl) { return LV[lvl].sol.length; }
+
+  function parse(lvl) {
+    var rows = LV[lvl].rows, n = rows.length, g = [], pos = -1, left = 0;
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) {
+      var ch = rows[r].charAt(c), i = r * n + c;
+      if (ch === '@') { pos = i; ch = '.'; }
+      if (ch === '*') left++;
+      g.push(ch);
+    }
+    return { n: n, g: g, pos: pos, left: left, steps: 0 };
+  }
+  function clone(s) { return { n: s.n, g: s.g.slice(), pos: s.pos, left: s.left, steps: s.steps }; }
+  function key(s) { return s.pos + ':' + s.g.join(''); }
+
+  // Boulders and gems with open air under them drop until they rest. The miner and the
+  // exit count as solid, so nothing can ever fall on the miner: a dig under a boulder
+  // leaves the miner standing in the hole and the boulder resting on his head. Returns the
+  // rows each thing fell, keyed by the cell it ended in.
+  function settle(s) {
+    var n = s.n, g = s.g, fell = {}, again = true;
+    while (again) {
+      again = false;
+      for (var i = n * (n - 1) - 1; i >= 0; i--) {
+        var ch = g[i];
+        if ((ch === 'o' || ch === '*') && g[i + n] === '.' && i + n !== s.pos) {
+          g[i + n] = ch; g[i] = '.'; again = true;
+          fell[i + n] = (fell[i] || 0) + 1; delete fell[i];
+        }
+      }
+    }
+    return fell;
+  }
+
+  // One step. A refused step changes nothing and says why: 'edge', 'rock', 'boulder' (it
+  // cannot be pushed up or down, nor into anything but open air) or 'locked' (the way out
+  // opens once every gem is in the bag).
+  function move(s, d) {
+    var n = s.n, r = Math.floor(s.pos / n), c = s.pos % n, nr = r + DY[d], nc = c + DX[d];
+    if (!DX.hasOwnProperty(d) || nr < 0 || nc < 0 || nr >= n || nc >= n) return { ok: false, why: 'edge' };
+    var t = nr * n + nc, ch = s.g[t], ev = { ok: true, dig: false, gem: false, push: false, win: false, fell: {}, from: s.pos };
+    if (ch === '#') return { ok: false, why: 'rock' };
+    if (ch === 'X') { if (s.left > 0) return { ok: false, why: 'locked' }; ev.win = true; }
+    if (ch === 'o') {
+      var bt = t + DX[d];
+      if (DY[d] !== 0 || nc + DX[d] < 0 || nc + DX[d] >= n || s.g[bt] !== '.') return { ok: false, why: 'boulder' };
+      s.g[bt] = 'o'; s.g[t] = '.'; ev.push = true;
+    }
+    if (ch === ':') { s.g[t] = '.'; ev.dig = true; }
+    if (ch === '*') { s.g[t] = '.'; s.left--; ev.gem = true; }
+    s.pos = t; s.steps++;
+    ev.fell = settle(s);
+    return ev;
+  }
+
+  // The stored moves of a saved or finished game, replayed from the picture of the level.
+  function replay(lvl, moves) {
+    var s = parse(lvl);
+    settle(s);
+    if (typeof moves !== 'string') return null;
+    for (var i = 0; i < moves.length; i++) {
+      var ev = move(s, moves.charAt(i));
+      if (!ev.ok || (ev.win && i < moves.length - 1)) return null;
+    }
+    return s;
+  }
+  function won(s) { return s.left === 0 && s.g[s.pos] === 'X'; }
+
+  function stars(steps, par) {
+    if (steps <= Math.ceil(par * STAR3_K)) return 3;
+    if (steps <= Math.ceil(par * STAR2_K)) return 2;
+    return 1;
+  }
+  function validProg(p) {
+    return !!p && typeof p === 'object' && Array.isArray(p.best) && p.best.length === LEVELS &&
+      p.best.every(function (v) { return Number.isInteger(v) && v >= 0 && v <= 3; });
+  }
+  function freshProg() { return { best: new Array(LEVELS).fill(0) }; }
+  function progress(p, lvl, st) {
+    var out = { best: p.best.slice() };
+    out.best[lvl] = Math.max(out.best[lvl], st);
+    return out;
+  }
+  function unlocked(p) {
+    var i = 0;
+    while (i < LEVELS - 1 && p.best[i] > 0) i++;
+    return i;
+  }
+  function allCleared(p) { return p.best.every(function (v) { return v > 0; }); }
+
+  return {
+    LEVELS: LEVELS, LV: LV, DIRS: DIRS, STAR2_K: STAR2_K, STAR3_K: STAR3_K, sizeOf: sizeOf, parOf: parOf, parse: parse, clone: clone,
+    key: key, settle: settle, move: move, replay: replay, won: won, stars: stars, validProg: validProg,
+    freshProg: freshProg, progress: progress, unlocked: unlocked, allCleared: allCleared
+  };
+}
+/* ==== ENGINE END ==== */
+if (typeof module !== 'undefined') module.exports = GemCaveEngineFactory;
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = GemCaveEngineFactory();
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'gemcave',
+    name: { fa: 'غار گوهر', en: 'Gem Cave', zh: '宝石洞', de: 'Edelsteinhöhle', es: 'Cueva de gemas', pl: 'Jaskinia klejnotów', fr: 'Grotte aux gemmes', ar: 'كهف الجواهر', hi: 'रत्नों की गुफा', ru: 'Пещера самоцветов', pt: 'Caverna das gemas', it: 'Grotta delle gemme', el: 'Σπήλαιο με πετράδια', ca: 'Cova de les gemmes' },
+    accent: '#636CAB',
+    mood: 'menu',
+    strings: {
+      fa: {
+        gcBoard: 'غار گوهر',
+        gcLevelN: 'مرحله‌ی {n}',
+        gcGems: 'گوهرها',
+        gcMoves: 'حرکت',
+        gcLevels: 'مرحله‌ها',
+        gcExitShut: 'در بسته است',
+        gcExitOpen: 'در باز شد',
+        gcLocked: 'اول همه‌ی گوهرها را جمع کن.',
+        gcSolved: 'از غار بیرون آمدی!',
+        gcJourney: 'همه‌ی غارها را گشتی. سفر تمام شد!',
+        gcStarsN: '{n} ستاره از ۳',
+        gcKbMove: 'یک خانه حرکت',
+        gcKbLevels: 'انتخاب مرحله',
+        gcRestart: 'شروع دوباره‌ی مرحله',
+        gcRules: 'معدن‌چی را در غار ببر و همه‌ی گوهرها را جمع کن؛ بعد در خروج باز می‌شود. خاک را با راه رفتن روی آن می‌کنی. تخته‌سنگ‌ها و گوهرها وقتی زیرشان خالی شود می‌افتند، و تخته‌سنگ را فقط از پهلو می‌شود هل داد، آن هم به خانه‌ی خالی. هیچ‌چیز روی معدن‌چی نمی‌افتد و نمی‌بازی؛ اگر راه بسته شد، برگرد یا مرحله را از اول شروع کن. با حرکت‌های کم‌تر ستاره‌ی بیشتر می‌گیری. با کشیدن انگشت یا لمس سمت مورد نظر راه برو، یا از کلیدهای جهت استفاده کن. پیشرفتت ذخیره می‌شود.',
+        gcTutTitle1: 'خاک را بکن',
+        gcTutText1: 'با کشیدن انگشت راه برو. روی خاک که بروی، خانه باز می‌شود.',
+        gcTutTitle2: 'تخته‌سنگ را هل بده',
+        gcTutText2: 'تخته‌سنگ را فقط از پهلو می‌شود هل داد. زیرش که خالی شود، می‌افتد.',
+        gcTutTitle3: 'گوهرها، بعد در',
+        gcTutText3: 'همه‌ی گوهرها را جمع کن تا در خروج باز شود. حرکت کم‌تر یعنی ستاره‌ی بیشتر.',
+        gcUp: 'بالا',
+        gcDown: 'پایین',
+        gcLeft: 'چپ',
+        gcRight: 'راست',
+        gcShort: 'کم‌ترین حرکت',
+        gcLevelLocked: 'اول مرحله‌های قبلی را تمام کن.'
+      },
+      en: {
+        gcBoard: 'Gem cave',
+        gcLevelN: 'Level {n}',
+        gcGems: 'Gems',
+        gcMoves: 'Moves',
+        gcLevels: 'Levels',
+        gcExitShut: 'Exit closed',
+        gcExitOpen: 'Exit open',
+        gcLocked: 'Collect every gem first.',
+        gcSolved: 'You made it out of the cave!',
+        gcJourney: 'Every cave is explored. The journey is complete!',
+        gcStarsN: '{n} of 3 stars',
+        gcKbMove: 'Move one cell',
+        gcKbLevels: 'Choose a level',
+        gcRestart: 'Restart the level',
+        gcRules: 'Guide the miner through the cave and collect every gem; then the exit opens. Walk into earth to dig it. Boulders and gems fall when nothing is under them, and a boulder can only be pushed sideways into an empty cell. Nothing can ever fall on the miner and you cannot lose: if the way is blocked, undo or start the level again. Fewer moves earn more stars. Swipe or tap the side you want to walk to, or use the arrow keys. Your progress is saved.',
+        gcTutTitle1: 'Dig the earth',
+        gcTutText1: 'Swipe to walk. Walking into earth digs it away.',
+        gcTutTitle2: 'Push the boulder',
+        gcTutText2: 'A boulder can only be pushed sideways. When nothing is under it, it falls.',
+        gcTutTitle3: 'Gems, then the exit',
+        gcTutText3: 'Collect every gem to open the exit. Fewer moves earn more stars.',
+        gcUp: 'Up',
+        gcDown: 'Down',
+        gcLeft: 'Left',
+        gcRight: 'Right',
+        gcShort: 'Fewest moves',
+        gcLevelLocked: 'Clear the earlier levels first.'
+      },
+      zh: {
+        gcBoard: '宝石洞',
+        gcLevelN: '第 {n} 关',
+        gcGems: '宝石',
+        gcMoves: '步数',
+        gcLevels: '关卡',
+        gcExitShut: '出口未开',
+        gcExitOpen: '出口已开',
+        gcLocked: '先收集所有宝石。',
+        gcSolved: '你走出了山洞！',
+        gcJourney: '所有山洞都探索完了。旅程完成！',
+        gcStarsN: '{n} / 3 星',
+        gcKbMove: '移动一格',
+        gcKbLevels: '选择关卡',
+        gcRestart: '重玩本关',
+        gcRules: '带着矿工穿过山洞，收集所有宝石，出口就会打开。走进泥土就能把它挖开。下面没有支撑时，巨石和宝石会掉落；巨石只能向旁边推，而且只能推进空格。矿工头上不会掉东西，你也不会输：路被堵住了就撤销，或者重玩本关。步数越少，星星越多。滑动或点按想走的方向，也可以用方向键。进度会自动保存。',
+        gcTutTitle1: '挖开泥土',
+        gcTutText1: '滑动来行走。走进泥土就能把它挖开。',
+        gcTutTitle2: '推动巨石',
+        gcTutText2: '巨石只能向旁边推。下面没有支撑时它会掉落。',
+        gcTutTitle3: '先宝石，后出口',
+        gcTutText3: '收集所有宝石来打开出口。步数越少，星星越多。',
+        gcUp: '上',
+        gcDown: '下',
+        gcLeft: '左',
+        gcRight: '右',
+        gcShort: '最少步数',
+        gcLevelLocked: '请先通关前面的关卡。'
+      },
+      de: {
+        gcBoard: 'Edelsteinhöhle',
+        gcLevelN: 'Stufe {n}',
+        gcGems: 'Edelsteine',
+        gcMoves: 'Züge',
+        gcLevels: 'Stufen',
+        gcExitShut: 'Ausgang zu',
+        gcExitOpen: 'Ausgang offen',
+        gcLocked: 'Sammle zuerst alle Edelsteine.',
+        gcSolved: 'Du bist aus der Höhle heraus!',
+        gcJourney: 'Jede Höhle ist erkundet. Die Reise ist geschafft!',
+        gcStarsN: '{n} von 3 Sternen',
+        gcKbMove: 'Ein Feld bewegen',
+        gcKbLevels: 'Stufe wählen',
+        gcRestart: 'Stufe neu starten',
+        gcRules: 'Führe den Bergmann durch die Höhle und sammle alle Edelsteine; dann öffnet sich der Ausgang. Wer in Erde läuft, gräbt sie weg. Felsbrocken und Edelsteine fallen, wenn nichts darunter ist, und ein Felsbrocken lässt sich nur seitwärts in ein leeres Feld schieben. Auf den Bergmann fällt nie etwas und du kannst nicht verlieren: Ist der Weg versperrt, mach den Zug rückgängig oder starte die Stufe neu. Weniger Züge bringen mehr Sterne. Wische oder tippe auf die Seite, zu der du gehen willst, oder nutze die Pfeiltasten. Dein Fortschritt wird gespeichert.',
+        gcTutTitle1: 'Erde graben',
+        gcTutText1: 'Wische, um zu laufen. Wer in Erde läuft, gräbt sie weg.',
+        gcTutTitle2: 'Fels schieben',
+        gcTutText2: 'Ein Felsbrocken lässt sich nur seitwärts schieben. Ohne Halt fällt er.',
+        gcTutTitle3: 'Erst Edelsteine, dann der Ausgang',
+        gcTutText3: 'Sammle alle Edelsteine, damit sich der Ausgang öffnet. Weniger Züge bringen mehr Sterne.',
+        gcUp: 'Hoch',
+        gcDown: 'Runter',
+        gcLeft: 'Links',
+        gcRight: 'Rechts',
+        gcShort: 'Wenigste Züge',
+        gcLevelLocked: 'Schließe zuerst die früheren Stufen ab.'
+      },
+      es: {
+        gcBoard: 'Cueva de gemas',
+        gcLevelN: 'Nivel {n}',
+        gcGems: 'Gemas',
+        gcMoves: 'Movimientos',
+        gcLevels: 'Niveles',
+        gcExitShut: 'Salida cerrada',
+        gcExitOpen: 'Salida abierta',
+        gcLocked: 'Reúne primero todas las gemas.',
+        gcSolved: '¡Has salido de la cueva!',
+        gcJourney: 'Todas las cuevas están exploradas. ¡Viaje completado!',
+        gcStarsN: '{n} de 3 estrellas',
+        gcKbMove: 'Mover una casilla',
+        gcKbLevels: 'Elegir nivel',
+        gcRestart: 'Reiniciar el nivel',
+        gcRules: 'Guía al minero por la cueva y reúne todas las gemas; entonces se abre la salida. Si caminas hacia la tierra, la cavas. Las rocas y las gemas caen cuando no hay nada debajo, y una roca solo se empuja de lado hacia una casilla vacía. Nada puede caerle encima al minero y no se puede perder: si el camino se bloquea, deshaz o reinicia el nivel. Con menos movimientos ganas más estrellas. Desliza o toca el lado al que quieres ir, o usa las flechas. Tu progreso se guarda.',
+        gcTutTitle1: 'Cava la tierra',
+        gcTutText1: 'Desliza para caminar. Al caminar hacia la tierra, la cavas.',
+        gcTutTitle2: 'Empuja la roca',
+        gcTutText2: 'Una roca solo se empuja de lado. Si no hay nada debajo, cae.',
+        gcTutTitle3: 'Gemas y luego la salida',
+        gcTutText3: 'Reúne todas las gemas para abrir la salida. Menos movimientos dan más estrellas.',
+        gcUp: 'Arriba',
+        gcDown: 'Abajo',
+        gcLeft: 'Izquierda',
+        gcRight: 'Derecha',
+        gcShort: 'Menos movimientos',
+        gcLevelLocked: 'Completa antes los niveles anteriores.'
+      },
+      pl: {
+        gcBoard: 'Jaskinia klejnotów',
+        gcLevelN: 'Poziom {n}',
+        gcGems: 'Klejnoty',
+        gcMoves: 'Ruchy',
+        gcLevels: 'Poziomy',
+        gcExitShut: 'Wyjście zamknięte',
+        gcExitOpen: 'Wyjście otwarte',
+        gcLocked: 'Najpierw zbierz wszystkie klejnoty.',
+        gcSolved: 'Wyszedłeś z jaskini!',
+        gcJourney: 'Każda jaskinia zbadana. Podróż skończona!',
+        gcStarsN: '{n} z 3 gwiazdek',
+        gcKbMove: 'Ruch o jedno pole',
+        gcKbLevels: 'Wybierz poziom',
+        gcRestart: 'Zacznij poziom od nowa',
+        gcRules: 'Poprowadź górnika przez jaskinię i zbierz wszystkie klejnoty; wtedy otworzy się wyjście. Wejście w ziemię ją odkopuje. Głazy i klejnoty spadają, gdy nic pod nimi nie ma, a głaz można pchnąć tylko w bok, na puste pole. Na górnika nic nie spadnie i nie da się przegrać: gdy droga jest zablokowana, cofnij ruch lub zacznij poziom od nowa. Mniej ruchów to więcej gwiazdek. Przesuń palcem lub dotknij strony, w którą chcesz iść, albo użyj strzałek. Postęp zapisuje się sam.',
+        gcTutTitle1: 'Kop ziemię',
+        gcTutText1: 'Przesuń palcem, by iść. Wejście w ziemię ją odkopuje.',
+        gcTutTitle2: 'Pchnij głaz',
+        gcTutText2: 'Głaz można pchać tylko w bok. Gdy nic pod nim nie ma, spada.',
+        gcTutTitle3: 'Klejnoty, potem wyjście',
+        gcTutText3: 'Zbierz wszystkie klejnoty, by otworzyć wyjście. Mniej ruchów to więcej gwiazdek.',
+        gcUp: 'W górę',
+        gcDown: 'W dół',
+        gcLeft: 'W lewo',
+        gcRight: 'W prawo',
+        gcShort: 'Najmniej ruchów',
+        gcLevelLocked: 'Najpierw ukończ wcześniejsze poziomy.'
+      },
+      fr: {
+        gcBoard: 'Grotte aux gemmes',
+        gcLevelN: 'Niveau {n}',
+        gcGems: 'Gemmes',
+        gcMoves: 'Coups',
+        gcLevels: 'Niveaux',
+        gcExitShut: 'Sortie fermée',
+        gcExitOpen: 'Sortie ouverte',
+        gcLocked: 'Ramasse d’abord toutes les gemmes.',
+        gcSolved: 'Tu es sorti de la grotte !',
+        gcJourney: 'Toutes les grottes sont explorées. Le voyage est terminé !',
+        gcStarsN: '{n} étoiles sur 3',
+        gcKbMove: 'Avancer d’une case',
+        gcKbLevels: 'Choisir un niveau',
+        gcRestart: 'Recommencer le niveau',
+        gcRules: 'Guide le mineur dans la grotte et ramasse toutes les gemmes ; la sortie s’ouvre alors. Marcher dans la terre la creuse. Les rochers et les gemmes tombent quand il n’y a rien dessous, et un rocher ne se pousse que de côté, vers une case vide. Rien ne peut jamais tomber sur le mineur et tu ne peux pas perdre : si le chemin est bloqué, annule ou recommence le niveau. Moins de coups, plus d’étoiles. Balaie ou touche le côté où tu veux aller, ou utilise les flèches. Ta progression est enregistrée.',
+        gcTutTitle1: 'Creuse la terre',
+        gcTutText1: 'Balaie pour marcher. Marcher dans la terre la creuse.',
+        gcTutTitle2: 'Pousse le rocher',
+        gcTutText2: 'Un rocher ne se pousse que de côté. Sans appui, il tombe.',
+        gcTutTitle3: 'Les gemmes, puis la sortie',
+        gcTutText3: 'Ramasse toutes les gemmes pour ouvrir la sortie. Moins de coups, plus d’étoiles.',
+        gcUp: 'Haut',
+        gcDown: 'Bas',
+        gcLeft: 'Gauche',
+        gcRight: 'Droite',
+        gcShort: 'Moins de coups',
+        gcLevelLocked: 'Termine d’abord les niveaux précédents.'
+      },
+      ar: {
+        gcBoard: 'كهف الجواهر',
+        gcLevelN: 'المرحلة {n}',
+        gcGems: 'الجواهر',
+        gcMoves: 'الحركات',
+        gcLevels: 'المراحل',
+        gcExitShut: 'المخرج مغلق',
+        gcExitOpen: 'المخرج مفتوح',
+        gcLocked: 'اجمع كل الجواهر أولًا.',
+        gcSolved: 'خرجتَ من الكهف!',
+        gcJourney: 'استكشفتَ كل الكهوف. اكتملت الرحلة!',
+        gcStarsN: '{n} من 3 نجوم',
+        gcKbMove: 'تحريك خانة واحدة',
+        gcKbLevels: 'اختيار مرحلة',
+        gcRestart: 'إعادة المرحلة',
+        gcRules: 'قُد عامل المنجم عبر الكهف واجمع كل الجواهر؛ عندها يُفتح المخرج. السير نحو التراب يحفره. تسقط الصخور والجواهر حين لا يكون تحتها شيء، ولا تُدفع الصخرة إلا جانبًا إلى خانة فارغة. لا يسقط شيء على عامل المنجم أبدًا ولا يمكنك الخسارة: إن انسدّ الطريق فتراجع أو أعد المرحلة. كلما قلّت الحركات زادت النجوم. اسحب أو المس الجهة التي تريدها، أو استخدم مفاتيح الأسهم. يُحفظ تقدّمك تلقائيًا.',
+        gcTutTitle1: 'احفر التراب',
+        gcTutText1: 'اسحب للمشي. السير نحو التراب يحفره.',
+        gcTutTitle2: 'ادفع الصخرة',
+        gcTutText2: 'لا تُدفع الصخرة إلا جانبًا. إذا لم يكن تحتها شيء سقطت.',
+        gcTutTitle3: 'الجواهر ثم المخرج',
+        gcTutText3: 'اجمع كل الجواهر ليُفتح المخرج. كلما قلّت الحركات زادت النجوم.',
+        gcUp: 'أعلى',
+        gcDown: 'أسفل',
+        gcLeft: 'يسار',
+        gcRight: 'يمين',
+        gcShort: 'أقل عدد من الحركات',
+        gcLevelLocked: 'أنهِ المراحل السابقة أولًا.'
+      },
+      hi: {
+        gcBoard: 'रत्नों की गुफा',
+        gcLevelN: 'स्तर {n}',
+        gcGems: 'रत्न',
+        gcMoves: 'चालें',
+        gcLevels: 'स्तर',
+        gcExitShut: 'निकास बंद',
+        gcExitOpen: 'निकास खुला',
+        gcLocked: 'पहले सारे रत्न जमा करें।',
+        gcSolved: 'आप गुफा से बाहर निकल आए!',
+        gcJourney: 'सारी गुफाएँ खंगाल ली गईं। सफ़र पूरा हुआ!',
+        gcStarsN: '3 में से {n} सितारे',
+        gcKbMove: 'एक खाना चलें',
+        gcKbLevels: 'स्तर चुनें',
+        gcRestart: 'स्तर फिर से शुरू करें',
+        gcRules: 'खदान मज़दूर को गुफा में चलाएँ और सारे रत्न जमा करें; तब निकास खुल जाता है। मिट्टी में चलने से वह खुद जाती है। नीचे कुछ न हो तो चट्टानें और रत्न गिर जाते हैं, और चट्टान को सिर्फ़ बग़ल में, खाली खाने में धकेला जा सकता है। मज़दूर पर कभी कुछ नहीं गिरता और आप हार नहीं सकते: रास्ता बंद हो जाए तो चाल वापस लें या स्तर फिर से शुरू करें। कम चालों पर ज़्यादा सितारे मिलते हैं। उँगली खिसकाएँ या जिस ओर जाना हो उसे छुएँ, या तीर कुंजियाँ इस्तेमाल करें। आपकी प्रगति सहेजी जाती है।',
+        gcTutTitle1: 'मिट्टी खोदें',
+        gcTutText1: 'चलने के लिए उँगली खिसकाएँ। मिट्टी में चलने से वह खुद जाती है।',
+        gcTutTitle2: 'चट्टान धकेलें',
+        gcTutText2: 'चट्टान सिर्फ़ बग़ल में धकेली जाती है। नीचे कुछ न हो तो वह गिर जाती है।',
+        gcTutTitle3: 'पहले रत्न, फिर निकास',
+        gcTutText3: 'निकास खोलने के लिए सारे रत्न जमा करें। कम चालों पर ज़्यादा सितारे।',
+        gcUp: 'ऊपर',
+        gcDown: 'नीचे',
+        gcLeft: 'बाएँ',
+        gcRight: 'दाएँ',
+        gcShort: 'सबसे कम चालें',
+        gcLevelLocked: 'पहले पिछले स्तर पूरे करें।'
+      },
+      ru: {
+        gcBoard: 'Пещера самоцветов',
+        gcLevelN: 'Уровень {n}',
+        gcGems: 'Самоцветы',
+        gcMoves: 'Ходы',
+        gcLevels: 'Уровни',
+        gcExitShut: 'Выход закрыт',
+        gcExitOpen: 'Выход открыт',
+        gcLocked: 'Сначала собери все самоцветы.',
+        gcSolved: 'Ты выбрался из пещеры!',
+        gcJourney: 'Все пещеры пройдены. Путешествие завершено!',
+        gcStarsN: '{n} из 3 звёзд',
+        gcKbMove: 'Шаг на одну клетку',
+        gcKbLevels: 'Выбрать уровень',
+        gcRestart: 'Начать уровень заново',
+        gcRules: 'Проведи шахтёра по пещере и собери все самоцветы; тогда откроется выход. Если идти в землю, она раскапывается. Валуны и самоцветы падают, когда под ними пусто, а валун можно толкать только вбок, на свободную клетку. На шахтёра ничего не упадёт, и проиграть нельзя: если путь закрыт, отмени ход или начни уровень заново. Чем меньше ходов, тем больше звёзд. Проведи пальцем или коснись нужной стороны, либо используй стрелки. Прогресс сохраняется.',
+        gcTutTitle1: 'Копай землю',
+        gcTutText1: 'Проведи пальцем, чтобы идти. Идя в землю, ты её раскапываешь.',
+        gcTutTitle2: 'Толкай валун',
+        gcTutText2: 'Валун можно толкать только вбок. Если под ним пусто, он падает.',
+        gcTutTitle3: 'Сначала самоцветы, потом выход',
+        gcTutText3: 'Собери все самоцветы, чтобы открыть выход. Меньше ходов — больше звёзд.',
+        gcUp: 'Вверх',
+        gcDown: 'Вниз',
+        gcLeft: 'Влево',
+        gcRight: 'Вправо',
+        gcShort: 'Наименьшее число ходов',
+        gcLevelLocked: 'Сначала пройди прежние уровни.'
+      },
+      pt: {
+        gcBoard: 'Caverna das gemas',
+        gcLevelN: 'Nível {n}',
+        gcGems: 'Gemas',
+        gcMoves: 'Movimentos',
+        gcLevels: 'Níveis',
+        gcExitShut: 'Saída fechada',
+        gcExitOpen: 'Saída aberta',
+        gcLocked: 'Junte todas as gemas primeiro.',
+        gcSolved: 'Você saiu da caverna!',
+        gcJourney: 'Todas as cavernas foram exploradas. A jornada está completa!',
+        gcStarsN: '{n} de 3 estrelas',
+        gcKbMove: 'Mover uma casa',
+        gcKbLevels: 'Escolher nível',
+        gcRestart: 'Reiniciar o nível',
+        gcRules: 'Guie o mineiro pela caverna e junte todas as gemas; então a saída se abre. Andar contra a terra a escava. Pedras e gemas caem quando não há nada embaixo, e uma pedra só pode ser empurrada para o lado, para uma casa vazia. Nada cai sobre o mineiro e você não pode perder: se o caminho ficar bloqueado, desfaça ou reinicie o nível. Menos movimentos rendem mais estrelas. Deslize ou toque no lado para onde quer ir, ou use as setas. Seu progresso é salvo.',
+        gcTutTitle1: 'Escave a terra',
+        gcTutText1: 'Deslize para andar. Andar contra a terra a escava.',
+        gcTutTitle2: 'Empurre a pedra',
+        gcTutText2: 'Uma pedra só é empurrada para o lado. Sem apoio, ela cai.',
+        gcTutTitle3: 'Gemas, depois a saída',
+        gcTutText3: 'Junte todas as gemas para abrir a saída. Menos movimentos rendem mais estrelas.',
+        gcUp: 'Cima',
+        gcDown: 'Baixo',
+        gcLeft: 'Esquerda',
+        gcRight: 'Direita',
+        gcShort: 'Menos movimentos',
+        gcLevelLocked: 'Conclua antes os níveis anteriores.'
+      },
+      it: {
+        gcBoard: 'Grotta delle gemme',
+        gcLevelN: 'Livello {n}',
+        gcGems: 'Gemme',
+        gcMoves: 'Mosse',
+        gcLevels: 'Livelli',
+        gcExitShut: 'Uscita chiusa',
+        gcExitOpen: 'Uscita aperta',
+        gcLocked: 'Prima raccogli tutte le gemme.',
+        gcSolved: 'Sei uscito dalla grotta!',
+        gcJourney: 'Ogni grotta è esplorata. Il viaggio è completo!',
+        gcStarsN: '{n} stelle su 3',
+        gcKbMove: 'Muovi di una casella',
+        gcKbLevels: 'Scegli un livello',
+        gcRestart: 'Ricomincia il livello',
+        gcRules: 'Guida il minatore nella grotta e raccogli tutte le gemme; poi l’uscita si apre. Camminare nella terra la scava. Massi e gemme cadono quando sotto non c’è nulla, e un masso si spinge solo di lato, in una casella vuota. Niente può cadere sul minatore e non si perde mai: se la strada è bloccata, annulla o ricomincia il livello. Meno mosse, più stelle. Scorri o tocca il lato dove vuoi andare, oppure usa le frecce. I tuoi progressi sono salvati.',
+        gcTutTitle1: 'Scava la terra',
+        gcTutText1: 'Scorri per camminare. Camminare nella terra la scava.',
+        gcTutTitle2: 'Spingi il masso',
+        gcTutText2: 'Un masso si spinge solo di lato. Se sotto non c’è nulla, cade.',
+        gcTutTitle3: 'Prima le gemme, poi l’uscita',
+        gcTutText3: 'Raccogli tutte le gemme per aprire l’uscita. Meno mosse, più stelle.',
+        gcUp: 'Su',
+        gcDown: 'Giù',
+        gcLeft: 'Sinistra',
+        gcRight: 'Destra',
+        gcShort: 'Meno mosse',
+        gcLevelLocked: 'Prima completa i livelli precedenti.'
+      },
+      el: {
+        gcBoard: 'Σπήλαιο με πετράδια',
+        gcLevelN: 'Επίπεδο {n}',
+        gcGems: 'Πετράδια',
+        gcMoves: 'Κινήσεις',
+        gcLevels: 'Επίπεδα',
+        gcExitShut: 'Η έξοδος είναι κλειστή',
+        gcExitOpen: 'Η έξοδος άνοιξε',
+        gcLocked: 'Μάζεψε πρώτα όλα τα πετράδια.',
+        gcSolved: 'Βγήκες από το σπήλαιο!',
+        gcJourney: 'Όλα τα σπήλαια εξερευνήθηκαν. Το ταξίδι ολοκληρώθηκε!',
+        gcStarsN: '{n} από 3 αστέρια',
+        gcKbMove: 'Κίνηση ένα κελί',
+        gcKbLevels: 'Επιλογή επιπέδου',
+        gcRestart: 'Επανεκκίνηση επιπέδου',
+        gcRules: 'Οδήγησε τον ανθρακωρύχο στο σπήλαιο και μάζεψε όλα τα πετράδια· τότε ανοίγει η έξοδος. Αν περπατήσεις μέσα στο χώμα, το σκάβεις. Οι βράχοι και τα πετράδια πέφτουν όταν από κάτω δεν υπάρχει τίποτα, και ένας βράχος σπρώχνεται μόνο στο πλάι, σε άδειο κελί. Τίποτα δεν πέφτει ποτέ πάνω στον ανθρακωρύχο και δεν μπορείς να χάσεις: αν κλείσει ο δρόμος, αναίρεσε ή ξεκίνα το επίπεδο από την αρχή. Λιγότερες κινήσεις δίνουν περισσότερα αστέρια. Σύρε ή άγγιξε την πλευρά που θέλεις, ή χρησιμοποίησε τα βελάκια. Η πρόοδός σου αποθηκεύεται.',
+        gcTutTitle1: 'Σκάψε το χώμα',
+        gcTutText1: 'Σύρε για να περπατήσεις. Αν περπατήσεις μέσα στο χώμα, το σκάβεις.',
+        gcTutTitle2: 'Σπρώξε τον βράχο',
+        gcTutText2: 'Ο βράχος σπρώχνεται μόνο στο πλάι. Αν από κάτω δεν υπάρχει τίποτα, πέφτει.',
+        gcTutTitle3: 'Πετράδια και μετά η έξοδος',
+        gcTutText3: 'Μάζεψε όλα τα πετράδια για να ανοίξει η έξοδος. Λιγότερες κινήσεις, περισσότερα αστέρια.',
+        gcUp: 'Πάνω',
+        gcDown: 'Κάτω',
+        gcLeft: 'Αριστερά',
+        gcRight: 'Δεξιά',
+        gcShort: 'Λιγότερες κινήσεις',
+        gcLevelLocked: 'Ολοκλήρωσε πρώτα τα προηγούμενα επίπεδα.'
+      },
+      ca: {
+        gcBoard: 'Cova de les gemmes',
+        gcLevelN: 'Nivell {n}',
+        gcGems: 'Gemmes',
+        gcMoves: 'Moviments',
+        gcLevels: 'Nivells',
+        gcExitShut: 'Sortida tancada',
+        gcExitOpen: 'Sortida oberta',
+        gcLocked: 'Recull primer totes les gemmes.',
+        gcSolved: 'Has sortit de la cova!',
+        gcJourney: 'Totes les coves estan explorades. El viatge s’ha acabat!',
+        gcStarsN: '{n} de 3 estrelles',
+        gcKbMove: 'Moure una casella',
+        gcKbLevels: 'Triar un nivell',
+        gcRestart: 'Reiniciar el nivell',
+        gcRules: 'Guia el miner per la cova i recull totes les gemmes; llavors s’obre la sortida. Caminar cap a la terra la cava. Les roques i les gemmes cauen quan no hi ha res a sota, i una roca només s’empeny de costat cap a una casella buida. Res no pot caure mai sobre el miner i no es pot perdre: si el camí es bloqueja, desfés o reinicia el nivell. Amb menys moviments guanyes més estrelles. Llisca o toca el costat on vols anar, o fes servir les fletxes. El teu progrés es desa.',
+        gcTutTitle1: 'Cava la terra',
+        gcTutText1: 'Llisca per caminar. Caminar cap a la terra la cava.',
+        gcTutTitle2: 'Empeny la roca',
+        gcTutText2: 'Una roca només s’empeny de costat. Si no hi ha res a sota, cau.',
+        gcTutTitle3: 'Gemmes i després la sortida',
+        gcTutText3: 'Recull totes les gemmes per obrir la sortida. Menys moviments, més estrelles.',
+        gcUp: 'Amunt',
+        gcDown: 'Avall',
+        gcLeft: 'Esquerra',
+        gcRight: 'Dreta',
+        gcShort: 'Menys moviments',
+        gcLevelLocked: 'Completa primer els nivells anteriors.'
+      }
+    }
+  });
+
+  var DUR = 150;
+  var prog = ctx.store.get('prog', null);
+  if (!E.validProg(prog)) prog = E.freshProg();
+
+  // lvl: the level on screen; S: the cave as it stands; moves: every step taken so far
+  // (a save is only this string, replayed on load); hist: a copy of S before each step
+  var lvl = 0, S = null, moves = '', hist = [], ended = false, spent = 0, since = 0, undone = false;
+
+  var cv = el('canvas', { tabindex: '0', role: 'img', 'aria-label': C.t('gcBoard') });
+  var box = el('div', { class: 'gc-box' }, [cv]);
+  var top = el('div', { class: 'gc-top ch-above' });
+  var status = el('div', { class: 'gc-status', role: 'status', 'aria-live': 'polite' });
+  var pad = C.ui.arrowPad({ up: C.t('gcUp'), down: C.t('gcDown'), left: C.t('gcLeft'), right: C.t('gcRight') },
+    function (dir) { step({ up: 'U', down: 'D', left: 'L', right: 'R' }[dir]); });
+  var wrap = el('div', { class: 'gc-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side gc-side' }, [top, status, pad])]);
+
+  ctx.button({ icon: 'undo', label: C.t('undo'), onClick: undo });
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------- game */
+
+  function elapsed() { return spent + (since ? C.now() - since : 0); }
+
+  function load(n, savedMoves, savedSpent) {
+    lvl = n; S = E.replay(n, savedMoves || '');
+    moves = savedMoves || ''; hist = [];
+    // the history is rebuilt by replaying, so undo works after a reload too
+    var s = E.replay(n, '');
+    for (var i = 0; i < moves.length; i++) { hist.push(E.clone(s)); E.move(s, moves.charAt(i)); }
+    ended = false; since = 0; spent = savedSpent > 0 ? +savedSpent : 0; undone = false; an = null;
+    render(); save();
+  }
+  function restart() { load(lvl, '', 0); }
+  function askRestart() {
+    if (moves.length > 0 && !ended) C.ui.confirm({ title: C.t('gcRestart'), body: C.t('resetWarn'), onOk: restart });
+    else restart();
+  }
+  function goLevel(n) {
+    var go = function () { load(n, '', 0); };
+    if (moves.length > 0 && !ended) C.ui.confirm({ title: C.t('gcLevelN', { n: C.num(n + 1) }), body: C.t('resetWarn'), onOk: go });
+    else go();
+  }
+
+  var an = null;   // the little slide of the last step: { t0, from, fell: {cell: rows}, push: {cell: dx} }
+  function step(d) {
+    if (!S || ended) return;
+    var before = E.clone(S), ev = E.move(S, d);
+    if (!ev.ok) {
+      S = before;
+      if (ev.why === 'locked') C.ui.toast({ icon: 'gem', title: C.t('gcLocked') });
+      C.feedback('bad'); return;
+    }
+    if (!since) since = C.now();
+    hist.push(before); moves += d;
+    var push = {};
+    if (ev.push) { var bt = S.pos + (d === 'L' ? -1 : d === 'R' ? 1 : 0); push[bt] = d === 'L' ? -1 : 1; }
+    an = { t0: -1, from: ev.from, fell: ev.fell, push: push };
+    kick();
+    if (ev.gem) C.feedback('good'); else if (ev.push || ev.dig) C.feedback('tap'); else C.feedback('tap');
+    renderStatus(); save();
+    if (ev.win) win();
+  }
+  function undo() {
+    if (!S || ended || !hist.length) { if (!ended) C.feedback('bad'); return; }
+    S = hist.pop(); moves = moves.slice(0, -1); undone = true; an = null;
+    C.feedback('tap'); renderStatus(); draw(); save();
+  }
+
+  function win() {
+    ended = true;
+    var ms = elapsed(), par = E.parOf(lvl), st = E.stars(moves.length, par), old = prog.best[lvl], first = old === 0;
+    prog = E.progress(prog, lvl, st); ctx.store.set('prog', prog);
+    var coins = first ? 2 + Math.floor(lvl / 3) : st > old ? 1 : 0, points = first ? 8 + lvl * 2 : st > old ? 4 : 1;
+    C.achievements.unlock('gcv-win');
+    if (st === 3) C.achievements.unlock('gcv-stars3');
+    if (!undone) C.achievements.unlock('gcv-clean');
+    var done = E.allCleared(prog);
+    if (done) C.achievements.unlock('gcv-journey');
+    ctx.clearSave();
+    var fin = { lvl: lvl, steps: moves.length, last: lvl >= E.LEVELS - 1 };
+    setTimeout(function () {
+      ctx.finish({
+        won: true, title: C.t('gcSolved'), note: done && first ? C.t('gcJourney') : null, stars: st, timeMs: ms, coins: coins, points: points,
+        lines: [
+          { label: C.t('gcLevels'), value: C.num(fin.lvl + 1) + '/' + C.num(E.LEVELS) },
+          { label: C.t('gcMoves'), value: C.num(fin.steps) },
+          { label: C.t('gcShort'), value: C.num(par) }
+        ],
+        shareText: C.shareHead() + '\n' + C.t('gcLevelN', { n: C.num(fin.lvl + 1) }) + '\n' + '★'.repeat(st),
+        againLabel: fin.last ? C.t('again') : C.t('next'),
+        onAgain: function () { load(fin.last ? fin.lvl : fin.lvl + 1, '', 0); }
+      });
+    }, C.ui.reduceMotion() ? 250 : 650);
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  // The cave is a night scene in both themes, so these are literal colours and the page
+  // theme only changes what surrounds the board.
+  var PAL = { frame: '#14121F', air: '#211D36', rock: '#555B7E', rockHi: '#7F86AD', rockLo: '#383C57', dirt: '#8A5B38', dirtHi: '#B07A4D', dirtLo: '#6A4328',
+    boulder: '#B5B9C9', boulderLo: '#80859B', gem: ['#4FD3F0', '#F07BC8', '#6BE08F'], gemHi: '#FFFFFF', doorShut: '#8F7355', doorOpen: '#6FD39B', doorBar: '#3B2E22',
+    skin: '#F2C9A0', helmet: '#F2B632', helmetLo: '#C98A12', lamp: '#FFF3C4' };
+  var drawn = { k: 0, ox: 0, oy: 0, w: 0, h: 0 }, raf = 0;
+  function size() {
+    var r = box.getBoundingClientRect();
+    return { w: Math.max(80, Math.floor(r.width) || 0), h: Math.max(80, Math.floor(r.height) || 0) };
+  }
+  function ease(p) { return 1 - (1 - p) * (1 - p); }
+
+  function draw(prog01) {
+    if (!S) return;
+    var p = prog01 === undefined ? 1 : prog01, q = 1 - ease(p);   // q: how far a moving thing still has to go, in cells
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    // both sides: a new canvas is 300×150 (#359)
+    if (cv.width !== Math.round(Z.w * dpr) || cv.height !== Math.round(Z.h * dpr)) { cv.width = Math.round(Z.w * dpr); cv.height = Math.round(Z.h * dpr); }
+    var n = S.n, side = Math.min(Z.w, Z.h), pd = Math.max(6, side * 0.025), k = (side - 2 * pd) / n;
+    var ox = (Z.w - k * n) / 2, oy = (Z.h - k * n) / 2;
+    drawn = { k: k, ox: ox, oy: oy, w: Z.w, h: Z.h };
+    var g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, Z.w, Z.h);
+    var fr = Math.max(6, pd * 1.4), fx0 = ox - pd, fy0 = oy - pd, fw = k * n + 2 * pd;
+    g.fillStyle = PAL.frame; g.beginPath();
+    g.moveTo(fx0 + fr, fy0); g.arcTo(fx0 + fw, fy0, fx0 + fw, fy0 + fw, fr); g.arcTo(fx0 + fw, fy0 + fw, fx0, fy0 + fw, fr);
+    g.arcTo(fx0, fy0 + fw, fx0, fy0, fr); g.arcTo(fx0, fy0, fx0 + fw, fy0, fr); g.closePath(); g.fill();
+    g.fillStyle = PAL.air; g.fillRect(ox, oy, k * n, k * n);
+
+    var open = S.left === 0, i, r, c;
+    for (i = 0; i < n * n; i++) {
+      r = Math.floor(i / n); c = i % n;
+      var ch = S.g[i], x = ox + c * k, y = oy + r * k, dx = 0, dy = 0;
+      if (ch === '.') continue;
+      if (an && p < 1) {
+        if (an.fell[i]) dy = -an.fell[i] * q;
+        if (an.push[i]) dx = -an.push[i] * q;
+      }
+      x += dx * k; y += dy * k;
+      if (ch === '#') rockAt(g, x, y, k);
+      else if (ch === ':') dirtAt(g, x, y, k, i);
+      else if (ch === 'o') boulderAt(g, x, y, k);
+      else if (ch === '*') gemAt(g, x, y, k, i);
+      else if (ch === 'X') doorAt(g, x, y, k, open);
+    }
+    // the miner slides in from the cell he left
+    var mr = Math.floor(S.pos / n), mc = S.pos % n, mx = ox + mc * k, my = oy + mr * k;
+    if (an && p < 1) {
+      mx += (Math.floor(an.from % n) - mc) * k * q; my += (Math.floor(an.from / n) - mr) * k * q;
+    }
+    minerAt(g, mx, my, k);
+  }
+  function rockAt(g, x, y, k) {
+    g.fillStyle = PAL.rockLo; g.fillRect(x, y, k, k);
+    g.fillStyle = PAL.rock; g.fillRect(x + k * 0.04, y + k * 0.04, k * 0.92, k * 0.92);
+    g.fillStyle = PAL.rockHi; g.fillRect(x + k * 0.04, y + k * 0.04, k * 0.92, k * 0.1);
+    g.fillRect(x + k * 0.04, y + k * 0.04, k * 0.1, k * 0.92);
+    g.fillStyle = PAL.rockLo; g.fillRect(x + k * 0.5, y + k * 0.5, k * 0.2, k * 0.12); g.fillRect(x + k * 0.22, y + k * 0.7, k * 0.14, k * 0.1);
+  }
+  function dirtAt(g, x, y, k, i) {
+    g.fillStyle = PAL.dirt; g.fillRect(x, y, k, k);
+    g.fillStyle = PAL.dirtHi; g.fillRect(x, y, k, k * 0.1);
+    g.fillStyle = PAL.dirtLo;
+    var a = (i * 7) % 5 / 10, b = (i * 3) % 4 / 10;
+    g.fillRect(x + k * (0.18 + a), y + k * (0.3 + b), k * 0.12, k * 0.1);
+    g.fillRect(x + k * (0.6 - b), y + k * (0.62 - a / 2), k * 0.14, k * 0.1);
+    g.fillRect(x + k * 0.34, y + k * 0.82, k * 0.1, k * 0.08);
+  }
+  function boulderAt(g, x, y, k) {
+    var cx = x + k / 2, cy = y + k / 2, rd = k * 0.44;
+    g.fillStyle = PAL.boulderLo; g.beginPath(); g.arc(cx, cy + k * 0.03, rd, 0, Math.PI * 2); g.fill();
+    g.fillStyle = PAL.boulder; g.beginPath(); g.arc(cx - k * 0.03, cy - k * 0.03, rd * 0.9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.arc(cx - k * 0.16, cy - k * 0.17, rd * 0.28, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = PAL.boulderLo; g.lineWidth = Math.max(1, k * 0.04); g.beginPath(); g.moveTo(cx + k * 0.05, cy - k * 0.02); g.lineTo(cx + k * 0.2, cy + k * 0.1); g.stroke();
+  }
+  function gemAt(g, x, y, k, i) {
+    var cx = x + k / 2, cy = y + k / 2, h = k * 0.3;
+    g.fillStyle = PAL.gem[(i * 5) % 3];
+    g.beginPath(); g.moveTo(cx, cy - h); g.lineTo(cx + h * 0.85, cy - h * 0.2); g.lineTo(cx, cy + h); g.lineTo(cx - h * 0.85, cy - h * 0.2); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.65)'; g.beginPath(); g.moveTo(cx, cy - h); g.lineTo(cx - h * 0.85, cy - h * 0.2); g.lineTo(cx - h * 0.1, cy - h * 0.2); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = Math.max(1, k * 0.03);
+    g.beginPath(); g.moveTo(cx - h * 0.85, cy - h * 0.2); g.lineTo(cx + h * 0.85, cy - h * 0.2); g.stroke();
+  }
+  function doorAt(g, x, y, k, open) {
+    var cx = x + k / 2;
+    g.fillStyle = open ? PAL.doorOpen : PAL.doorShut;
+    g.beginPath(); g.moveTo(x + k * 0.14, y + k * 0.94); g.lineTo(x + k * 0.14, y + k * 0.42); g.arc(cx, y + k * 0.42, k * 0.36, Math.PI, 0); g.lineTo(x + k * 0.86, y + k * 0.94); g.closePath(); g.fill();
+    g.fillStyle = open ? '#FFFFFF' : PAL.doorBar;
+    if (open) { g.globalAlpha = 0.55; g.beginPath(); g.moveTo(x + k * 0.28, y + k * 0.94); g.lineTo(x + k * 0.28, y + k * 0.44); g.arc(cx, y + k * 0.44, k * 0.22, Math.PI, 0); g.lineTo(x + k * 0.72, y + k * 0.94); g.closePath(); g.fill(); g.globalAlpha = 1; }
+    else { g.fillRect(x + k * 0.3, y + k * 0.3, k * 0.08, k * 0.64); g.fillRect(x + k * 0.46, y + k * 0.26, k * 0.08, k * 0.68); g.fillRect(x + k * 0.62, y + k * 0.3, k * 0.08, k * 0.64); }
+  }
+  function minerAt(g, x, y, k) {
+    var cx = x + k / 2, cy = y + k * 0.56;
+    g.fillStyle = '#3E6FB0'; g.beginPath(); g.arc(cx, y + k * 0.84, k * 0.24, Math.PI, 0); g.fill();           // body
+    g.fillStyle = PAL.skin; g.beginPath(); g.arc(cx, cy, k * 0.22, 0, Math.PI * 2); g.fill();                    // face
+    g.fillStyle = PAL.helmet; g.beginPath(); g.arc(cx, cy - k * 0.03, k * 0.27, Math.PI, 0); g.fill();           // helmet
+    g.fillStyle = PAL.helmetLo; g.fillRect(cx - k * 0.32, cy - k * 0.05, k * 0.64, k * 0.07);
+    g.fillStyle = PAL.lamp; g.beginPath(); g.arc(cx, cy - k * 0.2, k * 0.06, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#2A2118'; g.fillRect(cx - k * 0.1, cy + k * 0.04, k * 0.05, k * 0.05); g.fillRect(cx + k * 0.06, cy + k * 0.04, k * 0.05, k * 0.05);
+  }
+
+  // The slide is only drawing: the state has already moved on. A new step cuts the old slide short.
+  function frame(t) {
+    raf = 0;
+    if (!an) { draw(); return; }
+    if (an.t0 < 0) an.t0 = t;
+    var pr = C.ui.reduceMotion() ? 1 : Math.min(1, (t - an.t0) / DUR);
+    draw(pr);
+    if (pr < 1) raf = requestAnimationFrame(frame); else an = null;
+  }
+  function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+
+  function render() {
+    top.innerHTML = '';
+    var lv = el('button', { class: 'ch-btn ch-btn--soft ch-btn--sm', type: 'button' }, [el('span', { text: C.t('gcLevelN', { n: C.num(lvl + 1) }) })]);
+    lv.addEventListener('click', C.ui.asReading(chooser));
+    var rs = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('gcRestart'), title: C.t('gcRestart') }, [C.icon('refresh', 20)]);
+    rs.addEventListener('click', askRestart);
+    top.appendChild(lv); top.appendChild(rs);
+    renderStatus();
+    draw();
+  }
+  function renderStatus() {
+    // separate parts with a gap, not a middle dot: beside Persian digits a dot reads as ٠
+    status.innerHTML = '';
+    var total = E.LV[lvl].rows.join('').split('*').length - 1;
+    [C.t('gcGems') + ' ' + C.num(total - S.left) + '/' + C.num(total), S.left === 0 ? C.t('gcExitOpen') : C.t('gcExitShut'), C.t('gcMoves') + ' ' + C.num(moves.length)]
+      .forEach(function (t) { status.appendChild(el('span', { text: t })); });
+    cv.setAttribute('aria-label', C.t('gcBoard') + ' · ' + C.t('gcLevelN', { n: C.num(lvl + 1) }));
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  // A drag walks one cell each time the finger has travelled about half a cell, then starts
+  // measuring again from where it is. A touch that never travelled that far is a tap: one
+  // step toward the cell tapped, along the longer way.
+  var drag = null;
+  cv.addEventListener('pointerdown', function (e) {
+    if (!S || ended || !drawn.k) return;
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (er) { /* old WebViews */ }
+    drag = { id: e.pointerId, ax: e.clientX, ay: e.clientY, moved: false };
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!drag || drag.id !== e.pointerId || ended) return;
+    var dx = e.clientX - drag.ax, dy = e.clientY - drag.ay, thr = Math.max(12, drawn.k * 0.5);
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < thr) return;
+    drag.moved = true; drag.ax = e.clientX; drag.ay = e.clientY;
+    // the canvas is drawn left to right in every language, so a drag is geometric
+    step(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : (dy > 0 ? 'D' : 'U'));
+  });
+  function release(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    var d = drag; drag = null;
+    if (ended || d.moved || e.type === 'pointercancel') return;
+    var rc = cv.getBoundingClientRect(), n = S.n;
+    var tx = (e.clientX - rc.left - drawn.ox) / drawn.k - (S.pos % n + 0.5), ty = (e.clientY - rc.top - drawn.oy) / drawn.k - (Math.floor(S.pos / n) + 0.5);
+    if (Math.abs(tx) < 0.5 && Math.abs(ty) < 0.5) return;
+    step(Math.abs(tx) > Math.abs(ty) ? (tx > 0 ? 'R' : 'L') : (ty > 0 ? 'D' : 'U'));
+  }
+  cv.addEventListener('pointerup', release);
+  cv.addEventListener('pointercancel', release);
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim')) return;
+    if (e.ctrlKey && !e.metaKey && !e.altKey && C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey || !S) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'r')) { askRestart(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'l')) { chooser(); e.preventDefault(); return; }
+    var d = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' }[e.key];
+    if (!d) return;
+    // a focused button keeps its own arrows; anywhere else they walk
+    if (top.contains(document.activeElement)) return;
+    e.preventDefault();
+    step(d);
+  });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function chooser() {
+    var open = E.unlocked(prog), grid = el('div', { class: 'gc-grid' }), m;
+    for (var i = 0; i < E.LEVELS; i++) (function (n) {
+      var b = prog.best[n], locked = n > open;
+      // a locked level stays tappable so it can say why it is shut
+      var btn = el('button', { class: 'ch-btn ch-btn--soft gc-lv', type: 'button', 'aria-disabled': locked ? 'true' : null, style: locked ? { opacity: '0.5' } : {},
+        'aria-label': C.t('gcLevelN', { n: C.num(n + 1) }) + (b ? ' · ' + C.t('gcStarsN', { n: C.num(b) }) : '') }, [
+        el('span', { text: C.num(n + 1) }),
+        locked ? C.icon('lock', 14) : el('small', { text: '★'.repeat(b) + '☆'.repeat(3 - b) })
+      ]);
+      btn.addEventListener('click', function () {
+        if (locked) { C.ui.toast({ icon: 'lock', title: C.t('gcLevelLocked') }); return; }
+        if (m) m.close();
+        if (n !== lvl || ended) goLevel(n);
+      });
+      grid.appendChild(btn);
+    })(i);
+    m = C.ui.modal({ title: C.t('gcLevels'), closeButton: true, body: [grid], actions: [{ label: C.t('done'), kind: 'primary' }] });
+  }
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('gcRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('gcKbMove')), kb('U / Ctrl+Z', C.t('undo')), kb('R', C.t('gcRestart')), kb('L', C.t('gcKbLevels'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // Tutorial pictures in the cave's own colours (literal, like the board).
+  function tArt(kind) {
+    var s = '<svg viewBox="0 0 200 110" width="100%"><rect x="50" y="5" width="100" height="100" rx="8" fill="#14121F"/><rect x="54" y="9" width="92" height="92" fill="#211D36"/>';
+    var dirt = function (x, y) { return '<rect x="' + x + '" y="' + y + '" width="23" height="23" fill="#8A5B38"/><rect x="' + x + '" y="' + y + '" width="23" height="3" fill="#B07A4D"/>'; };
+    var miner = function (x, y) { return '<circle cx="' + (x + 11.5) + '" cy="' + (y + 14) + '" r="6" fill="#F2C9A0"/><path d="M' + (x + 4) + ' ' + (y + 13) + 'a7.5 7.5 0 0 1 15 0z" fill="#F2B632"/>'; };
+    var rock = function (x, y) { return '<circle cx="' + (x + 11.5) + '" cy="' + (y + 11.5) + '" r="10" fill="#B5B9C9"/><circle cx="' + (x + 8) + '" cy="' + (y + 8) + '" r="3" fill="#fff" opacity=".4"/>'; };
+    var gem = function (x, y, c) { return '<path d="M' + (x + 11.5) + ' ' + (y + 3) + 'l9 8-9 10-9-10z" fill="' + c + '"/>'; };
+    if (kind === 1) s += dirt(77, 55) + dirt(100, 55) + dirt(123, 55) + miner(54, 55) + '<path d="M82 40h40m-8-6 8 6-8 6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>';
+    if (kind === 2) s += miner(54, 55) + rock(77, 55) + '<rect x="54" y="78" width="92" height="23" fill="#555B7E"/><rect x="100" y="78" width="23" height="23" fill="#211D36"/><path d="M85 40h30m-8-6 8 6-8 6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>';
+    if (kind === 3) s += gem(60, 32, '#4FD3F0') + gem(100, 55, '#F07BC8') + miner(54, 78) + '<path d="M123 101v-30a11.5 11.5 0 0 1 23 0v30z" fill="#6FD39B"/>';
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('gcTutTitle1'), text: C.t('gcTutText1'), art: tArt(1) },
+    { title: C.t('gcTutTitle2'), text: C.t('gcTutText2'), art: tArt(2) },
+    { title: C.t('gcTutTitle3'), text: C.t('gcTutText3'), art: tArt(3) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after every step; a finished level is never saved, so its stars live in `prog`
+  ctx.autosave(function () {
+    if (!S || ended) return { inProgress: false };
+    return { lvl: lvl, moves: moves, spent: elapsed() };
+  });
+  function save() { ctx.save(); }
+  C.onPause(function () { if (S && !ended) { spent = elapsed(); since = 0; ctx.save(); } });
+  C.onResume(function () { draw(); });
+  var saved = ctx.loadSave();
+  var first = saved && Number.isInteger(saved.lvl) && saved.lvl >= 0 && saved.lvl < E.LEVELS ? saved.lvl : -1;
+  var back = first >= 0 && typeof saved.moves === 'string' ? E.replay(first, saved.moves) : null;
+  if (back && !E.won(back)) load(first, saved.moves, saved.spent);
+  else load(E.unlocked(prog), '', 0);
+  // the board is redrawn whenever its box changes (rotation, side rows) and once the
+  // web font has arrived and moved the layout (Bowling lesson)
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(an ? undefined : 1); }).observe(box);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); });
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
