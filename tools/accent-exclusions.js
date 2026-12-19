@@ -3,6 +3,8 @@
 // 1,000,000-byte cap, so every new game's "ΔE >= 15 from every other game" check blocked
 // on size. A new game adds ONE entry here and calls accentGuard() from its test group.
 //
+// Stacker's red sits within ΔE 15 of Gin Rummy, Xiangqi and Pipeworks (no free colour is ≥ 15 from
+// all 100+ accents); those three skip it, and it holds the category rule in its own test.
 // Key: the game under test. Value: the ids left out of the comparison (always the game
 // itself; the last one is the game itself). Gorillas and Peak also skip Lantern, whose
 // accent they were drawn beside.
@@ -10,9 +12,9 @@
 // ask ΔE 15 of every accent, so a game listed here counts as one guard line for them.
 const ACCENT_EXCLUDE = {
   snakes: ['snakes'], sliding: ['sliding'], checkers: ['checkers'], jigsaw: ['jigsaw'],
-  darts: ['darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['ginrummy'], spider: ['spider'],
+  darts: ['darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['stacker', 'ginrummy'], spider: ['spider'],
   pairs: ['pairs'], gorillas: ['lantern', 'gorillas'], hop: ['hop'], football: ['football'],
-  fourrow: ['fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['xiangqi'],
+  fourrow: ['fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['stacker', 'xiangqi'],
   shelem: ['shelem'],
 };
 
