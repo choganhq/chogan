@@ -8819,7 +8819,7 @@ function testSudokuRipple() {
   out = run(false)(0);
   ok(out.length === 9 && out.every((c) => c % 9 === 0), 'an unfinished row stays still');
   ok(run(true)(0).length === 0, 'nothing ripples with reduced motion');
-  ok(/if \(v && !noteMode && v === S\.solution\[selected\]\) ripple\(selected\);/.test(sd), 'a correct digit placed triggers the ripple; notes and mistakes do not');
+  ok(/if \(v && !note && v === S\.solution\[selected\]\) ripple\(selected\);/.test(sd), 'a correct digit placed triggers the ripple; notes and mistakes do not');
 }
 
 function testReversiMotion() {
