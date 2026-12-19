@@ -1,0 +1,1234 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>تخم‌مرغ‌گیر — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The yard is its own little scene, so it carries its own colours: a sky and a grass strip
+     in each theme. The cream eggs need a field that is not the page's cream, or they vanish. */
+  :root { --eg-sky: #D9ECF4; --eg-grass: #9CC57A; --eg-wood: #A9753F; --eg-wood-dark: #7B5129; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --eg-sky: #1E2B34; --eg-grass: #2F4A2D; --eg-wood: #8A5E32; --eg-wood-dark: #5E3F20; }
+  }
+  :root[data-theme="dark"] { --eg-sky: #1E2B34; --eg-grass: #2F4A2D; --eg-wood: #8A5E32; --eg-wood-dark: #5E3F20; }
+  /* a drag anywhere moves the basket; with manipulation the browser took it for a scroll or a zoom */
+  .ch-gamemain { touch-action: none; user-select: none; -webkit-user-select: none; }
+  /* upright yard in a tall window, a wide one beside the side column (same switch as the core's .ch-split) */
+  .eg-wrap > .ch-fit { --fit-ar: .62; }
+  @container game (min-aspect-ratio: 5 / 4) { .eg-wrap > .ch-fit { --fit-ar: 1.5; } }
+  .ch-nocq .ch-gamemain.ch-wide .eg-wrap > .ch-fit { --fit-ar: 1.5; }
+  .ch-fit > .eg-box { position: relative; aspect-ratio: var(--fit-ar); }
+  /* a canvas does not stretch to its offsets alone (#919), so it gets a size too */
+  .eg-canvas { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; display: block; touch-action: none; border-radius: var(--r-lg); box-shadow: var(--sh-2); direction: ltr; }
+  .eg-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .eg-badges { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .eg-meter { display: flex; align-items: center; justify-content: center; gap: var(--s-2); padding: 6px 12px; border-radius: var(--r-md); background: var(--c-surface); box-shadow: var(--sh-1); min-height: 44px; }
+  .eg-meter__stars { display: flex; gap: 2px; direction: ltr; }
+  .eg-meter__star { color: var(--c-gold); transition: opacity var(--t-mid) var(--ease); }
+  .eg-meter__star--off { opacity: .28; }
+  .eg-meter__label { color: var(--c-text-dim); font-size: var(--fs-sm); text-align: center; }
+  .eg-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
+  .eg-lv {
+    min-height: 56px; border: 2px solid transparent; border-radius: var(--r-md);
+    background: var(--c-surface-2); color: var(--c-text); font: inherit; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    touch-action: manipulation;
+  }
+  .eg-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .eg-lv--on { border-color: var(--game); }
+  .eg-lv--done { background: var(--game-soft); }
+  .eg-lv[disabled] { opacity: .45; cursor: default; }
+  .eg-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+/* The yard in field units: x runs 0..1 across, y runs 0..1 from the hen's perch to the ground.
+   Nothing here knows the screen, so a tall phone and a wide laptop play the same round. */
+function EggsEngineFactory() {
+  'use strict';
+
+  var LEVELS = 12;
+  var CATCH_Y = 0.84;        // where an egg meets the basket's mouth
+  var EGG_R = 0.032;         // the catch is forgiving by an egg's radius at each side
+  var V_KEY = 1.1;           // the basket's top speed with the keys, field widths per second
+  var V_TOUCH = 5;           // a finger is nearly instant: it only keeps the basket from teleporting
+  var LEAD = 1.2;            // seconds before the first egg
+  var GOLD_W = 3;            // a golden egg counts as three
+  var STAR1 = 0.6, STAR2 = 0.8, STAR3 = 0.95;
+  var DT = 1 / 60;
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+
+  // a small seeded generator: the same level is the same round on every phone
+  function mulberry(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function levelRng(level) { return mulberry(0x3A5F1C27 + level * 7919); }
+
+  // the ramp is gentle: a few more eggs, a little quicker, one more hen now and then, a slightly smaller basket
+  function params(level) {
+    var l = clamp(level | 0, 0, LEVELS - 1);
+    return {
+      n: 36 + 2 * l,
+      gap: 1.45 - 0.07 * l,
+      fall: 2.6 - 0.12 * l,
+      lanes: l < 3 ? 3 : (l < 7 ? 4 : 5),
+      bw: 0.30 - 0.012 * l
+    };
+  }
+  function laneX(p, lane) { return (lane + 0.5) / p.lanes; }
+
+  // The eggs of one round, in the order they are laid. Every egg is placed where the basket,
+  // moving at its keyboard speed, can still be after the egg before it: a round is never
+  // impossible for someone on the arrow keys.
+  function schedule(level, rnd) {
+    var p = params(level), out = [], t = LEAD, prev = -1;
+    for (var k = 0; k < p.n; k++) {
+      if (k > 0) t += p.gap * (0.75 + 0.5 * rnd());
+      var dt = k ? t - out[k - 1].t : 99;
+      var reach = 0.9 * V_KEY * dt, cand = [];
+      for (var i = 0; i < p.lanes; i++) {
+        if (prev < 0 || Math.abs(laneX(p, i) - laneX(p, prev)) <= reach) cand.push(i);
+      }
+      // Often cross to the other half of the yard: left to chance alone the eggs wander near one
+      // another and a basket parked in the middle collects most of them (level 6 gave it 62%).
+      var side = prev < 0 ? 0 : (laneX(p, prev) < 0.5 - 1e-9 ? -1 : (laneX(p, prev) > 0.5 + 1e-9 ? 1 : 0));
+      var across = rnd() < 0.7 && side !== 0 ? cand.filter(function (c) { return side * (laneX(p, c) - 0.5) < -1e-9; }) : [];
+      var pool = across.length ? across : cand;
+      var lane = pool[Math.min(pool.length - 1, Math.floor(rnd() * pool.length))];
+      var gold = k >= 3 && rnd() < 0.14;
+      out.push({ t: t, lane: lane, x: laneX(p, lane), gold: gold });
+      prev = lane;
+    }
+    return out;
+  }
+  // the daily round: a middle level, laid out by the day's own generator
+  function dailyLevel(rnd) { return 3 + Math.floor(rnd() * 6); }
+
+  function weight(e) { return e.gold ? GOLD_W : 1; }
+  function maxPoints(sched) { var s = 0; for (var i = 0; i < sched.length; i++) s += weight(sched[i]); return s; }
+  function goldCount(sched) { var s = 0; for (var i = 0; i < sched.length; i++) if (sched[i].gold) s++; return s; }
+  function landAt(p, e) { return e.t + p.fall * CATCH_Y; }
+
+  function create(level, sched) {
+    var p = params(level);
+    return { level: level, p: p, sched: sched, max: maxPoints(sched), t: 0, bx: 0.5, tx: 0.5, vmax: V_TOUCH,
+      i: 0, eggs: [], res: '', caught: 0, gold: 0, missed: 0, goldMissed: 0, pts: 0, lostPts: 0, run: 0, best: 0, done: false, events: [] };
+  }
+
+  function aim(S, x, vmax) { S.tx = clamp(x, 0, 1); S.vmax = vmax || V_TOUCH; }
+
+  function settle(S, e, got) {
+    var gold = e.gold;
+    if (got) {
+      S.caught++; S.pts += weight(e); S.run++;
+      if (S.run > S.best) S.best = S.run;
+      if (gold) S.gold++;
+      S.res += gold ? 'g' : 'c';
+      S.events.push({ type: 'catch', x: e.x, gold: gold });
+    } else {
+      S.missed++; S.lostPts += weight(e); S.run = 0;
+      if (gold) S.goldMissed++;
+      S.res += 'm';
+      S.events.push({ type: 'miss', x: e.x, gold: gold });
+    }
+    if (S.caught + S.missed >= S.sched.length) S.done = true;
+  }
+
+  function step(S, dt) {
+    if (S.done) return;
+    var half = S.p.bw / 2, d = S.tx - S.bx, m = S.vmax * dt;
+    S.bx += Math.abs(d) <= m ? d : (d > 0 ? m : -m);
+    S.bx = clamp(S.bx, half, 1 - half);
+    S.t += dt;
+    while (S.i < S.sched.length && S.sched[S.i].t <= S.t) {
+      var s = S.sched[S.i];
+      S.eggs.push({ k: S.i, x: s.x, t0: s.t, y: 0, gold: s.gold, fate: 0, lane: s.lane });
+      S.events.push({ type: 'lay', lane: s.lane });
+      S.i++;
+    }
+    var keep = [];
+    for (var j = 0; j < S.eggs.length; j++) {
+      var e = S.eggs[j];
+      e.y = (S.t - e.t0) / S.p.fall;
+      if (!e.fate && e.y >= CATCH_Y) {
+        var got = Math.abs(e.x - S.bx) <= half + EGG_R;
+        e.fate = got ? 1 : 2;
+        settle(S, e, got);
+      }
+      // a caught egg is in the basket; a missed one keeps falling to the ground
+      if (e.fate !== 1 && e.y < 1) keep.push(e);
+    }
+    S.eggs = keep;
+  }
+
+  // advance by a frame's time in fixed steps, so a slow phone and a fast one play the same round
+  function advance(S, acc, dt) {
+    acc += Math.min(dt, 0.1);
+    while (acc >= DT && !S.done) { step(S, DT); acc -= DT; }
+    return acc;
+  }
+
+  function ratio(S) { return S.max ? S.pts / S.max : 0; }
+  function potential(S) { return S.max ? (S.max - S.lostPts) / S.max : 0; }
+  function starsFor(r) { return r >= STAR3 - 1e-9 ? 3 : (r >= STAR2 - 1e-9 ? 2 : (r >= STAR1 - 1e-9 ? 1 : 0)); }
+  function stars(S) { return starsFor(ratio(S)); }
+
+  /* a save is the clock, the basket and what became of every egg that has landed;
+     the eggs themselves come back from the level */
+  function serialize(S) {
+    return { v: 1, level: S.level, t: Math.round(S.t * 1000) / 1000, bx: Math.round(S.bx * 10000) / 10000, res: S.res };
+  }
+  function restore(save, level, sched) {
+    if (!save || typeof save !== 'object' || save.v !== 1 || save.level !== level) return null;
+    if (typeof save.t !== 'number' || !isFinite(save.t) || save.t < 0 || typeof save.bx !== 'number' || !isFinite(save.bx) || typeof save.res !== 'string') return null;
+    var S = create(level, sched), p = S.p, landed = 0;
+    if (!/^[cgm]*$/.test(save.res)) return null;
+    for (var k = 0; k < sched.length; k++) if (landAt(p, sched[k]) <= save.t) landed++;
+    if (save.res.length !== landed || landed >= sched.length) return null;
+    for (var q = 0; q < landed; q++) {
+      var c = save.res.charAt(q);
+      if ((c === 'g') !== (c !== 'm' && sched[q].gold) || (c === 'c' && sched[q].gold)) return null;
+      settle(S, sched[q], c !== 'm');
+    }
+    S.events.length = 0;
+    S.t = save.t; S.bx = clamp(save.bx, p.bw / 2, 1 - p.bw / 2); S.tx = S.bx;
+    while (S.i < sched.length && sched[S.i].t <= S.t) {
+      var s = sched[S.i];
+      if (landAt(p, s) > S.t) S.eggs.push({ k: S.i, x: s.x, t0: s.t, y: (S.t - s.t) / p.fall, gold: s.gold, fate: 0, lane: s.lane });
+      S.i++;
+    }
+    return S;
+  }
+
+  /* progress: the best stars of each level, 0 for not yet */
+  function freshProg() { var b = []; for (var i = 0; i < LEVELS; i++) b.push(0); return { best: b }; }
+  function validProg(P) {
+    if (!P || typeof P !== 'object' || !Array.isArray(P.best) || P.best.length !== LEVELS) return false;
+    for (var i = 0; i < LEVELS; i++) { var v = P.best[i]; if (v !== 0 && v !== 1 && v !== 2 && v !== 3) return false; }
+    return true;
+  }
+  // the highest level that may be played: the first one not cleared yet
+  function unlocked(P) { for (var i = 0; i < LEVELS; i++) if (!P.best[i]) return i; return LEVELS - 1; }
+  function allCleared(P) { for (var i = 0; i < LEVELS; i++) if (!P.best[i]) return false; return true; }
+  function progress(P, level, st) {
+    var b = P.best.slice();
+    if (st > b[level]) b[level] = st;
+    return { best: b };
+  }
+
+  var api = {
+    LEVELS: LEVELS, CATCH_Y: CATCH_Y, EGG_R: EGG_R, V_KEY: V_KEY, V_TOUCH: V_TOUCH, LEAD: LEAD, GOLD_W: GOLD_W, DT: DT,
+    STAR1: STAR1, STAR2: STAR2, STAR3: STAR3,
+    params: params, levelRng: levelRng, laneX: laneX, schedule: schedule, dailyLevel: dailyLevel, weight: weight,
+    maxPoints: maxPoints, goldCount: goldCount, landAt: landAt, create: create, aim: aim, step: step, advance: advance,
+    ratio: ratio, potential: potential, starsFor: starsFor, stars: stars, serialize: serialize, restore: restore,
+    freshProg: freshProg, validProg: validProg, unlocked: unlocked, allCleared: allCleared, progress: progress
+  };
+  if (typeof self !== 'undefined') self.EggsEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = EggsEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = EggsEngineFactory();
+  var NLEV = E.LEVELS;
+
+  C.boot({});
+
+  var ctx = C.game({
+    id: 'eggs',
+    name: { fa: 'تخم‌مرغ‌گیر', en: 'Catch the Eggs', zh: '接鸡蛋', de: 'Eier fangen', es: 'Atrapa los huevos', pl: 'Łap jajka', fr: 'Attrape les œufs', ar: 'التقط البيض', hi: 'अंडे पकड़ो', ru: 'Лови яйца', pt: 'Apanha os ovos', it: 'Prendi le uova', el: 'Πιάσε τα αυγά', ca: 'Atrapa els ous' },
+    accent: '#8C7000',
+    mood: 'dots',
+    strings: {
+      fa: {
+        egCaught: 'گرفته‌شده',
+        egChoose: 'انتخاب مرحله',
+        egTapStart: 'برای شروع بزن',
+        egTapGo: 'برای ادامه بزن',
+        egDaily: 'چالش روزانه',
+        egLevelN: 'مرحله‌ی {n}',
+        egStars: 'ستاره',
+        egLocked: 'قفل است. اول مرحله‌ی قبل را تمام کن.',
+        egLevel: 'مرحله',
+        egGold: 'تخم طلایی',
+        egRun: 'بیشترین پشت‌سرهم',
+        egAll: 'هر دوازده مرحله را گذراندی!',
+        egDone: 'دور تمام شد',
+        egShort: 'کمی کم آمد؛ دوباره',
+        egNextUp: 'بعدی: مرحله‌ی {n}',
+        egNext: 'مرحله‌ی بعد',
+        egSlide: 'کشیدن (نسبی)',
+        egPoint: 'زیر انگشت',
+        egControls: 'کنترل لمسی',
+        egTut1T: 'سبد را بلغزان',
+        egTut1: 'انگشتت را روی صفحه بکش تا سبد زیر مرغ‌ها بلغزد. هر تخمی که بگیری یک امتیاز دارد.',
+        egTut2T: 'تخم طلایی',
+        egTut2: 'تخم طلایی سه امتیاز می‌ارزد. تخمی که بشکند فقط ستاره‌ات را کم می‌کند، بازی تمام نمی‌شود.',
+        egTut3T: 'ستاره‌ها',
+        egTut3: 'با گرفتن ۶۰٪ امتیاز یک ستاره، ۸۰٪ دو ستاره و ۹۵٪ سه ستاره می‌گیری. نوار کنار حیاط نشان می‌دهد هنوز کدام ستاره‌ها ممکن‌اند.',
+        egKeyMove: 'حرکت سبد',
+        egKeyGo: 'شروع یا مکث',
+        egKeyPause: 'مکث',
+        egKeyLevels: 'فهرست مرحله‌ها'
+      },
+      en: {
+        egCaught: 'Caught',
+        egChoose: 'Choose level',
+        egTapStart: 'Tap to start',
+        egTapGo: 'Tap to continue',
+        egDaily: 'Daily challenge',
+        egLevelN: 'Level {n}',
+        egStars: 'Stars',
+        egLocked: 'Locked. Finish the level before it first.',
+        egLevel: 'Level',
+        egGold: 'Golden eggs',
+        egRun: 'Longest streak',
+        egAll: 'You cleared all twelve levels!',
+        egDone: 'Round complete',
+        egShort: 'A little short; try again',
+        egNextUp: 'Next: level {n}',
+        egNext: 'Next level',
+        egSlide: 'Drag (relative)',
+        egPoint: 'Under the finger',
+        egControls: 'Touch control',
+        egTut1T: 'Slide the basket',
+        egTut1: 'Drag a finger across the screen and the basket slides under the hens. Every egg you catch scores a point.',
+        egTut2T: 'Golden eggs',
+        egTut2: 'A golden egg is worth three points. A broken egg only costs you a star; the round never ends early.',
+        egTut3T: 'Stars',
+        egTut3: 'You earn one star at 60% of the points, two at 80%, three at 95%. The bar beside the yard shows which stars are still possible.',
+        egKeyMove: 'Move the basket',
+        egKeyGo: 'Start or pause',
+        egKeyPause: 'Pause',
+        egKeyLevels: 'Level list'
+      },
+      zh: {
+        egCaught: '已接住',
+        egChoose: '选择关卡',
+        egTapStart: '点按开始',
+        egTapGo: '点按继续',
+        egDaily: '每日挑战',
+        egLevelN: '第 {n} 关',
+        egStars: '星星',
+        egLocked: '已锁定。先完成上一关。',
+        egLevel: '关卡',
+        egGold: '金蛋',
+        egRun: '最长连续',
+        egAll: '你通关了全部十二关!',
+        egDone: '本轮结束',
+        egShort: '差一点,再来一次',
+        egNextUp: '下一关:第 {n} 关',
+        egNext: '下一关',
+        egSlide: '拖动(相对)',
+        egPoint: '手指下方',
+        egControls: '触控方式',
+        egTut1T: '滑动篮子',
+        egTut1: '在屏幕上拖动手指,篮子会在母鸡下面滑动。每接住一个蛋得一分。',
+        egTut2T: '金蛋',
+        egTut2: '金蛋值三分。蛋打碎只会少一颗星,本轮不会提前结束。',
+        egTut3T: '星星',
+        egTut3: '得分达到 60% 得一星,80% 得两星,95% 得三星。场地旁的星条显示还能拿到哪些星。',
+        egKeyMove: '移动篮子',
+        egKeyGo: '开始或暂停',
+        egKeyPause: '暂停',
+        egKeyLevels: '关卡列表'
+      },
+      de: {
+        egCaught: 'Gefangen',
+        egChoose: 'Stufe wählen',
+        egTapStart: 'Zum Start tippen',
+        egTapGo: 'Zum Weiterspielen tippen',
+        egDaily: 'Tägliche Aufgabe',
+        egLevelN: 'Stufe {n}',
+        egStars: 'Sterne',
+        egLocked: 'Gesperrt. Schließe erst die vorige Stufe ab.',
+        egLevel: 'Stufe',
+        egGold: 'Goldene Eier',
+        egRun: 'Längste Serie',
+        egAll: 'Du hast alle zwölf Stufen geschafft!',
+        egDone: 'Runde geschafft',
+        egShort: 'Knapp daneben; nochmal',
+        egNextUp: 'Weiter: Stufe {n}',
+        egNext: 'Nächste Stufe',
+        egSlide: 'Ziehen (relativ)',
+        egPoint: 'Unter dem Finger',
+        egControls: 'Touch-Steuerung',
+        egTut1T: 'Den Korb schieben',
+        egTut1: 'Zieh einen Finger über den Bildschirm, und der Korb gleitet unter den Hennen. Jedes gefangene Ei bringt einen Punkt.',
+        egTut2T: 'Goldene Eier',
+        egTut2: 'Ein goldenes Ei zählt drei Punkte. Ein zerbrochenes Ei kostet nur einen Stern; die Runde endet nie vorzeitig.',
+        egTut3T: 'Sterne',
+        egTut3: 'Ab 60 % der Punkte gibt es einen Stern, ab 80 % zwei, ab 95 % drei. Die Leiste neben dem Hof zeigt, welche Sterne noch möglich sind.',
+        egKeyMove: 'Korb bewegen',
+        egKeyGo: 'Starten oder pausieren',
+        egKeyPause: 'Pause',
+        egKeyLevels: 'Stufenliste'
+      },
+      es: {
+        egCaught: 'Atrapados',
+        egChoose: 'Elegir nivel',
+        egTapStart: 'Toca para empezar',
+        egTapGo: 'Toca para seguir',
+        egDaily: 'Reto diario',
+        egLevelN: 'Nivel {n}',
+        egStars: 'Estrellas',
+        egLocked: 'Bloqueado. Termina antes el nivel anterior.',
+        egLevel: 'Nivel',
+        egGold: 'Huevos dorados',
+        egRun: 'Mejor racha',
+        egAll: '¡Has superado los doce niveles!',
+        egDone: 'Ronda terminada',
+        egShort: 'Por poco; otra vez',
+        egNextUp: 'Siguiente: nivel {n}',
+        egNext: 'Siguiente nivel',
+        egSlide: 'Arrastrar (relativo)',
+        egPoint: 'Bajo el dedo',
+        egControls: 'Control táctil',
+        egTut1T: 'Desliza la cesta',
+        egTut1: 'Arrastra un dedo por la pantalla y la cesta se desliza bajo las gallinas. Cada huevo atrapado suma un punto.',
+        egTut2T: 'Huevos dorados',
+        egTut2: 'Un huevo dorado vale tres puntos. Un huevo roto solo te cuesta una estrella; la ronda nunca acaba antes.',
+        egTut3T: 'Estrellas',
+        egTut3: 'Con el 60 % de los puntos ganas una estrella, con el 80 % dos y con el 95 % tres. La barra junto al corral muestra cuáles siguen posibles.',
+        egKeyMove: 'Mover la cesta',
+        egKeyGo: 'Empezar o pausar',
+        egKeyPause: 'Pausa',
+        egKeyLevels: 'Lista de niveles'
+      },
+      pl: {
+        egCaught: 'Złapane',
+        egChoose: 'Wybierz poziom',
+        egTapStart: 'Dotknij, aby zacząć',
+        egTapGo: 'Dotknij, aby kontynuować',
+        egDaily: 'Wyzwanie dnia',
+        egLevelN: 'Poziom {n}',
+        egStars: 'Gwiazdki',
+        egLocked: 'Zablokowany. Najpierw ukończ poprzedni poziom.',
+        egLevel: 'Poziom',
+        egGold: 'Złote jajka',
+        egRun: 'Najdłuższa seria',
+        egAll: 'Ukończyłeś wszystkie dwanaście poziomów!',
+        egDone: 'Runda skończona',
+        egShort: 'Troszkę zabrakło; jeszcze raz',
+        egNextUp: 'Dalej: poziom {n}',
+        egNext: 'Następny poziom',
+        egSlide: 'Przeciąganie (względne)',
+        egPoint: 'Pod palcem',
+        egControls: 'Sterowanie dotykiem',
+        egTut1T: 'Przesuń kosz',
+        egTut1: 'Przeciągnij palcem po ekranie, a kosz przesunie się pod kurami. Każde złapane jajko to punkt.',
+        egTut2T: 'Złote jajka',
+        egTut2: 'Złote jajko warte jest trzy punkty. Stłuczone jajko kosztuje tylko gwiazdkę; runda nigdy nie kończy się wcześniej.',
+        egTut3T: 'Gwiazdki',
+        egTut3: 'Za 60% punktów dostajesz gwiazdkę, za 80% dwie, za 95% trzy. Pasek obok podwórka pokazuje, które gwiazdki są jeszcze możliwe.',
+        egKeyMove: 'Ruch koszem',
+        egKeyGo: 'Start lub pauza',
+        egKeyPause: 'Pauza',
+        egKeyLevels: 'Lista poziomów'
+      },
+      fr: {
+        egCaught: 'Attrapés',
+        egChoose: 'Choisir un niveau',
+        egTapStart: 'Touche pour commencer',
+        egTapGo: 'Touche pour continuer',
+        egDaily: 'Défi du jour',
+        egLevelN: 'Niveau {n}',
+        egStars: 'Étoiles',
+        egLocked: 'Verrouillé. Termine d’abord le niveau précédent.',
+        egLevel: 'Niveau',
+        egGold: 'Œufs dorés',
+        egRun: 'Plus longue série',
+        egAll: 'Tu as fini les douze niveaux !',
+        egDone: 'Manche terminée',
+        egShort: 'Presque ; encore une fois',
+        egNextUp: 'Suivant : niveau {n}',
+        egNext: 'Niveau suivant',
+        egSlide: 'Glisser (relatif)',
+        egPoint: 'Sous le doigt',
+        egControls: 'Commande tactile',
+        egTut1T: 'Fais glisser le panier',
+        egTut1: 'Fais glisser un doigt sur l’écran et le panier glisse sous les poules. Chaque œuf attrapé vaut un point.',
+        egTut2T: 'Œufs dorés',
+        egTut2: 'Un œuf doré vaut trois points. Un œuf cassé ne coûte qu’une étoile ; la manche ne s’arrête jamais plus tôt.',
+        egTut3T: 'Étoiles',
+        egTut3: 'À 60 % des points tu gagnes une étoile, à 80 % deux, à 95 % trois. La barre à côté de la cour montre quelles étoiles restent possibles.',
+        egKeyMove: 'Bouger le panier',
+        egKeyGo: 'Démarrer ou mettre en pause',
+        egKeyPause: 'Pause',
+        egKeyLevels: 'Liste des niveaux'
+      },
+      ar: {
+        egCaught: 'الملتقَط',
+        egChoose: 'اختيار المرحلة',
+        egTapStart: 'المس للبدء',
+        egTapGo: 'المس للمتابعة',
+        egDaily: 'تحدي اليوم',
+        egLevelN: 'المرحلة {n}',
+        egStars: 'النجوم',
+        egLocked: 'مقفلة. أنهِ المرحلة التي قبلها أولًا.',
+        egLevel: 'المرحلة',
+        egGold: 'البيض الذهبي',
+        egRun: 'أطول سلسلة',
+        egAll: 'أنهيتَ المراحل الاثنتي عشرة كلها!',
+        egDone: 'انتهت الجولة',
+        egShort: 'ينقصك القليل؛ أعد المحاولة',
+        egNextUp: 'التالي: المرحلة {n}',
+        egNext: 'المرحلة التالية',
+        egSlide: 'سحب (نسبي)',
+        egPoint: 'تحت الإصبع',
+        egControls: 'التحكم باللمس',
+        egTut1T: 'حرّك السلة',
+        egTut1: 'اسحب إصبعك على الشاشة لتنزلق السلة تحت الدجاجات. كل بيضة تلتقطها تمنحك نقطة.',
+        egTut2T: 'البيض الذهبي',
+        egTut2: 'البيضة الذهبية بثلاث نقاط. والبيضة المكسورة تكلّفك نجمة فقط؛ ولا تنتهي الجولة مبكرًا.',
+        egTut3T: 'النجوم',
+        egTut3: 'تنال نجمة عند 60٪ من النقاط، ونجمتين عند 80٪، وثلاثًا عند 95٪. الشريط بجانب الساحة يبيّن أي النجوم ما زالت ممكنة.',
+        egKeyMove: 'تحريك السلة',
+        egKeyGo: 'بدء أو إيقاف مؤقت',
+        egKeyPause: 'إيقاف مؤقت',
+        egKeyLevels: 'قائمة المراحل'
+      },
+      hi: {
+        egCaught: 'पकड़े',
+        egChoose: 'स्तर चुनें',
+        egTapStart: 'शुरू करने के लिए छुएँ',
+        egTapGo: 'जारी रखने के लिए छुएँ',
+        egDaily: 'आज की चुनौती',
+        egLevelN: 'स्तर {n}',
+        egStars: 'सितारे',
+        egLocked: 'बंद है। पहले पिछला स्तर पूरा करें।',
+        egLevel: 'स्तर',
+        egGold: 'सुनहरे अंडे',
+        egRun: 'सबसे लंबी लड़ी',
+        egAll: 'आपने बारहों स्तर पूरे कर लिए!',
+        egDone: 'दौर पूरा',
+        egShort: 'थोड़ा कम रहा; फिर कोशिश करें',
+        egNextUp: 'अगला: स्तर {n}',
+        egNext: 'अगला स्तर',
+        egSlide: 'खींचना (सापेक्ष)',
+        egPoint: 'उँगली के नीचे',
+        egControls: 'टच नियंत्रण',
+        egTut1T: 'टोकरी सरकाएँ',
+        egTut1: 'स्क्रीन पर उँगली खींचें, टोकरी मुर्गियों के नीचे सरकेगी। हर पकड़ा अंडा एक अंक देता है।',
+        egTut2T: 'सुनहरे अंडे',
+        egTut2: 'सुनहरा अंडा तीन अंक का है। टूटा अंडा सिर्फ़ एक सितारा घटाता है; दौर बीच में खत्म नहीं होता।',
+        egTut3T: 'सितारे',
+        egTut3: '60% अंक पर एक सितारा, 80% पर दो, 95% पर तीन मिलते हैं। आँगन के पास की पट्टी बताती है कि कौन-से सितारे अब भी संभव हैं।',
+        egKeyMove: 'टोकरी हिलाएँ',
+        egKeyGo: 'शुरू या रोकें',
+        egKeyPause: 'रोकें',
+        egKeyLevels: 'स्तरों की सूची'
+      },
+      ru: {
+        egCaught: 'Поймано',
+        egChoose: 'Выбор уровня',
+        egTapStart: 'Нажми, чтобы начать',
+        egTapGo: 'Нажми, чтобы продолжить',
+        egDaily: 'Задание дня',
+        egLevelN: 'Уровень {n}',
+        egStars: 'Звёзды',
+        egLocked: 'Закрыто. Сначала пройди предыдущий уровень.',
+        egLevel: 'Уровень',
+        egGold: 'Золотые яйца',
+        egRun: 'Лучшая серия',
+        egAll: 'Ты прошёл все двенадцать уровней!',
+        egDone: 'Раунд пройден',
+        egShort: 'Немного не хватило; ещё раз',
+        egNextUp: 'Дальше: уровень {n}',
+        egNext: 'Следующий уровень',
+        egSlide: 'Перетаскивание (относительное)',
+        egPoint: 'Под пальцем',
+        egControls: 'Сенсорное управление',
+        egTut1T: 'Двигай корзину',
+        egTut1: 'Води пальцем по экрану, и корзина скользит под курами. Каждое пойманное яйцо даёт очко.',
+        egTut2T: 'Золотые яйца',
+        egTut2: 'Золотое яйцо стоит три очка. Разбитое яйцо отнимает только звезду; раунд никогда не заканчивается раньше.',
+        egTut3T: 'Звёзды',
+        egTut3: 'За 60% очков даётся одна звезда, за 80% две, за 95% три. Полоса рядом с двором показывает, какие звёзды ещё возможны.',
+        egKeyMove: 'Двигать корзину',
+        egKeyGo: 'Начать или пауза',
+        egKeyPause: 'Пауза',
+        egKeyLevels: 'Список уровней'
+      },
+      pt: {
+        egCaught: 'Apanhados',
+        egChoose: 'Escolher nível',
+        egTapStart: 'Toca para começar',
+        egTapGo: 'Toca para continuar',
+        egDaily: 'Desafio diário',
+        egLevelN: 'Nível {n}',
+        egStars: 'Estrelas',
+        egLocked: 'Bloqueado. Termina primeiro o nível anterior.',
+        egLevel: 'Nível',
+        egGold: 'Ovos dourados',
+        egRun: 'Maior sequência',
+        egAll: 'Passaste os doze níveis!',
+        egDone: 'Ronda concluída',
+        egShort: 'Por pouco; outra vez',
+        egNextUp: 'Seguinte: nível {n}',
+        egNext: 'Nível seguinte',
+        egSlide: 'Arrastar (relativo)',
+        egPoint: 'Sob o dedo',
+        egControls: 'Controlo por toque',
+        egTut1T: 'Desliza o cesto',
+        egTut1: 'Arrasta um dedo pelo ecrã e o cesto desliza por baixo das galinhas. Cada ovo apanhado vale um ponto.',
+        egTut2T: 'Ovos dourados',
+        egTut2: 'Um ovo dourado vale três pontos. Um ovo partido só custa uma estrela; a ronda nunca acaba mais cedo.',
+        egTut3T: 'Estrelas',
+        egTut3: 'Com 60% dos pontos ganhas uma estrela, com 80% duas, com 95% três. A barra junto ao galinheiro mostra que estrelas ainda são possíveis.',
+        egKeyMove: 'Mover o cesto',
+        egKeyGo: 'Começar ou pausar',
+        egKeyPause: 'Pausa',
+        egKeyLevels: 'Lista de níveis'
+      },
+      it: {
+        egCaught: 'Presi',
+        egChoose: 'Scegli il livello',
+        egTapStart: 'Tocca per iniziare',
+        egTapGo: 'Tocca per continuare',
+        egDaily: 'Sfida del giorno',
+        egLevelN: 'Livello {n}',
+        egStars: 'Stelle',
+        egLocked: 'Bloccato. Finisci prima il livello precedente.',
+        egLevel: 'Livello',
+        egGold: 'Uova d’oro',
+        egRun: 'Serie più lunga',
+        egAll: 'Hai superato tutti e dodici i livelli!',
+        egDone: 'Round concluso',
+        egShort: 'Quasi; riprova',
+        egNextUp: 'Prossimo: livello {n}',
+        egNext: 'Livello successivo',
+        egSlide: 'Trascinamento (relativo)',
+        egPoint: 'Sotto il dito',
+        egControls: 'Controllo touch',
+        egTut1T: 'Fai scivolare il cesto',
+        egTut1: 'Trascina un dito sullo schermo e il cesto scivola sotto le galline. Ogni uovo preso vale un punto.',
+        egTut2T: 'Uova d’oro',
+        egTut2: 'Un uovo d’oro vale tre punti. Un uovo rotto costa solo una stella; il round non finisce mai prima.',
+        egTut3T: 'Stelle',
+        egTut3: 'Con il 60% dei punti ottieni una stella, con l’80% due, con il 95% tre. La barra accanto all’aia mostra quali stelle sono ancora possibili.',
+        egKeyMove: 'Muovi il cesto',
+        egKeyGo: 'Avvia o pausa',
+        egKeyPause: 'Pausa',
+        egKeyLevels: 'Elenco dei livelli'
+      },
+      el: {
+        egCaught: 'Πιάστηκαν',
+        egChoose: 'Επιλογή επιπέδου',
+        egTapStart: 'Άγγιξε για να ξεκινήσεις',
+        egTapGo: 'Άγγιξε για συνέχεια',
+        egDaily: 'Καθημερινή πρόκληση',
+        egLevelN: 'Επίπεδο {n}',
+        egStars: 'Αστέρια',
+        egLocked: 'Κλειδωμένο. Τελείωσε πρώτα το προηγούμενο επίπεδο.',
+        egLevel: 'Επίπεδο',
+        egGold: 'Χρυσά αυγά',
+        egRun: 'Μεγαλύτερη σειρά',
+        egAll: 'Ολοκλήρωσες και τα δώδεκα επίπεδα!',
+        egDone: 'Ο γύρος τελείωσε',
+        egShort: 'Λίγο ακόμη· ξαναδοκίμασε',
+        egNextUp: 'Επόμενο: επίπεδο {n}',
+        egNext: 'Επόμενο επίπεδο',
+        egSlide: 'Σύρσιμο (σχετικό)',
+        egPoint: 'Κάτω από το δάχτυλο',
+        egControls: 'Έλεγχος αφής',
+        egTut1T: 'Σύρε το καλάθι',
+        egTut1: 'Σύρε το δάχτυλό σου στην οθόνη και το καλάθι γλιστράει κάτω από τις κότες. Κάθε αυγό που πιάνεις δίνει έναν πόντο.',
+        egTut2T: 'Χρυσά αυγά',
+        egTut2: 'Ένα χρυσό αυγό αξίζει τρεις πόντους. Ένα σπασμένο αυγό κοστίζει μόνο ένα αστέρι· ο γύρος δεν τελειώνει ποτέ νωρίτερα.',
+        egTut3T: 'Αστέρια',
+        egTut3: 'Με το 60% των πόντων παίρνεις ένα αστέρι, με το 80% δύο, με το 95% τρία. Η μπάρα δίπλα στην αυλή δείχνει ποια αστέρια είναι ακόμη εφικτά.',
+        egKeyMove: 'Κίνηση καλαθιού',
+        egKeyGo: 'Έναρξη ή παύση',
+        egKeyPause: 'Παύση',
+        egKeyLevels: 'Λίστα επιπέδων'
+      },
+      ca: {
+        egCaught: 'Atrapats',
+        egChoose: 'Tria el nivell',
+        egTapStart: 'Toca per començar',
+        egTapGo: 'Toca per continuar',
+        egDaily: 'Repte diari',
+        egLevelN: 'Nivell {n}',
+        egStars: 'Estrelles',
+        egLocked: 'Bloquejat. Acaba primer el nivell anterior.',
+        egLevel: 'Nivell',
+        egGold: 'Ous daurats',
+        egRun: 'Millor ratxa',
+        egAll: 'Has superat els dotze nivells!',
+        egDone: 'Ronda acabada',
+        egShort: 'Per poc; torna-ho a provar',
+        egNextUp: 'Següent: nivell {n}',
+        egNext: 'Nivell següent',
+        egSlide: 'Arrossegar (relatiu)',
+        egPoint: 'Sota el dit',
+        egControls: 'Control tàctil',
+        egTut1T: 'Fes lliscar la cistella',
+        egTut1: 'Arrossega un dit per la pantalla i la cistella llisca sota les gallines. Cada ou atrapat val un punt.',
+        egTut2T: 'Ous daurats',
+        egTut2: 'Un ou daurat val tres punts. Un ou trencat només costa una estrella; la ronda mai s’acaba abans d’hora.',
+        egTut3T: 'Estrelles',
+        egTut3: 'Amb el 60 % dels punts guanyes una estrella, amb el 80 % dues i amb el 95 % tres. La barra al costat del corral mostra quines continuen possibles.',
+        egKeyMove: 'Moure la cistella',
+        egKeyGo: 'Començar o pausar',
+        egKeyPause: 'Pausa',
+        egKeyLevels: 'Llista de nivells'
+      }
+    }
+  });
+
+  var dailyDate = new URLSearchParams(location.search).get('daily');
+  var prog = ctx.store.get('progress', null);
+  if (!E.validProg(prog)) prog = E.freshProg();
+  var prefs = ctx.store.get('prefs', { last: 0, touch: 'slide' });
+  if (!prefs || typeof prefs !== 'object') prefs = { last: 0, touch: 'slide' };
+
+  var S = null, sched = null, raf = null, lastT = 0, acc = 0, over = false, startedAt = C.now();
+  var paused = true, pauseMsg = 'start';
+  var keys = { left: false, right: false };
+  var layAt = {};            // lane -> when its hen last laid, for the little squat
+  var splats = [];           // broken eggs on the ground: { x, at }
+  var catches = [];          // eggs that just landed in the basket: { gold, at }
+  var CO = {};
+
+  var canvas = el('canvas', { class: 'eg-canvas', 'aria-hidden': 'true' });
+  var box = el('div', { class: 'eg-box' }, [canvas]);
+  var badges = el('div', { class: 'eg-badges' });
+  var gear = el('button', { class: 'ch-iconbtn eg-gear', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+  var topRow = el('div', { class: 'eg-top ch-above' }, [badges, gear]);
+  var starIcons = [];
+  var starsRow = el('div', { class: 'eg-meter__stars' });
+  for (var si = 0; si < 3; si++) { var ic = C.icon('star', 22); ic.setAttribute('fill', 'currentColor'); ic.classList.add('eg-meter__star'); starIcons.push(ic); starsRow.appendChild(ic); }
+  var meterLabel = el('span', { class: 'eg-meter__label' });
+  var meter = el('div', { class: 'eg-meter', role: 'status' }, [starsRow, meterLabel]);
+  var wrap = el('div', { class: 'eg-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [topRow, meter])]);
+
+  ctx.stat('score', C.t('score'));
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  var levelsBtn = ctx.button({ icon: 'grid', label: C.t('egChoose'), onClick: showLevels });
+  gear.addEventListener('click', showSettings);
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ---------------------------------------------------------- colours */
+
+  function readColors() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n, f) { return (cs.getPropertyValue(n) || f).trim() || f; }
+    CO = {
+      sky: v('--eg-sky', '#D9ECF4'), grass: v('--eg-grass', '#9CC57A'),
+      wood: v('--eg-wood', '#A9753F'), woodDark: v('--eg-wood-dark', '#7B5129'),
+      basket: v('--game', '#8C7000'), text: v('--c-text', '#2C2620'), dim: v('--c-text-dim', '#7C7063'), surface: v('--c-surface', '#FFFFFF')
+    };
+  }
+  readColors();
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(function () { readColors(); draw(); }, 60); });
+  }
+
+  /* ---------------------------------------------------------- drawing */
+
+  var PERCH = 0.17, YSPAN = 0.786;           // the perch's height, and how much of the field an egg falls through
+  function sy(y, h) { return (PERCH + YSPAN * y) * h; }
+
+  function ell(g, x, y, rx, ry, rot) { g.beginPath(); g.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2); }
+
+  function drawHen(g, x, perchY, hs, face, squat) {
+    var sq = 1 - 0.14 * squat, by = perchY - hs * 0.78 * sq;
+    g.fillStyle = '#FBF1DD'; g.strokeStyle = '#B79D72'; g.lineWidth = Math.max(1, hs * 0.05);
+    // tail
+    g.beginPath(); g.moveTo(x - face * hs * 0.8, by + hs * 0.1); g.quadraticCurveTo(x - face * hs * 1.35, by - hs * 0.55, x - face * hs * 0.55, by - hs * 0.35); g.closePath(); g.fill(); g.stroke();
+    ell(g, x, by, hs, hs * 0.78 * sq); g.fill(); g.stroke();
+    // wing
+    g.fillStyle = '#EBD9B6'; ell(g, x - face * hs * 0.12, by + hs * 0.06, hs * 0.5, hs * 0.34 * sq, face * 0.3); g.fill();
+    // head, comb, beak, eye
+    var hx = x + face * hs * 0.72, hy = by - hs * 0.62 * sq;
+    g.fillStyle = '#FBF1DD'; ell(g, hx, hy, hs * 0.42, hs * 0.42); g.fill(); g.stroke();
+    g.fillStyle = '#D8443A';
+    ell(g, hx - face * hs * 0.04, hy - hs * 0.46, hs * 0.14, hs * 0.16); g.fill();
+    ell(g, hx + face * hs * 0.14, hy - hs * 0.42, hs * 0.12, hs * 0.13); g.fill();
+    g.fillStyle = '#F2A33A';
+    g.beginPath(); g.moveTo(hx + face * hs * 0.38, hy - hs * 0.06); g.lineTo(hx + face * hs * 0.72, hy + hs * 0.04); g.lineTo(hx + face * hs * 0.38, hy + hs * 0.14); g.closePath(); g.fill();
+    g.fillStyle = '#2C2620'; ell(g, hx + face * hs * 0.16, hy - hs * 0.1, hs * 0.06, hs * 0.06); g.fill();
+  }
+
+  function drawEgg(g, x, y, r, gold) {
+    g.save();
+    g.translate(x, y);
+    g.fillStyle = gold ? '#F6C21B' : '#FFF6E5';
+    g.strokeStyle = gold ? '#A87B00' : '#B79D72';
+    g.lineWidth = Math.max(1, r * 0.14);
+    ell(g, 0, 0, r, r * 1.28); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.7)'; ell(g, -r * 0.32, -r * 0.4, r * 0.2, r * 0.38, -0.4); g.fill();
+    if (gold) {
+      g.strokeStyle = '#FFFFFF'; g.lineWidth = Math.max(1, r * 0.12); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(r * 0.55, -r * 1.55); g.lineTo(r * 0.55, -r * 1.05); g.moveTo(r * 0.3, -r * 1.3); g.lineTo(r * 0.8, -r * 1.3); g.stroke();
+    }
+    g.restore();
+  }
+
+  function basketGeom(w, h, bwf) {
+    var bwPx = bwf * w, bh = Math.min(0.12 * h, bwPx * 0.5);
+    return { w: bwPx, h: bh, top: sy(E.CATCH_Y, h) };
+  }
+
+  function drawBasket(g, cx, geo, pop) {
+    var w = geo.w, h = geo.h, top = geo.top - h * 0.12 * pop, left = cx - w / 2, r = Math.min(h * 0.5, w * 0.2);
+    g.fillStyle = CO.basket;
+    g.beginPath();
+    g.moveTo(left, top + h * 0.1); g.lineTo(left + w, top + h * 0.1); g.lineTo(left + w * 0.9, top + h - r * 0.3);
+    g.quadraticCurveTo(left + w * 0.88, top + h, left + w * 0.76, top + h);
+    g.lineTo(left + w * 0.24, top + h); g.quadraticCurveTo(left + w * 0.12, top + h, left + w * 0.1, top + h - r * 0.3);
+    g.closePath(); g.fill();
+    // weave
+    g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = Math.max(1, h * 0.05);
+    for (var i = 1; i < 4; i++) { var yy = top + h * (0.1 + 0.22 * i); g.beginPath(); g.moveTo(left + w * 0.06, yy); g.lineTo(left + w * 0.94, yy); g.stroke(); }
+    for (var j = 1; j < 7; j++) { var xx = left + w * j / 7; g.beginPath(); g.moveTo(xx, top + h * 0.12); g.lineTo(xx + (cx - xx) * 0.1, top + h); g.stroke(); }
+    // rim
+    g.fillStyle = 'rgba(0,0,0,.28)'; C.rrect(g, left - w * 0.02, top, w * 1.04, h * 0.16, h * 0.08); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.38)'; C.rrect(g, left - w * 0.02, top, w * 1.04, h * 0.1, h * 0.05); g.fill();
+  }
+
+  // The whole scene from a plain view, so the screen and the result card draw the same yard.
+  // view: { lanes, bw, bx, eggs: [{x, y, gold}], lay: {lane: squat 0..1} }
+  function paintScene(g, w, h, view, now) {
+    g.fillStyle = CO.sky; g.fillRect(0, 0, w, h);
+    g.fillStyle = CO.grass; g.fillRect(0, h * 0.96, w, h * 0.04);
+    // perch
+    var py = PERCH * h;
+    g.fillStyle = CO.wood; g.fillRect(0, py, w, h * 0.022);
+    g.fillStyle = CO.woodDark; g.fillRect(0, py + h * 0.022, w, h * 0.008);
+    var hs = Math.min(w / view.lanes * 0.3, h * 0.05);
+    for (var i = 0; i < view.lanes; i++) {
+      var sq = (view.lay && view.lay[i]) || 0;
+      drawHen(g, (i + 0.5) / view.lanes * w, py + 1, hs, (i + 0.5) / view.lanes < 0.5 ? 1 : -1, sq);
+    }
+    // broken eggs on the ground
+    if (view.splats) for (var s = 0; s < view.splats.length; s++) {
+      var sp = view.splats[s], a = Math.max(0, 1 - (now - sp.at) / 900);
+      if (a <= 0) continue;
+      g.globalAlpha = a;
+      g.fillStyle = '#FFF6E5'; ell(g, sp.x * w, h * 0.972, E.EGG_R * w * 1.5, E.EGG_R * w * 0.5); g.fill();
+      g.fillStyle = '#F6C21B'; ell(g, sp.x * w, h * 0.972, E.EGG_R * w * 0.5, E.EGG_R * w * 0.3); g.fill();
+      g.globalAlpha = 1;
+    }
+    var r = E.EGG_R * w;
+    for (var k = 0; k < view.eggs.length; k++) drawEgg(g, view.eggs[k].x * w, sy(view.eggs[k].y, h), r, view.eggs[k].gold);
+    var geo = basketGeom(w, h, view.bw);
+    var pop = view.pop || 0;
+    drawBasket(g, view.bx * w, geo, pop);
+  }
+
+  var wCss = 0, hCss = 0, dpr = 1;
+  function resize() {
+    var r = box.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    wCss = Math.floor(r.width); hCss = Math.floor(r.height);
+    var pw = Math.floor(wCss * dpr), ph = Math.floor(hCss * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    draw();
+  }
+
+  function draw() {
+    if (!S || !wCss) return;
+    var g = canvas.getContext('2d'), now = performance.now();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var lay = {};
+    for (var lane in layAt) { var tt = (now - layAt[lane]) / 260; if (tt >= 0 && tt < 1) lay[lane] = Math.sin(Math.PI * tt); }
+    splats = splats.filter(function (s) { return now - s.at < 900; });
+    var pop = 0;
+    catches = catches.filter(function (c) { return now - c.at < 160; });
+    if (catches.length && !C.ui.reduceMotion()) pop = Math.sin(Math.PI * (now - catches[catches.length - 1].at) / 160);
+    paintScene(g, wCss, hCss, { lanes: S.p.lanes, bw: S.p.bw, bx: S.bx, eggs: S.eggs, lay: lay, splats: splats, pop: pop }, now);
+    if (!over && paused) {
+      var msg = (pauseMsg === 'start' ? C.t('egTapStart') : C.t('egTapGo'));
+      g.font = '700 ' + Math.round(Math.max(15, Math.min(wCss, hCss) * 0.05)) + 'px Vazirmatn, system-ui, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      var tw = Math.min(wCss - 24, g.measureText(msg).width + 36), th = Math.max(38, Math.min(wCss, hCss) * 0.1);
+      g.fillStyle = CO.surface; g.globalAlpha = 0.92;
+      C.rrect(g, (wCss - tw) / 2, hCss * 0.5 - th / 2, tw, th, th / 2); g.fill();
+      g.globalAlpha = 1;
+      g.fillStyle = CO.text; g.fillText(msg, wCss / 2, hCss * 0.5, wCss - 40);
+    }
+  }
+
+  // The result card: the yard as it stood, drawn from the model so the player's own screen size does not matter.
+  function cardPaint(snap) {
+    var view = { lanes: snap.p.lanes, bw: snap.p.bw, bx: snap.bx, eggs: [{ x: 0.2, y: 0.3, gold: false }, { x: 0.52, y: 0.55, gold: true }, { x: 0.8, y: 0.2, gold: false }], lay: {} };
+    return function (g, w, h) {
+      var k = Math.min(w / 360, h / 580), sw = 360 * k, sh = 580 * k;
+      g.save();
+      g.translate((w - sw) / 2, (h - sh) / 2);
+      g.beginPath(); g.rect(0, 0, sw, sh); g.clip();
+      paintScene(g, sw, sh, view, 0);
+      g.restore();
+    };
+  }
+
+  /* ---------------------------------------------------------- the round */
+
+  function dailyOf(level) {
+    // the day's own generator lays the eggs; a restored daily lays them again from the same date
+    return C.daily('eggs', dailyDate).rng;
+  }
+
+  function buildSched(level, daily) {
+    if (daily) { var rnd = dailyOf(level); var lv = E.dailyLevel(rnd); return { level: lv, sched: E.schedule(lv, rnd) }; }
+    return { level: level, sched: E.schedule(level, E.levelRng(level)) };
+  }
+
+  function begin(level, daily, restoredSave) {
+    var b = buildSched(level, daily);
+    level = b.level;
+    sched = b.sched;
+    S = restoredSave ? E.restore(restoredSave, level, sched) : null;
+    var resumed = !!S;
+    if (!S) S = E.create(level, sched);
+    S.daily = daily || null;
+    startedAt = C.now() - (resumed && restoredSave.elapsed ? restoredSave.elapsed : 0);
+    acc = 0; over = false; paused = true; pauseMsg = resumed ? 'resume' : 'start';
+    layAt = {}; splats = []; catches = [];
+    keys.left = keys.right = false;
+    if (!daily) { prefs.last = level; ctx.store.set('prefs', prefs); }
+    afterLoad();
+    if (!resumed) save();
+  }
+
+  function afterLoad() {
+    badges.innerHTML = '';
+    if (S.daily) {
+      badges.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('egDaily') + ' — ' + C.num(S.daily) })]));
+    }
+    badges.appendChild(el('span', { class: 'ch-badge', text: C.t('egLevelN', { n: C.num(S.level + 1) }) }));
+    levelsBtn.hidden = !!S.daily;
+    hud();
+    draw();
+  }
+
+  function hud() {
+    ctx.setStat('score', S.pts);
+    var pot = E.potential(S), th = [E.STAR1, E.STAR2, E.STAR3];
+    for (var i = 0; i < 3; i++) starIcons[i].classList.toggle('eg-meter__star--off', pot < th[i] - 1e-9);
+    meterLabel.textContent = C.t('egCaught') + ' ' + C.num(S.caught) + '/' + C.num(S.sched.length) + ' · ' + C.t('egStars') + ' ' + C.num(Math.floor(pot * 100)) + '%';
+  }
+
+  function onEvents(evs) {
+    var changed = false, now = performance.now();
+    for (var i = 0; i < evs.length; i++) {
+      var e = evs[i];
+      if (e.type === 'lay') layAt[e.lane] = now;
+      else if (e.type === 'catch') {
+        changed = true;
+        catches.push({ gold: e.gold, at: now });
+        if (e.gold) { C.feedback('coin'); burstAtBasket(['#F6C21B', '#FFFFFF', '#F6C21B']); }
+        else C.audio.sfx('tap');
+      } else if (e.type === 'miss') {
+        changed = true;
+        splats.push({ x: e.x, at: now });
+        C.audio.sfx('thud');
+      }
+    }
+    evs.length = 0;
+    if (changed) { hud(); save(); }
+  }
+
+  function burstAtBasket(colors) {
+    if (C.ui.reduceMotion()) return;
+    var r = canvas.getBoundingClientRect(), geo = basketGeom(r.width, r.height, S.p.bw);
+    C.ui.burst({ x: r.left + S.bx * r.width, y: r.top + geo.top }, { count: 9, speed: 190, size: 2.8, life: 520, colors: colors });
+  }
+
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    var dt = (now - lastT) / 1000;
+    lastT = now;
+    if (!S) return;
+    // any dialog, the help or the level list, holds the round; otherwise an egg would fall behind it
+    if (!over && !paused && document.querySelector('.ch-scrim')) setPaused(true);
+    if (!over && !paused) {
+      acc = E.advance(S, acc, dt);
+      onEvents(S.events);
+      if (S.done) finish();
+    } else acc = 0;
+    draw();
+  }
+
+  function setPaused(v) {
+    if (!S || over) return;
+    paused = !!v;
+    if (paused) { pauseMsg = S.t > 0 ? 'resume' : 'start'; keys.left = keys.right = false; E.aim(S, S.bx, E.V_TOUCH); save(); }
+    draw();
+  }
+
+  /* ---------------------------------------------------------- input */
+
+  var drag = null;
+  function fieldX(clientX) {
+    var r = canvas.getBoundingClientRect();
+    return r.width ? (clientX - r.left) / r.width : 0.5;
+  }
+  ctx.main.addEventListener('pointerdown', function (ev) {
+    if (!S || over || document.querySelector('.ch-scrim')) return;
+    if (paused) { setPaused(false); lastT = performance.now(); }
+    var direct = ev.pointerType === 'mouse' || prefs.touch === 'point';
+    drag = { id: ev.pointerId, x0: ev.clientX, b0: S.bx, direct: direct };
+    if (direct) E.aim(S, fieldX(ev.clientX), E.V_TOUCH);
+  });
+  window.addEventListener('pointermove', function (ev) {
+    if (!S || over || paused || document.querySelector('.ch-scrim')) return;
+    if (drag && ev.pointerId === drag.id) {
+      if (drag.direct) E.aim(S, fieldX(ev.clientX), E.V_TOUCH);
+      else { var r = canvas.getBoundingClientRect(); if (r.width) E.aim(S, drag.b0 + (ev.clientX - drag.x0) / r.width, E.V_TOUCH); }
+    } else if (!drag && ev.pointerType === 'mouse') E.aim(S, fieldX(ev.clientX), E.V_TOUCH);
+  });
+  function endDrag(ev) { if (drag && ev.pointerId === drag.id) drag = null; }
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+
+  function keyAim() {
+    if (!S || over) return;
+    if (keys.left === keys.right) E.aim(S, S.bx, E.V_KEY);
+    else E.aim(S, keys.left ? 0 : 1, E.V_KEY);
+  }
+  window.addEventListener('keydown', function (e) {
+    if (!S || over || document.querySelector('.ch-scrim')) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
+    if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    var k = e.key;
+    // the yard is never mirrored, so the arrows are not reversed in a right-to-left language
+    if (k === 'ArrowLeft' || C.keyIs(e, 'a')) { if (paused) { setPaused(false); lastT = performance.now(); } keys.left = true; keyAim(); e.preventDefault(); return; }
+    if (k === 'ArrowRight' || C.keyIs(e, 'd')) { if (paused) { setPaused(false); lastT = performance.now(); } keys.right = true; keyAim(); e.preventDefault(); return; }
+    if (k === ' ' || k === 'Enter') { setPaused(!paused); lastT = performance.now(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'p')) { setPaused(!paused); lastT = performance.now(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'l') && !S.daily) { showLevels(); e.preventDefault(); }
+  });
+  window.addEventListener('keyup', function (e) {
+    var k = e.key;
+    if (k === 'ArrowLeft' || C.keyIs(e, 'a')) keys.left = false;
+    if (k === 'ArrowRight' || C.keyIs(e, 'd')) keys.right = false;
+    if (S && !over && !paused) keyAim();
+  });
+  window.addEventListener('blur', function () { keys.left = keys.right = false; if (S && !over) keyAim(); });
+
+  /* ---------------------------------------------------------- the end */
+
+  function finish() {
+    if (over) return;
+    over = true;
+    draw();
+    var snap = S, lvl = snap.level, st = E.stars(snap), won = st >= 1, last = lvl === NLEV - 1;
+    var coins = won ? 2 + Math.round(lvl / 2) + st : 1;
+    var points = won ? 12 + lvl * 2 + st * 5 : 3;
+    var wasAll = E.allCleared(prog);
+    if (snap.daily) {
+      coins += 8; points += 25;
+      var firstDaily = C.stats.daily('eggs', snap.daily, { label: C.num(snap.pts) + ' · ' + C.num(st) + '★', win: won });
+      if (!firstDaily) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
+    } else if (won) {
+      prog = E.progress(prog, lvl, st);
+      ctx.store.set('progress', prog);
+    }
+    if (won) {
+      C.achievements.unlock('egg-win');
+      if (st === 3) C.achievements.unlock('egg-stars3');
+      var golds = E.goldCount(snap.sched);
+      if (golds > 0 && snap.gold === golds) C.achievements.unlock('egg-gold');
+      if (!snap.daily && !wasAll && E.allCleared(prog)) C.achievements.unlock('egg-journey');
+      C.stats.best('eggs', 'score' + lvl, snap.pts, false);
+    }
+    ctx.clearSave();
+    var nextIdx = (won && !last && !snap.daily) ? lvl + 1 : null;
+    var fullJourney = won && last && !snap.daily && E.allCleared(prog);
+    ctx.finish({
+      won: won,
+      title: fullJourney ? C.t('egAll') : (won ? C.t('egDone') : C.t('egShort')),
+      stars: won ? st : null,
+      note: nextIdx !== null ? C.t('egNextUp', { n: C.num(nextIdx + 1) }) : null,
+      timeMs: C.now() - startedAt, coins: coins, points: points,
+      lines: [
+        { label: C.t('egLevel'), value: C.num(lvl + 1) + '/' + C.num(NLEV) },
+        { label: C.t('egCaught'), value: C.num(snap.caught) + '/' + C.num(snap.sched.length) },
+        { label: C.t('score'), value: C.num(snap.pts) + '/' + C.num(snap.max) },
+        { label: C.t('egGold'), value: C.num(snap.gold) + '/' + C.num(E.goldCount(snap.sched)) },
+        { label: C.t('egRun'), value: C.num(snap.best) }
+      ],
+      shareText: C.shareHead(snap.daily) + '\n' + C.t('egLevelN', { n: C.num(lvl + 1) }) + ' · ' + C.t('egCaught') + ' ' + C.num(snap.caught) + '/' + C.num(snap.sched.length) + ' · ' + C.t('score') + ' ' + C.num(snap.pts),
+      paint: cardPaint(snap),
+      againLabel: nextIdx !== null ? C.t('egNext') : null,
+      onAgain: function () { begin(nextIdx !== null ? nextIdx : lvl, snap.daily, null); }
+    });
+  }
+
+  /* ---------------------------------------------------------- saving */
+
+  ctx.autosave(function () {
+    // a round that has not started has nothing to come back to; the last level is in prefs
+    if (!S || over || S.done || S.t <= 0) return { inProgress: false };
+    var s = E.serialize(S);
+    s.daily = S.daily; s.elapsed = C.now() - startedAt;
+    return s;
+  });
+  function save() { ctx.save(); }
+
+  /* ---------------------------------------------------------- levels and settings */
+
+  function showLevels() {
+    if (!S || S.daily) return;
+    setPaused(true);
+    var grid = el('div', { class: 'eg-levels' }), m = null, open = E.unlocked(prog);
+    for (var i = 0; i < NLEV; i++) {
+      (function (idx) {
+        var locked = idx > open, best = prog.best[idx];
+        var kids = [el('b', { text: C.num(idx + 1) })];
+        if (locked) kids.push(C.icon('lock', 14));
+        else if (best) {
+          var sr = el('span', { class: 'eg-lv__stars' });
+          for (var s = 1; s <= 3; s++) {
+            var ic2 = C.icon('star', 11);
+            if (s <= best) ic2.setAttribute('fill', 'currentColor'); else ic2.style.opacity = '.4';
+            sr.appendChild(ic2);
+          }
+          kids.push(sr);
+        }
+        var b = el('button', {
+          class: 'eg-lv' + (idx === S.level ? ' eg-lv--on' : '') + (best ? ' eg-lv--done' : ''),
+          type: 'button', disabled: locked,
+          'aria-label': C.t('egLevelN', { n: C.num(idx + 1) }) + (locked ? ' — ' + C.t('egLocked') : '')
+        }, kids);
+        b.addEventListener('click', function () { if (m) m.close(); pick(idx); });
+        grid.appendChild(b);
+      })(i);
+    }
+    m = C.ui.modal({ title: C.t('egChoose'), body: [grid], actions: [{ label: C.t('cancel') }] });
+  }
+
+  function pick(idx) {
+    if (S && !over && S.t > 0) {
+      C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { begin(idx, null, null); } });
+      return;
+    }
+    begin(idx, null, null);
+  }
+
+  function row(label, node) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: label }), node]); }
+  function showSettings() {
+    setPaused(true);
+    var touch = C.ui.segmented([{ value: 'slide', label: C.t('egSlide') }, { value: 'point', label: C.t('egPoint') }], prefs.touch, function (v) {
+      prefs.touch = v; ctx.store.set('prefs', prefs);
+    });
+    touch.classList.add('ch-seg--wrap');
+    C.ui.modal({
+      title: C.t('settings'), closeButton: true,
+      body: [el('div', { class: 'ch-list' }, [row(C.t('egControls'), touch)])],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  /* ---------------------------------------------------------- help */
+
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    setPaused(true);
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('egTut1') }),
+        el('p', { class: 'ch-dim', text: C.t('egTut2') }),
+        el('p', { class: 'ch-dim', text: C.t('egTut3') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kb('← →', C.t('egKeyMove')),
+          kb('Space', C.t('egKeyGo')),
+          kb('P', C.t('egKeyPause')),
+          kb('L', C.t('egKeyLevels'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+
+  var EGG_ART = '<ellipse cx="X" cy="Y" rx="9" ry="11.5" fill="FILL" stroke="STROKE" stroke-width="2"/>';
+  function eggArt(x, y, gold) { return EGG_ART.replace('X', x).replace('Y', y).replace('FILL', gold ? '#F6C21B' : '#FFF6E5').replace('STROKE', gold ? '#A87B00' : '#B79D72'); }
+  var BASKET_ART = '<path d="M62 78h76l-8 22q-2 6-10 6H80q-8 0-10-6z" fill="var(--game)"/><rect x="60" y="76" width="80" height="6" rx="3" fill="var(--game)" stroke="#fff" stroke-opacity=".4"/>';
+  var TUT = [
+    { title: C.t('egTut1T'), text: C.t('egTut1'),
+      art: '<svg viewBox="0 0 200 110" width="100%" direction="ltr">' + eggArt(70, 22, false) + eggArt(120, 46, false) + BASKET_ART +
+        '<path d="M70 104h60" stroke="var(--c-text-faint)" stroke-width="3" stroke-dasharray="4 5"/><path d="M138 104l8 0l-6 -5M62 104l-8 0l6 -5" stroke="var(--c-text-faint)" stroke-width="3" fill="none" stroke-linecap="round"/></svg>' },
+    { title: C.t('egTut2T'), text: C.t('egTut2'),
+      art: '<svg viewBox="0 0 200 110" width="100%" direction="ltr">' + eggArt(100, 36, true) + eggArt(56, 60, false) + eggArt(144, 60, false) + BASKET_ART + '</svg>' },
+    { title: C.t('egTut3T'), text: C.t('egTut3'),
+      art: '<svg viewBox="0 0 200 110" width="100%" direction="ltr"><g fill="var(--c-gold)"><path d="M50 30l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z"/><path d="M100 30l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z"/></g>' +
+        '<path d="M150 30l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z" fill="var(--c-gold)" opacity=".3"/>' + eggArt(100, 92, false) + '</svg>' }
+  ];
+
+  /* ---------------------------------------------------------- lifecycle */
+
+  // hiding the app holds the round; coming back waits for the player's own tap
+  C.onPause(function () {
+    if (S && !over) { paused = true; pauseMsg = S.t > 0 ? 'resume' : 'start'; E.aim(S, S.bx, E.V_TOUCH); }
+    keys.left = keys.right = false;
+    if (raf) { cancelAnimationFrame(raf); raf = null; }
+  });
+  C.onResume(function () {
+    if (!raf) { lastT = performance.now(); acc = 0; raf = requestAnimationFrame(loop); }
+  });
+
+  /* ---------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (dailyDate) {
+    var dayLevel = buildSched(0, dailyDate).level;
+    begin(dayLevel, dailyDate, saved && saved.daily === dailyDate ? saved : null);
+    if (C.stats.dailyDone('eggs', dailyDate)) {
+      var rec = C.stats.dailyOf(dailyDate).eggs;
+      C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec.label });
+    }
+  } else {
+    var first = C.clamp(prefs.last | 0, 0, E.unlocked(prog));
+    var level0 = saved && typeof saved.level === 'number' && !saved.daily ? saved.level : first;
+    begin(level0, null, saved && !saved.daily ? saved : null);
+  }
+  ctx.tutorialIfNew(TUT);
+
+  if (window.ResizeObserver) new ResizeObserver(function () { resize(); }).observe(box);
+  else window.addEventListener('resize', resize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { resize(); });
+  resize();
+  setTimeout(resize, 30);
+  lastT = performance.now();
+  raf = requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
