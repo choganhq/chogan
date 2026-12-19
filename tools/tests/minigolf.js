@@ -202,6 +202,33 @@ module.exports = function (T) {
     ok(rem(/\.mgf-putt \{[^}]*?font-size: ([\d.]+)rem/) >= 1.25, 'the Putt button text is at least 20px');
     ok(rem(/g\.font = '800 (\d+)px system-ui/) >= 24, 'the power number drawn on the board is large (>= 24 board units)');
     ok(/\.mgf-score--1 \.mgf-p \{[^}]*flex-direction: row/.test(html) && /classList\.toggle\('mgf-score--1', Cs\.players === 1\)/.test(html), 'a one-player score card is one line, so the larger text does not shrink the board');
+    // #1751 (second part): the course fills the screen. A wide window turns it a quarter clockwise.
+    ok(typeof E.toView === 'function' && typeof E.fromView === 'function', 'the engine has the view mapping for the turned course');
+    if (typeof E.toView === 'function' && typeof E.fromView === 'function') {
+      ok(E.toView(false, 12, 34).join() === '12,34' && E.fromView(false, 5, -6).join() === '5,-6', 'the upright view maps a point to itself');
+      let left = true, right = true, inBox = true, turn = true;
+      E.LV.forEach((h) => {
+        const t = E.toView(true, h.tee[0], h.tee[1]), c = E.toView(true, h.cup[0], h.cup[1]);
+        // every hole starts at the bottom and ends nearer the top, so turned it runs left to right
+        if (h.cup[1] < h.tee[1]) { left = left && t[0] > c[0] ? false : left; right = right && c[0] > t[0]; }
+        inBox = inBox && [t, c].every((q) => q[0] > 0 && q[0] < E.H && q[1] > 0 && q[1] < E.W);
+        // a pull toward the screen's left is a shot toward the plane's bottom or top, never sideways drift
+        const dv = E.fromView(true, -10, 0); turn = turn && dv[0] === 0 && dv[1] === 10;
+      });
+      ok(left && right && inBox && turn, 'turned, the tee is left of the cup and both stay inside the 600x400 view');
+      // a rotation, not a mirror: the cross product of the two basis vectors keeps its sign
+      const ex = E.toView(true, 1, 0), ey = E.toView(true, 0, 1), o = E.toView(true, 0, 0);
+      const cross = (ex[0] - o[0]) * (ey[1] - o[1]) - (ex[1] - o[1]) * (ey[0] - o[0]);
+      ok(cross === 1, 'the turned view is a rotation, so a clockwise shot stays clockwise');
+      let round = true;
+      for (let i = 0; i < 50; i++) { const x = (i * 37) % E.W, y = (i * 53) % E.H, v = E.toView(true, x, y), v2 = E.toView(true, x + 3, y - 4), d = E.fromView(true, v2[0] - v[0], v2[1] - v[1]); round = round && d[0] === 3 && d[1] === -4; }
+      ok(round, 'a screen movement maps back to the plane movement that made it');
+    }
+    ok(/--fit-ar: calc\(608 \/ 408\)/.test(html) && /\.ch-nocq \.ch-gamemain\.ch-wide \.mgf-wrap > \.ch-fit \{ --fit-ar: calc\(608/.test(html), 'the board slot is landscape in a wide window, with the pixel twin for old WebViews');
+    ok(/margin-inline: calc\(-1 \* var\(--s-3\)\)/.test(html), 'on a phone the board runs edge to edge');
+    ok(/el\('div', \{ class: 'mgf-act' \}, \[scoreRow, putt\]\)/.test(html) && /top\.appendChild\(status\)/.test(html), 'the score card and Putt share a row and the status sits beside the hole label, giving the board the height back');
+    ok(/g\.transform\(0, 1, -1, 0, E\.H, 0\)/.test(html) && /E\.fromView\(drawn\.rot, sdx, sdy\)/.test(html), 'drawing and the pull both go through the turned view');
+    ok(/var br = E\.BALL \* Math\.max\(1, Math\.min\(1\.3, 1\.05 \/ s\)\)/.test(html), 'the ball is drawn up to 30% larger on a small board');
     ok(Date.now() - t0 < 30000, 'the Mini-Golf tests finish in under 30 s (' + (Date.now() - t0) + ' ms)');
   }
   return { testMiniGolf };
