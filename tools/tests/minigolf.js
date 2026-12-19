@@ -200,7 +200,7 @@ module.exports = function (T) {
     ok(rem(/\.mgf-p small \{[^}]*?font-size: ([\d.]+)rem/) >= 1, 'the score card labels are at least 16px');
     ok(rem(/\.mgf-p b \{[^}]*?font-size: ([\d.]+)rem/) >= 2, 'the score number is at least 32px');
     ok(rem(/\.mgf-putt \{[^}]*?font-size: ([\d.]+)rem/) >= 1.25, 'the Putt button text is at least 20px');
-    ok(rem(/g\.font = '800 (\d+)px system-ui/) >= 24, 'the power number drawn on the board is large (>= 24 board units)');
+    ok(rem(/g\.font = '800 (\d+)px (?:Vazirmatn, )?system-ui/) >= 24, 'the power number drawn on the board is large (>= 24 board units)');
     ok(/\.mgf-score--1 \.mgf-p \{[^}]*flex-direction: row/.test(html) && /classList\.toggle\('mgf-score--1', Cs\.players === 1\)/.test(html), 'a one-player score card is one line, so the larger text does not shrink the board');
     // #1751 (second part): the course fills the screen. A wide window turns it a quarter clockwise.
     ok(typeof E.toView === 'function' && typeof E.fromView === 'function', 'the engine has the view mapping for the turned course');
