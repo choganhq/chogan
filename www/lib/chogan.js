@@ -2130,6 +2130,7 @@
   var PIANO_LEVEL = { bright: 0.85, rhodes: 0.8, synth: 0.62, musicbox: 0.8, organ: 0.6 };
   // [tau, after] of a release by lifting the key; acoustic keeps the #1114 values
   var PIANO_RELEASE = { acoustic: [0.06, 0.4], bright: [0.05, 0.35], rhodes: [0.08, 0.45], synth: [0.07, 0.3], musicbox: [0.05, 0.3], organ: [0.025, 0.15] };
+  var PIANO_PEDAL_FADE = 1.3; // time constant (s) of a note lifted under the pedal: a few seconds to a whisper
   var pianoWaves = {}, pianoWavesOf = null;
   function pianoTimbre(name) {
     if (pianoWavesOf !== AC) { pianoWaves = {}; pianoWavesOf = AC; }
@@ -2229,8 +2230,19 @@
           osc.stop(ends);
         } catch (e) { /* a note that already ended has nothing to release */ }
       },
+      // #1745: lifted under the pedal, the note sinks over a few seconds instead of ringing on at full strength
+      fade: function (tau) {
+        try { rel.gain.setTargetAtTime(0.0001, now(), tau); } catch (e) { /* ended already */ }
+      },
       live: function () { return ends > now(); }
     };
+    // #1745: striking a key whose earlier note the pedal is still holding restarts that note: the
+    // old voice is damped quickly, or it kept ringing underneath the new one until the pedal came up
+    pianoPedalHeld = pianoPedalHeld.filter(function (x) {
+      if (x.freq !== freq || !x.v.live()) return x.v.live();
+      x.v.cut(0.015, 0.1);
+      return false;
+    });
     pianoRinging = pianoRinging.filter(function (x) { return x.live(); });
     pianoRinging.push(voice);
     while (pianoRinging.length > PIANO_VOICES) {
@@ -2249,7 +2261,8 @@
         // limit above still drops it before a key that is still down.
         if (pianoPedalOn) {
           pianoPedalHeld = pianoPedalHeld.filter(function (x) { return x.v.live(); });
-          pianoPedalHeld.push({ v: voice, tau: PIANO_RELEASE[name][0], after: PIANO_RELEASE[name][1] });
+          voice.fade(PIANO_PEDAL_FADE);
+          pianoPedalHeld.push({ v: voice, freq: freq, tau: PIANO_RELEASE[name][0], after: PIANO_RELEASE[name][1] });
           return;
         }
         voice.cut(PIANO_RELEASE[name][0], PIANO_RELEASE[name][1]);
