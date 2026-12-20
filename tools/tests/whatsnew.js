@@ -22,6 +22,17 @@ module.exports = function (T) {
     const menu = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');
     ok((menu.match(/\bwhatsNew: '[^']+'/g) || []).length === LOCALE_CODES.length, 'the row label exists in every language');
     ok(/el\('div', \{ class: 'ch-item__label', text: C\.t\('whatsNew'\) \}\)/.test(menu) && /updateRow\(\),\s*whatsNewRow\(\),/.test(menu), 'the Profile shows the row under the update row');
+    // #1798: the window lists every release, newest first, from one file per language
+    const hist = {};
+    for (const l of LOCALE_CODES) { try { hist[l] = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/whatsnew', l + '.json'), 'utf8')); } catch (e) { hist[l] = null; } }
+    ok(LOCALE_CODES.every((l) => Array.isArray(hist[l]) && hist[l].length > 10), 'every language has a history file with the releases (run node tools/whatsnew.js)');
+    ok(LOCALE_CODES.every((l) => hist[l] && hist[l].length === hist.en.length), 'every language lists the same releases');
+    ok(hist.en && hist.en[0].v === version && /^\d{4}-\d{2}-\d{2}$/.test(hist.en[0].d), 'the newest entry is the current version, with its day');
+    const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let k = 0; k < 3; k++) { if (x[k] !== y[k]) return x[k] > y[k]; } return false; };
+    ok(hist.en && hist.en.every((r, i) => i === 0 || newer(hist.en[i - 1].v, r.v)), 'releases run newest first');
+    ok(hist.en && hist.en.every((r) => r.t.length > 10 && r.t.length < 600), 'every release has a changelog text under the store limit');
+    ok(hist.fa && hist.fa[0].t === d.notes.fa && hist.en[0].t === d.notes.en, 'the newest history text equals the current notes');
+    ok(/fetch\('whatsnew\/' \+ C\.state\.settings\.lang \+ '\.json'\)[\s\S]*?\.catch\(current\)/.test(menu), 'the window loads the language file and falls back to the precached current notes offline');
     const sw = fs.readFileSync(path.join(ROOT, 'www/sw.js'), 'utf8');
     ok(/const SHELL = \[[\s\S]*?'\.\/whatsnew\.json'/.test(sw), 'the service worker precaches whatsnew.json, so it reads offline');
   }

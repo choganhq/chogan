@@ -15,3 +15,27 @@ for (const [l, d] of Object.entries(DIRS)) {
 }
 fs.writeFileSync(path.join(ROOT, 'www/whatsnew.json'), JSON.stringify({ version, notes }, null, 1) + '\n');
 console.log('whatsnew.json: ' + version + ', ' + Object.keys(notes).length + ' languages');
+
+// #1798: every release, newest first, one small file per language (www/whatsnew/<lang>.json) that the
+// window loads on demand, so a language's history is not downloaded by players who never open it. A
+// release a language has no changelog for shows the English text. The version name and date come from
+// the release tag, because the changelogs are named by version code only.
+const { execFileSync } = require('child_process');
+const git = (...a) => execFileSync('git', ['-C', ROOT, ...a], { encoding: 'utf8' });
+const byCode = {};
+git('tag', '--list', 'v*').split('\n').filter(Boolean).forEach((tag) => {
+  let m;
+  try { m = git('show', tag + ':www/version.js').match(/APP_VERSION_CODE = (\d+)/); } catch (e) { return; }
+  if (m) byCode[m[1]] = { v: tag.slice(1), d: git('log', '-1', '--format=%cs', tag).trim() };
+});
+// The version being released has no tag yet: take it from version.js and today's date from APP_RELEASED.
+const rel = v.match(/APP_RELEASED = '([^']+)'/);
+if (!byCode[code]) byCode[code] = { v: version, d: rel ? rel[1] : '' };
+const read = (dir, c) => { try { return fs.readFileSync(path.join(ROOT, 'fastlane/metadata/android', dir, 'changelogs', c + '.txt'), 'utf8').trim(); } catch (e) { return ''; } };
+const codes = Object.keys(byCode).filter((c) => read('en-US', c)).sort((a, b) => b - a);
+fs.mkdirSync(path.join(ROOT, 'www/whatsnew'), { recursive: true });
+for (const [l, d] of Object.entries(DIRS)) {
+  const list = codes.map((c) => ({ v: byCode[c].v, d: byCode[c].d, t: read(d, c) || read('en-US', c) }));
+  fs.writeFileSync(path.join(ROOT, 'www/whatsnew', l + '.json'), JSON.stringify(list) + '\n');
+}
+console.log('whatsnew/<lang>.json: ' + codes.length + ' releases, ' + Object.keys(DIRS).length + ' languages');
