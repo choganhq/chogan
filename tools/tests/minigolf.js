@@ -174,7 +174,7 @@ module.exports = function (T) {
     ok(!!gm && LOCALE_CODES.every((l) => gamesJson.filter((g) => g.name[l] === gm.name[l]).length === 1), 'no other game has its name in any language');
     const icon = fs.readFileSync(path.join(T.ROOT, 'www/games/minigolf/icon.svg'), 'utf8');
     ok(!!gm && icon.indexOf('<rect width="96" height="96" rx="22" fill="' + gm.soft + '"/>') > 0, 'the icon sits on the game\'s soft tint');
-    ok(!!gm && gm.added === gm.updated && /^\d{4}-\d{2}-\d{2}$/.test(gm.added), 'added and updated carry the same day for a new game');
+    ok(!!gm && /^\d{4}-\d{2}-\d{2}$/.test(gm.added) && /^\d{4}-\d{2}-\d{2}$/.test(gm.updated) && gm.updated >= gm.added, 'added and updated are dates and updated is not before added (the updated gate moves it on every change, #773)');
     ok(!/\b(army|armies|attacker|defender|warrior|war|battle|enemy|siege|raid|kill)/i.test(JSON.stringify(gm) + (html.match(/\n {6}en: \{[\s\S]*?\n {6}\}/) || [''])[0]), 'the English texts carry no military wording');
 
     const rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
