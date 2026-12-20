@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#FBF6EF">
+<title>برج‌چین — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .stk-wrap > .ch-fit { --fit-ar: 0.66; }
+  .ch-fit > .stk-box { width: 100%; height: 100%; position: relative; }
+  /* a canvas is a replaced element: without its own width and height it keeps the
+     backing-store size times the pixel ratio (#919) */
+  .stk-box canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; border-radius: var(--r-lg);
+    touch-action: none; direction: ltr; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+  .stk-box canvas:focus-visible { outline: 3px solid var(--game, var(--c-accent)); outline-offset: 2px; }
+  .stk-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .stk-side { align-items: center; }
+  .stk-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); font-variant-numeric: tabular-nums;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--s-4); }
+  .stk-status > span { white-space: nowrap; }
+  .stk-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); direction: ltr; }
+  .stk-lv { flex-direction: column; gap: 0; min-height: 56px; padding: 0 2px; line-height: 1.15; }
+  .stk-lv small { font-size: .7rem; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+/* The whole rule set, without drawing or a clock of its own: a run moves only when
+   advance() is given time, so a test can drive it and a bot can time every drop. */
+function StackerEngineFactory() {
+  'use strict';
+
+  // World units. The field is 100 wide; a block is BH tall. The sliding block's centre
+  // runs RANGE either side of the middle, so it can start entirely clear of the tower.
+  var CX = 50, RANGE = 42, BH = 6, MINW = 2, LEVELS = 12, GROW = 2.5, STAR2 = 0.5, STAR3 = 0.8, MULTS = 32;
+  var GOALS = [5, 7, 8, 10, 12, 13, 15, 16, 18, 20, 22, 25];
+
+  function seeded(sd) {
+    var a = sd >>> 0;
+    return function () { a = (a + 0x6D2B79F5) >>> 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  // Level i: a goal height, the starting width, the speed (units a second, rising with
+  // every floor) and how close to dead centre a drop must be to count as perfect.
+  function spec(i) {
+    i = Math.max(0, Math.min(LEVELS - 1, i | 0));
+    return { lvl: i, goal: GOALS[i], w0: i < 6 ? 40 : 36, v0: 30 + 3 * i, dv: 0.5, tol: Math.round((4.5 - 0.08 * i) * 100) / 100, seed: 1000 + i };
+  }
+  // The daily tower: one shape for everybody, from the day's own generator
+  function dailySpec(rnd) {
+    return { lvl: -1, goal: 12 + Math.floor(rnd() * 5), w0: 36 + 2 * Math.floor(rnd() * 3), v0: 44 + Math.floor(rnd() * 12), dv: 0.5, tol: 3.8, seed: Math.floor(rnd() * 4294967296) };
+  }
+
+  function newRun(sp, rnd) {
+    rnd = rnd || seeded(sp.seed);
+    var mult = [];
+    for (var i = 0; i < MULTS; i++) mult.push(Math.round((0.9 + rnd() * 0.2) * 1000) / 1000);
+    return {
+      lvl: sp.lvl, goal: sp.goal, w0: sp.w0, v0: sp.v0, dv: sp.dv, tol: sp.tol, mult: mult,
+      floors: [{ x: CX, w: sp.w0 }], u: Math.floor(rnd() * 4 * RANGE * 10) / 10, perfects: 0, streak: 0, best: 0, drops: 0, over: false, won: false
+    };
+  }
+
+  function height(S) { return S.floors.length - 1; }
+  function top(S) { return S.floors[S.floors.length - 1]; }
+  function speed(S) { return (S.v0 + S.dv * height(S)) * S.mult[height(S) % MULTS]; }
+  // a triangle wave of the distance travelled: right end, then left end, and back
+  function xAt(u) { var p = ((u % (4 * RANGE)) + 4 * RANGE) % (4 * RANGE); return CX + Math.abs(p - 2 * RANGE) - RANGE; }
+  function xNow(S) { return xAt(S.u); }
+
+  function advance(S, dt) {
+    if (S.over || S.won || !(dt > 0)) return;
+    S.u += speed(S) * dt;
+  }
+
+  // Drop the sliding block where it is. Returns { kind: 'perfect' | 'cut' | 'miss', cut }
+  // with cut the piece that falls away ({ x, w } or null).
+  function drop(S) {
+    if (S.over || S.won) return null;
+    var t = top(S), x = xNow(S), w = t.w, dx = x - t.x;
+    var lo = Math.max(x - w / 2, t.x - t.w / 2), hi = Math.min(x + w / 2, t.x + t.w / 2), ov = hi - lo;
+    S.drops++;
+    var out;
+    if (Math.abs(dx) <= S.tol) {
+      S.perfects++; S.streak++; if (S.streak > S.best) S.best = S.streak;
+      // a second perfect in a row starts to give the lost width back
+      var nw = S.streak >= 2 ? Math.min(S.w0, w + GROW) : w;
+      S.floors.push({ x: t.x, w: nw });
+      out = { kind: 'perfect', cut: null, streak: S.streak };
+    } else if (ov < MINW) {
+      S.over = true; S.streak = 0;
+      return { kind: 'miss', cut: { x: x, w: w } };
+    } else {
+      S.streak = 0;
+      S.floors.push({ x: (lo + hi) / 2, w: ov });
+      var cl = dx > 0 ? hi : x - w / 2, cr = dx > 0 ? x + w / 2 : lo;
+      out = { kind: 'cut', cut: { x: (cl + cr) / 2, w: cr - cl, side: dx > 0 ? 1 : -1 } };
+    }
+    if (height(S) >= S.goal) S.won = true;
+    return out;
+  }
+
+  // 1 star for finishing, 2 for half the drops perfect, 3 for four fifths
+  function stars(S) {
+    if (!S.won) return 0;
+    var f = S.perfects / S.goal;
+    return f >= STAR3 ? 3 : f >= STAR2 ? 2 : 1;
+  }
+
+  /* progress: best stars of every level; a level is open once the one before is cleared */
+  function freshProg() { var b = []; for (var i = 0; i < LEVELS; i++) b.push(0); return { best: b }; }
+  function validProg(p) { return !!p && Array.isArray(p.best) && p.best.length === LEVELS && p.best.every(function (v) { return v === 0 || v === 1 || v === 2 || v === 3; }); }
+  function unlocked(p) { var n = 0; while (n < LEVELS - 1 && p.best[n] > 0) n++; return n; }
+  function progress(p, lvl, st) { var b = p.best.slice(); if (lvl >= 0 && lvl < LEVELS && st > b[lvl]) b[lvl] = st; return { best: b }; }
+  function allCleared(p) { return p.best.every(function (v) { return v > 0; }); }
+
+  // A saved run, checked before it is trusted: anything odd and the level starts afresh
+  function num(v) { return typeof v === 'number' && isFinite(v); }
+  function restore(v) {
+    if (!v || !Array.isArray(v.floors) || v.floors.length < 1 || v.floors.length > 200 || !Array.isArray(v.mult) || v.mult.length !== MULTS) return null;
+    if (!v.floors.every(function (f) { return f && num(f.x) && num(f.w) && f.w >= MINW && f.w <= 60 && f.x > -50 && f.x < 150; })) return null;
+    if (!v.mult.every(function (m) { return num(m) && m > 0.5 && m < 1.5; })) return null;
+    var keys = ['goal', 'w0', 'v0', 'dv', 'tol', 'u', 'perfects', 'streak', 'best', 'drops'];
+    if (keys.some(function (k) { return !num(v[k]); }) || v.goal < 1 || v.goal > 60 || v.w0 < MINW || v.w0 > 60 || v.v0 <= 0 || v.tol <= 0) return null;
+    if (v.floors.length - 1 >= v.goal || v.over || v.won) return null;
+    var S = { lvl: Math.floor(v.lvl) === v.lvl ? v.lvl : -1, mult: v.mult.slice(), floors: v.floors.map(function (f) { return { x: f.x, w: f.w }; }), over: false, won: false };
+    keys.forEach(function (k) { S[k] = v[k]; });
+    return S;
+  }
+
+  var api = { CX: CX, RANGE: RANGE, BH: BH, MINW: MINW, LEVELS: LEVELS, GROW: GROW, GOALS: GOALS, STAR2: STAR2, STAR3: STAR3, seeded: seeded, spec: spec, dailySpec: dailySpec, newRun: newRun,
+    height: height, top: top, speed: speed, xAt: xAt, xNow: xNow, advance: advance, drop: drop, stars: stars, freshProg: freshProg, validProg: validProg, unlocked: unlocked,
+    progress: progress, allCleared: allCleared, restore: restore };
+  if (typeof self !== 'undefined') self.StackerEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = StackerEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = StackerEngineFactory();
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'stacker',
+    name: { fa: 'برج‌چین', en: 'Stack Climb', zh: '叠块闯关', de: 'Stapelturm', es: 'Pila de bloques', pl: 'Wspinaczka z klocków', fr: 'Empilade', ar: 'تكديس البرج', hi: 'ढेर चढ़ाई', ru: 'Стопка', pt: 'Pilha Alta', it: 'Pila in Alto', el: 'Στοίβα', ca: 'Pila de blocs' },
+    accent: '#AB5C17',
+    mood: 'dots',
+    strings: {
+      fa: {
+        stkBoard: 'برج و آسمان', stkLevels: 'مرحله‌ها', stkLevelN: 'مرحله‌ی {n}', stkFloors: 'طبقه', stkPerfects: 'بی‌نقص',
+        stkRestart: 'شروع دوباره‌ی مرحله', stkLocked: 'اول مرحله‌های قبلی را تمام کن.', stkStarsN: '{n} ستاره', stkDrop: 'انداختن بلوک',
+        stkSolved: 'برج کامل شد', stkMissed: 'بلوک از برج رد شد', stkJourney: 'هر دوازده برج ساخته شد!', stkDaily: 'برج روزانه', stkTries: 'تلاش',
+        stkRules: 'بلوکی بالای برج سُر می‌خورد. هر جای صفحه را لمس کن یا فاصله را بزن تا بیفتد. هرچه از لبه بیرون بماند بریده می‌شود و بلوک بعدی باریک‌تر است؛ فرود تقریباً درست روی برج بی‌نقص است و پهنا را کامل نگه می‌دارد. تا خط هدف طبقه بساز. ستاره: یکی برای تمام کردن، دو تا برای دست‌کم نصف فرودها بی‌نقص، سه تا برای دست‌کم چهار پنجم.',
+        stkPerfect: 'بی‌نقص!', stkTapStart: 'برای شروع لمس کن',
+        stkTutTitle1: 'بینداز', stkTutText1: 'بلوکی بالای برج سُر می‌خورد. هر جای صفحه را لمس کن تا بیفتد.',
+        stkTutTitle2: 'برش', stkTutText2: 'هرچه از لبه بیرون بماند بریده می‌شود و بلوک بعدی باریک‌تر است.',
+        stkTutTitle3: 'بی‌نقص', stkTutText3: 'درست روی برج بینداز تا پهنا کامل بماند. به خط هدف برس و برای فرود بی‌نقص ستاره بگیر.'
+      },
+      en: {
+        stkBoard: 'The tower and the sky', stkLevels: 'Levels', stkLevelN: 'Level {n}', stkFloors: 'Floors', stkPerfects: 'Perfect',
+        stkRestart: 'Restart level', stkLocked: 'Finish the earlier levels first.', stkStarsN: '{n} stars', stkDrop: 'Drop the block',
+        stkSolved: 'Tower complete', stkMissed: 'The block missed the tower', stkJourney: 'All twelve towers are built!', stkDaily: 'Daily tower', stkTries: 'Tries',
+        stkRules: 'A block slides over the top of the tower. Tap anywhere, or press Space, to drop it. Whatever hangs over the edge is cut off, so the next block is narrower; a drop almost exactly on top is perfect and keeps the full width. Build floors up to the goal line. Stars: one for finishing, two for at least half perfect drops, three for at least four fifths.',
+        stkPerfect: 'Perfect!', stkTapStart: 'Tap to start',
+        stkTutTitle1: 'Drop', stkTutText1: 'A block slides over the tower. Tap anywhere to drop it.',
+        stkTutTitle2: 'Cut', stkTutText2: 'What hangs over the edge is cut off, and the next block is narrower.',
+        stkTutTitle3: 'Perfect', stkTutText3: 'Land right on top and the block keeps its full width. Reach the goal line and earn stars for perfect drops.'
+      },
+      pl: {
+        stkBoard: 'Wieża i niebo', stkLevels: 'Poziomy', stkLevelN: 'Poziom {n}', stkFloors: 'Piętra', stkPerfects: 'Idealne',
+        stkRestart: 'Zacznij poziom od nowa', stkLocked: 'Najpierw ukończ wcześniejsze poziomy.', stkStarsN: 'Gwiazdki: {n}', stkDrop: 'Upuść klocek',
+        stkSolved: 'Wieża gotowa', stkMissed: 'Klocek minął wieżę', stkJourney: 'Wszystkie dwanaście wież zbudowane!', stkDaily: 'Wieża dnia', stkTries: 'Próby',
+        stkRules: 'Klocek przesuwa się nad szczytem wieży. Stuknij w dowolnym miejscu lub naciśnij spację, aby go upuścić. To, co wystaje poza krawędź, zostaje odcięte, więc następny klocek jest węższy; upuszczenie prawie idealnie na wierzch jest idealne i zachowuje pełną szerokość. Buduj piętra aż do linii celu. Gwiazdki: jedna za ukończenie, dwie za co najmniej połowę idealnych zrzutów, trzy za co najmniej cztery piąte.',
+        stkPerfect: 'Idealnie!', stkTapStart: 'Stuknij, aby zacząć',
+        stkTutTitle1: 'Upuść', stkTutText1: 'Klocek przesuwa się nad wieżą. Stuknij w dowolnym miejscu, aby go upuścić.',
+        stkTutTitle2: 'Cięcie', stkTutText2: 'To, co wystaje poza krawędź, zostaje odcięte, a następny klocek jest węższy.',
+        stkTutTitle3: 'Idealnie', stkTutText3: 'Trafiaj dokładnie na wierzch, a klocek zachowa pełną szerokość. Dotrzyj do linii celu i zdobywaj gwiazdki za idealne zrzuty.'
+      },
+      fr: {
+        stkBoard: 'La tour et le ciel', stkLevels: 'Niveaux', stkLevelN: 'Niveau {n}', stkFloors: 'Étages', stkPerfects: 'Parfaits',
+        stkRestart: 'Recommencer le niveau', stkLocked: 'Termine d’abord les niveaux précédents.', stkStarsN: '{n} étoiles', stkDrop: 'Lâcher le bloc',
+        stkSolved: 'Tour terminée', stkMissed: 'Le bloc a raté la tour', stkJourney: 'Les douze tours sont construites !', stkDaily: 'Tour du jour', stkTries: 'Essais',
+        stkRules: 'Un bloc glisse au-dessus de la tour. Touche n’importe où, ou appuie sur Espace, pour le lâcher. Ce qui dépasse du bord est coupé, donc le bloc suivant est plus étroit ; un lâcher presque pile dessus est parfait et garde toute la largeur. Construis des étages jusqu’à la ligne d’objectif. Étoiles : une pour finir, deux avec au moins la moitié de lâchers parfaits, trois avec au moins quatre cinquièmes.',
+        stkPerfect: 'Parfait !', stkTapStart: 'Touche pour commencer',
+        stkTutTitle1: 'Lâche', stkTutText1: 'Un bloc glisse au-dessus de la tour. Touche n’importe où pour le lâcher.',
+        stkTutTitle2: 'Coupe', stkTutText2: 'Ce qui dépasse du bord est coupé, et le bloc suivant est plus étroit.',
+        stkTutTitle3: 'Parfait', stkTutText3: 'Pose-le pile dessus et le bloc garde toute sa largeur. Atteins la ligne d’objectif et gagne des étoiles avec des lâchers parfaits.'
+      },
+      ar: {
+        stkBoard: 'البرج والسماء', stkLevels: 'المراحل', stkLevelN: 'المرحلة {n}', stkFloors: 'الطوابق', stkPerfects: 'مثالية',
+        stkRestart: 'أعد المرحلة', stkLocked: 'أنهِ المراحل السابقة أولًا.', stkStarsN: '{n} نجوم', stkDrop: 'أسقط القطعة',
+        stkSolved: 'اكتمل البرج', stkMissed: 'أخطأت القطعة البرج', stkJourney: 'بُنيت الأبراج الاثنا عشر كلها!', stkDaily: 'برج اليوم', stkTries: 'المحاولات',
+        stkRules: 'تنزلق قطعة فوق قمة البرج. انقر في أي مكان، أو اضغط المسافة، لإسقاطها. ما يبرز خارج الحافة يُقطع، فتصير القطعة التالية أضيق؛ والإسقاط فوق القمة تمامًا تقريبًا مثالي ويحافظ على العرض كاملًا. ابنِ الطوابق حتى خط الهدف. النجوم: واحدة للإنهاء، واثنتان لنصف الإسقاطات المثالية على الأقل، وثلاث لأربعة أخماسها على الأقل.',
+        stkPerfect: 'مثالي!', stkTapStart: 'انقر للبدء',
+        stkTutTitle1: 'أسقط', stkTutText1: 'تنزلق قطعة فوق البرج. انقر في أي مكان لإسقاطها.',
+        stkTutTitle2: 'القطع', stkTutText2: 'ما يبرز خارج الحافة يُقطع، وتصير القطعة التالية أضيق.',
+        stkTutTitle3: 'مثالي', stkTutText3: 'أنزلها فوق القمة تمامًا فتحتفظ بعرضها كاملًا. اصل إلى خط الهدف واكسب نجومًا بالإسقاطات المثالية.'
+      },
+      hi: {
+        stkBoard: 'टावर और आसमान', stkLevels: 'स्तर', stkLevelN: 'स्तर {n}', stkFloors: 'मंज़िलें', stkPerfects: 'सटीक',
+        stkRestart: 'स्तर फिर से शुरू करें', stkLocked: 'पहले पिछले स्तर पूरे करें।', stkStarsN: '{n} सितारे', stkDrop: 'ब्लॉक गिराएँ',
+        stkSolved: 'टावर पूरा हुआ', stkMissed: 'ब्लॉक टावर से चूक गया', stkJourney: 'सारे बारह टावर बन गए!', stkDaily: 'आज का टावर', stkTries: 'कोशिशें',
+        stkRules: 'टावर के ऊपर एक ब्लॉक खिसकता है। उसे गिराने के लिए कहीं भी छुएँ या स्पेस दबाएँ। जो हिस्सा किनारे से बाहर लटकता है वह कट जाता है, इसलिए अगला ब्लॉक पतला होता है; लगभग ठीक ऊपर गिरना सटीक है और पूरी चौड़ाई बनी रहती है। लक्ष्य रेखा तक मंज़िलें बनाएँ। सितारे: पूरा करने पर एक, कम से कम आधे सटीक गिराव पर दो, कम से कम चार-पाँचवें पर तीन।',
+        stkPerfect: 'सटीक!', stkTapStart: 'शुरू करने के लिए छुएँ',
+        stkTutTitle1: 'गिराएँ', stkTutText1: 'टावर के ऊपर एक ब्लॉक खिसकता है। उसे गिराने के लिए कहीं भी छुएँ।',
+        stkTutTitle2: 'कटाई', stkTutText2: 'किनारे से बाहर लटका हिस्सा कट जाता है, और अगला ब्लॉक पतला होता है।',
+        stkTutTitle3: 'सटीक', stkTutText3: 'ठीक ऊपर गिराएँ तो ब्लॉक की पूरी चौड़ाई बनी रहती है। लक्ष्य रेखा तक पहुँचें और सटीक गिराव पर सितारे पाएँ।'
+      },
+      ru: {
+        stkBoard: 'Башня и небо', stkLevels: 'Уровни', stkLevelN: 'Уровень {n}', stkFloors: 'Этажи', stkPerfects: 'Точных',
+        stkRestart: 'Начать уровень заново', stkLocked: 'Сначала пройди предыдущие уровни.', stkStarsN: 'Звёзд: {n}', stkDrop: 'Уронить блок',
+        stkSolved: 'Башня готова', stkMissed: 'Блок промахнулся мимо башни', stkJourney: 'Все двенадцать башен построены!', stkDaily: 'Башня дня', stkTries: 'Попытки',
+        stkRules: 'Блок скользит над вершиной башни. Нажми где угодно или нажми пробел, чтобы уронить его. Всё, что свисает за край, отрезается, поэтому следующий блок уже; бросок почти точно сверху считается точным и сохраняет полную ширину. Строй этажи до линии цели. Звёзды: одна за прохождение, две за не менее половины точных бросков, три за не менее четырёх пятых.',
+        stkPerfect: 'Точно!', stkTapStart: 'Нажми, чтобы начать',
+        stkTutTitle1: 'Роняй', stkTutText1: 'Блок скользит над башней. Нажми где угодно, чтобы уронить его.',
+        stkTutTitle2: 'Обрезка', stkTutText2: 'Всё, что свисает за край, отрезается, и следующий блок уже.',
+        stkTutTitle3: 'Точно', stkTutText3: 'Урони блок точно сверху, и он сохранит полную ширину. Дойди до линии цели и получай звёзды за точные броски.'
+      },
+      pt: {
+        stkBoard: 'A torre e o céu', stkLevels: 'Níveis', stkLevelN: 'Nível {n}', stkFloors: 'Andares', stkPerfects: 'Perfeitos',
+        stkRestart: 'Reiniciar o nível', stkLocked: 'Conclua primeiro os níveis anteriores.', stkStarsN: '{n} estrelas', stkDrop: 'Soltar o bloco',
+        stkSolved: 'Torre completa', stkMissed: 'O bloco errou a torre', stkJourney: 'As doze torres estão prontas!', stkDaily: 'Torre do dia', stkTries: 'Tentativas',
+        stkRules: 'Um bloco desliza sobre o topo da torre. Toque em qualquer lugar, ou aperte Espaço, para soltá-lo. O que passar da borda é cortado, então o próximo bloco fica mais estreito; soltar quase exatamente em cima é perfeito e mantém a largura inteira. Construa andares até a linha da meta. Estrelas: uma por concluir, duas com pelo menos metade das quedas perfeitas, três com pelo menos quatro quintos.',
+        stkPerfect: 'Perfeito!', stkTapStart: 'Toque para começar',
+        stkTutTitle1: 'Solte', stkTutText1: 'Um bloco desliza sobre a torre. Toque em qualquer lugar para soltá-lo.',
+        stkTutTitle2: 'Corte', stkTutText2: 'O que passar da borda é cortado, e o próximo bloco fica mais estreito.',
+        stkTutTitle3: 'Perfeito', stkTutText3: 'Solte bem em cima e o bloco mantém a largura inteira. Chegue à linha da meta e ganhe estrelas com quedas perfeitas.'
+      },
+      it: {
+        stkBoard: 'La torre e il cielo', stkLevels: 'Livelli', stkLevelN: 'Livello {n}', stkFloors: 'Piani', stkPerfects: 'Perfetti',
+        stkRestart: 'Ricomincia il livello', stkLocked: 'Prima completa i livelli precedenti.', stkStarsN: '{n} stelle', stkDrop: 'Sgancia il blocco',
+        stkSolved: 'Torre completata', stkMissed: 'Il blocco ha mancato la torre', stkJourney: 'Tutte e dodici le torri sono costruite!', stkDaily: 'Torre del giorno', stkTries: 'Tentativi',
+        stkRules: 'Un blocco scorre sopra la cima della torre. Tocca ovunque, o premi Spazio, per sganciarlo. Quello che sporge oltre il bordo viene tagliato, quindi il blocco successivo è più stretto; uno sgancio quasi esattamente sopra è perfetto e mantiene tutta la larghezza. Costruisci piani fino alla linea dell’obiettivo. Stelle: una per finire, due con almeno metà sganci perfetti, tre con almeno quattro quinti.',
+        stkPerfect: 'Perfetto!', stkTapStart: 'Tocca per iniziare',
+        stkTutTitle1: 'Sgancia', stkTutText1: 'Un blocco scorre sopra la torre. Tocca ovunque per sganciarlo.',
+        stkTutTitle2: 'Taglio', stkTutText2: 'Quello che sporge oltre il bordo viene tagliato, e il blocco successivo è più stretto.',
+        stkTutTitle3: 'Perfetto', stkTutText3: 'Fallo cadere proprio sopra e il blocco mantiene tutta la larghezza. Raggiungi la linea dell’obiettivo e guadagna stelle con sganci perfetti.'
+      },
+      el: {
+        stkBoard: 'Ο πύργος και ο ουρανός', stkLevels: 'Επίπεδα', stkLevelN: 'Επίπεδο {n}', stkFloors: 'Όροφοι', stkPerfects: 'Τέλεια',
+        stkRestart: 'Επανεκκίνηση επιπέδου', stkLocked: 'Ολοκλήρωσε πρώτα τα προηγούμενα επίπεδα.', stkStarsN: '{n} αστέρια', stkDrop: 'Ρίξε το μπλοκ',
+        stkSolved: 'Ο πύργος ολοκληρώθηκε', stkMissed: 'Το μπλοκ αστόχησε τον πύργο', stkJourney: 'Και οι δώδεκα πύργοι χτίστηκαν!', stkDaily: 'Ο πύργος της ημέρας', stkTries: 'Προσπάθειες',
+        stkRules: 'Ένα μπλοκ γλιστράει πάνω από την κορυφή του πύργου. Πάτα οπουδήποτε ή πάτα το πλήκτρο διαστήματος για να το ρίξεις. Ό,τι περισσεύει έξω από την άκρη κόβεται, οπότε το επόμενο μπλοκ είναι στενότερο· μια ρίψη σχεδόν ακριβώς από πάνω είναι τέλεια και κρατά ολόκληρο το πλάτος. Χτίσε ορόφους μέχρι τη γραμμή του στόχου. Αστέρια: ένα για την ολοκλήρωση, δύο για τουλάχιστον τις μισές ρίψεις τέλειες, τρία για τουλάχιστον τα τέσσερα πέμπτα.',
+        stkPerfect: 'Τέλεια!', stkTapStart: 'Πάτα για να ξεκινήσεις',
+        stkTutTitle1: 'Ρίξε', stkTutText1: 'Ένα μπλοκ γλιστράει πάνω από τον πύργο. Πάτα οπουδήποτε για να το ρίξεις.',
+        stkTutTitle2: 'Κόψε', stkTutText2: 'Ό,τι περισσεύει έξω από την άκρη κόβεται, και το επόμενο μπλοκ είναι στενότερο.',
+        stkTutTitle3: 'Τέλεια', stkTutText3: 'Ρίξ’ το ακριβώς από πάνω και το μπλοκ κρατά ολόκληρο το πλάτος. Φτάσε στη γραμμή του στόχου και κέρδισε αστέρια με τέλειες ρίψεις.'
+      },
+      zh: {
+        stkBoard: '高塔和天空', stkLevels: '关卡', stkLevelN: '第 {n} 关', stkFloors: '层数', stkPerfects: '完美',
+        stkRestart: '重玩本关', stkLocked: '请先通过前面的关卡。', stkStarsN: '{n} 颗星', stkDrop: '放下方块',
+        stkSolved: '高塔完成', stkMissed: '方块没有落在塔上', stkJourney: '十二座塔全部建成！', stkDaily: '每日高塔', stkTries: '尝试',
+        stkRules: '方块在塔顶上方滑动。点屏幕任意处或按空格键放下它。超出边缘的部分会被切掉，下一个方块就更窄；几乎正好落在塔顶是完美落下，宽度保持不变。一直盖到目标线。星星：通关得一颗，至少一半完美落下得两颗，至少五分之四得三颗。',
+        stkPerfect: '完美！', stkTapStart: '点一下开始',
+        stkTutTitle1: '放下', stkTutText1: '方块在塔上滑动。点屏幕任意处放下它。',
+        stkTutTitle2: '切掉', stkTutText2: '超出边缘的部分会被切掉，下一个方块会更窄。',
+        stkTutTitle3: '完美', stkTutText3: '正好落在塔顶，方块就保持完整宽度。到达目标线，完美落下可以获得星星。'
+      },
+      de: {
+        stkBoard: 'Der Turm und der Himmel', stkLevels: 'Stufen', stkLevelN: 'Stufe {n}', stkFloors: 'Stockwerke', stkPerfects: 'Perfekt',
+        stkRestart: 'Stufe neu starten', stkLocked: 'Schließe zuerst die früheren Stufen ab.', stkStarsN: '{n} Sterne', stkDrop: 'Block fallen lassen',
+        stkSolved: 'Turm fertig', stkMissed: 'Der Block hat den Turm verfehlt', stkJourney: 'Alle zwölf Türme sind gebaut!', stkDaily: 'Turm des Tages', stkTries: 'Versuche',
+        stkRules: 'Ein Block gleitet über der Turmspitze hin und her. Tippe irgendwo oder drück die Leertaste, um ihn fallen zu lassen. Was über den Rand ragt, wird abgeschnitten, also ist der nächste Block schmaler; ein Wurf fast genau obenauf ist perfekt und behält die volle Breite. Baue Stockwerke bis zur Ziellinie. Sterne: einer fürs Schaffen, zwei bei mindestens der Hälfte perfekter Würfe, drei bei mindestens vier Fünfteln.',
+        stkPerfect: 'Perfekt!', stkTapStart: 'Tippe zum Starten',
+        stkTutTitle1: 'Fallen lassen', stkTutText1: 'Ein Block gleitet über den Turm. Tippe irgendwo, um ihn fallen zu lassen.',
+        stkTutTitle2: 'Abschneiden', stkTutText2: 'Was über den Rand ragt, wird abgeschnitten, und der nächste Block ist schmaler.',
+        stkTutTitle3: 'Perfekt', stkTutText3: 'Triff genau obenauf, dann behält der Block seine volle Breite. Erreiche die Ziellinie und hol dir Sterne für perfekte Würfe.'
+      },
+      es: {
+        stkBoard: 'La torre y el cielo', stkLevels: 'Niveles', stkLevelN: 'Nivel {n}', stkFloors: 'Pisos', stkPerfects: 'Perfectos',
+        stkRestart: 'Reiniciar el nivel', stkLocked: 'Termina antes los niveles anteriores.', stkStarsN: '{n} estrellas', stkDrop: 'Soltar el bloque',
+        stkSolved: 'Torre completa', stkMissed: 'El bloque falló la torre', stkJourney: '¡Las doce torres están construidas!', stkDaily: 'Torre del día', stkTries: 'Intentos',
+        stkRules: 'Un bloque se desliza sobre la cima de la torre. Toca en cualquier sitio, o pulsa Espacio, para soltarlo. Lo que sobresale del borde se corta, así que el siguiente bloque es más estrecho; soltarlo casi justo encima es perfecto y mantiene todo el ancho. Construye pisos hasta la línea de la meta. Estrellas: una por terminar, dos con al menos la mitad de soltadas perfectas, tres con al menos cuatro quintos.',
+        stkPerfect: '¡Perfecto!', stkTapStart: 'Toca para empezar',
+        stkTutTitle1: 'Suelta', stkTutText1: 'Un bloque se desliza sobre la torre. Toca en cualquier sitio para soltarlo.',
+        stkTutTitle2: 'Corte', stkTutText2: 'Lo que sobresale del borde se corta, y el siguiente bloque es más estrecho.',
+        stkTutTitle3: 'Perfecto', stkTutText3: 'Suéltalo justo encima y el bloque mantiene todo su ancho. Llega a la línea de la meta y gana estrellas con soltadas perfectas.'
+      },
+      ca: {
+        stkBoard: 'La torre i el cel', stkLevels: 'Nivells', stkLevelN: 'Nivell {n}', stkFloors: 'Pisos', stkPerfects: 'Perfectes',
+        stkRestart: 'Reinicia el nivell', stkLocked: 'Acaba primer els nivells anteriors.', stkStarsN: '{n} estrelles', stkDrop: 'Deixar caure el bloc',
+        stkSolved: 'Torre completa', stkMissed: 'El bloc ha fallat la torre', stkJourney: 'Les dotze torres estan construïdes!', stkDaily: 'Torre del dia', stkTries: 'Intents',
+        stkRules: 'Un bloc llisca per sobre del cim de la torre. Toca en qualsevol lloc, o prem Espai, per deixar-lo caure. El que sobresurt de la vora es talla, així que el bloc següent és més estret; deixar-lo caure gairebé just a sobre és perfecte i manté tota l’amplada. Construeix pisos fins a la línia de l’objectiu. Estrelles: una per acabar, dues amb almenys la meitat de caigudes perfectes, tres amb almenys quatre cinquens.',
+        stkPerfect: 'Perfecte!', stkTapStart: 'Toca per començar',
+        stkTutTitle1: 'Deixa caure', stkTutText1: 'Un bloc llisca per sobre de la torre. Toca en qualsevol lloc per deixar-lo caure.',
+        stkTutTitle2: 'Tall', stkTutText2: 'El que sobresurt de la vora es talla, i el bloc següent és més estret.',
+        stkTutTitle3: 'Perfecte', stkTutText3: 'Deixa’l caure just a sobre i el bloc manté tota l’amplada. Arriba a la línia de l’objectiu i guanya estrelles amb caigudes perfectes.'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  var DUR_MS = 650;
+
+  var prog = ctx.store.get('prog', null);
+  if (!E.validProg(prog)) prog = E.freshProg();
+
+  // S: the run on screen; running: false until the first tap of a run (a restart or a
+  // reload never starts the block moving under a thumb that is not ready)
+  var S = null, lvl = 0, running = false, ended = false, tries = 0, startedAt = 0;
+  var raf = 0, last = 0, paused = false, camY = 0, falls = [], flash = 0, pop = null, settle = 0, spawnAt = 0;
+
+  var cv = el('canvas', { tabindex: '0', role: 'img', 'aria-label': C.t('stkBoard') });
+  var box = el('div', { class: 'stk-box' }, [cv]);
+  var top = el('div', { class: 'stk-top ch-above' });
+  var status = el('div', { class: 'stk-status', role: 'status', 'aria-live': 'polite' });
+  var wrap = el('div', { class: 'stk-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side stk-side' }, [top, status])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------- runs */
+
+  function begin(n, saved) {
+    lvl = n;
+    S = saved || (dailyDate ? E.newRun(E.dailySpec(C.daily('stacker', dailyDate).rng)) : E.newRun(E.spec(n)));
+    running = false; ended = false; last = 0; falls = []; flash = 0; pop = null; settle = 0;
+    camY = E.height(S) * E.BH; spawnAt = 0; startedAt = C.now();
+    render(); kick();
+  }
+  function restart() { begin(lvl, null); }
+  function askRestart() {
+    if (running && !ended && E.height(S) > 0) C.ui.confirm({ title: C.t('stkRestart'), body: C.t('resetWarn'), onOk: restart });
+    else restart();
+  }
+
+  function blocked() { return paused || document.hidden || !!document.querySelector('.ch-scrim'); }
+  function tick(now) {
+    raf = 0;
+    if (!S) return;
+    var dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    last = now;
+    var bl = blocked();
+    if (running && !ended && !bl) E.advance(S, dt);
+    animate(bl ? 0 : dt);
+    draw();
+    if (running || falls.length || Math.abs(camY - E.height(S) * E.BH) > 0.1 || flash > 0 || pop) raf = requestAnimationFrame(tick);
+  }
+  function kick() { if (!raf) { last = 0; raf = requestAnimationFrame(tick); } }
+
+  function tap() {
+    if (!S || ended || blocked()) return;
+    if (!running) { running = true; spawnAt = last; C.feedback('tap'); renderStatus(); kick(); return; }
+    // a double tap must not throw the next block away as it appears
+    if (spawnAt && last - spawnAt < 120) return;
+    var r = E.drop(S);
+    if (!r) return;
+    spawnAt = last;
+    if (r.cut) falls.push({ x: r.cut.x, w: r.cut.w, y: (E.height(S) + (r.kind === 'miss' ? 1 : 0)) * E.BH, vy: 0, a: 1, dir: r.cut.side || 0 });
+    if (r.kind === 'perfect') {
+      flash = 1; settle = 1; pop = { t: 1, streak: r.streak };
+      // a rising note for each perfect in a row, then the bright chime
+      if (r.streak <= 4) C.audio.sfx('simon' + (r.streak - 1)); else C.feedback('good');
+      C.haptic('success');
+      if (S.best >= 12) C.achievements.unlock('stk-streak');
+    } else if (r.kind === 'cut') {
+      settle = 0.6; C.feedback('place');
+    } else {
+      C.feedback('bad');
+      end(false);
+      return;
+    }
+    renderStatus();
+    if (S.won) { end(true); return; }
+    save();
+    kick();
+  }
+
+  function end(won) {
+    ended = true; running = false;
+    ctx.clearSave();
+    kick();
+    setTimeout(function () { won ? win() : lose(); }, C.ui.reduceMotion() ? 250 : DUR_MS);
+  }
+
+  function lines() {
+    return [{ label: C.t('stkFloors'), value: C.num(E.height(S)) + '/' + C.num(S.goal) }, { label: C.t('stkPerfects'), value: C.num(S.perfects) }];
+  }
+  function lose() {
+    tries++;
+    ctx.finish({
+      won: false, title: C.t('stkMissed'), timeMs: C.now() - startedAt, coins: 0, points: 1, lines: lines(),
+      shareText: C.shareHead(dailyDate) + '\n' + (dailyDate ? C.t('stkDaily') : C.t('stkLevelN', { n: C.num(lvl + 1) })),
+      againLabel: C.t('again'), onAgain: function () { restart(); }
+    });
+  }
+  function win() {
+    tries++;
+    var st = E.stars(S), fl = lvl, last1 = fl >= E.LEVELS - 1, fin = lines(), note = null, coins, points;
+    if (dailyDate) {
+      var first = C.stats.daily('stacker', dailyDate, { label: C.t('stkDaily') + ' ' + '★'.repeat(st), win: true, tries: tries });
+      coins = first ? 3 : 1; points = first ? 12 : 1;
+      C.achievements.unlock('stk-win');
+      if (st === 3) C.achievements.unlock('stk-stars3');
+      ctx.finish({
+        won: true, title: C.t('stkSolved'), stars: st, timeMs: C.now() - startedAt, coins: coins, points: points,
+        lines: fin.concat([{ label: C.t('stkTries'), value: C.num(tries) }]),
+        shareText: C.shareHead(dailyDate) + '\n' + C.t('stkDaily') + '\n' + '★'.repeat(st), againLabel: C.t('again'), onAgain: function () { restart(); }
+      });
+      return;
+    }
+    var old = prog.best[fl], firstWin = old === 0;
+    prog = E.progress(prog, fl, st); ctx.store.set('prog', prog);
+    coins = firstWin ? 2 + Math.floor(fl / 3) : st > old ? 1 : 0; points = firstWin ? 8 + fl * 2 : st > old ? 4 : 1;
+    C.achievements.unlock('stk-win');
+    if (st === 3) C.achievements.unlock('stk-stars3');
+    var done = E.allCleared(prog);
+    if (done) { C.achievements.unlock('stk-journey'); if (firstWin) note = C.t('stkJourney'); }
+    ctx.finish({
+      won: true, title: C.t('stkSolved'), note: note, stars: st, timeMs: C.now() - startedAt, coins: coins, points: points,
+      lines: fin.concat([{ label: C.t('stkLevels'), value: C.num(fl + 1) + '/' + C.num(E.LEVELS) }]),
+      shareText: C.shareHead() + '\n' + C.t('stkLevelN', { n: C.num(fl + 1) }) + '\n' + '★'.repeat(st),
+      againLabel: last1 ? C.t('again') : C.t('next'),
+      onAgain: function () { begin(last1 ? fl : fl + 1, null); }
+    });
+  }
+
+  function animate(dt) {
+    var want = E.height(S) * E.BH;
+    camY += (want - camY) * Math.min(1, dt * 6);
+    if (!isFinite(camY)) camY = want;
+    for (var i = falls.length - 1; i >= 0; i--) {
+      var f = falls[i];
+      f.vy += 900 * dt; f.y -= f.vy * dt; f.a -= dt * 0.8; f.x += f.dir * 14 * dt;
+      if (f.a <= 0 || f.y < camY - 300) falls.splice(i, 1);
+    }
+    flash = Math.max(0, flash - dt * 3);
+    settle = Math.max(0, settle - dt * 5);
+    if (pop) { pop.t -= dt * 0.9; if (pop.t <= 0) pop = null; }
+  }
+
+  /* --------------------------------------------------------------- draw */
+
+  function dark() {
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark') return true;
+    if (t === 'light') return false;
+    return !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+  function hsl(h, s, l, a) { return 'hsla(' + Math.round(((h % 360) + 360) % 360) + ',' + s + '%,' + l + '%,' + (a === undefined ? 1 : a) + ')'; }
+  // each floor a step round the colour wheel, starting at the brick red of the accent
+  function hueOf(i) { return 8 + i * 17; }
+
+  var drawn = { k: 0 };
+  function size() {
+    var r = box.getBoundingClientRect();
+    return { w: Math.max(80, Math.floor(r.width) || 0), h: Math.max(80, Math.floor(r.height) || 0) };
+  }
+
+  function draw() {
+    if (!S) return;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    // both sides: a new canvas is 300×150 (#359)
+    if (cv.width !== Math.round(Z.w * dpr) || cv.height !== Math.round(Z.h * dpr)) { cv.width = Math.round(Z.w * dpr); cv.height = Math.round(Z.h * dpr); }
+    var g = cv.getContext('2d'), dk = dark();
+    // the field is 124 units wide (the block's whole run), and about 12 floors high
+    var k = Math.min(Z.w / 124, Z.h / (E.BH * 13)), bh = E.BH * k, base = Z.h * 0.64;
+    drawn.k = k;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var sky = g.createLinearGradient(0, 0, 0, Z.h);
+    if (dk) { sky.addColorStop(0, '#1B1830'); sky.addColorStop(1, '#3A2A3C'); } else { sky.addColorStop(0, '#CFE3F5'); sky.addColorStop(1, '#FBEBDD'); }
+    g.fillStyle = sky; g.fillRect(0, 0, Z.w, Z.h);
+    var X = function (wx) { return Z.w / 2 + (wx - E.CX) * k; };
+    var Y = function (wy) { return base - (wy - camY) * k; };
+    // clouds (or stars) drift past at a third of the tower's speed
+    g.fillStyle = dk ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.75)';
+    var c0 = Math.floor(camY / 3 / 40);
+    for (var c = c0 - 2; c < c0 + 9; c++) {
+      var cy = base - (c * 40 - camY / 3) * k - Z.h * 0.3, cx = (((c * 151) % 100) + 100) % 100 / 100 * Z.w;
+      g.beginPath(); g.ellipse(cx, cy, 11 * k, 3 * k, 0, 0, Math.PI * 2); g.ellipse(cx + 6 * k, cy - 2 * k, 6 * k, 2.8 * k, 0, 0, Math.PI * 2); g.fill();
+    }
+    // the ground
+    var gy = Y(0);
+    if (gy < Z.h) { g.fillStyle = dk ? '#2B2A22' : '#B7A98A'; g.fillRect(0, gy, Z.w, Z.h - gy); g.fillStyle = dk ? '#3C4A2C' : '#8DB46B'; g.fillRect(0, gy, Z.w, Math.min(4 * k, Z.h - gy)); }
+    // the goal line, and a flag on it
+    var goalY = Y((S.goal + 1) * E.BH);
+    if (goalY > -20 && goalY < Z.h) {
+      g.save(); g.strokeStyle = dk ? '#FFE08A' : '#B5651D'; g.lineWidth = 2; g.setLineDash([10, 8]);
+      g.beginPath(); g.moveTo(0, goalY); g.lineTo(Z.w, goalY); g.stroke(); g.restore();
+      g.fillStyle = dk ? '#FFE08A' : '#B5651D'; g.font = '700 ' + Math.max(12, Math.round(4 * k)) + 'px Vazirmatn, system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'bottom';
+      g.fillText('▲ ' + (S.goal), 6, goalY - 3);
+    }
+    var n = E.height(S), cw = S.floors[n].w;
+    // pieces that fell away
+    falls.forEach(function (f) { g.globalAlpha = Math.max(0, f.a); block(g, X(f.x - f.w / 2), Y(f.y + E.BH), f.w * k, bh, hueOf(n + 1), dk, 0); g.globalAlpha = 1; });
+    // the tower: the plinth, then the floors still in view
+    for (var i = Math.max(0, n - 14); i <= n; i++) {
+      var f = S.floors[i], sq = i === n && n > 0 ? settle * 3 : 0;
+      block(g, X(f.x - f.w / 2), Y((i + 1) * E.BH) + sq, f.w * k, bh - sq, hueOf(i), dk, i === n ? flash : 0);
+    }
+    // the perfect ring
+    if (flash > 0 && n > 0) {
+      var t = 1 - flash, grow = (2 + t * 7) * k, tf = S.floors[n];
+      g.strokeStyle = 'rgba(255,255,255,' + flash + ')'; g.lineWidth = 2.5;
+      g.strokeRect(X(tf.x - tf.w / 2) - grow, Y((n + 1) * E.BH) - grow, tf.w * k + 2 * grow, bh + 2 * grow);
+    }
+    // the sliding block
+    if (!ended && !S.won) {
+      var bx = X(E.xNow(S) - cw / 2), by = Y((n + 2) * E.BH);
+      g.globalAlpha = running ? 1 : 0.75;
+      block(g, bx, by, cw * k, bh, hueOf(n + 1), dk, 0);
+      g.globalAlpha = 1;
+      // a thin guide down from the block's centre, so the eye can line it up
+      g.strokeStyle = dk ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.18)'; g.lineWidth = 1; g.setLineDash([3, 5]);
+      g.beginPath(); g.moveTo(X(E.top(S).x), by + bh); g.lineTo(X(E.top(S).x), by + bh + 2); g.stroke(); g.setLineDash([]);
+    }
+    // the little word for a perfect drop, and the start hint
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (pop) {
+      g.globalAlpha = Math.min(1, pop.t * 1.6); g.fillStyle = dk ? '#FFE08A' : '#8A2B1D';
+      g.font = '800 ' + Math.max(16, Math.round(7 * k)) + 'px Vazirmatn, system-ui, sans-serif';
+      g.fillText(C.t('stkPerfect') + (pop.streak > 1 ? ' ×' + C.num(pop.streak) : ''), Z.w / 2, Z.h * 0.18 - (1 - pop.t) * 14);
+      g.globalAlpha = 1;
+    }
+    if (!running && !ended) {
+      g.fillStyle = dk ? 'rgba(255,255,255,.92)' : 'rgba(40,28,24,.88)'; g.font = '700 ' + Math.max(14, Math.round(5.5 * k)) + 'px Vazirmatn, system-ui, sans-serif';
+      g.fillText(C.t('stkTapStart'), Z.w / 2, Z.h * 0.3);
+    }
+  }
+
+  // one brick: a face, a lighter top edge and a darker foot
+  function block(g, x, y, w, h, hue, dk, glow) {
+    if (w <= 0 || h <= 0) return;
+    g.fillStyle = hsl(hue, dk ? 48 : 58, (dk ? 46 : 52) + 14 * glow); g.fillRect(x, y, w, h);
+    g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(x, y, w, Math.max(1.5, h * 0.14));
+    g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x, y + h - Math.max(1.5, h * 0.12), w, Math.max(1.5, h * 0.12));
+    g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  }
+
+  /* ----------------------------------------------------------- the page */
+
+  function render() {
+    top.innerHTML = '';
+    if (!dailyDate) {
+      var lv = el('button', { class: 'ch-btn ch-btn--soft ch-btn--sm', type: 'button' }, [el('span', { text: C.t('stkLevelN', { n: C.num(lvl + 1) }) })]);
+      lv.addEventListener('click', C.ui.asReading(chooser));
+      top.appendChild(lv);
+    } else top.appendChild(el('span', { class: 'ch-badge', text: C.t('stkDaily') }));
+    var rs = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('stkRestart'), title: C.t('stkRestart') }, [C.icon('refresh', 20)]);
+    rs.addEventListener('click', askRestart);
+    top.appendChild(rs);
+    renderStatus(); draw();
+  }
+  function renderStatus() {
+    // separate parts with a gap, not a middle dot: beside Persian digits a dot reads as ٠
+    status.innerHTML = '';
+    [C.t('stkFloors') + ' ' + C.num(E.height(S)) + '/' + C.num(S.goal), C.t('stkPerfects') + ' ' + C.num(S.perfects)]
+      .forEach(function (t) { status.appendChild(el('span', { text: t })); });
+    cv.setAttribute('aria-label', C.t('stkBoard') + ' · ' + C.t('stkFloors') + ' ' + C.num(E.height(S)) + '/' + C.num(S.goal));
+  }
+
+  // pointerdown, not click: the drop lands on the touch, not after the lift
+  cv.addEventListener('pointerdown', function (e) { e.preventDefault(); tap(); });
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || e.ctrlKey || e.metaKey || e.altKey || !S || e.repeat) return;
+    if (C.keyIs(e, 'r')) { askRestart(); e.preventDefault(); return; }
+    if (!dailyDate && C.keyIs(e, 'l')) { chooser(); e.preventDefault(); return; }
+    var isSpace = e.key === ' ' || e.code === 'Space', isDown = e.key === 'ArrowDown' || e.key === 'Enter';
+    if (!isSpace && !isDown) return;
+    // a focused button keeps its own space and enter
+    if (document.activeElement && document.activeElement !== cv && document.activeElement !== document.body && /^(BUTTON|A|INPUT)$/.test(document.activeElement.tagName)) return;
+    e.preventDefault();
+    tap();
+  });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function chooser() {
+    var open = E.unlocked(prog), grid = el('div', { class: 'stk-grid' }), m;
+    for (var i = 0; i < E.LEVELS; i++) (function (n) {
+      var b = prog.best[n], locked = n > open;
+      // a locked level stays tappable so it can say why it is shut
+      var btn = el('button', { class: 'ch-btn ch-btn--soft stk-lv', type: 'button', 'aria-disabled': locked ? 'true' : null, style: locked ? { opacity: '0.5' } : {},
+        'aria-label': C.t('stkLevelN', { n: C.num(n + 1) }) + (b ? ' · ' + C.t('stkStarsN', { n: C.num(b) }) : '') }, [
+        el('span', { text: C.num(n + 1) }),
+        locked ? C.icon('lock', 14) : el('small', { text: '★'.repeat(b) + '☆'.repeat(3 - b) })
+      ]);
+      btn.addEventListener('click', function () {
+        if (locked) { C.ui.toast({ icon: 'lock', title: C.t('stkLocked') }); return; }
+        if (m) m.close();
+        if (n !== lvl || ended || running) begin(n, null);
+      });
+      grid.appendChild(btn);
+    })(i);
+    m = C.ui.modal({ title: C.t('stkLevels'), closeButton: true, body: [grid], actions: [{ label: C.t('done'), kind: 'primary' }] });
+  }
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('stkRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('Space / Enter', C.t('stkDrop')), kb('R', C.t('stkRestart')), kb('L', C.t('stkLevels'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // Tutorial pictures: bricks in the accent family, literal like the board.
+  function art(kind) {
+    var b = function (x, y, w, c) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="18" fill="' + c + '" stroke="#5E2A22" stroke-width="1.5"/><rect x="' + x + '" y="' + y + '" width="' + w + '" height="4" fill="#fff" opacity=".28"/>'; };
+    var s = '<svg viewBox="0 0 200 110" width="100%"><rect x="0" y="92" width="200" height="18" fill="#B7A98A"/>';
+    if (kind === 1) s += b(70, 74, 60, '#C25A48') + b(55, 40, 60, '#D98A3D') + '<path d="M130 49h26m-8-6 8 6-8 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>';
+    if (kind === 2) s += b(70, 74, 60, '#C25A48') + b(90, 56, 40, '#D98A3D') + '<rect x="70" y="56" width="20" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" opacity=".6"/>';
+    if (kind === 3) s += b(70, 74, 60, '#C25A48') + b(70, 56, 60, '#D98A3D') + b(70, 38, 60, '#C9B13F') + '<path d="M40 20h120" stroke="#B5651D" stroke-width="2" stroke-dasharray="8 6"/><path d="M92 8l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z" fill="#F2B632" transform="translate(-2 -6)"/>';
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('stkTutTitle1'), text: C.t('stkTutText1'), art: art(1) },
+    { title: C.t('stkTutTitle2'), text: C.t('stkTutText2'), art: art(2) },
+    { title: C.t('stkTutTitle3'), text: C.t('stkTutText3'), art: art(3) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after each drop; a finished level is never saved, its stars live in `prog`
+  ctx.autosave(function () {
+    if (!S || ended || dailyDate || E.height(S) < 1) return { inProgress: false };
+    return { lvl: lvl, run: S };
+  });
+  function save() { if (!dailyDate) ctx.save(); }
+  C.onPause(function () { paused = true; if (S && !ended && !dailyDate) ctx.save(); });
+  C.onResume(function () { paused = false; last = 0; draw(); kick(); });
+  var saved = dailyDate ? null : ctx.loadSave();
+  var back = saved && Number.isInteger(saved.lvl) && saved.lvl >= 0 && saved.lvl < E.LEVELS ? E.restore(saved.run) : null;
+  if (back) begin(saved.lvl, back); else begin(dailyDate ? -1 : E.unlocked(prog), null);
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); });
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
