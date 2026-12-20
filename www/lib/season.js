@@ -1166,66 +1166,45 @@
         var st = doc.createElement('style');
         st.id = 'ch-season-info-css';
         st.textContent = [
-          '.ch-sz-i { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-inline-start: 6px; padding: 0; vertical-align: middle; border-radius: 50%; border: 1px solid var(--c-line, rgba(128,128,128,.4)); background: var(--c-surface, transparent); color: var(--c-text, inherit); font: italic 700 15px/1 Georgia, serif; cursor: pointer; opacity: .8; }',
-          '.ch-sz-i:hover, .ch-sz-i[aria-expanded="true"] { opacity: 1; }',
-          '.ch-sz-i:focus, .ch-sz-card a:focus, .ch-sz-x:focus { outline: 2px solid currentColor; outline-offset: 2px; }',
-          '.ch-sz-card { display: block; width: 100%; box-sizing: border-box; margin: 0 0 var(--s-3, 12px); padding: var(--s-3, 12px) var(--s-4, 16px); text-align: start; font: inherit; color: var(--c-text, inherit); border-radius: 12px; border: 1px solid var(--c-line, rgba(128,128,128,.4)); background: var(--c-surface, #fff); cursor: pointer; }',
-          '.ch-sz-card h2 { margin: 0 0 4px; font-size: 1rem; }',
+          '.ch-sz-i { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: 0; padding: 0; flex: none; align-self: center; border-radius: 50%; border: 1px solid var(--c-line, rgba(128,128,128,.4)); background: var(--c-surface, transparent); color: var(--c-text, inherit); font: italic 700 15px/1 Georgia, serif; cursor: pointer; opacity: .8; }',
+          '.ch-sz-i:hover { opacity: 1; }',
+          '.ch-sz-i:focus, .ch-sz-card a:focus { outline: 2px solid currentColor; outline-offset: 2px; }',
+          '.ch-sz-card { text-align: start; margin: 0 0 var(--s-3, 12px); }',
+          '.ch-sz-card h3 { margin: 0 0 4px; font-size: 1rem; }',
           '.ch-sz-card p { margin: 0 0 6px; font-size: .9rem; line-height: 1.5; }',
-          '.ch-sz-card h2 ~ h2 { margin-top: 10px; }',
           '.ch-sz-card a { display: inline-block; margin-bottom: 4px; font-size: .9rem; color: var(--c-accent, inherit); text-decoration: underline; }',
-          '.ch-sz-x { display: block; margin: 8px 0 0; padding: 6px 12px; font: inherit; font-size: .85rem; color: var(--c-text, inherit); background: transparent; border: 1px solid var(--c-line, rgba(128,128,128,.4)); border-radius: 8px; cursor: pointer; }'
         ].join('\n');
         doc.head.appendChild(st);
         infoStyled = true;
       }
-      var btn = doc.createElement('button'), card = null;
+      var btn = doc.createElement('button');
       btn.type = 'button';
       btn.className = 'ch-sz-i';
       btn.textContent = 'i';
       btn.setAttribute('aria-label', C.t('szInfoBtn'));
-      btn.setAttribute('aria-expanded', 'false');
-      var p = box.querySelector('p');
-      (p || box).appendChild(btn);
-      function onKey(e) { if (e.key === 'Escape' || e.key === 'Esc') close(true); }
-      function close(refocus) {
-        if (!card) return;
-        card.parentNode && card.parentNode.removeChild(card);
-        card = null;
-        btn.setAttribute('aria-expanded', 'false');
-        doc.removeEventListener('keydown', onKey, true);
-        if (refocus) btn.focus();
-      }
+      // a sibling in the header row, not inside the slogan: beside the slogan it wrapped onto
+      // its own line on phones (owner, 2026-12-20)
+      head.appendChild(btn);
       btn.addEventListener('click', function () {
-        if (card) { close(false); return; }
-        card = doc.createElement('div');
-        card.className = 'ch-sz-card';
-        card.setAttribute('role', 'group');
-        card.setAttribute('aria-label', C.t('szInfoBtn'));
         var lang = (C.state && C.state.settings && C.state.settings.lang) || 'en';
+        var body = [];
         ids.forEach(function (id) {
-          var h = doc.createElement('h2'), b = doc.createElement('p'), a = doc.createElement('a');
+          var h = doc.createElement('h3'), b = doc.createElement('p'), a = doc.createElement('a');
           h.textContent = C.t('szInfo_' + id + '_t');
           b.textContent = C.t('szInfo_' + id + '_b');
           // opens outside the app like the other external links; offline it simply does nothing
           a.href = (WIKI[id] && (WIKI[id][lang] || WIKI[id].en)) || '';
           a.target = '_blank'; a.rel = 'noopener';
           a.textContent = C.t('szInfoMore');
-          card.appendChild(h); card.appendChild(b); card.appendChild(a);
+          var w = doc.createElement('div');
+          w.className = 'ch-sz-card';
+          w.appendChild(h); w.appendChild(b); w.appendChild(a);
+          body.push(w);
         });
-        var x = doc.createElement('button');
-        x.type = 'button'; x.className = 'ch-sz-x'; x.textContent = C.t('szInfoClose');
-        x.addEventListener('click', function () { close(true); });
-        card.appendChild(x);
-        // a tap on the text closes the note; a tap on a link follows it
-        card.addEventListener('click', function (e) {
-          var t = e.target;
-          while (t && t !== card) { if (t.tagName === 'A' || t.tagName === 'BUTTON') return; t = t.parentNode; }
-          close(true);
-        });
-        head.parentNode.insertBefore(card, head.nextSibling && head.nextSibling.classList && head.nextSibling.classList.contains('ch-sz-wrap') ? head.nextSibling.nextSibling : head.nextSibling);
-        btn.setAttribute('aria-expanded', 'true');
-        doc.addEventListener('keydown', onKey, true);
+        // the core window, like every other one: it floats over the menu instead of pushing
+        // the games down (owner, 2026-12-20)
+        C.ui.modal({ title: C.t('szInfoBtn'), body: body, closeButton: true,
+          actions: [{ label: C.t('szInfoClose'), kind: 'primary' }] });
       });
     } catch (e) { /* the note is optional */ }
   }
