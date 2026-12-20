@@ -53,5 +53,15 @@ module.exports = function (T) {
     ok(/\.hx-side--on\.ch-face\.ch-face\s*\{\s*transform:\s*rotate\(180deg\)\s*translateY/.test(hx), 'hex keeps the half turn when the side is raised');
     ok(![sg, mc, hx].some((h) => /faceToFace:\s*'/.test(h)), 'no game carries a copy of the string');
   }
-  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceBatchB };
+  function testFaceToFaceThree() {
+    head('Face to face: Backgammon, Morris and Four in a Row adopt it (#1802)');
+    const bg = read('www/games/backgammon/index.html'), mr = read('www/games/morris/index.html'), fr = read('www/games/fourrow/index.html');
+    ok(/top\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(bg) && /C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(bg), 'backgammon: gear in the options row, second bar turned only in two-player mode');
+    ok(/\.bg-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(bg), 'backgammon: the lifted turn marker keeps the half turn');
+    ok(/topRow\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(mr) && /C\.faceToFace\.apply\(rivalCard, ctx\.store, S\.mode === '2p'\)/.test(mr), 'morris: gear in the options row, rival card turned only in two-player mode');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(fr) && /C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two'\)/.test(fr), 'fourrow: the row sits in the existing gear sheet, second bar turned only in two-player mode');
+    ok(/\.fr-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(fr), 'fourrow: the lifted turn marker keeps the half turn');
+    ok(!/faceToFace:\s*'/.test(bg + mr + fr), 'the three games carry no copy of the string');
+  }
+  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB };
 };
