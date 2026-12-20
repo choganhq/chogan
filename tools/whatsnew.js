@@ -38,4 +38,9 @@ for (const [l, d] of Object.entries(DIRS)) {
   const list = codes.map((c) => ({ v: byCode[c].v, d: byCode[c].d, t: read(d, c) || read('en-US', c) }));
   fs.writeFileSync(path.join(ROOT, 'www/whatsnew', l + '.json'), JSON.stringify(list) + '\n');
 }
+// #1801: the games the newest release shipped with, so the page can list games added since without
+// any text to write or translate (games.json minus this list; read from the release tag once it exists).
+let gamesJson;
+try { gamesJson = require('child_process').execFileSync('git', ['-C', ROOT, 'show', 'v' + version + ':www/games.json'], { encoding: 'utf8' }); } catch (e) { gamesJson = fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8'); } // no tag yet: the release being cut
+fs.writeFileSync(path.join(ROOT, 'www/whatsnew/ids.json'), JSON.stringify(JSON.parse(gamesJson).games.map((g) => g.id)) + '\n');
 console.log('whatsnew/<lang>.json: ' + codes.length + ' releases, ' + Object.keys(DIRS).length + ' languages');
