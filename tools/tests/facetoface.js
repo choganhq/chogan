@@ -77,6 +77,16 @@ module.exports = function (T) {
     ok(/\.fr-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(fr), 'fourrow: the lifted turn marker keeps the half turn');
     ok(!/faceToFace:\s*'/.test(bg + mr + fr), 'the three games carry no copy of the string');
   }
+  function testFaceToFaceH() {
+    head('Face to face: Aadu Puli and Yut adopt it; Sittuyin has nothing to turn (#1802)');
+    const ad = read('www/games/aadupuli/index.html'), yu = read('www/games/yut/index.html');
+    ok(/C\.faceToFace\.apply\(rivalCard, ctx\.store, S\.mode === '2p'\)/.test(ad), 'aadupuli turns the rival card only in two-player mode');
+    ok(/o\.mode === '2p'\) body\.appendChild\(C\.faceToFace\.row\(ctx\.store/.test(ad), 'aadupuli shows the switch in its options only for two players');
+    ok(/C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'people'\)/.test(yu), 'yut turns the second box only in two-player mode');
+    ok(/o\.mode === 'people'\) body\.appendChild\(C\.faceToFace\.row\(ctx\.store/.test(yu), 'yut shows the switch in its options only for two players');
+    ok(/\.yu-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(yu), 'yut keeps the half turn when the box is raised');
+    ok(![ad, yu].some((h) => /faceToFace:\s*'/.test(h)), 'no game carries a copy of the string');
+  }
   function testFaceToFaceE() {
     head('Face to face: Fourfold, Senet and Push Out adopt it (#1802)');
     const ff = read('www/games/fourfold/index.html'), sn = read('www/games/senet/index.html'), po = read('www/games/pushout/index.html');
@@ -101,5 +111,5 @@ module.exports = function (T) {
     ok(/\.cn-side--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(cn), 'corners: the lifted turn marker keeps the half turn');
     ok(!/faceToFace:\s*'/.test(cr + dl + cn), 'the three games carry no copy of the string');
   }
-  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE };
+  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH };
 };
