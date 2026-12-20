@@ -141,5 +141,16 @@ module.exports = function (T) {
     ok(/if \(o\.mode === '2p'\) body\.appendChild\(el\('div', \{ class: 'ch-list' \}, \[C\.faceToFace\.row\(ctx\.store/.test(tt), 'tictactoe: the switch sits in the existing gear sheet, only for two players');
     ok(!/faceToFace:\s*'/.test(yo + tt + jc), 'the three games carry no copy of the string');
   }
-  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF, testFaceToFaceI, testFaceToFaceG };
+  function testFaceToFaceJ() {
+    head('Face to face: Dots and Boxes and Chain Reaction adopt it (#1802)');
+    const dt = read('www/games/dots/index.html'), cr = read('www/games/chain/index.html');
+    ok(/if \(p === 2\) C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(dt), 'dots: only the second chip turns, only in two-player mode (not three or four seats)');
+    ok(/if \(S\.mode === '2p'\) top\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(dt), 'dots: the gear ends the options row, for two players only');
+    ok(/\.dt-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(dt), 'dots: the lifted turn marker keeps the half turn');
+    ok(/if \(p === 2\) C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'people' && G\.players === 2\)/.test(cr), 'chain: only the second chip turns, only with two people');
+    ok(/if \(o\.mode === 'people' && o\.players === 2\) body\.appendChild\(el\('div', \{ class: 'ch-list' \}, \[C\.faceToFace\.row\(ctx\.store/.test(cr), 'chain: the switch sits in the new-match dialog for two people only');
+    ok(/\.cr-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(cr), 'chain: the lifted turn marker keeps the half turn');
+    ok(!/faceToFace:\s*'/.test(dt + cr), 'the two games carry no copy of the string');
+  }
+  return { testFaceToFaceJ, testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF, testFaceToFaceI, testFaceToFaceG };
 };
