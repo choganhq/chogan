@@ -77,6 +77,14 @@ module.exports = function (T) {
     ok(/\.fr-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(fr), 'fourrow: the lifted turn marker keeps the half turn');
     ok(!/faceToFace:\s*'/.test(bg + mr + fr), 'the three games carry no copy of the string');
   }
+  function testFaceToFaceF() {
+    head('Face to face: Apiary, Hillside and Latrunculi adopt it (#1802)');
+    const ap = read('www/games/apiary/index.html'), hs = read('www/games/hillside/index.html'), lt = read('www/games/latrunculi/index.html');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(ap) && /C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two'\)/.test(ap), 'apiary: the row sits in its settings dialog, the second side turned only in two-player mode');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(hs) && /C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two'\)/.test(hs), 'hillside: the row sits in its settings dialog, the second side turned only in two-player mode');
+    ok(/C\.faceToFace\.row\(ctx\.store, drawPlayers\)/.test(lt) && /C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(lt), 'latrunculi: the row sits in its settings dialog, the rival card turned only in two-player mode');
+    ok(!/faceToFace:\s*'/.test(ap + hs + lt), 'the three games carry no copy of the string');
+  }
   function testFaceToFaceH() {
     head('Face to face: Aadu Puli and Yut adopt it; Sittuyin has nothing to turn (#1802)');
     const ad = read('www/games/aadupuli/index.html'), yu = read('www/games/yut/index.html');
@@ -111,5 +119,5 @@ module.exports = function (T) {
     ok(/\.cn-side--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(cn), 'corners: the lifted turn marker keeps the half turn');
     ok(!/faceToFace:\s*'/.test(cr + dl + cn), 'the three games carry no copy of the string');
   }
-  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH };
+  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF };
 };
