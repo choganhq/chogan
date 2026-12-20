@@ -33,6 +33,11 @@ module.exports = function (T) {
     ok(hist.en && hist.en.every((r) => r.t.length > 10 && r.t.length < 600), 'every release has a changelog text under the store limit');
     ok(hist.fa && hist.fa[0].t === d.notes.fa && hist.en[0].t === d.notes.en, 'the newest history text equals the current notes');
     ok(/fetch\('whatsnew\/' \+ C\.state\.settings\.lang \+ '\.json'\)[\s\S]*?\.catch\(current\)/.test(menu), 'the window loads the language file and falls back to the precached current notes offline');
+    // #1801: the games the newest release shipped with; every id must still exist and the window must read the file
+    let ids = [], games = [];
+    try { ids = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/whatsnew/ids.json'), 'utf8')); games = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games.map((g) => g.id); } catch (e) { /* reported below */ }
+    ok(ids.length > 100 && ids.every((i) => games.indexOf(i) >= 0), 'whatsnew/ids.json lists release games that still exist');
+    ok(/fetch\('whatsnew\/ids\.json'\)/.test(menu) && /whatsNewNew/.test(menu), 'the window lists games added since the release');
     const sw = fs.readFileSync(path.join(ROOT, 'www/sw.js'), 'utf8');
     ok(/const SHELL = \[[\s\S]*?'\.\/whatsnew\.json'/.test(sw), 'the service worker precaches whatsnew.json, so it reads offline');
   }
