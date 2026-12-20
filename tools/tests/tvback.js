@@ -58,6 +58,7 @@ module.exports = function (T) {
     const listeners = [];
     const global = { addEventListener: (type, fn, cap) => listeners.push({ type, fn, cap }),
       getComputedStyle: () => ({ visibility: 'visible' }) };
+    if (!o.web) global.Capacitor = {};
     if (o.coarse !== undefined) global.matchMedia = (q) => ({ matches: q === '(pointer: coarse)' && o.coarse });
     const ui = {}, Chogan = {};
     let ran = keys.length > 0 && back.length > 0;
@@ -123,6 +124,15 @@ module.exports = function (T) {
     ok(p.gear.clicks === 1 && p.cursor.moves === 0, 'Enter presses the gear, it plays no move');
     ev = p.play('Escape');
     ok(p.back.clicks === 1 && ev.stopped && p.cursor.kept === 0, 'Escape on the bar presses Back: the game is left');
+
+    // #1779: on the web one Escape leaves at once
+    const w = page({ web: true });
+    w.play('ArrowRight');
+    w.play('Escape');
+    ok(w.back.clicks === 1, 'on the web a single Escape leaves the game (#1779)');
+    const wb = page({ web: true });
+    wb.play('Backspace');
+    ok(wb.back.clicks === 1, 'on the web a single Backspace leaves too (#1779)');
 
     // Back, Back, from a fresh game page
     const f = page();
