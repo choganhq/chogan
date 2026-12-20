@@ -41,6 +41,32 @@ module.exports = function (T) {
     ok(/C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(html), 'checkers turns the opponent bar only in two-player mode');
     ok(!/faceToFace:\s*'/.test(html), 'checkers carries no copy of the string');
   }
+  // Reversi, Go and Gomoku: each turns player 2's bar only in two-player mode and keeps the gear in its options
+  function testFaceToFaceBoardGames() {
+    head('Face to face: Reversi, Go and Gomoku adopt it (#1802)');
+    const turn = (g, p) => new RegExp('@container game \\(max-aspect-ratio: 5 / 4\\) \\{ \\.' + p + '-player--on\\.ch-face\\.ch-face \\{ transform: rotate\\(180deg\\) translateY\\(-2px\\)').test(read('www/games/' + g + '/index.html'));
+    [['reversi', 'rv'], ['go', 'go'], ['gomoku', 'gk']].forEach(([g, p]) => {
+      const html = read('www/games/' + g + '/index.html');
+      ok(/if \(p === 2\) C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(html), g + ' turns the second bar only in two-player mode');
+      ok(turn(g, p), g + ' keeps the half turn on the lifted turn marker');
+      ok(!/faceToFace:\s*'/.test(html), g + ' carries no copy of the string');
+    });
+    ok(/top\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(read('www/games/reversi/index.html')) && /S\.mode !== 'net'\) top\.appendChild\(C\.faceToFace\.gear/.test(read('www/games/reversi/index.html')), 'reversi puts the gear in its options row, not in two-phone play');
+    ok(/top\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(read('www/games/gomoku/index.html')), 'gomoku puts the gear in its options row');
+    ok(/C\.faceToFace\.row\(ctx\.store, drawPlayers\)/.test(read('www/games/go/index.html')), 'go adds the switch to the settings window its gear opens');
+  }
+  function testFaceToFaceBatchB() {
+    head('Face to face: Shogi, Mancala and Hex adopt it (#1802)');
+    const sg = read('www/games/shogi/index.html'), mc = read('www/games/mancala/index.html'), hx = read('www/games/hex/index.html');
+    ok(/C\.faceToFace\.apply\(standG, ctx\.store, S\.mode === 'two'\)/.test(sg), 'shogi turns the top hand label only in two-player mode');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(sg), 'shogi keeps the switch in its options dialog');
+    ok(/top\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(mc), 'mancala ends its options row with the core gear');
+    ok(/C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(mc), 'mancala turns the rival bar only in two-player mode');
+    ok(/C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two'\)/.test(hx), 'hex turns the second side box only in two-player mode');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(hx), 'hex keeps the switch in its options dialog');
+    ok(/\.hx-side--on\.ch-face\.ch-face\s*\{\s*transform:\s*rotate\(180deg\)\s*translateY/.test(hx), 'hex keeps the half turn when the side is raised');
+    ok(![sg, mc, hx].some((h) => /faceToFace:\s*'/.test(h)), 'no game carries a copy of the string');
+  }
   function testFaceToFaceThree() {
     head('Face to face: Backgammon, Morris and Four in a Row adopt it (#1802)');
     const bg = read('www/games/backgammon/index.html'), mr = read('www/games/morris/index.html'), fr = read('www/games/fourrow/index.html');
@@ -61,5 +87,5 @@ module.exports = function (T) {
     ok(/\.cn-side--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(cn), 'corners: the lifted turn marker keeps the half turn');
     ok(!/faceToFace:\s*'/.test(cr + dl + cn), 'the three games carry no copy of the string');
   }
-  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceD };
+  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD };
 };
