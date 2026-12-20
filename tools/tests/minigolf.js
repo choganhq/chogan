@@ -174,7 +174,7 @@ module.exports = function (T) {
     ok(!!gm && LOCALE_CODES.every((l) => gamesJson.filter((g) => g.name[l] === gm.name[l]).length === 1), 'no other game has its name in any language');
     const icon = fs.readFileSync(path.join(T.ROOT, 'www/games/minigolf/icon.svg'), 'utf8');
     ok(!!gm && icon.indexOf('<rect width="96" height="96" rx="22" fill="' + gm.soft + '"/>') > 0, 'the icon sits on the game\'s soft tint');
-    ok(!!gm && gm.added === gm.updated && /^\d{4}-\d{2}-\d{2}$/.test(gm.added), 'added and updated carry the same day for a new game');
+    ok(!!gm && /^\d{4}-\d{2}-\d{2}$/.test(gm.added) && /^\d{4}-\d{2}-\d{2}$/.test(gm.updated) && gm.updated >= gm.added, 'added and updated are dates and updated is not before added (the updated gate moves it on every change, #773)');
     ok(!/\b(army|armies|attacker|defender|warrior|war|battle|enemy|siege|raid|kill)/i.test(JSON.stringify(gm) + (html.match(/\n {6}en: \{[\s\S]*?\n {6}\}/) || [''])[0]), 'the English texts carry no military wording');
 
     const rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
@@ -200,6 +200,8 @@ module.exports = function (T) {
     ok(rem(/\.mgf-p small \{[^}]*?font-size: ([\d.]+)rem/) >= 1, 'the score card labels are at least 16px');
     ok(rem(/\.mgf-p b \{[^}]*?font-size: ([\d.]+)rem/) >= 2, 'the score number is at least 32px');
     ok(rem(/\.mgf-putt \{[^}]*?font-size: ([\d.]+)rem/) >= 1.25, 'the Putt button text is at least 20px');
+    ok(rem(/\.ch-modal p, \.ch-modal \.ch-list, \.ch-tut p, \.ch-tut \.ch-dim \{[^}]*?font-size: ([\d.]+)rem/) >= 1.125, 'the rules sheet and the tutorial card text is at least 18px (#1797)');
+    ok(rem(/\.ch-modal \.ch-badge \{[^}]*?font-size: ([\d.]+)rem/) >= 1, 'the key badges in the rules sheet are at least 16px (#1797)');
     ok(rem(/g\.font = '800 (\d+)px (?:Vazirmatn, )?system-ui/) >= 24, 'the power number drawn on the board is large (>= 24 board units)');
     ok(/\.mgf-score--1 \.mgf-p \{[^}]*flex-direction: row/.test(html) && /classList\.toggle\('mgf-score--1', Cs\.players === 1\)/.test(html), 'a one-player score card is one line, so the larger text does not shrink the board');
     // #1751 (second part): the course fills the screen. A wide window turns it a quarter clockwise.
