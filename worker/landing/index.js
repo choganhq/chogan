@@ -3,12 +3,13 @@
 // so links people already shared (a game's address) do not break.
 import { render, APP, CODES, ORIGIN } from './render.js';
 import SHOTS from './shots-data.js';
+import { gamePage, indexPage, sitemapIndex, sitemapOf, byId } from './seo.js';
 
 const SHOT_FILES = Object.values(SHOTS).flat().flatMap((s) => Object.values(s));
 const FILES = new Set([
   '/icon.png', '/favicon.svg', '/favicon.ico', ...CODES.map((c) => '/og/' + c + '.png'), '/apple-touch-icon.png',
   '/vazirmatn-variable.woff2', '/nunito-latin.woff2',
-  '/OFL-Vazirmatn.txt', '/OFL-Nunito.txt', '/robots.txt', '/sitemap.xml',
+  '/OFL-Vazirmatn.txt', '/OFL-Nunito.txt', '/robots.txt',
   ...SHOT_FILES,
 ]);
 
@@ -17,7 +18,7 @@ const FILES = new Set([
 function cacheFor(path) {
   if (/\.woff2$|^\/shots\/|^\/og\//.test(path)) return 'public, max-age=31536000, immutable';
   if (/^\/(icon\.png|apple-touch-icon\.png|favicon\.(svg|ico))$/.test(path)) return 'public, max-age=86400, must-revalidate';
-  if (/^\/(robots\.txt|sitemap\.xml)$/.test(path)) return 'public, max-age=3600';
+  if (/^\/(robots\.txt|sitemap(-[a-z]{2})?\.xml)$/.test(path)) return 'public, max-age=3600';
   return 'public, max-age=0, must-revalidate';
 }
 
@@ -52,6 +53,19 @@ async function route(request, env) {
   if (m && CODES.includes(m[1])) {
     if (!m[2]) return redirect(ORIGIN + '/' + m[1] + '/' + url.search);
     return page(env, url, m[1], false);
+  }
+  // one games index and one page per game per language, built from www/games.json (#1790);
+  // a game id the app does not have falls through to the redirect, like any other unknown path
+  const g = p.match(/^\/([a-z]{2})\/games(\/(?:([a-z0-9-]+)(\/)?)?)?$/);
+  if (g && CODES.includes(g[1])) {
+    const html = !g[2] ? null : !g[3] ? (g[2] === '/' ? indexPage(g[1]) : null) : byId(g[3]) && g[4] ? gamePage(g[1], g[3]) : null;
+    if (html) return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    if (!g[2] || (g[3] && !g[4] && byId(g[3]))) return redirect(ORIGIN + p + '/' + url.search);
+  }
+  // sitemap.xml lists one file per language; they are built here from the same data as the pages
+  const sm = p.match(/^\/sitemap(?:-([a-z]{2}))?\.xml$/);
+  if (sm && (!sm[1] || CODES.includes(sm[1]))) {
+    return new Response(sm[1] ? sitemapOf(sm[1]) : sitemapIndex(), { status: 200, headers: { 'Content-Type': 'application/xml; charset=utf-8' } });
   }
   if (FILES.has(p)) return env.ASSETS.fetch(request);
   return redirect(APP + p + url.search);
