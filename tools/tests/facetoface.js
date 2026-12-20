@@ -41,6 +41,20 @@ module.exports = function (T) {
     ok(/C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(html), 'checkers turns the opponent bar only in two-player mode');
     ok(!/faceToFace:\s*'/.test(html), 'checkers carries no copy of the string');
   }
+  // Reversi, Go and Gomoku: each turns player 2's bar only in two-player mode and keeps the gear in its options
+  function testFaceToFaceBoardGames() {
+    head('Face to face: Reversi, Go and Gomoku adopt it (#1802)');
+    const turn = (g, p) => new RegExp('@container game \\(max-aspect-ratio: 5 / 4\\) \\{ \\.' + p + '-player--on\\.ch-face\\.ch-face \\{ transform: rotate\\(180deg\\) translateY\\(-2px\\)').test(read('www/games/' + g + '/index.html'));
+    [['reversi', 'rv'], ['go', 'go'], ['gomoku', 'gk']].forEach(([g, p]) => {
+      const html = read('www/games/' + g + '/index.html');
+      ok(/if \(p === 2\) C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(html), g + ' turns the second bar only in two-player mode');
+      ok(turn(g, p), g + ' keeps the half turn on the lifted turn marker');
+      ok(!/faceToFace:\s*'/.test(html), g + ' carries no copy of the string');
+    });
+    ok(/top\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(read('www/games/reversi/index.html')) && /S\.mode !== 'net'\) top\.appendChild\(C\.faceToFace\.gear/.test(read('www/games/reversi/index.html')), 'reversi puts the gear in its options row, not in two-phone play');
+    ok(/top\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(read('www/games/gomoku/index.html')), 'gomoku puts the gear in its options row');
+    ok(/C\.faceToFace\.row\(ctx\.store, drawPlayers\)/.test(read('www/games/go/index.html')), 'go adds the switch to the settings window its gear opens');
+  }
   function testFaceToFaceBatchB() {
     head('Face to face: Shogi, Mancala and Hex adopt it (#1802)');
     const sg = read('www/games/shogi/index.html'), mc = read('www/games/mancala/index.html'), hx = read('www/games/hex/index.html');
@@ -71,5 +85,39 @@ module.exports = function (T) {
     ok(/C\.faceToFace\.row\(ctx\.store, drawPlayers\)/.test(lt) && /C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(lt), 'latrunculi: the row sits in its settings dialog, the rival card turned only in two-player mode');
     ok(!/faceToFace:\s*'/.test(ap + hs + lt), 'the three games carry no copy of the string');
   }
-  return { testFaceToFaceF, testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB };
+  function testFaceToFaceH() {
+    head('Face to face: Aadu Puli and Yut adopt it; Sittuyin has nothing to turn (#1802)');
+    const ad = read('www/games/aadupuli/index.html'), yu = read('www/games/yut/index.html');
+    ok(/C\.faceToFace\.apply\(rivalCard, ctx\.store, S\.mode === '2p'\)/.test(ad), 'aadupuli turns the rival card only in two-player mode');
+    ok(/o\.mode === '2p'\) body\.appendChild\(C\.faceToFace\.row\(ctx\.store/.test(ad), 'aadupuli shows the switch in its options only for two players');
+    ok(/C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'people'\)/.test(yu), 'yut turns the second box only in two-player mode');
+    ok(/o\.mode === 'people'\) body\.appendChild\(C\.faceToFace\.row\(ctx\.store/.test(yu), 'yut shows the switch in its options only for two players');
+    ok(/\.yu-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(yu), 'yut keeps the half turn when the box is raised');
+    ok(![ad, yu].some((h) => /faceToFace:\s*'/.test(h)), 'no game carries a copy of the string');
+  }
+  function testFaceToFaceE() {
+    head('Face to face: Fourfold, Senet and Push Out adopt it (#1802)');
+    const ff = read('www/games/fourfold/index.html'), sn = read('www/games/senet/index.html'), po = read('www/games/pushout/index.html');
+    ok(/C\.faceToFace\.apply\(chips\[k\], ctx\.store, G\.mode === 'two'\)/.test(ff) && /k === 1\) C\.faceToFace\.apply/.test(ff), 'fourfold: only the second chip turns, only in two-player mode');
+    ok(/C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two'\)/.test(sn) && /k === 1\) C\.faceToFace\.apply/.test(sn), 'senet: only the second side box turns, only in two-player mode');
+    ok(/C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two'\)/.test(po) && /k === 1\) C\.faceToFace\.apply/.test(po), 'pushout: only the second side box turns, only in two-player mode');
+    for (const [n, h] of [['fourfold', ff], ['senet', sn], ['pushout', po]]) {
+      ok(/if \(o\.mode === 'two'\) body\.appendChild\(el\('div', \{ class: 'ch-list' \}, \[C\.faceToFace\.row\(ctx\.store/.test(h), n + ': the switch sits in the existing settings sheet, two-player only');
+    }
+    ok(/\.fo-chip--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(ff), 'fourfold: the lifted turn marker keeps the half turn');
+    ok(/\.sn-side--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(sn), 'senet: the lifted turn marker keeps the half turn');
+    ok(/\.po-side--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(po), 'pushout: the lifted turn marker keeps the half turn');
+    ok(!/faceToFace:\s*'/.test(ff + sn + po), 'the three games carry no copy of the string');
+  }
+  function testFaceToFaceD() {
+    head('Face to face: Corridor, Dicelands and Corners adopt it (#1802)');
+    const cr = read('www/games/corridor/index.html'), dl = read('www/games/dicelands/index.html'), cn = read('www/games/corners/index.html');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(cr) && /C\.faceToFace\.apply\(b, ctx\.store, G\.mode === 'people' && !G\.daily\)/.test(cr), 'corridor: the row sits in the existing gear sheet, second bar turned only in two-player mode');
+    ok(/\.cr-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(cr), 'corridor: the lifted turn marker keeps the half turn');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(dl) && /C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two' && !G\.daily\)/.test(dl), 'dicelands: the row sits in the existing gear sheet, second bar turned only in two-player mode');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(cn) && /C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two' && !G\.daily\)/.test(cn), 'corners: the row sits in the existing gear sheet, second bar turned only in two-player mode');
+    ok(/\.cn-side--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(cn), 'corners: the lifted turn marker keeps the half turn');
+    ok(!/faceToFace:\s*'/.test(cr + dl + cn), 'the three games carry no copy of the string');
+  }
+  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF };
 };
