@@ -40,6 +40,7 @@ module.exports = function (T) {
     ok(/fetch\('whatsnew\/ids\.json'\)/.test(menu) && /whatsNewNew/.test(menu), 'the window lists games added since the release');
     const sw = fs.readFileSync(path.join(ROOT, 'www/sw.js'), 'utf8');
     ok(/const SHELL = \[[\s\S]*?'\.\/whatsnew\.json'/.test(sw), 'the service worker precaches whatsnew.json, so it reads offline');
+    ok(/const SHELL = \[[\s\S]*?'\.\/whatsnew\/ids\.json'/.test(sw), 'the service worker precaches whatsnew/ids.json, so the games line shows on a first offline run');
   }
   return { testWhatsNew };
 };
