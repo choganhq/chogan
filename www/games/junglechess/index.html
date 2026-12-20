@@ -1,0 +1,1347 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FBF6EF">
+<title>شطرنج جنگل — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The accent is too dark to see on the dark board, so the move marks have their own token.
+     Land, lakes, traps and the two sides' discs are the game's own tokens, re-tuned in the
+     dark theme so each side still stands out against it */
+  :root { --jc-land: #E6EBD3; --jc-line: #AEB88F; --jc-water: #8FC3D9; --jc-wave: #EAF7FC; --jc-trap: #8B5E3C; --jc-den: #6B4A2E;
+    --jc-p1: #FFFDF6; --jc-p1-rim: #4A5A2A; --jc-p1-ink: #2F3B14; --jc-p2: #3A3328; --jc-p2-rim: #14110C; --jc-p2-ink: #F1EBD8; --jc-mark: #0C6E19; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --jc-land: #4A5238; --jc-line: #6E7A55; --jc-water: #2F5F78; --jc-wave: #6FA6C0; --jc-trap: #D6A66E; --jc-den: #E0B986;
+      --jc-p1: #F4EEDD; --jc-p1-rim: #B9C48A; --jc-p1-ink: #2F3B14; --jc-p2: #1B1812; --jc-p2-rim: #C9C2A8; --jc-p2-ink: #F1EBD8; --jc-mark: #7EDC8A; }
+  }
+  :root[data-theme="dark"] { --jc-land: #4A5238; --jc-line: #6E7A55; --jc-water: #2F5F78; --jc-wave: #6FA6C0; --jc-trap: #D6A66E; --jc-den: #E0B986;
+    --jc-p1: #F4EEDD; --jc-p1-rim: #B9C48A; --jc-p1-ink: #2F3B14; --jc-p2: #1B1812; --jc-p2-rim: #C9C2A8; --jc-p2-ink: #F1EBD8; --jc-mark: #7EDC8A; }
+  .jc-wrap { gap: var(--s-2); }
+  /* a 7 by 9 board: the fit box is told its shape, the canvas then keeps it by its own size */
+  .jc-wrap > .ch-fit { --fit-ar: calc(7 / 9); }
+  .jc-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .jc-player {
+    width: 100%; max-width: 480px; display: flex; align-items: center; gap: var(--s-2);
+    background: var(--c-surface); border-radius: var(--r-md); padding: 8px 12px;
+    box-shadow: var(--sh-1); border: 2px solid transparent; min-height: 48px;
+    transition: border-color var(--t-mid) var(--ease), box-shadow var(--t-mid) var(--ease);
+  }
+  .jc-player--on { border-color: var(--jc-mark); box-shadow: var(--sh-2); }
+  .jc-player__dot { width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%; border: 2px solid; }
+  .jc-player__name { flex: 1; min-width: 0; font-weight: 700; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jc-player__what { font-size: var(--fs-xs); font-weight: 700; color: var(--c-text-dim); }
+  .jc-count { font-weight: 800; font-size: var(--fs-md); font-variant-numeric: tabular-nums; min-width: 1.4em; text-align: center; }
+  .jc-thinking { animation: jc-blink 900ms infinite; }
+  @keyframes jc-blink { 50% { opacity: .55; } }
+  .jc-boardbox { background: var(--c-surface); border-radius: 6px; box-shadow: var(--sh-2); overflow: hidden; }
+  /* height auto: the canvas keeps the 7 by 9 shape of its own pixels, with no aspect-ratio rule
+     (the WebView floor is 79) */
+  .jc-canvas { width: 100%; height: auto; display: block; touch-action: manipulation; cursor: pointer; }
+  /* two lines of room, so a longer hint never moves the board between two taps */
+  .jc-status {
+    min-height: 56px; max-width: 480px; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; font-weight: 700; font-size: var(--fs-sm); color: var(--c-text-dim); padding: 4px 10px;
+  }
+  .jc-tut { display: block; margin: 0 auto; max-width: 260px; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function JungleEngineFactory() {
+  'use strict';
+  // 7 columns by 9 rows, one number per square: row * 7 + column, row 0 on top. The player (1)
+  // starts at the bottom, the rival (2) at the top. A piece is its rank, plus 10 for side 2.
+  var W = 7, H = 9, CELLS = 63;
+  // With no capture for this many half-moves (40 each) the sides are weighed instead: two careful
+  // players could otherwise shuffle for ever, and a session is meant to be short.
+  var QUIET = 80;
+  var WIN = 100000, INF = 1e9;
+  var low = Math.min, abs = Math.abs, round = Math.round;
+  var NAMES = ['', 'rat', 'cat', 'wolf', 'dog', 'leopard', 'tiger', 'lion', 'elephant'];
+  var DEN = [-1, 59, 3];
+  var DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+  // WATER: the two lakes, 2 columns by 3 rows. TRAPOF[i]: the side whose den the trap guards
+  // (0 for no trap): an animal of the OTHER side standing there has no strength.
+  var WATER = [], TRAPOF = [], NEAR = [], JUMPS = [];
+  (function () {
+    var i, r, c;
+    for (i = 0; i < CELLS; i++) {
+      r = (i / W) | 0; c = i % W;
+      WATER.push(r >= 3 && r <= 5 && (c === 1 || c === 2 || c === 4 || c === 5) ? 1 : 0);
+      TRAPOF.push(i === 58 || i === 60 || i === 52 ? 1 : i === 2 || i === 4 || i === 10 ? 2 : 0);
+    }
+    for (i = 0; i < CELLS; i++) {
+      r = (i / W) | 0; c = i % W;
+      var near = [], jumps = [];
+      for (var d = 0; d < 4; d++) {
+        var r1 = r + DIRS[d][0], c1 = c + DIRS[d][1];
+        if (r1 < 0 || r1 >= H || c1 < 0 || c1 >= W) continue;
+        near.push(r1 * W + c1);
+        // a leap starts on land beside a lake and ends on the first land square past it
+        if (!WATER[i] && WATER[r1 * W + c1]) {
+          var over = [], y = r1, x = c1;
+          while (y >= 0 && y < H && x >= 0 && x < W && WATER[y * W + x]) { over.push(y * W + x); y += DIRS[d][0]; x += DIRS[d][1]; }
+          if (y >= 0 && y < H && x >= 0 && x < W) jumps.push({ to: y * W + x, over: over });
+        }
+      }
+      NEAR.push(near); JUMPS.push(jumps);
+    }
+  })();
+
+  function own(v) { return v === 0 ? 0 : v > 10 ? 2 : 1; }
+  function rk(v) { return v > 10 ? v - 10 : v; }
+  function other(p) { return p === 1 ? 2 : 1; }
+  // the strength an animal has where it stands: nothing on a trap of the other side
+  function eff(v, i) {
+    var t = TRAPOF[i];
+    return t && t !== own(v) ? 0 : rk(v);
+  }
+
+  function startBoard() {
+    var b = [], i;
+    for (i = 0; i < CELLS; i++) b.push(0);
+    // the rival's rows as seen from the top; the player's are the same turned half way round
+    var rows = [[0, 0, 7], [0, 6, 6], [1, 1, 4], [1, 5, 2], [2, 0, 1], [2, 2, 5], [2, 4, 3], [2, 6, 8]];
+    for (i = 0; i < rows.length; i++) {
+      var r = rows[i][0], c = rows[i][1], k = rows[i][2];
+      b[r * W + c] = k + 10;
+      b[(H - 1 - r) * W + (W - 1 - c)] = k;
+    }
+    return b;
+  }
+  function countOf(b, p) {
+    var n = 0;
+    for (var i = 0; i < CELLS; i++) if (b[i] && own(b[i]) === p) n++;
+    return n;
+  }
+  // the weight of a side when the game is counted: the sum of its ranks
+  function weight(b, p) {
+    var n = 0;
+    for (var i = 0; i < CELLS; i++) if (b[i] && own(b[i]) === p) n += rk(b[i]);
+    return n;
+  }
+
+  // Can the animal on `from` take the one on `to`? Strength is read where each stands.
+  function canTake(b, from, to) {
+    var a = b[from], d = b[to];
+    // a rat takes only inside its own element: a rat in the water and anything on land cannot
+    // reach each other, in either direction
+    if (rk(a) === 1 && WATER[from] !== WATER[to]) return false;
+    var ra = eff(a, from), rd = eff(d, to);
+    if (rd === 0) return true;
+    if (ra === 1 && rd === 8) return true;
+    if (ra === 8 && rd === 1) return false;
+    return ra >= rd;
+  }
+
+  function movesFrom(b, i, out) {
+    var v = b[i], p = own(v), r = rk(v), n = NEAR[i], k, t, o;
+    for (k = 0; k < n.length; k++) {
+      t = n[k];
+      if (WATER[t] && r !== 1) continue;
+      if (t === DEN[p]) continue;
+      o = b[t];
+      if (!o || (own(o) !== p && canTake(b, i, t))) out.push(i << 6 | t);
+    }
+    if (r === 6 || r === 7) {
+      var J = JUMPS[i];
+      for (k = 0; k < J.length; k++) {
+        var over = J[k].over, clear = true;
+        for (var q = 0; q < over.length; q++) if (b[over[q]]) { clear = false; break; }
+        if (!clear) continue;
+        t = J[k].to; o = b[t];
+        if (!o || (own(o) !== p && canTake(b, i, t))) out.push(i << 6 | t);
+      }
+    }
+    return out;
+  }
+  function movesOf(b, p) {
+    var out = [];
+    for (var i = 0; i < CELLS; i++) if (b[i] && own(b[i]) === p) movesFrom(b, i, out);
+    return out;
+  }
+  function targets(b, from) {
+    var ms = movesFrom(b, from, []), out = [];
+    for (var i = 0; i < ms.length; i++) out.push(ms[i] & 63);
+    return out;
+  }
+  function hasMove(b, p) {
+    var tmp = [];
+    for (var i = 0; i < CELLS; i++) {
+      if (!b[i] || own(b[i]) !== p) continue;
+      tmp.length = 0;
+      movesFrom(b, i, tmp);
+      if (tmp.length) return true;
+    }
+    return false;
+  }
+
+  function newState(mode, level) {
+    return { mode: mode || 'ai', level: level || 'medium', board: startBoard(), turn: 1, quiet: 0, history: [], result: null };
+  }
+  function isLegal(S, m) {
+    if (!m || S.result || m.from < 0 || m.from >= CELLS || m.to < 0 || m.to >= CELLS) return false;
+    if (!S.board[m.from] || own(S.board[m.from]) !== S.turn) return false;
+    return targets(S.board, m.from).indexOf(m.to) >= 0;
+  }
+  function keyOf(b, turn) { return b.join(',') + '|' + turn; }
+  // how often the position now on the board has stood there; nothing before a capture can recur
+  function seen(S) {
+    var h = S.history;
+    if (!h.length) return 1;
+    var key = h[h.length - 1].key, n = 0;
+    for (var i = h.length - 1; i >= 0; i--) {
+      if (h[i].key === key) n++;
+      if (h[i].cap) return n;
+    }
+    return h[0].was === key ? n + 1 : n;
+  }
+  function byWeight(b, why) {
+    var a = weight(b, 1), z = weight(b, 2);
+    return { winner: a > z ? 1 : z > a ? 2 : 0, why: why };
+  }
+  // judged after a move by `mover`, with S.turn already the other side
+  function judge(S, mover, to) {
+    var b = S.board, q = other(mover);
+    if (to === DEN[q]) return { winner: mover, why: 'den' };
+    if (!countOf(b, q)) return { winner: mover, why: 'all' };
+    if (!hasMove(b, q)) return { winner: mover, why: 'blocked' };
+    if (S.quiet >= QUIET) return byWeight(b, 'quiet');
+    if (seen(S) >= 3) return byWeight(b, 'repeat');
+    return null;
+  }
+  function near(a, b) { return NEAR[a].indexOf(b) >= 0; }
+  function apply(S, m) {
+    if (!isLegal(S, m)) return null;
+    var p = S.turn, b = S.board;
+    var was = S.history.length ? null : keyOf(b, p);
+    var cap = b[m.to], moved = b[m.from];
+    b[m.to] = moved; b[m.from] = 0;
+    var h = { from: m.from, to: m.to, cap: cap, t: p, quiet: S.quiet, v: moved, jump: !near(m.from, m.to) };
+    S.quiet = cap ? 0 : S.quiet + 1;
+    S.turn = other(p);
+    h.key = keyOf(b, S.turn);
+    if (was) h.was = was;
+    S.history.push(h);
+    S.result = judge(S, p, m.to);
+    return { cap: cap, moved: moved, jump: h.jump, result: S.result };
+  }
+  function undoOne(S) {
+    var h = S.history.pop();
+    if (!h) return false;
+    S.board[h.from] = h.v; S.board[h.to] = h.cap;
+    S.turn = h.t; S.quiet = h.quiet; S.result = null;
+    return true;
+  }
+  // against the computer one undo takes back its reply and your move together
+  function takeBack(S) {
+    if (!undoOne(S)) return false;
+    if (S.mode === 'ai') while (S.turn !== 1 && undoOne(S)) { /* back to the player's turn */ }
+    return true;
+  }
+
+  /* ------------------------------------------------------------ opponent */
+
+  // what an animal is worth to its side; the rat is dear because it alone can take the elephant
+  var VAL = [0, 55, 25, 35, 45, 65, 85, 105, 95];
+  // how much a step toward the rival den is worth, by rank
+  var ADV = [0, 3, 2, 2, 3, 3, 4, 4, 3];
+  function dist(i, d) { return abs(((i / W) | 0) - ((d / W) | 0)) + abs(i % W - d % W); }
+  function evaluate(b, p) {
+    var s = 0, q = other(p);
+    for (var i = 0; i < CELLS; i++) {
+      var v = b[i];
+      if (!v) continue;
+      var o = own(v), r = rk(v), x = VAL[r];
+      var d = dist(i, DEN[other(o)]);
+      x += (11 - d) * ADV[r];
+      // close to the den, and a rat in the water is a nuisance to be rid of, not a prize
+      if (d === 1) x += 60; else if (d === 2) x += 20;
+      // an animal on a rival trap is as good as lost
+      if (eff(v, i) === 0 && r > 0 && TRAPOF[i]) x -= VAL[r] * 0.6;
+      s += o === p ? x : -x;
+    }
+    return s;
+  }
+  function ordered(b, p) {
+    var ms = movesOf(b, p), sc = [], i;
+    for (i = 0; i < ms.length; i++) {
+      var from = ms[i] >> 6, to = ms[i] & 63, s = 0;
+      if (to === DEN[other(p)]) s = 1e6;
+      else if (b[to]) s = 1000 + VAL[rk(b[to])] * 8 - VAL[rk(b[from])];
+      else s = (dist(from, DEN[other(p)]) - dist(to, DEN[other(p)])) * 2;
+      sc.push(s);
+    }
+    var idx = ms.map(function (_, k) { return k; });
+    idx.sort(function (x, y) { return sc[y] - sc[x]; });
+    return idx.map(function (k) { return ms[k]; });
+  }
+  function negamax(ctx, p, depth, alpha, beta, ply, lastCap) {
+    var b = ctx.board;
+    if (depth <= 0 && !lastCap) return evaluate(b, p);
+    if (++ctx.nodes > ctx.limit) { ctx.stopped = true; return evaluate(b, p); }
+    var ms = ordered(b, p);
+    if (!ms.length) return -WIN + ply;
+    var best = -INF, q = other(p), i;
+    if (depth <= 0) {
+      // only captures are followed past the horizon, so a trade is not scored half way
+      best = evaluate(b, p);
+      if (best >= beta) return best;
+      if (best > alpha) alpha = best;
+    }
+    for (i = 0; i < ms.length; i++) {
+      var from = ms[i] >> 6, to = ms[i] & 63, cap = b[to];
+      if (to === DEN[q]) return WIN - ply;
+      if (depth <= 0 && (!cap || ply > ctx.maxPly)) continue;
+      b[to] = b[from]; b[from] = 0;
+      var v = -negamax(ctx, q, depth - 1, -beta, -alpha, ply + 1, !!cap);
+      b[from] = b[to]; b[to] = cap;
+      if (v > best) best = v;
+      if (v > alpha) alpha = v;
+      if (alpha >= beta || ctx.stopped) break;
+    }
+    return best;
+  }
+  // Hard is bounded by a count of positions, never by the clock: the daily opponent has to
+  // answer the same way on a slow phone and a fast one.
+  var LEVELS = ['easy', 'medium', 'hard'];
+  var STRENGTH = {
+    easy: { depth: 1, limit: 3000, noise: 60, blunder: 0.3 },
+    medium: { depth: 3, limit: 20000, noise: 6, blunder: 0 },
+    hard: { depth: 5, limit: 50000, noise: 2, blunder: 0 }
+  };
+  function aiMove(S, level, rnd) {
+    var L = STRENGTH[level] || STRENGTH.medium;
+    rnd = rnd || Math.random;
+    var p = S.turn, b = S.board.slice();
+    var ms = ordered(b, p);
+    if (!ms.length) return null;
+    for (var w = 0; w < ms.length; w++) if ((ms[w] & 63) === DEN[other(p)]) return { from: ms[w] >> 6, to: ms[w] & 63 };
+    if (L.blunder && rnd() < L.blunder) {
+      var any = ms[Math.floor(rnd() * ms.length)];
+      return { from: any >> 6, to: any & 63 };
+    }
+    // drawn before the search, so how deep it gets never changes what the seed hands out
+    var jitter = ms.map(function () { return (rnd() - 0.5) * L.noise; });
+    var past = {}, i;
+    for (i = S.history.length - 1; i >= 0; i--) past[S.history[i].key] = true;
+    var done = ms.map(function (m, k) { return { m: m, j: jitter[k], v: 0 }; });
+    var ctx = { board: b, nodes: 0, limit: L.limit, stopped: false, maxPly: 6 };
+    var q = other(p);
+    for (var depth = 1; depth <= L.depth; depth++) {
+      var next = [], alpha = -Infinity;
+      for (i = 0; i < done.length; i++) {
+        var from = done[i].m >> 6, to = done[i].m & 63, cap = b[to];
+        b[to] = b[from]; b[from] = 0;
+        // going back to a position already seen is what drags a game to the count
+        var again = !cap && past[keyOf(b, q)] ? 40 : 0;
+        var v = -negamax(ctx, q, depth - 1, -Infinity, -(alpha - L.noise - 41), 1, !!cap) - again;
+        b[from] = b[to]; b[to] = cap;
+        if (ctx.stopped) break;
+        next.push({ m: done[i].m, j: done[i].j, v: v });
+        if (v > alpha) alpha = v;
+      }
+      if (ctx.stopped) break; // a half-searched depth is not compared with a finished one
+      next.sort(function (x, y) { return (y.v + y.j) - (x.v + x.j); });
+      done = next;
+    }
+    return { from: done[0].m >> 6, to: done[0].m & 63 };
+  }
+
+  // The day's game opens with two quiet moves each, so every day starts from a new position
+  // that nobody can take anything from yet
+  function dailyStart(rnd) {
+    var S = newState('ai', 'medium');
+    for (var n = 0; n < 4; n++) {
+      var ms = movesOf(S.board, S.turn).filter(function (m) { return !S.board[m & 63]; });
+      var m = ms[Math.floor(rnd() * ms.length)];
+      apply(S, { from: m >> 6, to: m & 63 });
+    }
+    S.history = []; S.quiet = 0;
+    return S;
+  }
+
+  var api = {
+    W: W, H: H, CELLS: CELLS, QUIET: QUIET, LEVELS: LEVELS, STRENGTH: STRENGTH, NAMES: NAMES, DEN: DEN,
+    WATER: WATER, TRAPOF: TRAPOF, NEAR: NEAR, JUMPS: JUMPS,
+    own: own, rk: rk, other: other, eff: eff, startBoard: startBoard, countOf: countOf, weight: weight,
+    canTake: canTake, movesFrom: movesFrom, movesOf: movesOf, targets: targets, hasMove: hasMove,
+    newState: newState, isLegal: isLegal, seen: seen, judge: judge, apply: apply, undoOne: undoOne,
+    takeBack: takeBack, evaluate: evaluate, aiMove: aiMove, dailyStart: dailyStart
+  };
+  if (typeof self !== 'undefined') self.JungleEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = JungleEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = JungleEngineFactory(), W = E.W, H = E.H, CELLS = E.CELLS;
+  var ACCENT = '#0C6E19';
+  C.boot({});
+  var ctx = C.game({
+    id: 'junglechess',
+    name: { fa: 'شطرنج جنگل', en: 'Jungle Chess', zh: '斗兽棋', de: 'Dschungelschach', es: 'Ajedrez de la selva', pl: 'Szachy dżungli', fr: 'Échecs de la jungle', ar: 'شطرنج الغابة', hi: 'जंगल शतरंज', ru: 'Шахматы джунглей', pt: 'Xadrez da selva', it: 'Scacchi della giungla', el: 'Σκάκι της ζούγκλας', ca: 'Escacs de la jungla' },
+    accent: ACCENT,
+    mood: 'dots',
+    strings: {
+      fa: {
+        vsBot: 'با حریف', two: 'دو نفره', modeT: 'حریف', levelT: 'سختی', settingsT: 'تنظیم بازی',
+        begin: 'شروع بازی', bot: 'حریف', playerN: 'بازیکن {n}', thinking: 'فکر می‌کند…', yourMove: 'نوبت توست',
+        turnOf: 'نوبت {n}', pickHint: 'یکی از حیوان‌هایت را انتخاب کن', toHint: 'حالا خانه‌ی مقصد را بزن',
+        piecesL: 'حیوان', movesL: 'حرکت', draw: 'مساوی', playerWon: 'برنده: {n}', whyDen: 'به لانه رسید',
+        whyAll: 'همه‌ی حیوان‌ها گرفته شد', whyBlocked: 'راه حرکتی نماند',
+        whyQuiet: 'چهل حرکت برای هر طرف بدون گرفتن: حیوان‌ها با رتبه سنجیده شد',
+        whyRepeat: 'یک وضعیت سه بار تکرار شد: حیوان‌ها با رتبه سنجیده شد', newMatch: 'بازی تازه',
+        undoMove: 'برگرداندن حرکت', boardL: 'تخته‌ی شطرنج جنگل', kCursor: 'جابه‌جایی نشانگر',
+        kGo: 'انتخاب و حرکت', kCancel: 'لغو انتخاب', dailyT: 'شطرنج جنگل روزانه', vsMedium: 'مقابل حریف متوسط',
+        rules: 'تخته ۷ در ۹ است و هر طرف هشت حیوان دارد. حیوان قوی‌تر هم‌رتبه یا ضعیف‌تر از خودش را می‌گیرد: فیل، شیر، ببر، پلنگ، سگ، گرگ، گربه، موش. فقط موش فیل را می‌گیرد و فیل موش را نه. فقط موش‌ها وارد دریاچه می‌شوند؛ موشِ توی آب نمی‌تواند حیوان خشکی را بگیرد و حیوان خشکی هم او را نمی‌گیرد. شیر و ببر در سطر یا ستون از روی دریاچه می‌پرند، مگر موشی در آب راهشان را بسته باشد. حیوانی که روی تله‌ی حریف باشد قدرتی ندارد. به لانه‌ی حریف برسی یا همه‌ی حیوان‌هایش را بگیری یا راهش را ببندی، برده‌ای.',
+        tutTitle1: 'قدم‌به‌قدم',
+        tutText1: 'روی یکی از حیوان‌هایت بزن، بعد روی یکی از خانه‌های نشان‌دار. هر حیوان یک خانه بالا، پایین یا کنار می‌رود. حلقه یعنی گرفتن.',
+        tutTitle2: 'قوی می‌گیرد، ضعیف می‌افتد',
+        tutText2: 'فیل، شیر، ببر، پلنگ، سگ، گرگ، گربه، موش: هر کدام حیوان هم‌رتبه یا ضعیف‌تر را می‌گیرد.',
+        tutTitle3: 'ترفند موش',
+        tutText3: 'موش می‌تواند فیل را بگیرد، اما فیل هیچ‌وقت موش را نمی‌گیرد.',
+        tutTitle4: 'دریاچه و پرش',
+        tutText4: 'فقط موش وارد آب می‌شود و آنجا از حیوان‌های خشکی در امان است. شیر و ببر در سطر یا ستون از روی دریاچه می‌پرند، مگر موشی سر راه باشد.',
+        tutTitle5: 'تله و لانه',
+        tutText5: 'حیوان روی تله‌ی حریف قدرتی ندارد و هر چیزی او را می‌گیرد. وارد لانه‌ی حریف شو یا همه‌ی حیوان‌هایش را بگیر تا ببری.',
+        nRat: 'موش', nCat: 'گربه', nWolf: 'گرگ', nDog: 'سگ', nLeopard: 'پلنگ', nTiger: 'ببر', nLion: 'شیر',
+        nElephant: 'فیل'
+      },
+      en: {
+        vsBot: 'Computer', two: 'Two players', modeT: 'Opponent', levelT: 'Difficulty',
+        settingsT: 'Game options', begin: 'Start game', bot: 'Computer', playerN: 'Player {n}',
+        thinking: 'Thinking…', yourMove: 'Your move', turnOf: 'Turn: {n}',
+        pickHint: 'Choose one of your animals', toHint: 'Now tap where it goes', piecesL: 'Animals',
+        movesL: 'Moves', draw: 'Draw', playerWon: 'Winner: {n}', whyDen: 'Reached the den',
+        whyAll: 'Every animal was taken', whyBlocked: 'No move was left',
+        whyQuiet: '40 moves each with no capture: the animals were weighed by rank',
+        whyRepeat: 'The same position came up three times: the animals were weighed by rank',
+        newMatch: 'New game', undoMove: 'Undo move', boardL: 'Jungle Chess board', kCursor: 'Move the cursor',
+        kGo: 'Choose and move', kCancel: 'Drop the choice', dailyT: 'Daily Jungle Chess',
+        vsMedium: 'Against medium',
+        rules: 'The board is 7 by 9 squares and each side has eight animals. A stronger animal captures an equal or weaker one: elephant, lion, tiger, leopard, dog, wolf, cat, rat. Only the rat captures the elephant, and the elephant cannot capture the rat. Only rats enter the lakes; a rat in the water cannot capture a land animal and a land animal cannot capture it. Lions and tigers leap over a lake along a row or column, unless a rat in the water blocks the way. An animal on a rival trap has no strength. Step into the rival den, take every rival animal or leave them with no move to win.',
+        tutTitle1: 'Step by step',
+        tutText1: 'Tap one of your animals, then one of the marked squares. Animals move one square up, down or sideways. A ring means a capture.',
+        tutTitle2: 'Strong takes weak',
+        tutText2: 'Elephant, lion, tiger, leopard, dog, wolf, cat, rat: each one captures an equal or weaker animal.',
+        tutTitle3: 'The rat’s trick',
+        tutText3: 'The rat can capture the elephant, but the elephant can never capture the rat.',
+        tutTitle4: 'Lakes and leaps',
+        tutText4: 'Only rats enter the water, and there they are safe from land animals. Lions and tigers leap over a lake along a row or column, unless a rat is in the way.',
+        tutTitle5: 'Traps and the den',
+        tutText5: 'An animal on a rival trap has no strength: anything captures it. Step into the rival den, or take every rival animal, to win.',
+        nRat: 'Rat', nCat: 'Cat', nWolf: 'Wolf', nDog: 'Dog', nLeopard: 'Leopard', nTiger: 'Tiger',
+        nLion: 'Lion', nElephant: 'Elephant'
+      },
+      zh: {
+        vsBot: '对电脑', two: '双人', modeT: '对手', levelT: '难度', settingsT: '对局设置', begin: '开始对局', bot: '电脑',
+        playerN: '玩家 {n}', thinking: '思考中…', yourMove: '轮到你了', turnOf: '轮到：{n}', pickHint: '选一只你的动物',
+        toHint: '再点它要去的格子', piecesL: '动物', movesL: '步数', draw: '平局', playerWon: '胜者：{n}', whyDen: '进入了兽穴',
+        whyAll: '所有动物都被吃掉', whyBlocked: '无子可动', whyQuiet: '双方各 40 步没有吃子：按棋子等级计算',
+        whyRepeat: '同一局面出现三次：按棋子等级计算', newMatch: '新对局', undoMove: '悔棋', boardL: '斗兽棋棋盘', kCursor: '移动光标',
+        kGo: '选子和落子', kCancel: '取消选择', dailyT: '每日斗兽棋', vsMedium: '对战中等电脑',
+        rules: '棋盘 7×9，每方八只动物。强者可吃同级或更弱的动物：象、狮、虎、豹、狗、狼、猫、鼠。只有鼠能吃象，象不能吃鼠。只有鼠能进入河中；河里的鼠不能吃陆上的动物，陆上的动物也吃不到它。狮和虎可沿行或列跳过河，除非水中有鼠挡路。站在对方陷阱上的动物失去力量。走进对方兽穴、吃光对方所有动物或让对方无子可动即获胜。',
+        tutTitle1: '一步一步',
+        tutText1: '点一只你的动物，再点一个标记的格子。动物每次向上、下、左、右走一格。圆圈表示可以吃子。',
+        tutTitle2: '强者吃弱者',
+        tutText2: '象、狮、虎、豹、狗、狼、猫、鼠：每种都能吃同级或更弱的动物。',
+        tutTitle3: '老鼠的绝招',
+        tutText3: '鼠能吃象，但象永远吃不了鼠。',
+        tutTitle4: '河与跳跃',
+        tutText4: '只有鼠能下水，在水里陆上动物碰不到它。狮和虎可沿行或列跳过河，除非有鼠挡路。',
+        tutTitle5: '陷阱与兽穴',
+        tutText5: '站在对方陷阱上的动物失去力量，谁都能吃它。走进对方兽穴或吃光对方动物即获胜。',
+        nRat: '鼠', nCat: '猫', nWolf: '狼', nDog: '狗', nLeopard: '豹', nTiger: '虎', nLion: '狮', nElephant: '象'
+      },
+      de: {
+        vsBot: 'Computer', two: 'Zu zweit', modeT: 'Gegner', levelT: 'Schwierigkeit',
+        settingsT: 'Spieloptionen', begin: 'Spiel starten', bot: 'Computer', playerN: 'Spieler {n}',
+        thinking: 'Denkt nach …', yourMove: 'Du bist dran', turnOf: 'Am Zug: {n}',
+        pickHint: 'Wähle eines deiner Tiere', toHint: 'Tippe jetzt auf das Zielfeld', piecesL: 'Tiere',
+        movesL: 'Züge', draw: 'Unentschieden', playerWon: 'Gewinner: {n}', whyDen: 'Die Höhle wurde erreicht',
+        whyAll: 'Alle Tiere wurden geschlagen', whyBlocked: 'Kein Zug war mehr möglich',
+        whyQuiet: 'Je 40 Züge ohne Schlag: die Tiere wurden nach Rang gewogen',
+        whyRepeat: 'Dieselbe Stellung kam dreimal vor: die Tiere wurden nach Rang gewogen',
+        newMatch: 'Neues Spiel', undoMove: 'Zug zurücknehmen', boardL: 'Dschungelschach-Brett',
+        kCursor: 'Cursor bewegen', kGo: 'Wählen und ziehen', kCancel: 'Auswahl aufheben',
+        dailyT: 'Dschungelschach des Tages', vsMedium: 'Gegen Mittel',
+        rules: 'Das Brett hat 7×9 Felder, jede Seite acht Tiere. Ein stärkeres Tier schlägt ein gleich starkes oder schwächeres: Elefant, Löwe, Tiger, Leopard, Hund, Wolf, Katze, Ratte. Nur die Ratte schlägt den Elefanten, der Elefant die Ratte nie. Nur Ratten betreten die Seen; eine Ratte im Wasser schlägt kein Landtier und wird von keinem geschlagen. Löwen und Tiger springen in Reihe oder Spalte über einen See, wenn keine Ratte im Wasser im Weg ist. Ein Tier auf einer gegnerischen Falle hat keine Kraft. Gewonnen hat, wer die gegnerische Höhle betritt, alle gegnerischen Tiere schlägt oder ihnen jeden Zug nimmt.',
+        tutTitle1: 'Schritt für Schritt',
+        tutText1: 'Tippe eines deiner Tiere an, dann eines der markierten Felder. Tiere ziehen ein Feld nach oben, unten oder zur Seite. Ein Ring bedeutet Schlagen.',
+        tutTitle2: 'Stark schlägt schwach',
+        tutText2: 'Elefant, Löwe, Tiger, Leopard, Hund, Wolf, Katze und Ratte: jedes schlägt ein gleich starkes oder schwächeres Tier.',
+        tutTitle3: 'Der Trick der Ratte',
+        tutText3: 'Die Ratte kann den Elefanten schlagen, der Elefant aber nie die Ratte.',
+        tutTitle4: 'Seen und Sprünge',
+        tutText4: 'Nur Ratten betreten das Wasser und sind dort vor Landtieren sicher. Löwen und Tiger springen in Reihe oder Spalte über einen See, solange keine Ratte im Weg ist.',
+        tutTitle5: 'Fallen und Höhle',
+        tutText5: 'Ein Tier auf einer gegnerischen Falle hat keine Kraft: jedes schlägt es. Betritt die gegnerische Höhle oder schlage alle gegnerischen Tiere, um zu gewinnen.',
+        nRat: 'Ratte', nCat: 'Katze', nWolf: 'Wolf', nDog: 'Hund', nLeopard: 'Leopard', nTiger: 'Tiger',
+        nLion: 'Löwe', nElephant: 'Elefant'
+      },
+      es: {
+        vsBot: 'Ordenador', two: 'Dos jugadores', modeT: 'Rival', levelT: 'Dificultad',
+        settingsT: 'Opciones de partida', begin: 'Empezar partida', bot: 'Ordenador', playerN: 'Jugador {n}',
+        thinking: 'Pensando…', yourMove: 'Tu turno', turnOf: 'Turno: {n}',
+        pickHint: 'Elige uno de tus animales', toHint: 'Ahora toca la casilla de destino', piecesL: 'Animales',
+        movesL: 'Jugadas', draw: 'Tablas', playerWon: 'Ganador: {n}', whyDen: 'Llegó a la guarida',
+        whyAll: 'Se capturaron todos los animales', whyBlocked: 'No quedaba ninguna jugada',
+        whyQuiet: '40 jugadas cada uno sin captura: se pesaron los animales por rango',
+        whyRepeat: 'La misma posición se repitió tres veces: se pesaron los animales por rango',
+        newMatch: 'Partida nueva', undoMove: 'Deshacer jugada', boardL: 'Tablero del ajedrez de la selva',
+        kCursor: 'Mover el cursor', kGo: 'Elegir y mover', kCancel: 'Descartar la selección',
+        dailyT: 'Ajedrez de la selva del día', vsMedium: 'Contra nivel medio',
+        rules: 'El tablero es de 7×9 casillas y cada bando tiene ocho animales. Un animal más fuerte captura a uno igual o más débil: elefante, león, tigre, leopardo, perro, lobo, gato, rata. Solo la rata captura al elefante; el elefante nunca captura a la rata. Solo las ratas entran en los lagos; una rata en el agua no captura animales de tierra ni ellos a ella. Leones y tigres saltan un lago por fila o columna, salvo que una rata en el agua lo impida. Un animal en una trampa rival no tiene fuerza. Gana quien entra en la guarida rival, captura todos sus animales o los deja sin jugadas.',
+        tutTitle1: 'Paso a paso',
+        tutText1: 'Toca uno de tus animales y luego una casilla marcada. Los animales se mueven una casilla arriba, abajo o a un lado. Un aro significa captura.',
+        tutTitle2: 'El fuerte captura al débil',
+        tutText2: 'Elefante, león, tigre, leopardo, perro, lobo, gato y rata: cada uno captura a un animal igual o más débil.',
+        tutTitle3: 'El truco de la rata',
+        tutText3: 'La rata puede capturar al elefante, pero el elefante nunca captura a la rata.',
+        tutTitle4: 'Lagos y saltos',
+        tutText4: 'Solo las ratas entran en el agua y allí están a salvo de los animales de tierra. Leones y tigres saltan un lago por fila o columna, salvo que haya una rata en medio.',
+        tutTitle5: 'Trampas y guarida',
+        tutText5: 'Un animal en una trampa rival no tiene fuerza: cualquiera lo captura. Entra en la guarida rival o captura todos sus animales para ganar.',
+        nRat: 'Rata', nCat: 'Gato', nWolf: 'Lobo', nDog: 'Perro', nLeopard: 'Leopardo', nTiger: 'Tigre',
+        nLion: 'León', nElephant: 'Elefante'
+      },
+      pl: {
+        vsBot: 'Komputer', two: 'Dwóch graczy', modeT: 'Przeciwnik', levelT: 'Poziom', settingsT: 'Opcje gry',
+        begin: 'Zacznij grę', bot: 'Komputer', playerN: 'Gracz {n}', thinking: 'Myśli…', yourMove: 'Twój ruch',
+        turnOf: 'Ruch: {n}', pickHint: 'Wybierz jedno ze swoich zwierząt',
+        toHint: 'Teraz dotknij pola docelowego', piecesL: 'Zwierzęta', movesL: 'Ruchy', draw: 'Remis',
+        playerWon: 'Wygrywa: {n}', whyDen: 'Dotarł do jaskini', whyAll: 'Zbito wszystkie zwierzęta',
+        whyBlocked: 'Nie został żaden ruch', whyQuiet: 'Po 40 ruchów bez bicia: zwierzęta zważono wedle rangi',
+        whyRepeat: 'Ta sama pozycja pojawiła się trzy razy: zwierzęta zważono wedle rangi',
+        newMatch: 'Nowa gra', undoMove: 'Cofnij ruch', boardL: 'Plansza szachów dżungli',
+        kCursor: 'Przesuń kursor', kGo: 'Wybierz i ruszaj', kCancel: 'Odrzuć wybór',
+        dailyT: 'Szachy dżungli dnia', vsMedium: 'Przeciw średniemu',
+        rules: 'Plansza ma 7×9 pól, każda strona ma osiem zwierząt. Silniejsze zwierzę bije równe sobie lub słabsze: słoń, lew, tygrys, lampart, pies, wilk, kot, szczur. Tylko szczur bije słonia, a słoń nigdy szczura. Do jezior wchodzą tylko szczury; szczur w wodzie nie bije zwierząt lądowych i one nie biją jego. Lwy i tygrysy przeskakują jezioro wzdłuż rzędu lub kolumny, chyba że drogę zagradza szczur w wodzie. Zwierzę na pułapce rywala traci siłę. Wygrywasz, wchodząc do jaskini rywala, zbijając wszystkie jego zwierzęta lub odbierając mu ruchy.',
+        tutTitle1: 'Krok po kroku',
+        tutText1: 'Dotknij jednego ze swoich zwierząt, potem jednego z zaznaczonych pól. Zwierzę idzie o jedno pole w górę, w dół lub w bok. Kółko oznacza bicie.',
+        tutTitle2: 'Silny bije słabego',
+        tutText2: 'Słoń, lew, tygrys, lampart, pies, wilk, kot i szczur: każdy bije zwierzę równe sobie lub słabsze.',
+        tutTitle3: 'Sztuczka szczura',
+        tutText3: 'Szczur może zbić słonia, ale słoń nigdy nie zbije szczura.',
+        tutTitle4: 'Jeziora i skoki',
+        tutText4: 'Do wody wchodzą tylko szczury i tam są bezpieczne przed zwierzętami lądowymi. Lwy i tygrysy przeskakują jezioro wzdłuż rzędu lub kolumny, o ile nie stoi na drodze szczur.',
+        tutTitle5: 'Pułapki i jaskinia',
+        tutText5: 'Zwierzę na pułapce rywala traci siłę: bije je każdy. Wejdź do jaskini rywala albo zbij wszystkie jego zwierzęta, żeby wygrać.',
+        nRat: 'Szczur', nCat: 'Kot', nWolf: 'Wilk', nDog: 'Pies', nLeopard: 'Lampart', nTiger: 'Tygrys',
+        nLion: 'Lew', nElephant: 'Słoń'
+      },
+      fr: {
+        vsBot: 'Ordinateur', two: 'À deux', modeT: 'Adversaire', levelT: 'Difficulté',
+        settingsT: 'Options de la partie', begin: 'Commencer la partie', bot: 'Ordinateur',
+        playerN: 'Joueur {n}', thinking: 'Réflexion…', yourMove: 'À toi de jouer', turnOf: 'Au tour de : {n}',
+        pickHint: 'Choisis un de tes animaux', toHint: 'Touche maintenant la case d’arrivée',
+        piecesL: 'Animaux', movesL: 'Coups', draw: 'Match nul', playerWon: 'Gagnant : {n}',
+        whyDen: 'La tanière a été atteinte', whyAll: 'Tous les animaux ont été pris',
+        whyBlocked: 'Plus aucun coup possible',
+        whyQuiet: '40 coups chacun sans prise : les animaux ont été pesés selon leur rang',
+        whyRepeat: 'La même position est apparue trois fois : les animaux ont été pesés selon leur rang',
+        newMatch: 'Nouvelle partie', undoMove: 'Annuler le coup', boardL: 'Plateau des échecs de la jungle',
+        kCursor: 'Déplacer le curseur', kGo: 'Choisir et jouer', kCancel: 'Annuler la sélection',
+        dailyT: 'Échecs de la jungle du jour', vsMedium: 'Contre le niveau moyen',
+        rules: 'Le plateau fait 7×9 cases et chaque camp a huit animaux. Un animal plus fort prend un animal égal ou plus faible : éléphant, lion, tigre, léopard, chien, loup, chat, rat. Seul le rat prend l’éléphant, et l’éléphant ne prend jamais le rat. Seuls les rats entrent dans les lacs ; un rat dans l’eau ne prend aucun animal terrestre et aucun ne le prend. Lions et tigres sautent un lac en ligne ou en colonne, sauf si un rat dans l’eau barre le passage. Un animal sur un piège adverse n’a plus de force. On gagne en entrant dans la tanière adverse, en prenant tous ses animaux ou en le privant de coups.',
+        tutTitle1: 'Pas à pas',
+        tutText1: 'Touche un de tes animaux, puis une case marquée. Un animal avance d’une case vers le haut, le bas ou le côté. Un anneau signifie une prise.',
+        tutTitle2: 'Le fort prend le faible',
+        tutText2: 'Éléphant, lion, tigre, léopard, chien, loup, chat, rat : chacun prend un animal égal ou plus faible.',
+        tutTitle3: 'Le tour du rat',
+        tutText3: 'Le rat peut prendre l’éléphant, mais l’éléphant ne prend jamais le rat.',
+        tutTitle4: 'Lacs et sauts',
+        tutText4: 'Seuls les rats entrent dans l’eau, où ils sont à l’abri des animaux terrestres. Lions et tigres sautent un lac en ligne ou en colonne, sauf si un rat est sur le chemin.',
+        tutTitle5: 'Pièges et tanière',
+        tutText5: 'Un animal sur un piège adverse n’a plus de force : tout le prend. Entre dans la tanière adverse ou prends tous ses animaux pour gagner.',
+        nRat: 'Rat', nCat: 'Chat', nWolf: 'Loup', nDog: 'Chien', nLeopard: 'Léopard', nTiger: 'Tigre',
+        nLion: 'Lion', nElephant: 'Éléphant'
+      },
+      ar: {
+        vsBot: 'ضد الحاسوب', two: 'لاعبان', modeT: 'الخصم', levelT: 'الصعوبة', settingsT: 'خيارات اللعبة',
+        begin: 'ابدأ اللعبة', bot: 'الحاسوب', playerN: 'اللاعب {n}', thinking: 'يفكّر…', yourMove: 'دورك',
+        turnOf: 'الدور: {n}', pickHint: 'اختر أحد حيواناتك', toHint: 'اضغط الآن على المربع الذي سيذهب إليه',
+        piecesL: 'الحيوانات', movesL: 'النقلات', draw: 'تعادل', playerWon: 'الفائز: {n}',
+        whyDen: 'وصل إلى العرين', whyAll: 'أُخذت كل الحيوانات', whyBlocked: 'لم تبقَ أي نقلة',
+        whyQuiet: '40 نقلة لكل جانب دون أسر: وُزنت الحيوانات بحسب الرتبة',
+        whyRepeat: 'تكرر الوضع نفسه ثلاث مرات: وُزنت الحيوانات بحسب الرتبة', newMatch: 'لعبة جديدة',
+        undoMove: 'تراجع عن النقلة', boardL: 'رقعة شطرنج الغابة', kCursor: 'حرّك المؤشر', kGo: 'اختيار ونقل',
+        kCancel: 'إلغاء الاختيار', dailyT: 'شطرنج الغابة اليوم', vsMedium: 'ضد المستوى المتوسط',
+        rules: 'الرقعة 7×9 مربعات ولكل جانب ثمانية حيوانات. الحيوان الأقوى يأسر مساويه أو الأضعف: الفيل، الأسد، النمر، الفهد، الكلب، الذئب، القط، الفأر. الفأر وحده يأسر الفيل والفيل لا يأسر الفأر أبدًا. الفئران وحدها تدخل البحيرات؛ والفأر في الماء لا يأسر حيوانًا برّيًّا ولا يأسره. الأسد والنمر يقفزان فوق البحيرة على صف أو عمود ما لم يعترضهما فأر في الماء. الحيوان على فخّ الخصم يفقد قوته. تفوز بدخول عرين الخصم أو بأسر كل حيواناته أو بإبقائه بلا نقلات.',
+        tutTitle1: 'خطوة خطوة',
+        tutText1: 'اضغط على أحد حيواناتك ثم على أحد المربعات المعلَّمة. يتحرك الحيوان مربعًا واحدًا لأعلى أو لأسفل أو للجانب. الحلقة تعني أسرًا.',
+        tutTitle2: 'القوي يأسر الضعيف',
+        tutText2: 'الفيل، الأسد، النمر، الفهد، الكلب، الذئب، القط، الفأر: كلٌّ منها يأسر مساويه أو الأضعف.',
+        tutTitle3: 'حيلة الفأر',
+        tutText3: 'يستطيع الفأر أسر الفيل، لكن الفيل لا يأسر الفأر أبدًا.',
+        tutTitle4: 'البحيرات والقفزات',
+        tutText4: 'الفئران وحدها تدخل الماء وهناك تكون بأمان من الحيوانات البرّية. الأسد والنمر يقفزان فوق البحيرة على صف أو عمود ما لم يكن في الطريق فأر.',
+        tutTitle5: 'الفخاخ والعرين',
+        tutText5: 'الحيوان على فخّ الخصم يفقد قوته ويأسره أي حيوان. ادخل عرين الخصم أو أسر كل حيواناته لتفوز.',
+        nRat: 'فأر', nCat: 'قط', nWolf: 'ذئب', nDog: 'كلب', nLeopard: 'فهد', nTiger: 'نمر', nLion: 'أسد',
+        nElephant: 'فيل'
+      },
+      hi: {
+        vsBot: 'कंप्यूटर', two: 'दो खिलाड़ी', modeT: 'विरोधी', levelT: 'कठिनाई', settingsT: 'खेल के विकल्प',
+        begin: 'खेल शुरू करें', bot: 'कंप्यूटर', playerN: 'खिलाड़ी {n}', thinking: 'सोच रहा है…',
+        yourMove: 'आपकी चाल', turnOf: 'चाल: {n}', pickHint: 'अपना कोई जानवर चुनें',
+        toHint: 'अब वह खाना दबाएँ जहाँ उसे जाना है', piecesL: 'जानवर', movesL: 'चालें', draw: 'बराबरी',
+        playerWon: 'विजेता: {n}', whyDen: 'माँद तक पहुँच गया', whyAll: 'सारे जानवर पकड़ लिए गए',
+        whyBlocked: 'कोई चाल नहीं बची',
+        whyQuiet: 'दोनों की 40-40 चालें बिना पकड़े: जानवरों को दर्जे से तौला गया',
+        whyRepeat: 'वही स्थिति तीन बार आई: जानवरों को दर्जे से तौला गया', newMatch: 'नया खेल',
+        undoMove: 'चाल वापस लें', boardL: 'जंगल शतरंज की बिसात', kCursor: 'कर्सर हिलाएँ', kGo: 'चुनें और चलें',
+        kCancel: 'चुनाव छोड़ें', dailyT: 'आज का जंगल शतरंज', vsMedium: 'मध्यम के विरुद्ध',
+        rules: 'बिसात 7×9 खानों की है और हर पक्ष के आठ जानवर हैं। ताकतवर जानवर बराबर या कमज़ोर को पकड़ता है: हाथी, शेर, बाघ, तेंदुआ, कुत्ता, भेड़िया, बिल्ली, चूहा। केवल चूहा हाथी को पकड़ता है, हाथी चूहे को कभी नहीं। झीलों में केवल चूहे उतरते हैं; पानी का चूहा ज़मीन के जानवर को नहीं पकड़ता और वे उसे नहीं पकड़ते। शेर और बाघ पंक्ति या स्तंभ में झील के ऊपर से कूदते हैं, जब तक पानी में चूहा रास्ता न रोके। विरोधी के जाल पर खड़ा जानवर बलहीन होता है। विरोधी की माँद में पहुँचें, उसके सारे जानवर पकड़ें या उसकी चालें खत्म कर दें, तो जीत।',
+        tutTitle1: 'कदम दर कदम',
+        tutText1: 'अपना कोई जानवर दबाएँ, फिर चिह्नित खानों में से एक। जानवर एक खाना ऊपर, नीचे या बगल में चलता है। घेरा मतलब पकड़ना।',
+        tutTitle2: 'बलवान कमज़ोर को पकड़ता है',
+        tutText2: 'हाथी, शेर, बाघ, तेंदुआ, कुत्ता, भेड़िया, बिल्ली, चूहा: हर एक बराबर या कमज़ोर जानवर को पकड़ता है।',
+        tutTitle3: 'चूहे की चाल',
+        tutText3: 'चूहा हाथी को पकड़ सकता है, पर हाथी चूहे को कभी नहीं पकड़ सकता।',
+        tutTitle4: 'झीलें और छलाँग',
+        tutText4: 'पानी में केवल चूहे उतरते हैं और वहाँ ज़मीन के जानवरों से सुरक्षित रहते हैं। शेर और बाघ पंक्ति या स्तंभ में झील के ऊपर से कूदते हैं, जब तक रास्ते में चूहा न हो।',
+        tutTitle5: 'जाल और माँद',
+        tutText5: 'विरोधी के जाल पर खड़ा जानवर बलहीन है: कोई भी उसे पकड़ लेता है। जीतने के लिए विरोधी की माँद में पहुँचें या उसके सारे जानवर पकड़ें।',
+        nRat: 'चूहा', nCat: 'बिल्ली', nWolf: 'भेड़िया', nDog: 'कुत्ता', nLeopard: 'तेंदुआ', nTiger: 'बाघ',
+        nLion: 'शेर', nElephant: 'हाथी'
+      },
+      ru: {
+        vsBot: 'Компьютер', two: 'Вдвоём', modeT: 'Соперник', levelT: 'Сложность', settingsT: 'Параметры игры',
+        begin: 'Начать игру', bot: 'Компьютер', playerN: 'Игрок {n}', thinking: 'Думает…', yourMove: 'Ваш ход',
+        turnOf: 'Ход: {n}', pickHint: 'Выберите одно из своих животных',
+        toHint: 'Теперь нажмите на клетку назначения', piecesL: 'Животные', movesL: 'Ходы', draw: 'Ничья',
+        playerWon: 'Победитель: {n}', whyDen: 'Дошёл до логова', whyAll: 'Взяты все животные',
+        whyBlocked: 'Не осталось ходов', whyQuiet: 'По 40 ходов без взятия: животных взвесили по рангу',
+        whyRepeat: 'Одна позиция повторилась трижды: животных взвесили по рангу', newMatch: 'Новая игра',
+        undoMove: 'Отменить ход', boardL: 'Доска шахмат джунглей', kCursor: 'Двигать курсор',
+        kGo: 'Выбрать и сходить', kCancel: 'Отменить выбор', dailyT: 'Шахматы джунглей дня',
+        vsMedium: 'Против среднего',
+        rules: 'Доска 7×9 клеток, у каждой стороны по восемь животных. Сильное животное берёт равное или более слабое: слон, лев, тигр, леопард, собака, волк, кошка, крыса. Слона берёт только крыса, а слон крысу не берёт никогда. В озёра заходят только крысы; крыса в воде не берёт сухопутных, и они её тоже. Львы и тигры перепрыгивают озеро по ряду или столбцу, если на пути нет крысы в воде. Животное на ловушке соперника теряет силу. Побеждает тот, кто войдёт в логово соперника, возьмёт всех его животных или оставит его без ходов.',
+        tutTitle1: 'Шаг за шагом',
+        tutText1: 'Нажмите на своё животное, затем на отмеченную клетку. Животное ходит на одну клетку вверх, вниз или в сторону. Кольцо означает взятие.',
+        tutTitle2: 'Сильный берёт слабого',
+        tutText2: 'Слон, лев, тигр, леопард, собака, волк, кошка, крыса: каждый берёт равного или более слабого.',
+        tutTitle3: 'Хитрость крысы',
+        tutText3: 'Крыса может взять слона, но слон никогда не возьмёт крысу.',
+        tutTitle4: 'Озёра и прыжки',
+        tutText4: 'В воду заходят только крысы, и там они в безопасности от сухопутных. Львы и тигры перепрыгивают озеро по ряду или столбцу, если на пути нет крысы.',
+        tutTitle5: 'Ловушки и логово',
+        tutText5: 'Животное на ловушке соперника теряет силу: его берёт любое. Войдите в логово соперника или возьмите всех его животных, чтобы победить.',
+        nRat: 'Крыса', nCat: 'Кошка', nWolf: 'Волк', nDog: 'Собака', nLeopard: 'Леопард', nTiger: 'Тигр',
+        nLion: 'Лев', nElephant: 'Слон'
+      },
+      pt: {
+        vsBot: 'Computador', two: 'Dois jogadores', modeT: 'Adversário', levelT: 'Dificuldade',
+        settingsT: 'Opções da partida', begin: 'Começar partida', bot: 'Computador', playerN: 'Jogador {n}',
+        thinking: 'Pensando…', yourMove: 'Sua vez', turnOf: 'Vez de: {n}',
+        pickHint: 'Escolha um dos seus animais', toHint: 'Agora toque na casa de destino', piecesL: 'Animais',
+        movesL: 'Jogadas', draw: 'Empate', playerWon: 'Vencedor: {n}', whyDen: 'Chegou à toca',
+        whyAll: 'Todos os animais foram capturados', whyBlocked: 'Não restou nenhuma jogada',
+        whyQuiet: '40 jogadas cada um sem captura: os animais foram pesados pela patente',
+        whyRepeat: 'A mesma posição apareceu três vezes: os animais foram pesados pela patente',
+        newMatch: 'Nova partida', undoMove: 'Desfazer jogada', boardL: 'Tabuleiro do xadrez da selva',
+        kCursor: 'Mover o cursor', kGo: 'Escolher e mover', kCancel: 'Descartar a escolha',
+        dailyT: 'Xadrez da selva do dia', vsMedium: 'Contra nível médio',
+        rules: 'O tabuleiro tem 7×9 casas e cada lado tem oito animais. Um animal mais forte captura um igual ou mais fraco: elefante, leão, tigre, leopardo, cão, lobo, gato, rato. Só o rato captura o elefante, e o elefante nunca captura o rato. Só os ratos entram nos lagos; um rato na água não captura animais de terra nem é capturado por eles. Leões e tigres saltam um lago por linha ou coluna, a não ser que um rato na água bloqueie. Um animal numa armadilha rival perde a força. Vence quem entra na toca rival, captura todos os animais dela ou a deixa sem jogadas.',
+        tutTitle1: 'Passo a passo',
+        tutText1: 'Toque num dos seus animais e depois numa casa marcada. O animal anda uma casa para cima, baixo ou para o lado. Um anel significa captura.',
+        tutTitle2: 'O forte captura o fraco',
+        tutText2: 'Elefante, leão, tigre, leopardo, cão, lobo, gato e rato: cada um captura um animal igual ou mais fraco.',
+        tutTitle3: 'O truque do rato',
+        tutText3: 'O rato pode capturar o elefante, mas o elefante nunca captura o rato.',
+        tutTitle4: 'Lagos e saltos',
+        tutText4: 'Só os ratos entram na água e lá ficam a salvo dos animais de terra. Leões e tigres saltam um lago por linha ou coluna, a não ser que haja um rato no caminho.',
+        tutTitle5: 'Armadilhas e toca',
+        tutText5: 'Um animal numa armadilha rival perde a força: qualquer um o captura. Entre na toca rival ou capture todos os animais dela para vencer.',
+        nRat: 'Rato', nCat: 'Gato', nWolf: 'Lobo', nDog: 'Cão', nLeopard: 'Leopardo', nTiger: 'Tigre',
+        nLion: 'Leão', nElephant: 'Elefante'
+      },
+      it: {
+        vsBot: 'Computer', two: 'Due giocatori', modeT: 'Avversario', levelT: 'Difficoltà',
+        settingsT: 'Opzioni di gioco', begin: 'Inizia la partita', bot: 'Computer', playerN: 'Giocatore {n}',
+        thinking: 'Sta pensando…', yourMove: 'Tocca a te', turnOf: 'Turno: {n}',
+        pickHint: 'Scegli uno dei tuoi animali', toHint: 'Ora tocca la casella di arrivo', piecesL: 'Animali',
+        movesL: 'Mosse', draw: 'Patta', playerWon: 'Vincitore: {n}', whyDen: 'Ha raggiunto la tana',
+        whyAll: 'Tutti gli animali sono stati presi', whyBlocked: 'Non restava nessuna mossa',
+        whyQuiet: '40 mosse a testa senza prese: gli animali sono stati pesati per grado',
+        whyRepeat: 'La stessa posizione è comparsa tre volte: gli animali sono stati pesati per grado',
+        newMatch: 'Nuova partita', undoMove: 'Annulla la mossa',
+        boardL: 'Scacchiera degli scacchi della giungla', kCursor: 'Muovi il cursore', kGo: 'Scegli e muovi',
+        kCancel: 'Annulla la scelta', dailyT: 'Scacchi della giungla del giorno',
+        vsMedium: 'Contro il livello medio',
+        rules: 'La scacchiera è di 7×9 caselle e ogni lato ha otto animali. Un animale più forte cattura uno pari o più debole: elefante, leone, tigre, leopardo, cane, lupo, gatto, topo. Solo il topo cattura l’elefante, e l’elefante non cattura mai il topo. Solo i topi entrano nei laghi; un topo in acqua non cattura animali di terra né viene catturato da loro. Leoni e tigri saltano un lago in riga o colonna, salvo che un topo in acqua sbarri la via. Un animale su una trappola avversaria perde ogni forza. Vince chi entra nella tana avversaria, ne cattura tutti gli animali o le toglie ogni mossa.',
+        tutTitle1: 'Passo dopo passo',
+        tutText1: 'Tocca uno dei tuoi animali, poi una casella segnata. L’animale si muove di una casella in su, in giù o di lato. Un anello indica una presa.',
+        tutTitle2: 'Il forte prende il debole',
+        tutText2: 'Elefante, leone, tigre, leopardo, cane, lupo, gatto e topo: ognuno cattura un animale pari o più debole.',
+        tutTitle3: 'Il trucco del topo',
+        tutText3: 'Il topo può catturare l’elefante, ma l’elefante non cattura mai il topo.',
+        tutTitle4: 'Laghi e salti',
+        tutText4: 'Solo i topi entrano in acqua e lì sono al sicuro dagli animali di terra. Leoni e tigri saltano un lago in riga o colonna, salvo che ci sia un topo in mezzo.',
+        tutTitle5: 'Trappole e tana',
+        tutText5: 'Un animale su una trappola avversaria perde ogni forza: chiunque lo cattura. Entra nella tana avversaria o cattura tutti i suoi animali per vincere.',
+        nRat: 'Topo', nCat: 'Gatto', nWolf: 'Lupo', nDog: 'Cane', nLeopard: 'Leopardo', nTiger: 'Tigre',
+        nLion: 'Leone', nElephant: 'Elefante'
+      },
+      el: {
+        vsBot: 'Υπολογιστής', two: 'Δύο παίκτες', modeT: 'Αντίπαλος', levelT: 'Δυσκολία',
+        settingsT: 'Επιλογές παιχνιδιού', begin: 'Έναρξη παιχνιδιού', bot: 'Υπολογιστής',
+        playerN: 'Παίκτης {n}', thinking: 'Σκέφτεται…', yourMove: 'Η σειρά σου', turnOf: 'Σειρά: {n}',
+        pickHint: 'Διάλεξε ένα από τα ζώα σου', toHint: 'Τώρα πάτα το τετράγωνο προορισμού', piecesL: 'Ζώα',
+        movesL: 'Κινήσεις', draw: 'Ισοπαλία', playerWon: 'Νικητής: {n}', whyDen: 'Έφτασε στη φωλιά',
+        whyAll: 'Πιάστηκαν όλα τα ζώα', whyBlocked: 'Δεν έμεινε καμία κίνηση',
+        whyQuiet: '40 κινήσεις ο καθένας χωρίς αιχμαλωσία: τα ζώα ζυγίστηκαν κατά βαθμό',
+        whyRepeat: 'Η ίδια θέση εμφανίστηκε τρεις φορές: τα ζώα ζυγίστηκαν κατά βαθμό',
+        newMatch: 'Νέο παιχνίδι', undoMove: 'Αναίρεση κίνησης', boardL: 'Ταμπλό του σκακιού της ζούγκλας',
+        kCursor: 'Μετακίνηση δρομέα', kGo: 'Επιλογή και κίνηση', kCancel: 'Ακύρωση επιλογής',
+        dailyT: 'Σκάκι της ζούγκλας της ημέρας', vsMedium: 'Απέναντι σε μέτριο',
+        rules: 'Το ταμπλό είναι 7×9 τετράγωνα και κάθε πλευρά έχει οκτώ ζώα. Το ισχυρότερο ζώο πιάνει ίσο ή ασθενέστερο: ελέφαντας, λιοντάρι, τίγρη, λεοπάρδαλη, σκύλος, λύκος, γάτα, ποντίκι. Μόνο το ποντίκι πιάνει τον ελέφαντα και ο ελέφαντας δεν πιάνει ποτέ το ποντίκι. Στις λίμνες μπαίνουν μόνο ποντίκια· ποντίκι στο νερό δεν πιάνει ζώα της στεριάς ούτε το πιάνουν. Λιοντάρια και τίγρεις πηδούν τη λίμνη σε γραμμή ή στήλη, εκτός αν ποντίκι στο νερό κλείνει τον δρόμο. Ζώο σε παγίδα του αντιπάλου χάνει τη δύναμή του. Κερδίζεις μπαίνοντας στη φωλιά του αντιπάλου, πιάνοντας όλα τα ζώα του ή αφήνοντάς τον χωρίς κινήσεις.',
+        tutTitle1: 'Βήμα βήμα',
+        tutText1: 'Πάτα ένα από τα ζώα σου και μετά ένα σημαδεμένο τετράγωνο. Το ζώο κινείται ένα τετράγωνο πάνω, κάτω ή πλάι. Ο κύκλος σημαίνει αιχμαλωσία.',
+        tutTitle2: 'Ο δυνατός πιάνει τον αδύναμο',
+        tutText2: 'Ελέφαντας, λιοντάρι, τίγρη, λεοπάρδαλη, σκύλος, λύκος, γάτα, ποντίκι: το καθένα πιάνει ίσο ή ασθενέστερο ζώο.',
+        tutTitle3: 'Το κόλπο του ποντικιού',
+        tutText3: 'Το ποντίκι μπορεί να πιάσει τον ελέφαντα, αλλά ο ελέφαντας δεν πιάνει ποτέ το ποντίκι.',
+        tutTitle4: 'Λίμνες και πηδήματα',
+        tutText4: 'Στο νερό μπαίνουν μόνο ποντίκια και εκεί είναι ασφαλή από τα ζώα της στεριάς. Λιοντάρια και τίγρεις πηδούν τη λίμνη σε γραμμή ή στήλη, εκτός αν υπάρχει ποντίκι στη διαδρομή.',
+        tutTitle5: 'Παγίδες και φωλιά',
+        tutText5: 'Ζώο σε παγίδα του αντιπάλου χάνει τη δύναμή του: οποιοδήποτε το πιάνει. Μπες στη φωλιά του αντιπάλου ή πιάσε όλα τα ζώα του για να κερδίσεις.',
+        nRat: 'Ποντίκι', nCat: 'Γάτα', nWolf: 'Λύκος', nDog: 'Σκύλος', nLeopard: 'Λεοπάρδαλη', nTiger: 'Τίγρη',
+        nLion: 'Λιοντάρι', nElephant: 'Ελέφαντας'
+      },
+      ca: {
+        vsBot: 'Ordinador', two: 'Dos jugadors', modeT: 'Rival', levelT: 'Dificultat',
+        settingsT: 'Opcions de partida', begin: 'Comença la partida', bot: 'Ordinador', playerN: 'Jugador {n}',
+        thinking: 'Pensant…', yourMove: 'El teu torn', turnOf: 'Torn: {n}',
+        pickHint: 'Tria un dels teus animals', toHint: 'Ara toca la casella de destinació', piecesL: 'Animals',
+        movesL: 'Jugades', draw: 'Taules', playerWon: 'Guanyador: {n}', whyDen: 'Ha arribat a la cau',
+        whyAll: 'S’han capturat tots els animals', whyBlocked: 'No quedava cap jugada',
+        whyQuiet: '40 jugades cadascú sense captura: s’han pesat els animals per rang',
+        whyRepeat: 'La mateixa posició s’ha repetit tres vegades: s’han pesat els animals per rang',
+        newMatch: 'Partida nova', undoMove: 'Desfés la jugada', boardL: 'Tauler dels escacs de la jungla',
+        kCursor: 'Mou el cursor', kGo: 'Tria i mou', kCancel: 'Descarta la selecció',
+        dailyT: 'Escacs de la jungla del dia', vsMedium: 'Contra nivell mitjà',
+        rules: 'El tauler és de 7×9 caselles i cada bàndol té vuit animals. Un animal més fort captura un d’igual o més feble: elefant, lleó, tigre, lleopard, gos, llop, gat, rata. Només la rata captura l’elefant, i l’elefant mai no captura la rata. Només les rates entren als llacs; una rata a l’aigua no captura animals de terra ni ells no la capturen. Lleons i tigres salten un llac per fila o columna, tret que una rata a l’aigua barri el pas. Un animal en una trampa rival perd la força. Guanya qui entra a la cau rival, captura tots els seus animals o la deixa sense jugades.',
+        tutTitle1: 'Pas a pas',
+        tutText1: 'Toca un dels teus animals i després una casella marcada. L’animal es mou una casella amunt, avall o de costat. Un anell vol dir captura.',
+        tutTitle2: 'El fort captura el feble',
+        tutText2: 'Elefant, lleó, tigre, lleopard, gos, llop, gat i rata: cadascun captura un animal igual o més feble.',
+        tutTitle3: 'El truc de la rata',
+        tutText3: 'La rata pot capturar l’elefant, però l’elefant mai no captura la rata.',
+        tutTitle4: 'Llacs i salts',
+        tutText4: 'Només les rates entren a l’aigua i allà són a recer dels animals de terra. Lleons i tigres salten un llac per fila o columna, tret que hi hagi una rata pel mig.',
+        tutTitle5: 'Trampes i cau',
+        tutText5: 'Un animal en una trampa rival perd la força: qualsevol el captura. Entra a la cau rival o captura tots els seus animals per guanyar.',
+        nRat: 'Rata', nCat: 'Gat', nWolf: 'Llop', nDog: 'Gos', nLeopard: 'Lleopard', nTiger: 'Tigre',
+        nLion: 'Lleó', nElephant: 'Elefant'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  var prefs = ctx.store.get('prefs', null);
+  if (!prefs) prefs = { mode: 'ai', level: ctx.firstLevel('medium') };
+  if (prefs.mode !== '2p') prefs.mode = 'ai';
+  if (E.LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium');
+
+  var S = null, aiTimer = null;
+  var sel = -1, cur = 45, kbOn = false;
+
+  // A move slides and the taken animal fades where it stood; the board is final first, so
+  // nothing waits for the animation
+  var MOVE_MS = 220, GONE_MS = 300;
+  var fx = null, fxRaf = 0;
+  function fxStart(h) {
+    if (C.ui.reduceMotion()) return;
+    // the clock is the frame's own, set by the first frame that draws the move
+    fx = { h: h, t0: null, now: 0 };
+    if (!fxRaf) fxRaf = requestAnimationFrame(fxTick);
+  }
+  function fxTick(at) {
+    fxRaf = 0;
+    if (fx) {
+      if (fx.t0 === null) fx.t0 = at;
+      fx.now = at - fx.t0;
+    }
+    draw();
+    if (fx) fxRaf = requestAnimationFrame(fxTick);
+  }
+  function fxView() {
+    if (!fx) return null;
+    var move = Math.min(1, fx.now / MOVE_MS), gone = Math.max(0, Math.min(1, (fx.now - MOVE_MS) / GONE_MS));
+    if (move >= 1 && gone >= 1) { fx = null; return null; }
+    return { h: fx.h, move: move, gone: gone };
+  }
+
+  // the first size is the right shape already, so nothing flashes as 300 by 150
+  var canvas = el('canvas', { class: 'jc-canvas', role: 'img', 'aria-label': C.t('boardL'), width: 280, height: 360 });
+  var boardBox = el('div', { class: 'jc-boardbox' }, [canvas]);
+  var topRow = el('div', { class: 'jc-top ch-above' });
+  var rivalCard = el('div', { class: 'jc-player ch-above' });
+  var youCard = el('div', { class: 'jc-player' });
+  var statusEl = el('div', { class: 'jc-status', role: 'status', 'aria-live': 'polite' });
+  var wrap = el('div', { class: 'jc-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [boardBox]), el('div', { class: 'ch-side' }, [topRow, rivalCard, youCard, statusEl])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'undo', label: C.t('undoMove'), onClick: undo });
+  ctx.button({ icon: 'refresh', label: C.t('newMatch'), onClick: askNew });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------ setup */
+
+  function newGame(mode, level, daily) {
+    stopAi();
+    // the day's game is the same opening against the same medium opponent for everyone
+    S = daily ? E.dailyStart(C.daily('junglechess', daily).rng) : E.newState(mode, level);
+    S.daily = daily || null;
+    S.done = false;
+    S.startedAt = C.now();
+    S.lost = false;
+    sel = -1; fx = null; cur = 45;
+    if (!daily) { prefs.mode = S.mode; prefs.level = S.level; ctx.store.set('prefs', prefs); }
+    render();
+    save();
+    maybeAi();
+  }
+  function busy() { return !S || S.done || (S.mode === 'ai' && S.turn === 2); }
+  function lastMove() { return S.history.length ? S.history[S.history.length - 1] : null; }
+
+  /* ------------------------------------------------------------- glyphs */
+
+  // One silhouette per animal, in a -1..1 box, drawn the same on the canvas and as SVG in the
+  // tutorial. c: disc in the ink colour, e: disc in the colour of the piece (a cut-out),
+  // p: ink polygon, q: cut-out polygon, l: cut-out line.
+  var GLYPH = {
+    1: [['c', 0, .12, .34], ['c', -.3, -.2, .2], ['c', .3, -.2, .2], ['e', -.3, -.2, .1], ['e', .3, -.2, .1], ['e', -.13, .05, .07], ['e', .13, .05, .07], ['e', 0, .3, .06]],
+    2: [['c', 0, .15, .4], ['p', -.44, -.02, -.4, -.64, -.05, -.28], ['p', .44, -.02, .4, -.64, .05, -.28], ['e', -.17, .08, .07], ['e', .17, .08, .07], ['q', -.07, .25, .07, .25, 0, .34]],
+    3: [['p', -.5, -.62, -.2, -.25, .2, -.25, .5, -.62, .46, .1, 0, .7, -.46, .1], ['e', -.2, -.03, .07], ['e', .2, -.03, .07], ['e', 0, .52, .06]],
+    4: [['c', 0, .05, .36], ['c', -.5, .12, .2], ['c', .5, .12, .2], ['e', 0, .25, .16], ['c', 0, .21, .06], ['e', -.15, -.06, .06], ['e', .15, -.06, .06]],
+    5: [['c', 0, .1, .44], ['c', -.34, -.34, .15], ['c', .34, -.34, .15], ['e', -.17, .0, .07], ['e', .17, .0, .07], ['e', -.27, .28, .05], ['e', .27, .28, .05], ['e', 0, .38, .05], ['e', -.12, -.3, .05], ['e', .12, -.3, .05]],
+    6: [['c', 0, .1, .46], ['c', -.36, -.34, .15], ['c', .36, -.34, .15], ['l', 0, -.34, 0, -.14], ['l', -.2, -.3, -.12, -.15], ['l', .2, -.3, .12, -.15], ['l', -.46, .12, -.3, .14], ['l', .46, .12, .3, .14], ['e', -.17, .04, .07], ['e', .17, .04, .07], ['e', 0, .34, .06]],
+    7: [['c', 0, .05, .68], ['e', 0, .12, .38], ['c', -.14, .05, .06], ['c', .14, .05, .06], ['p', -.07, .22, .07, .22, 0, .3], ['l', 0, .3, 0, .38]],
+    8: [['c', -.52, -.02, .3], ['c', .52, -.02, .3], ['c', 0, -.1, .38], ['p', -.14, .1, .14, .1, .1, .7, -.1, .7], ['e', -.17, -.16, .06], ['e', .17, -.16, .06]]
+  };
+  function glyphCanvas(g, x, y, s, ink, bg) {
+    var L = GLYPH[ink.rank], i, k;
+    g.save();
+    g.translate(x, y); g.scale(s, s);
+    g.lineCap = 'round';
+    for (i = 0; i < L.length; i++) {
+      k = L[i];
+      var kind = k[0];
+      if (kind === 'c' || kind === 'e') {
+        g.fillStyle = kind === 'c' ? ink.col : bg; g.beginPath(); g.arc(k[1], k[2], k[3], 0, Math.PI * 2); g.fill();
+      } else if (kind === 'p' || kind === 'q') {
+        g.fillStyle = kind === 'p' ? ink.col : bg; g.beginPath(); g.moveTo(k[1], k[2]);
+        for (var j = 3; j < k.length; j += 2) g.lineTo(k[j], k[j + 1]);
+        g.closePath(); g.fill();
+      } else {
+        g.strokeStyle = bg; g.lineWidth = .09; g.beginPath(); g.moveTo(k[1], k[2]); g.lineTo(k[3], k[4]); g.stroke();
+      }
+    }
+    g.restore();
+  }
+  function glyphSvg(rank, x, y, s, inkVar, bgVar) {
+    var L = GLYPH[rank], out = '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')" stroke-linecap="round">', i, k, j;
+    for (i = 0; i < L.length; i++) {
+      k = L[i];
+      if (k[0] === 'c' || k[0] === 'e') out += '<circle cx="' + k[1] + '" cy="' + k[2] + '" r="' + k[3] + '" fill="' + (k[0] === 'c' ? inkVar : bgVar) + '"/>';
+      else if (k[0] === 'p' || k[0] === 'q') {
+        var pts = [];
+        for (j = 1; j < k.length; j += 2) pts.push(k[j] + ',' + k[j + 1]);
+        out += '<polygon points="' + pts.join(' ') + '" fill="' + (k[0] === 'p' ? inkVar : bgVar) + '"/>';
+      } else out += '<line x1="' + k[1] + '" y1="' + k[2] + '" x2="' + k[3] + '" y2="' + k[4] + '" stroke="' + bgVar + '" stroke-width=".09"/>';
+    }
+    return out + '</g>';
+  }
+
+  /* --------------------------------------------------------------- draw */
+
+  function colors() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n, f) { return (cs.getPropertyValue(n) || '').trim() || f; }
+    return {
+      land: v('--jc-land', '#E6EBD3'), line: v('--jc-line', '#AEB88F'), water: v('--jc-water', '#8FC3D9'), wave: v('--jc-wave', '#EAF7FC'),
+      trap: v('--jc-trap', '#8B5E3C'), den: v('--jc-den', '#6B4A2E'),
+      disc: [null, v('--jc-p1', '#FFFDF6'), v('--jc-p2', '#3A3328')],
+      rim: [null, v('--jc-p1-rim', '#4A5A2A'), v('--jc-p2-rim', '#14110C')],
+      ink: [null, v('--jc-p1-ink', '#2F3B14'), v('--jc-p2-ink', '#F1EBD8')],
+      mark: v('--jc-mark', ACCENT), bad: v('--c-bad', '#C8574B'), text: v('--c-text', '#2C2620')
+    };
+  }
+  // the board fills the canvas edge to edge: a square is width / 7 either way
+  function geo(width) { return { step: width / W }; }
+  function animal(g, x, y, r, v, col, alpha) {
+    var who = E.own(v), rank = E.rk(v);
+    g.globalAlpha = alpha === undefined ? 1 : alpha;
+    g.fillStyle = col.disc[who];
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = col.rim[who]; g.lineWidth = Math.max(1.5, r * 0.12);
+    g.stroke();
+    // the second ring tells the sides apart by shape as well as by shade
+    if (who === 2) { g.lineWidth = Math.max(1, r * 0.07); g.beginPath(); g.arc(x, y, r * 0.86, 0, Math.PI * 2); g.stroke(); }
+    glyphCanvas(g, x, y - r * 0.05, r * 0.66, { rank: rank, col: col.ink[who] }, col.disc[who]);
+    // the rank, so the order never has to be remembered
+    var br = r * 0.34, bx = x + r * 0.62, by = y + r * 0.62;
+    g.fillStyle = col.disc[who]; g.beginPath(); g.arc(bx, by, br, 0, Math.PI * 2); g.fill();
+    g.lineWidth = Math.max(1, r * 0.06); g.stroke();
+    g.fillStyle = col.ink[who]; g.font = '800 ' + Math.round(br * 1.25) + 'px Vazirmatn, system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(C.num(rank), bx, by + br * 0.06);
+    g.globalAlpha = 1;
+  }
+  function drawBoard(g, width, v) {
+    var col = v.col, step = width / W, i, r, c;
+    var X = function (i) { return (i % W) * step + step / 2; };
+    var Y = function (i) { return ((i / W) | 0) * step + step / 2; };
+    var square = function (i) { g.fillRect((i % W) * step, ((i / W) | 0) * step, step, step); };
+    g.fillStyle = col.land;
+    g.fillRect(0, 0, step * W, step * H);
+    // the lakes
+    g.fillStyle = col.water;
+    for (i = 0; i < CELLS; i++) if (E.WATER[i]) square(i);
+    g.strokeStyle = col.wave; g.lineWidth = Math.max(1, step * 0.04); g.lineCap = 'round';
+    for (i = 0; i < CELLS; i++) {
+      if (!E.WATER[i]) continue;
+      for (var k = 0; k < 2; k++) {
+        var yy = Y(i) + (k ? 0.18 : -0.12) * step, xx = X(i) - step * 0.28;
+        g.beginPath(); g.moveTo(xx, yy);
+        g.quadraticCurveTo(xx + step * 0.14, yy - step * 0.1, xx + step * 0.28, yy);
+        g.quadraticCurveTo(xx + step * 0.42, yy + step * 0.1, xx + step * 0.56, yy);
+        g.stroke();
+      }
+    }
+    g.lineCap = 'butt';
+    var last = v.last;
+    if (last) { g.fillStyle = C.alpha(col.mark, 0.28); square(last.from); square(last.to); }
+    if (v.sel >= 0) { g.fillStyle = C.alpha(col.mark, 0.45); square(v.sel); }
+    g.strokeStyle = col.line; g.lineWidth = Math.max(1, step * 0.03);
+    for (i = 0; i <= W; i++) { g.beginPath(); g.moveTo(i * step, 0); g.lineTo(i * step, step * H); g.stroke(); }
+    for (i = 0; i <= H; i++) { g.beginPath(); g.moveTo(0, i * step); g.lineTo(step * W, i * step); g.stroke(); }
+    // traps are crossed, dens are an arch with a door
+    g.strokeStyle = col.trap; g.lineWidth = Math.max(1.5, step * 0.06);
+    for (i = 0; i < CELLS; i++) {
+      if (!E.TRAPOF[i]) continue;
+      var d = step * 0.28;
+      g.beginPath(); g.moveTo(X(i) - d, Y(i) - d); g.lineTo(X(i) + d, Y(i) + d); g.moveTo(X(i) + d, Y(i) - d); g.lineTo(X(i) - d, Y(i) + d); g.stroke();
+    }
+    for (var p = 1; p <= 2; p++) {
+      i = E.DEN[p];
+      g.fillStyle = col.den;
+      g.beginPath();
+      g.moveTo(X(i) - step * 0.36, Y(i) + step * 0.36); g.lineTo(X(i) - step * 0.36, Y(i) - step * 0.04);
+      g.arc(X(i), Y(i) - step * 0.04, step * 0.36, Math.PI, 0);
+      g.lineTo(X(i) + step * 0.36, Y(i) + step * 0.36); g.closePath(); g.fill();
+      g.fillStyle = col.land;
+      g.beginPath(); g.moveTo(X(i) - step * 0.15, Y(i) + step * 0.36); g.lineTo(X(i) - step * 0.15, Y(i) + step * 0.08);
+      g.arc(X(i), Y(i) + step * 0.08, step * 0.15, Math.PI, 0); g.lineTo(X(i) + step * 0.15, Y(i) + step * 0.36); g.closePath(); g.fill();
+      // whose den: a rim in the side's colour under the arch
+      g.fillStyle = col.rim[p]; g.fillRect(X(i) - step * 0.36, Y(i) + step * 0.36, step * 0.72, Math.max(2, step * 0.07));
+    }
+    var F = v.fx, rad = step * 0.4;
+    // the animal just taken fades where it stood
+    if (F && F.h.cap && F.gone < 1) animal(g, X(F.h.to), Y(F.h.to), rad * (1 - 0.4 * F.gone), F.h.cap, col, (1 - F.gone) * (F.move < 1 ? 1 : 1));
+    for (i = 0; i < CELLS; i++) {
+      if (v.targets && v.targets.indexOf(i) >= 0) {
+        if (v.board[i]) {
+          g.strokeStyle = col.mark; g.lineWidth = Math.max(2, step * 0.07);
+          g.beginPath(); g.arc(X(i), Y(i), step * 0.47, 0, Math.PI * 2); g.stroke();
+        } else {
+          g.fillStyle = C.alpha(col.mark, 0.85);
+          g.beginPath(); g.arc(X(i), Y(i), step * 0.14, 0, Math.PI * 2); g.fill();
+        }
+      }
+    }
+    for (i = 0; i < CELLS; i++) {
+      if (!v.board[i]) continue;
+      var x = X(i), y = Y(i);
+      if (F && F.move < 1 && F.h.to === i) {
+        var q = 1 - Math.pow(1 - F.move, 3);
+        x = X(F.h.from) + (x - X(F.h.from)) * q; y = Y(F.h.from) + (y - Y(F.h.from)) * q;
+      }
+      animal(g, x, y, rad, v.board[i], col);
+    }
+    if (v.cursor >= 0) {
+      g.strokeStyle = col.text; g.lineWidth = Math.max(2, step * 0.07);
+      g.setLineDash([step * 0.16, step * 0.1]);
+      g.strokeRect((v.cursor % W) * step + 2, ((v.cursor / W) | 0) * step + 2, step - 4, step - 4);
+      g.setLineDash([]);
+    }
+  }
+  function draw() {
+    if (!S) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var size = boardBox.clientWidth || 280;
+    var pw = Math.round(size * dpr), ph = Math.round(size * H / W * dpr);
+    // both sides: a new canvas is 300×150 (#359)
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, size, size * H / W);
+    drawBoard(g, size, {
+      col: colors(), board: S.board, sel: sel, targets: sel >= 0 ? E.targets(S.board, sel) : null,
+      last: lastMove(), cursor: kbOn && !S.done ? cur : -1, fx: fxView()
+    });
+  }
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(boardBox);
+  else window.addEventListener('resize', function () { draw(); });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(function () { render(); }, 60); });
+  }
+  // the board is the game's own colours, so the result card keeps them too
+  function cardPaint() {
+    var board = S.board.slice(), col = colors();
+    return function (g, Wd, Hd) {
+      var w = Math.min(Wd, Hd * W / H);
+      g.translate((Wd - w) / 2, (Hd - w * H / W) / 2);
+      drawBoard(g, w, { col: col, board: board, sel: -1, targets: null, last: null, cursor: -1, fx: null });
+    };
+  }
+
+  /* -------------------------------------------------- players and status */
+
+  function pname(p) {
+    // with two people on the phone "You" would point at nobody (#1328)
+    if (p === 1) return C.state.profile.name || (S.mode === '2p' ? C.t('playerN', { n: C.num(1) }) : C.t('you'));
+    if (S.mode === 'ai') return C.t('bot') + ' · ' + C.t(S.level);
+    return C.players.name(2) || C.t('playerN', { n: C.num(2) });
+  }
+  function playerCard(box, p) {
+    var col = colors(), n = E.countOf(S.board, p);
+    box.innerHTML = '';
+    // classList, not className: the rival's row also carries the layout's ch-above (#359)
+    box.classList.toggle('jc-player--on', S.turn === p && !S.done);
+    box.classList.toggle('jc-thinking', p === 2 && S.mode === 'ai' && S.turn === 2 && !S.done);
+    box.appendChild(el('div', { class: 'jc-player__dot', style: { background: col.disc[p], 'border-color': col.rim[p] } }));
+    box.appendChild(el('div', { class: 'jc-player__name', text: pname(p) }));
+    box.appendChild(el('div', { class: 'jc-player__what', text: C.t('piecesL') }));
+    box.appendChild(el('div', { class: 'jc-count', text: C.num(n) }));
+  }
+  function whyText(w) {
+    return C.t(w === 'blocked' ? 'whyBlocked' : w === 'quiet' ? 'whyQuiet' : w === 'repeat' ? 'whyRepeat' : w === 'all' ? 'whyAll' : 'whyDen');
+  }
+  function setStatus() {
+    var line;
+    if (S.done && S.result) {
+      line = (S.result.winner ? C.t('playerWon', { n: pname(S.result.winner) }) : C.t('draw')) + ' · ' + whyText(S.result.why);
+    } else if (S.mode === 'ai' && S.turn === 2) line = C.t('thinking');
+    else line = (S.mode === 'ai' ? C.t('yourMove') : C.t('turnOf', { n: pname(S.turn) })) + ' · ' + C.t(sel >= 0 ? 'toHint' : 'pickHint');
+    statusEl.innerHTML = '';
+    statusEl.appendChild(el('span', { text: line }));
+  }
+  function drawPlayers() {
+    playerCard(rivalCard, 2);
+    playerCard(youCard, 1);
+    setStatus();
+  }
+  function renderTop() {
+    topRow.innerHTML = '';
+    if (S.daily) {
+      topRow.appendChild(el('span', { class: 'ch-badge ch-badge--accent' },
+        [C.icon('calendar', 14), el('span', { text: C.t('dailyT') + ' — ' + C.num(S.daily) })]));
+      topRow.appendChild(el('span', { class: 'ch-badge', text: C.t('vsMedium') }));
+      return;
+    }
+    topRow.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: settings,
+      text: S.mode === 'ai' ? C.t('vsBot') + ' · ' + C.t(S.level) : C.t('two') }));
+    var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+    gear.addEventListener('click', settings);
+    topRow.appendChild(gear);
+  }
+  function render() {
+    renderTop();
+    if (S.mode === '2p') { rivalCard.classList.add('ch-tap'); rivalCard.onclick = renameP2; }
+    else { rivalCard.classList.remove('ch-tap'); rivalCard.onclick = null; }
+    drawPlayers();
+    draw();
+  }
+  // #1299: one name for player 2 in every game, kept by the core
+  function renameP2() {
+    C.ui.renamePlayer(2, { placeholder: C.t('playerN', { n: C.num(2) }), onDone: drawPlayers });
+  }
+  function settings() {
+    var o = S && !S.daily ? { mode: S.mode, level: S.level } : { mode: prefs.mode, level: prefs.level };
+    var body = el('div', { class: 'ch-col', style: { gap: 'var(--s-3)', 'align-items': 'center' } });
+    function rows() {
+      body.innerHTML = '';
+      body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('modeT') }));
+      body.appendChild(C.ui.segmented([{ value: 'ai', label: C.t('vsBot') }, { value: '2p', label: C.t('two') }], o.mode, function (v) { o.mode = v; rows(); }));
+      if (o.mode === 'ai') {
+        body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('levelT') }));
+        body.appendChild(C.ui.segmented(E.LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), o.level, function (v) { o.level = v; }));
+      }
+      if (S && !S.done && S.history.length) body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('resetWarn') }));
+    }
+    rows();
+    C.ui.modal({
+      title: C.t('settingsT'), closeButton: true, body: [body],
+      actions: [{ label: C.t('cancel') }, { label: C.t('begin'), kind: 'primary', onClick: function () { newGame(o.mode, o.level); } }]
+    });
+  }
+
+  /* -------------------------------------------------------------- moves */
+
+  function bad() { C.feedback('bad'); }
+  function pick(q) {
+    if (busy() || q < 0 || q >= CELLS) return;
+    if (S.board[q] && E.own(S.board[q]) === S.turn) {
+      sel = sel === q ? -1 : q;
+      C.feedback('tap');
+      draw(); setStatus();
+      return;
+    }
+    if (sel >= 0 && E.isLegal(S, { from: sel, to: q })) { play({ from: sel, to: q }, true); return; }
+    bad();
+  }
+  function play(m, byHuman) {
+    var res = E.apply(S, m);
+    if (!res) { bad(); return; }
+    sel = -1;
+    note(lastMove());
+    fxStart(lastMove());
+    if (res.cap) { C.audio.sfx('pop'); C.haptic(byHuman ? 'success' : 'error'); }
+    else { C.audio.sfx('place'); if (byHuman) C.haptic('tap'); }
+    draw();
+    drawPlayers();
+    if (res.result) { finish(); return; }
+    save();
+    maybeAi();
+  }
+  function maybeAi() {
+    stopAi();
+    if (!S || S.done || S.mode !== 'ai' || S.turn !== 2) return;
+    drawPlayers();
+    aiTimer = setTimeout(function () {
+      aiTimer = null;
+      if (!S || S.done || S.turn !== 2) return;
+      // the daily opponent draws from the date and the move number, the same for everyone
+      var rnd = S.daily ? C.daily('junglechess', S.daily + '|' + S.history.length).rng : Math.random;
+      var m = E.aiMove(S, S.level, rnd);
+      if (m) play(m, false);
+    }, 420);
+  }
+  function stopAi() { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } }
+  function undo() {
+    if (!S || S.done) return;
+    if (!S.history.length) { bad(); return; }
+    stopAi();
+    E.takeBack(S);
+    sel = -1; fx = null;
+    C.feedback('tap');
+    draw();
+    drawPlayers();
+    save();
+    maybeAi();
+  }
+  function askNew() {
+    function go() {
+      if (S.daily) newGame('ai', 'medium', S.daily);
+      else newGame(S.mode, S.level);
+    }
+    if (!S || S.done || !S.history.length) { go(); return; }
+    C.ui.confirm({ title: C.t('newMatch'), body: C.t('resetWarn'), onOk: go });
+  }
+
+  /* ------------------------------------------------------------- result */
+
+  function finish() {
+    S.done = true;
+    stopAi();
+    sel = -1;
+    draw();
+    drawPlayers();
+    var r = S.result, vsBot = S.mode === 'ai';
+    var won = r.winner === 1, tie = r.winner === 0;
+    var l1 = E.countOf(S.board, 1), l2 = E.countOf(S.board, 2);
+    // with two people there is no opponent level to set the reward by
+    var base = vsBot ? ({ easy: 5, medium: 10, hard: 18 }[S.level] || 10) : 8;
+    var k = won ? 1 : (tie ? 0.6 : 0.35);
+    var coins = Math.max(2, Math.round(base * k)) + (S.daily ? 8 : 0);
+    var points = Math.max(3, Math.round(won ? base * 4 : base * 1.2 * (tie ? 1.5 : 1))) + (S.daily ? 25 : 0);
+    if (vsBot && won) {
+      C.achievements.unlock('jc-win');
+      if (S.level === 'hard') C.achievements.unlock('jc-hard');
+    }
+    if (S.daily) {
+      var first = C.stats.daily('junglechess', S.daily, { label: C.num(l1) + ' - ' + C.num(l2), win: won, diff: l1 - l2 });
+      if (!first) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
+    }
+    ctx.clearSave();
+    var title = tie ? C.t('draw') : (vsBot ? C.t(won ? 'won' : 'lost') : C.t('playerWon', { n: pname(r.winner) }));
+    var daily = S.daily, mode = S.mode, level = S.level;
+    var data = {
+      won: vsBot ? won : null,
+      title: title,
+      note: whyText(r.why),
+      timeMs: C.now() - S.startedAt, coins: coins, points: points,
+      lines: [
+        { label: pname(1), value: C.num(l1) },
+        { label: pname(2), value: C.num(l2) },
+        { label: C.t('movesL'), value: C.num(Math.ceil(S.history.length / 2)) }
+      ],
+      shareText: C.shareHead(daily) + '\n' + title + ' · ' + C.num(l1) + ' - ' + C.num(l2),
+      paint: cardPaint(),
+      onAgain: daily ? null : function () { newGame(mode, level); }
+    };
+    // long enough to see the last move before the card covers it
+    setTimeout(function () { ctx.finish(data); }, C.ui.reduceMotion() ? 150 : 700);
+  }
+  // the two feats worth an award, against the computer only
+  function note(h) {
+    if (S.mode !== 'ai' || h.t !== 1 || !h.cap) return;
+    if (E.rk(h.v) === 1 && E.rk(h.cap) === 8) C.achievements.unlock('jc-rat');
+    if (h.jump) C.achievements.unlock('jc-leap');
+  }
+
+  /* -------------------------------------------------------------- saves */
+
+  ctx.autosave(function () {
+    if (!S || S.done || !S.history.length) return { inProgress: false };
+    // only the moves: the position is replayed from them, so a damaged save cannot put
+    // animals where the rules never could
+    return {
+      s: {
+        mode: S.mode, level: S.level, daily: S.daily, elapsed: C.now() - S.startedAt,
+        moves: S.history.map(function (h) { return [h.from, h.to]; })
+      }
+    };
+  });
+  function save() { ctx.save(); }
+  function restore(v) {
+    if (!v || !Array.isArray(v.moves) || !v.moves.length || E.LEVELS.indexOf(v.level) < 0) return false;
+    if (v.mode !== 'ai' && v.mode !== '2p') return false;
+    var T = v.daily ? E.dailyStart(C.daily('junglechess', v.daily).rng) : E.newState(v.mode, v.level);
+    T.mode = v.mode; T.level = v.level;
+    for (var i = 0; i < v.moves.length; i++) {
+      var m = v.moves[i];
+      if (!Array.isArray(m) || !E.apply(T, { from: m[0], to: m[1] })) return false;
+    }
+    if (T.result) return false;
+    S = T;
+    S.daily = v.daily || null; S.done = false; S.lost = false;
+    S.startedAt = C.now() - (v.elapsed || 0);
+    return true;
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  canvas.addEventListener('click', function (e) {
+    var r = canvas.getBoundingClientRect();
+    var c = Math.floor((e.clientX - r.left) / r.width * W), y = Math.floor((e.clientY - r.top) / r.height * H);
+    if (c < 0 || c >= W || y < 0 || y >= H) return;
+    kbOn = false;
+    cur = y * W + c;
+    pick(cur);
+    draw();
+  });
+  window.addEventListener('keydown', function (e) {
+    if (!S || S.done) return;
+    if (document.querySelector('.ch-scrim')) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.key === 'Escape') {
+      if (sel >= 0) { sel = -1; draw(); setStatus(); e.preventDefault(); }
+      return;
+    }
+    // the board is never mirrored, so the arrows stay as they point in every language (#338)
+    var d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+    if (d) {
+      e.preventDefault();
+      if (kbOn) cur = Math.max(0, Math.min(H - 1, ((cur / W) | 0) + d[0])) * W + Math.max(0, Math.min(W - 1, (cur % W) + d[1]));
+      kbOn = true;
+      draw(); return;
+    }
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      if (!kbOn) { kbOn = true; draw(); return; }
+      pick(cur); draw();
+    }
+  });
+  C.onPause(function () { stopAi(); });
+  C.onResume(function () { if (S && !S.done) maybeAi(); });
+
+  /* --------------------------------------------------------------- help */
+
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('rules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('kCursor')), kb('Space / Enter', C.t('kGo')), kb('Esc', C.t('kCancel')), kb('U / Ctrl+Z', C.t('undoMove'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // A few squares of the board. A cell is 'terrain,side,rank,mark': terrain W (water), T (trap)
+  // or D (den); side 1 or 2 with its rank; mark * (the animal that moves), . (where it may go)
+  // or x (the one taken).
+  function art(rows) {
+    var cols = rows[0].length, w = cols * 30 + 20, s = '<svg class="jc-tut" viewBox="0 0 ' + w + ' ' + (rows.length * 30 + 20) + '" width="100%">';
+    for (var r = 0; r < rows.length; r++) {
+      for (var c = 0; c < cols; c++) {
+        var p = rows[r][c].split(','), x = 10 + c * 30, y = 10 + r * 30, cx = x + 15, cy = y + 15;
+        s += '<rect x="' + x + '" y="' + y + '" width="30" height="30" fill="' + (p[0] === 'W' ? 'var(--jc-water)' : 'var(--jc-land)') + '" stroke="var(--jc-line)"/>';
+        if (p[0] === 'T') s += '<path d="M' + (x + 7) + ' ' + (y + 7) + 'l16 16M' + (x + 23) + ' ' + (y + 7) + 'l-16 16" stroke="var(--jc-trap)" stroke-width="2.5" fill="none"/>';
+        if (p[0] === 'D') s += '<path d="M' + (x + 5) + ' ' + (y + 26) + 'v-11a10 10 0 0 1 20 0v11z" fill="var(--jc-den)"/><path d="M' + (x + 11) + ' ' + (y + 26) + 'v-6a4 4 0 0 1 8 0v6z" fill="var(--jc-land)"/>';
+        if (p[3] === '.') s += '<circle cx="' + cx + '" cy="' + cy + '" r="4" fill="var(--jc-mark)"/>';
+        if (p[1]) {
+          var who = +p[1];
+          s += '<circle cx="' + cx + '" cy="' + cy + '" r="12" fill="var(--jc-p' + who + ')" stroke="var(--jc-p' + who + '-rim)" stroke-width="2"/>';
+          s += glyphSvg(+p[2], cx, cy - 0.6, 8, 'var(--jc-p' + who + '-ink)', 'var(--jc-p' + who + ')');
+        }
+        if (p[3] === '*' || p[3] === 'x') s += '<circle cx="' + cx + '" cy="' + cy + '" r="14" fill="none" stroke="' + (p[3] === 'x' ? 'var(--c-bad)' : 'var(--jc-mark)') + '" stroke-width="3"/>';
+      }
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tutTitle1'), text: C.t('tutText1'), art: art([['', '', ',,,.', '', ''], ['', ',,,.', ',1,4,*', ',,,.', ''], ['', '', ',,,.', '', '']]) },
+    { title: C.t('tutTitle2'), text: C.t('tutText2'), art: art([['', '', '', '', ''], ['', ',1,8,*', ',2,2,x', '', ''], ['', '', '', '', '']]) },
+    { title: C.t('tutTitle3'), text: C.t('tutText3'), art: art([['', ',1,1,*', ',2,8,x', '', ''], ['', '', '', '', ''], ['', ',1,8,', ',2,1,', '', '']]) },
+    { title: C.t('tutTitle4'), text: C.t('tutText4'), art: art([['', 'W', 'W', 'W', ''], [',1,7,*', 'W', 'W', 'W', ',,,.'], ['', 'W', 'W', 'W', '']]) },
+    { title: C.t('tutTitle5'), text: C.t('tutText5'), art: art([['T', 'D', 'T'], ['', 'T,1,8,x', ''], ['', ',2,2,*', '']]) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (saved && saved.s && (saved.s.daily || null) === (dailyDate || null) && restore(saved.s)) {
+    render();
+    maybeAi();
+  } else {
+    if (dailyDate) newGame('ai', 'medium', dailyDate);
+    else newGame(prefs.mode, prefs.level);
+  }
+  if (dailyDate && C.stats.dailyDone('junglechess', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).junglechess;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
