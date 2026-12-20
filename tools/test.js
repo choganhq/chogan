@@ -2936,7 +2936,7 @@ function testFiles() {
     ok(/dir="rtl"/.test(html), g.id + ': صفحه راست‌چین است');
     ok(html.indexOf('../../lib/chogan.css') > 0, g.id + ': از سیستم طراحی مشترک استفاده می‌کند');
     ok(html.indexOf('../../lib/chogan.js') > 0, g.id + ': به هسته وصل است');
-    ok(!/https?:\/\/(?!www\.w3\.org)/.test(html.replace(/github\.com\/choganhq/g, '')), g.id + ': هیچ منبع بیرونی بار نمی‌کند');
+    ok(!/https?:\/\/(?!www\.w3\.org)/.test(html.replace(/github\.com\/choganhq/g, '').replace(/<link rel="canonical" href="https:\/\/playchogan\.com\/en\/games\/[a-z0-9-]+\/">/, '')), g.id + ': هیچ منبع بیرونی بار نمی‌کند'); // #1790: a canonical link loads nothing
   }
   // Every game sits in one of the menu's categories, or it would only show under All (#283)
   const menu = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');

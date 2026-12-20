@@ -169,6 +169,13 @@ module.exports = function (T) {
     // the web app names the landing page as its canonical home (one tag, in index.html only)
     const app = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');
     ok((app.match(/<link rel="canonical" href="https:\/\/playchogan\.com\/">/g) || []).length === 1, 'www/index.html has one canonical pointing at playchogan.com');
+    // a game's own page in the web app names its playchogan.com page, so a search engine that finds
+    // choganhq.github.io/chogan/games/<id>/ credits the landing page instead of a duplicate
+    const badCanon = games.filter((g) => {
+      const t = fs.readFileSync(path.join(ROOT, 'www/games', g.id, 'index.html'), 'utf8');
+      return (t.match(/<link rel="canonical"[^>]*>/g) || []).join('') !== '<link rel="canonical" href="https://playchogan.com/en/games/' + g.id + '/">';
+    }).map((g) => g.id);
+    ok(games.length > 100 && badCanon.length === 0, 'every game page has one canonical pointing at its playchogan.com page' + (badCanon.length ? ' (missing: ' + badCanon.slice(0, 5).join(', ') + ')' : ''));
   }
   return { testLandingSeo };
 };
