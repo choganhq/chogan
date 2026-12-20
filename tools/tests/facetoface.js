@@ -41,6 +41,20 @@ module.exports = function (T) {
     ok(/C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(html), 'checkers turns the opponent bar only in two-player mode');
     ok(!/faceToFace:\s*'/.test(html), 'checkers carries no copy of the string');
   }
+  // Reversi, Go and Gomoku: each turns player 2's bar only in two-player mode and keeps the gear in its options
+  function testFaceToFaceBoardGames() {
+    head('Face to face: Reversi, Go and Gomoku adopt it (#1802)');
+    const turn = (g, p) => new RegExp('@container game \\(max-aspect-ratio: 5 / 4\\) \\{ \\.' + p + '-player--on\\.ch-face\\.ch-face \\{ transform: rotate\\(180deg\\) translateY\\(-2px\\)').test(read('www/games/' + g + '/index.html'));
+    [['reversi', 'rv'], ['go', 'go'], ['gomoku', 'gk']].forEach(([g, p]) => {
+      const html = read('www/games/' + g + '/index.html');
+      ok(/if \(p === 2\) C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(html), g + ' turns the second bar only in two-player mode');
+      ok(turn(g, p), g + ' keeps the half turn on the lifted turn marker');
+      ok(!/faceToFace:\s*'/.test(html), g + ' carries no copy of the string');
+    });
+    ok(/top\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(read('www/games/reversi/index.html')) && /S\.mode !== 'net'\) top\.appendChild\(C\.faceToFace\.gear/.test(read('www/games/reversi/index.html')), 'reversi puts the gear in its options row, not in two-phone play');
+    ok(/top\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(read('www/games/gomoku/index.html')), 'gomoku puts the gear in its options row');
+    ok(/C\.faceToFace\.row\(ctx\.store, drawPlayers\)/.test(read('www/games/go/index.html')), 'go adds the switch to the settings window its gear opens');
+  }
   function testFaceToFaceBatchB() {
     head('Face to face: Shogi, Mancala and Hex adopt it (#1802)');
     const sg = read('www/games/shogi/index.html'), mc = read('www/games/mancala/index.html'), hx = read('www/games/hex/index.html');
@@ -63,5 +77,5 @@ module.exports = function (T) {
     ok(/\.fr-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(fr), 'fourrow: the lifted turn marker keeps the half turn');
     ok(!/faceToFace:\s*'/.test(bg + mr + fr), 'the three games carry no copy of the string');
   }
-  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB };
+  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames };
 };
