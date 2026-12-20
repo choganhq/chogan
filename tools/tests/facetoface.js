@@ -41,5 +41,17 @@ module.exports = function (T) {
     ok(/C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(html), 'checkers turns the opponent bar only in two-player mode');
     ok(!/faceToFace:\s*'/.test(html), 'checkers carries no copy of the string');
   }
-  return { testFaceToFaceCore, testFaceToFaceCheckers };
+  function testFaceToFaceBatchB() {
+    head('Face to face: Shogi, Mancala and Hex adopt it (#1802)');
+    const sg = read('www/games/shogi/index.html'), mc = read('www/games/mancala/index.html'), hx = read('www/games/hex/index.html');
+    ok(/C\.faceToFace\.apply\(standG, ctx\.store, S\.mode === 'two'\)/.test(sg), 'shogi turns the top hand label only in two-player mode');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(sg), 'shogi keeps the switch in its options dialog');
+    ok(/top\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(mc), 'mancala ends its options row with the core gear');
+    ok(/C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(mc), 'mancala turns the rival bar only in two-player mode');
+    ok(/C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two'\)/.test(hx), 'hex turns the second side box only in two-player mode');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(hx), 'hex keeps the switch in its options dialog');
+    ok(/\.hx-side--on\.ch-face\.ch-face\s*\{\s*transform:\s*rotate\(180deg\)\s*translateY/.test(hx), 'hex keeps the half turn when the side is raised');
+    ok(![sg, mc, hx].some((h) => /faceToFace:\s*'/.test(h)), 'no game carries a copy of the string');
+  }
+  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceBatchB };
 };
