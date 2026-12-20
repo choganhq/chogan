@@ -77,6 +77,17 @@ module.exports = function (T) {
     ok(/\.fr-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(fr), 'fourrow: the lifted turn marker keeps the half turn');
     ok(!/faceToFace:\s*'/.test(bg + mr + fr), 'the three games carry no copy of the string');
   }
+  function testFaceToFaceG() {
+    head('Face to face: Ur and Hnefatafl adopt it, Janggi keeps its own (#1802)');
+    const ur = read('www/games/ur/index.html'), hn = read('www/games/hnefatafl/index.html'), jn = read('www/games/janggi/index.html');
+    ok(/if \(k === 1\) C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two'\)/.test(ur), 'ur turns the second side box only in two-player mode');
+    ok(/if \(o\.mode === 'two'\) body\.appendChild\([^\n]*C\.faceToFace\.row\(ctx\.store/.test(ur), 'ur offers the switch in its options dialog for two players only');
+    ok(/\.ur-side--on\.ch-face\.ch-face\s*\{\s*transform:\s*rotate\(180deg\)\s*translateY/.test(ur), 'ur keeps the half turn when the side is raised');
+    ok(/C\.faceToFace\.apply\(rivalCard, ctx\.store, S\.mode === '2p'\)/.test(hn), 'hnefatafl turns the rival card only in two-player mode');
+    ok(/if \(o\.mode === '2p'\) body\.appendChild\([^\n]*C\.faceToFace\.row\(ctx\.store/.test(hn), 'hnefatafl offers the switch in its options dialog for two players only');
+    ok(!/faceToFace:\s*'/.test(ur + hn), 'the two games carry no copy of the string');
+    ok(!/C\.faceToFace/.test(jn) && /jnFace/.test(jn), 'janggi has no bar to turn and keeps its own piece-facing option');
+  }
   function testFaceToFaceF() {
     head('Face to face: Apiary, Hillside and Latrunculi adopt it (#1802)');
     const ap = read('www/games/apiary/index.html'), hs = read('www/games/hillside/index.html'), lt = read('www/games/latrunculi/index.html');
@@ -130,5 +141,5 @@ module.exports = function (T) {
     ok(/if \(o\.mode === '2p'\) body\.appendChild\(el\('div', \{ class: 'ch-list' \}, \[C\.faceToFace\.row\(ctx\.store/.test(tt), 'tictactoe: the switch sits in the existing gear sheet, only for two players');
     ok(!/faceToFace:\s*'/.test(yo + tt + jc), 'the three games carry no copy of the string');
   }
-  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF, testFaceToFaceI };
+  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF, testFaceToFaceI, testFaceToFaceG };
 };
