@@ -63,5 +63,19 @@ module.exports = function (T) {
     ok(/\.fr-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(fr), 'fourrow: the lifted turn marker keeps the half turn');
     ok(!/faceToFace:\s*'/.test(bg + mr + fr), 'the three games carry no copy of the string');
   }
-  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB };
+  function testFaceToFaceE() {
+    head('Face to face: Fourfold, Senet and Push Out adopt it (#1802)');
+    const ff = read('www/games/fourfold/index.html'), sn = read('www/games/senet/index.html'), po = read('www/games/pushout/index.html');
+    ok(/C\.faceToFace\.apply\(chips\[k\], ctx\.store, G\.mode === 'two'\)/.test(ff) && /k === 1\) C\.faceToFace\.apply/.test(ff), 'fourfold: only the second chip turns, only in two-player mode');
+    ok(/C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two'\)/.test(sn) && /k === 1\) C\.faceToFace\.apply/.test(sn), 'senet: only the second side box turns, only in two-player mode');
+    ok(/C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two'\)/.test(po) && /k === 1\) C\.faceToFace\.apply/.test(po), 'pushout: only the second side box turns, only in two-player mode');
+    for (const [n, h] of [['fourfold', ff], ['senet', sn], ['pushout', po]]) {
+      ok(/if \(o\.mode === 'two'\) body\.appendChild\(el\('div', \{ class: 'ch-list' \}, \[C\.faceToFace\.row\(ctx\.store/.test(h), n + ': the switch sits in the existing settings sheet, two-player only');
+    }
+    ok(/\.fo-chip--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(ff), 'fourfold: the lifted turn marker keeps the half turn');
+    ok(/\.sn-side--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(sn), 'senet: the lifted turn marker keeps the half turn');
+    ok(/\.po-side--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(po), 'pushout: the lifted turn marker keeps the half turn');
+    ok(!/faceToFace:\s*'/.test(ff + sn + po), 'the three games carry no copy of the string');
+  }
+  return { testFaceToFaceE, testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB };
 };
