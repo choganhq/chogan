@@ -4,6 +4,7 @@
 import I18N from './i18n-data.js';
 import GAMES from './games-data.js';
 import SHOTS from './shots-data.js';
+import SEO from './seo-i18n.js';
 
 export const ORIGIN = 'https://playchogan.com';
 export const APP = 'https://choganhq.github.io/chogan';
@@ -96,7 +97,7 @@ export function ldJson(l) {
           'https://f-droid.org/packages/io.github.choganhq.chogan/', 'https://t.me/chogan_games'] },
       { '@type': 'Organization', '@id': ORIGIN + '/#org', name: 'Chogan', url: ORIGIN + '/', logo: ORIGIN + '/icon.png',
         email: 'choganhq@gmail.com', sameAs: ['https://github.com/choganhq', 'https://t.me/chogan_games', 'https://x.com/choganhq', 'https://bsky.app/profile/choganhq.bsky.social', 'https://mastodon.social/@choganhq'] },
-      { '@type': 'WebSite', '@id': ORIGIN + '/#site', name: 'Chogan', url: ORIGIN + '/', inLanguage: CODES },
+      { '@type': 'WebSite', '@id': ORIGIN + '/#site', name: 'Chogan', alternateName: 'چوگان', url: ORIGIN + '/', inLanguage: CODES, publisher: { '@id': ORIGIN + '/#org' } },
     ],
   }).replace(/</g, '\\u003c');
 }
@@ -150,7 +151,9 @@ export function shotsBlock(l) {
 }
 
 export function gamesBlock(l) {
-  return Object.keys(GAMES).map((id) => '<a href="' + APP + '/games/' + id + '/">' + esc(GAMES[id][l]) + '</a>').join('\n    ');
+  // the last link leads to the games index (#1790), where every game has its own page
+  return Object.keys(GAMES).map((id) => '<a href="' + APP + '/games/' + id + '/">' + esc(GAMES[id][l]) + '</a>').join('\n    ') +
+    '\n    <a href="/' + l + '/games/">' + esc(SEO[l].indexTitle) + (l === 'fa' || l === 'ar' ? ' ‹' : ' ›') + '</a>';
 }
 
 export function render(src, l, root) {
