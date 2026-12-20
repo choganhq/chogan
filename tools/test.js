@@ -2450,7 +2450,7 @@ function testCodebreaker() {
   const html = fs.readFileSync(path.join(ROOT, 'www/games/mastermind/index.html'), 'utf8');
   ok(/E\.submit\(S, S\.cur\)/.test(html), 'صفحه حدس را با submit موتور ثبت می‌کند');
   ok(/C\.daily\('mastermind', daily\)\.rng/.test(html) && /newGame\('normal', dailyDate\)/.test(html), 'روزانه سطح معمولی و بذر هسته را می‌گیرد');
-  ok(!/mastermind/i.test(html.replace(/'mastermind'|\.mastermind\b/g, '')), 'نام تجاری Mastermind در صفحه نیامده');
+  ok(!/mastermind/i.test(html.replace(/'mastermind'|\.mastermind\b/g, '').replace(/<link rel="canonical"[^>]*>/, '')), 'نام تجاری Mastermind در صفحه نیامده'); // #1790: the canonical carries the game's id
 }
 
 /* ----------------------------------------------------------- آجرشکن */
