@@ -51,5 +51,15 @@ module.exports = function (T) {
     ok(/\.fr-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(fr), 'fourrow: the lifted turn marker keeps the half turn');
     ok(!/faceToFace:\s*'/.test(bg + mr + fr), 'the three games carry no copy of the string');
   }
-  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree };
+  function testFaceToFaceD() {
+    head('Face to face: Corridor, Dicelands and Corners adopt it (#1802)');
+    const cr = read('www/games/corridor/index.html'), dl = read('www/games/dicelands/index.html'), cn = read('www/games/corners/index.html');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(cr) && /C\.faceToFace\.apply\(b, ctx\.store, G\.mode === 'people' && !G\.daily\)/.test(cr), 'corridor: the row sits in the existing gear sheet, second bar turned only in two-player mode');
+    ok(/\.cr-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(cr), 'corridor: the lifted turn marker keeps the half turn');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(dl) && /C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two' && !G\.daily\)/.test(dl), 'dicelands: the row sits in the existing gear sheet, second bar turned only in two-player mode');
+    ok(/C\.faceToFace\.row\(ctx\.store/.test(cn) && /C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'two' && !G\.daily\)/.test(cn), 'corners: the row sits in the existing gear sheet, second bar turned only in two-player mode');
+    ok(/\.cn-side--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(cn), 'corners: the lifted turn marker keeps the half turn');
+    ok(!/faceToFace:\s*'/.test(cr + dl + cn), 'the three games carry no copy of the string');
+  }
+  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceD };
 };
