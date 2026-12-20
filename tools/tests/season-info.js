@@ -29,7 +29,8 @@ module.exports = function (T) {
     ok(!bad.length, 'every occasion has a text, a string and a wikipedia.org URL in every language' + (bad.length ? ': ' + bad.slice(0, 8).join(', ') : ''));
     const src = code;
     ok(/target = '_blank'; a\.rel = 'noopener'/.test(src), 'the link opens outside the app, as the other external links do');
-    ok(/key === 'Escape'/.test(src) && /aria-expanded/.test(src), 'Escape closes the note and the button reports its state');
+    ok(/C\.ui\.modal\(/.test(src) && !/insertBefore\(card/.test(src), 'the note opens in the core modal window (Escape, scrim, focus), not in a card that pushes the games down');
+    ok(/head\.appendChild\(btn\)/.test(src) && !/\(p \|\| box\)\.appendChild\(btn\)/.test(src), 'the i button sits in the header row, not inside the slogan where it wrapped on phones');
     ok(/addInfo\(head, ids\)/.test(src), 'the note is added only by decorate(), so only while a look is on');
     ok(!/focus-visible/.test(src), 'no :focus-visible, which WebView 79 lacks');
   }
