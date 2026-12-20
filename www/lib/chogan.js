@@ -4637,8 +4637,10 @@
   // A Back the game did not keep, with no kept Back just before it, goes to the bar's own Back
   // button first. One that is not on screen (a shortcut's game has none) leaves as before, so
   // two presses always leave.
+  // #1779: only the Android app can be on a TV. On the web and on a desktop keyboard the bar's
+  // detour made every exit cost two presses, and the reporter took it for a bug.
   function backToBar() {
-    if (!gameBack || menuLive() || document.querySelector('.ch-scrim')) return false;
+    if (!global.Capacitor || !gameBack || menuLive() || document.querySelector('.ch-scrim')) return false;
     if (ui.gameControls(kbRoots()).indexOf(gameBack) < 0) return false;
     return menuEnter(gameBack);
   }
