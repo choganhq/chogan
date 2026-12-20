@@ -87,5 +87,16 @@ module.exports = function (T) {
     ok(/\.cn-side--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(cn), 'corners: the lifted turn marker keeps the half turn');
     ok(!/faceToFace:\s*'/.test(cr + dl + cn), 'the three games carry no copy of the string');
   }
-  return { testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD };
+  function testFaceToFaceI() {
+    head('Face to face: Yote, Tic-tac-toe and Jungle Chess adopt it (#1802)');
+    const yo = read('www/games/yote/index.html'), tt = read('www/games/tictactoe/index.html'), jc = read('www/games/junglechess/index.html');
+    [['yote', yo], ['junglechess', jc]].forEach(([g, h]) => {
+      ok(/if \(p === 2\) C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(h), g + ': the second card is turned only in two-player mode');
+      ok(/if \(o\.mode === '2p'\) body\.appendChild\(el\('div', \{ class: 'ch-list' \}, \[C\.faceToFace\.row\(ctx\.store/.test(h), g + ': the switch sits in the existing gear sheet, only for two players');
+    });
+    ok(/if \(p === 2\) C\.faceToFace\.apply\(box, ctx\.store, S\.mode === '2p'\)/.test(tt), 'tictactoe: the second box is turned only in two-player mode');
+    ok(/if \(o\.mode === '2p'\) body\.appendChild\(el\('div', \{ class: 'ch-list' \}, \[C\.faceToFace\.row\(ctx\.store/.test(tt), 'tictactoe: the switch sits in the existing gear sheet, only for two players');
+    ok(!/faceToFace:\s*'/.test(yo + tt + jc), 'the three games carry no copy of the string');
+  }
+  return { testFaceToFaceI, testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD };
 };
