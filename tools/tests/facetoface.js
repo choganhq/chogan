@@ -186,5 +186,16 @@ module.exports = function (T) {
     // ur: the piece is a diamond with a smaller diamond inside, equal after a half turn
     ok(/var DIAMOND = '<path class="f" d="M20 4l16 16-16 16L4 20z"[^']*<path class="i" d="M20 13l7 7-7 7-7-7z"/.test(ur), 'ur pieces are half-turn symmetric, so nothing there needs turning');
   }
-  return { testFaceToFaceL, testFaceToFaceK, testFaceToFaceJ, testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF, testFaceToFaceI, testFaceToFaceG };
+  function testFaceToFaceM() {
+    head('Face to face: second player\'s animals turn in Junglechess; Hnefatafl and Latrunculi pieces are symmetric (#1832)');
+    const jc = read('www/games/junglechess/index.html'), hn = read('www/games/hnefatafl/index.html'), lt = read('www/games/latrunculi/index.html');
+    ok(/if \(flip && who === 2\) \{ g\.save\(\); g\.translate\(x, y\); g\.rotate\(Math\.PI\); g\.translate\(-x, -y\); \} else flip = false;/.test(jc) && /if \(flip\) g\.restore\(\);/.test(jc), 'junglechess turns player 2\'s whole animal about its own centre and restores the canvas');
+    ok(/face: S\.mode === '2p' && C\.faceToFace\.get\(ctx\.store\)/.test(jc), 'junglechess turns animals on the live board in two-player play only');
+    ok(!/face:[^}]*cursor: -1, fx: null/.test(jc), 'junglechess leaves the result card upright');
+    ok(/function \(\) \{ if \(S\) \{ drawPlayers\(\); draw\(\); \} \}/.test(jc), 'junglechess redraws the board when the switch changes');
+    // hnefatafl: king = concentric rings; latrunculi: plain discs with a centred ring; equal after a half turn
+    ok(/g\.arc\(x, y, r \* 0\.55, 0, Math\.PI \* 2\)[\s\S]{0,160}g\.arc\(x, y, r \* 0\.78, 0, Math\.PI \* 2\)/.test(hn) && !/rotate/.test(hn), 'hnefatafl pieces are concentric circles, so nothing there needs turning');
+    ok(/if \(who === 2\) \{[^}]*g\.arc\(x, y, r \* 0\.5, 0, Math\.PI \* 2\)/.test(lt) && !/rotate/.test(lt), 'latrunculi stones are concentric circles, so nothing there needs turning');
+  }
+  return { testFaceToFaceM, testFaceToFaceL, testFaceToFaceK, testFaceToFaceJ, testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF, testFaceToFaceI, testFaceToFaceG };
 };
