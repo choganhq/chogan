@@ -1332,8 +1332,9 @@
   Chogan.duration = function (ms) {
     var mins = Math.round(ms / 60000);
     if (mins < 60) return Chogan.num(mins) + ' ' + Chogan.t('minutes');
-    var h = Math.floor(mins / 60);
-    return Chogan.num(h) + ' ' + Chogan.t('hours');
+    var h = Math.floor(mins / 60), m = mins % 60;
+    // Whole hours alone hid the minutes of a 1 h 59 min total (#1835); a round hour stays short.
+    return Chogan.num(h) + ' ' + Chogan.t('hours') + (m ? ' ' + Chogan.num(m) + ' ' + Chogan.t('minutes') : '');
   };
 
   // "3 hours ago" beside the version in the Profile (#659). `when` is an ISO time
