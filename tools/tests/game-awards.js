@@ -13,6 +13,7 @@ module.exports = function (T) {
     ok(/data-awards/.test(mount) && /Chogan\.icon\('trophy', 22\)/.test(mount) && /Chogan\.t\('achievements'\)/.test(mount), 'a trophy button labelled with the core string, no new text');
     ok(/asReading\(function \(\) \{[^]*?Chogan\.achievements\.ready\(/.test(mount), 'the window pauses the game like help and waits for the award texts');
     ok(mount.indexOf('data-awards') < mount.indexOf('bar.appendChild(fsBtn)'), 'the fullscreen button stays last in the bar');
+    ok(/@media \(max-width: 339px\)\s*\{\s*\.ch-gamebar \[data-awards\]\s*\{\s*display:\s*none/.test(css), 'the button steps aside on a 320px phone, where bars overflowed with it');
     ok(/\.ch-achs--one\s*\{\s*grid-template-columns:\s*1fr/.test(css), 'the window lists the awards in one column');
   }
   return { testGameAwardsButton };
