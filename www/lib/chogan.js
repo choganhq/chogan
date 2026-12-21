@@ -380,6 +380,7 @@
     keepAwake: true,     // keep the screen on while a game is open (#1137)
     seasonal: true,      // menu decorations for Christmas, Yalda, Nowruz, Chinese New Year and Diwali (#1407), Easter, Tirgan, Mid-Autumn and Halloween (#1416)
     dailyBanner: true,   // the Daily Challenge card at the top of the games menu (#1669)
+    showTimer: true,     // false hides the clock in the game bar of Sudoku, Minesweeper and the like (#1837)
     slimBar: false,      // a thinner bar on top of the games, for small screens (#1671)
     cardBack: 'carpet',  // carpet | termeh, shared by every card game (#181)
     cardSpeed: 'normal', // slow | normal | fast: the pace of every card game (#425)
@@ -6247,6 +6248,9 @@
         var b = el('b', { text: Chogan.num(0) });
         var box = el('div', { class: 'ch-gamebar__stat' }, [b, el('span', { text: label })]);
         stats[key] = { node: b, box: box, label: box.querySelector('span'), value: 0 };
+        // the clock distracts some players from games that need focus (#1837); only the stat
+        // named «time» is a clock, scores and move counters stay
+        if (key === 'time' && Chogan.state.settings.showTimer === false) box.style.display = 'none';
         bar.appendChild(box);
         return box;
       },

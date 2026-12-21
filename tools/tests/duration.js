@@ -18,5 +18,17 @@ module.exports = function (T) {
     ok(d(119) === '1 hours 59 minutes', '1 h 59 min keeps its minutes: ' + d(119));
     ok(d(135) === '2 hours 15 minutes', '2 h 15 min: ' + d(135));
   }
-  return { testDurationMinutes };
+  // #1837: a setting hides the clock of the timed puzzle games.
+  function testShowTimer() {
+    head('Core: the timer can be hidden (#1837)');
+    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
+    const menu = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');
+    ok(/showTimer: true,/.test(core), 'the default shows the timer');
+    ok(/key === 'time' && Chogan\.state\.settings\.showTimer === false\) box\.style\.display = 'none'/.test(core), 'only the stat named time is hidden');
+    ok(/label: C\.t\('showTimer'\), get: function \(\) \{ return s\.showTimer !== false; \}/.test(menu), 'the menu has a switch for it');
+    const n = (menu.match(/^\s*showTimer: '/gm) || []).length;
+    const langs = (core.match(/^\s*\{ code: '[a-z]{2}'/gm) || []).length;
+    ok(langs > 0 && n === langs, 'every language has the label: ' + n + ' of ' + langs);
+  }
+  return { testDurationMinutes, testShowTimer };
 };
