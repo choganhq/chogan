@@ -60,5 +60,12 @@ module.exports = function (T) {
     const n = (menu.match(/^\s*hideGame: '/gm) || []).length;
     ok(n === 14, 'every language has the hide labels: ' + n + ' of 14');
   }
-  return { testDurationMinutes, testShowTimer, testHiddenGames };
+  // #1841: the list a select opens showed system colours on the themed page.
+  function testSelectPopup() {
+    head('Core: select lists use the app colours (#1841)');
+    const css = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.css'), 'utf8');
+    ok(/select option[^{]*\{[^}]*background: var\(--c-surface\)[^}]*color: var\(--c-text\)/.test(css), 'options take the surface and text colours');
+    ok(/option:checked[^{]*\{[^}]*background:/.test(css), 'the selected option has its own background');
+  }
+  return { testDurationMinutes, testShowTimer, testHiddenGames, testSelectPopup };
 };
