@@ -167,5 +167,24 @@ module.exports = function (T) {
     // shogi: gote's tile and glyph are already drawn a half turn, so there is nothing more to turn
     ok(/\(gote \? ' transform="rotate\(180 50 50\)"' : ''\)/.test(sg), 'shogi already draws every gote piece (tile and glyph) a half turn');
   }
-  return { testFaceToFaceK, testFaceToFaceJ, testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF, testFaceToFaceI, testFaceToFaceG };
+  // #1825: Senet cones, Hillside glyphs and Football stars of the second player turn too; Ur's diamonds look the same either way up
+  function testFaceToFaceL() {
+    head('Face to face: second player\'s pieces turn in Senet, Hillside and Disc Kicker (#1825)');
+    const sn = read('www/games/senet/index.html'), hs = read('www/games/hillside/index.html'), fb = read('www/games/football/index.html'), ur = read('www/games/ur/index.html');
+    ok(/function faceCones\(\) \{ return !!G && G\.mode === 'two' && C\.faceToFace\.get\(ctx\.store\); \}/.test(sn), 'senet turns the cones only in two-player play with the option on');
+    ok(/faceCones\(\) \? '<g transform="rotate\(180 20 20\)">' \+ CONE \+ '<\/g>' : CONE/.test(sn) && /side === 0 \? SPOOL :/.test(sn), 'senet turns the dark cone about its own centre and never the spool');
+    ok(/C\.faceToFace\.row\(ctx\.store, function \(\) \{ if \(G\) \{ shown = shown\.map[\s\S]{0,160}render\(\);/.test(sn), 'senet rebuilds the pieces when the switch changes');
+    ok(/if \(flip\) g\.rotate\(Math\.PI\);/.test(hs) && /glyph\(g, E\.typeOf\(code\), x, y, r \* 0\.78, col\.pe\[side\], flip && side === 1\)/.test(hs), 'hillside turns the glyph of side 2 only, about the piece centre');
+    ok(/face: G\.mode === 'two' && C\.faceToFace\.get\(ctx\.store\), last: G\.S\.last/.test(hs), 'hillside turns pieces on the live board only, in two-player play');
+    ok(!/face:[^}]*last: null/.test(hs), 'hillside leaves the result card and tutorial pieces upright');
+    ok(/C\.faceToFace\.row\(ctx\.store, function \(\) \{ if \(G\) \{ renderSide\(\); draw\(\); \} \}\)/.test(hs), 'hillside redraws the board when the switch changes');
+    ok(/function faceStars\(\) \{ return !!G && G\.mode === 'people' && C\.faceToFace\.get\(ctx\.store\); \}/.test(fb), 'football turns stars only in two-player play with the option on');
+    ok(/star\(g, b\.x, b\.y, E\.RD \* 0\.5, turn && t === 1 \? up \+ Math\.PI : up\)/.test(fb) && /turn = !flat && faceStars\(\)/.test(fb), 'football turns the second team\'s stars only, not on the flat result card');
+    ok(/G && G\.mode === 'people' \? \[C\.faceToFace\.row\(ctx\.store, function \(\) \{ renderPlayers\(\); draw\(\); \}\)\]/.test(fb), 'football puts the switch in its gear sheet for two players only');
+    ok(/if \(t === 1\) C\.faceToFace\.apply\(row, ctx\.store, G\.mode === 'people'\)/.test(fb), 'football turns the second score box in two-player play');
+    ok(!/faceToFace:\s*'/.test(sn + hs + fb), 'the three games carry no copy of the string');
+    // ur: the piece is a diamond with a smaller diamond inside, equal after a half turn
+    ok(/var DIAMOND = '<path class="f" d="M20 4l16 16-16 16L4 20z"[^']*<path class="i" d="M20 13l7 7-7 7-7-7z"/.test(ur), 'ur pieces are half-turn symmetric, so nothing there needs turning');
+  }
+  return { testFaceToFaceL, testFaceToFaceK, testFaceToFaceJ, testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF, testFaceToFaceI, testFaceToFaceG };
 };
