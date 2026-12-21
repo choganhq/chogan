@@ -6992,6 +6992,28 @@
     return !!e && e.code === 'Key' + letter.toUpperCase();
   };
 
+  // #1822: F toggles fullscreen on the menu and in games (a Chromebook has no F11). Games
+  // that type letters or own the F key stay out, or typing an F would flip the window: the
+  // list is by game folder, and an unlisted game that ever claims F with preventDefault is
+  // left alone too. Same letter test as the other shortcuts (#341, the Persian layout types ب).
+  var F_KEY_OFF = ['chess', 'corners', 'fiveletters', 'flood', 'minesweeper', 'petals', 'tangram',
+    'wordfall', 'hamlet', 'piano', 'crossword', 'morse', 'wordsearch'];
+  Chogan.fullscreenKey = function (e) {
+    if (!e || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return false;
+    if (!Chogan.keyIs(e, 'f')) return false;
+    var m = /\/games\/([^\/]+)\//.exec(global.location ? global.location.pathname : '');
+    if (m && F_KEY_OFF.indexOf(m[1]) >= 0) return false;
+    var t = e.target;
+    if (t && t.nodeType === 1 && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return false;
+    if (document.querySelector('.ch-scrim') || !Chogan.fullscreen.available()) return false;
+    e.preventDefault();
+    var p = Chogan.fullscreen.toggle();
+    if (p && p.catch) p.catch(function () { /* the browser said no */ });
+    return true;
+  };
+  // bubble phase on window: a game's own handler on document runs first and can claim F
+  global.addEventListener('keydown', function (e) { Chogan.fullscreenKey(e); });
+
   // #1715: «?» (also the Persian «؟») and F1 open the game's help once, from here, so no game
   // copies it. The game bar's help button is the one thing every game already has; the key
   // clicks it. A window already open keeps the key (Escape closes it), and typing in a field
