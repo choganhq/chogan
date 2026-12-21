@@ -380,6 +380,7 @@
     keepAwake: true,     // keep the screen on while a game is open (#1137)
     seasonal: true,      // menu decorations for Christmas, Yalda, Nowruz, Chinese New Year and Diwali (#1407), Easter, Tirgan, Mid-Autumn and Halloween (#1416)
     dailyBanner: true,   // the Daily Challenge card at the top of the games menu (#1669)
+    showTimer: true,     // false hides the clock in the game bar of Sudoku, Minesweeper and the like (#1837)
     slimBar: false,      // a thinner bar on top of the games, for small screens (#1671)
     cardBack: 'carpet',  // carpet | termeh, shared by every card game (#181)
     cardSpeed: 'normal', // slow | normal | fast: the pace of every card game (#425)
@@ -1332,8 +1333,9 @@
   Chogan.duration = function (ms) {
     var mins = Math.round(ms / 60000);
     if (mins < 60) return Chogan.num(mins) + ' ' + Chogan.t('minutes');
-    var h = Math.floor(mins / 60);
-    return Chogan.num(h) + ' ' + Chogan.t('hours');
+    var h = Math.floor(mins / 60), m = mins % 60;
+    // Whole hours alone hid the minutes of a 1 h 59 min total (#1835); a round hour stays short.
+    return Chogan.num(h) + ' ' + Chogan.t('hours') + (m ? ' ' + Chogan.num(m) + ' ' + Chogan.t('minutes') : '');
   };
 
   // "3 hours ago" beside the version in the Profile (#659). `when` is an ISO time
@@ -6246,6 +6248,9 @@
         var b = el('b', { text: Chogan.num(0) });
         var box = el('div', { class: 'ch-gamebar__stat' }, [b, el('span', { text: label })]);
         stats[key] = { node: b, box: box, label: box.querySelector('span'), value: 0 };
+        // the clock distracts some players from games that need focus (#1837); only the stat
+        // named «time» is a clock, scores and move counters stay
+        if (key === 'time' && Chogan.state.settings.showTimer === false) box.style.display = 'none';
         bar.appendChild(box);
         return box;
       },
