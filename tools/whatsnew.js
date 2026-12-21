@@ -1,6 +1,10 @@
 'use strict';
 // Rebuilds www/whatsnew.json from the store changelogs of the current version, so the
 // Profile's "What's new" reads the same text offline and needs no build step (#1757).
+// Release step (#1804): www/whatsnew-next.json holds the fixes merged since the last release, one
+// object per item with every LOCALES language. Once the release is cut, set its "items" to [] so the
+// next cycle starts empty; the window shows nothing for an empty list. This tool only reports a
+// non-empty list, because the changelog wording stays hand-written.
 // Run it after bumping www/version.js and writing the changelogs; a test fails until you do.
 const fs = require('fs');
 const path = require('path');
@@ -44,3 +48,8 @@ let gamesJson;
 try { gamesJson = require('child_process').execFileSync('git', ['-C', ROOT, 'show', 'v' + version + ':www/games.json'], { encoding: 'utf8' }); } catch (e) { gamesJson = fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8'); } // no tag yet: the release being cut
 fs.writeFileSync(path.join(ROOT, 'www/whatsnew/ids.json'), JSON.stringify(JSON.parse(gamesJson).games.map((g) => g.id)) + '\n');
 console.log('whatsnew/<lang>.json: ' + codes.length + ' releases, ' + Object.keys(DIRS).length + ' languages');
+
+try {
+  const next = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/whatsnew-next.json'), 'utf8'));
+  if (next.items && next.items.length) console.log('www/whatsnew-next.json still has ' + next.items.length + ' item(s): empty "items" once this release is tagged');
+} catch (e) { console.log('www/whatsnew-next.json is missing or unreadable: ' + e.message); }

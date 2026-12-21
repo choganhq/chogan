@@ -41,6 +41,15 @@ module.exports = function (T) {
     const sw = fs.readFileSync(path.join(ROOT, 'www/sw.js'), 'utf8');
     ok(/const SHELL = \[[\s\S]*?'\.\/whatsnew\.json'/.test(sw), 'the service worker precaches whatsnew.json, so it reads offline');
     ok(/const SHELL = \[[\s\S]*?'\.\/whatsnew\/ids\.json'/.test(sw), 'the service worker precaches whatsnew/ids.json, so the games line shows on a first offline run');
+    // #1804: fixes merged since the release, one hand-kept file with every language per item
+    let nx = null;
+    try { nx = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/whatsnew-next.json'), 'utf8')); } catch (e) { /* reported below */ }
+    ok(nx && Array.isArray(nx.items), 'whatsnew-next.json exists with an items list');
+    const items = (nx && nx.items) || [];
+    ok(items.every((i) => LOCALE_CODES.every((l) => typeof i[l] === 'string' && i[l].trim().length > 5 && i[l].length < 90)) && items.every((i) => Object.keys(i).length === LOCALE_CODES.length), 'every whatsnew-next item has a short text in every language and no stray key');
+    ok(/fetch\('whatsnew-next\.json'\)/.test(menu) && /nextFixes\(\)/.test(menu), 'the window lists the fixes of whatsnew-next.json');
+    ok(/const SHELL = \[[\s\S]*?'\.\/whatsnew-next\.json'/.test(sw), 'the service worker precaches whatsnew-next.json');
+    ok(/whatsnew-next\.json/.test(fs.readFileSync(path.join(ROOT, 'tools/whatsnew.js'), 'utf8')), 'tools/whatsnew.js documents emptying the list at release');
   }
   return { testWhatsNew };
 };
