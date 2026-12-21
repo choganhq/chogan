@@ -39,6 +39,10 @@ module.exports = function (T) {
     ok(E.play(S, 4) === false && S.moves === 0 && S.hist.length === 0, 'a press that changes nothing is not counted');
     const S2 = E.newGame({ board: [BLACK, 2, 3, 0, 0, 0, 0, 0, 0], goal: [1, 1, 1, 1], opt: 1 }, 'easy');
     ok(E.play(S2, 0) && S2.moves === 1 && E.undo(S2) && S2.moves === 0 && eq(S2.board, [BLACK, 2, 3, 0, 0, 0, 0, 0, 0]), 'a move counts once and undo takes it back');
+    const S3 = E.newGame({ board: [BLACK, 2, 3, 0, 0, 0, 0, 0, 0], goal: [1, 1, 1, 1], opt: 1 }, 'easy');
+    E.play(S3, 0); E.play(S3, 1);
+    ok(S3.moves === 2 && E.restart(S3) && S3.moves === 0 && S3.hist.length === 0 && eq(S3.board, S3.start), 'restart sets the move counter back to 0 (#1816)');
+    ok(E.restart(S3) === false && S3.moves === 0, 'restarting a fresh board changes nothing');
   }
 
   function testGenerator() {
