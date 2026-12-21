@@ -64,7 +64,7 @@ module.exports = function (T) {
   function testSelectPopup() {
     head('Core: select lists use the app colours (#1841)');
     const css = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.css'), 'utf8');
-    ok(/\.ch-sort option[^{]*\{[^}]*background: var\(--c-surface\)[^}]*color: var\(--c-text\)/.test(css), 'options take the surface and text colours');
+    ok(/select option[^{]*\{[^}]*background: var\(--c-surface\)[^}]*color: var\(--c-text\)/.test(css), 'options take the surface and text colours');
     ok(/option:checked[^{]*\{[^}]*background:/.test(css), 'the selected option has its own background');
   }
   return { testDurationMinutes, testShowTimer, testHiddenGames, testSelectPopup };
