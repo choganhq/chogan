@@ -32,6 +32,7 @@ module.exports = function (T) {
     ok(seen.size >= (LOCALE_CODES || []).length - 2, 'the translations differ from each other (' + seen.size + ' distinct)');
     ok(/Chogan\.faceToFace\s*=\s*\{/.test(js) && /row:\s*function/.test(js) && /apply:\s*function/.test(js) && /gear:\s*function/.test(js), 'the core exposes Chogan.faceToFace with row, gear and apply');
     ok(/@container game \(max-aspect-ratio: 5 \/ 4\)\s*\{[^}]*\.ch-face\.ch-face\s*\{\s*transform:\s*rotate\(180deg\)/.test(css), 'chogan.css turns .ch-face 180 degrees in a portrait-ish window');
+    ok(/@supports not \(container-type: size\)\s*\{\s*@media \(max-aspect-ratio: 5 \/ 4\)\s*\{[^}]*\.ch-face\.ch-face\s*\{\s*transform:\s*rotate\(180deg\)/.test(css), 'engines without container queries (Android 8 WebView, older WebKit) turn .ch-face through a window media query (#1827)');
   }
 
   function testFaceToFaceCheckers() {
