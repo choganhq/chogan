@@ -7,7 +7,7 @@ module.exports = function (T) {
   function testMenuFlatWithPlayersFilter() {
     head('Menu: a players filter is one flat list (#862)');
     const html = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');
-    ok(/if \(sort !== 'default' \|\| \(people !== 'all' && cat === 'all'\)\) \{\s*\n\s*var sorted = sortGames\(GAMES\.filter\(function \(g\) \{ return \(cat === 'all' \|\| g\.cat === cat\) && peopleFit\(g, people\); \}\), sort\);/.test(html),
+    ok(/if \(sort !== 'default' \|\| \(people !== 'all' && cat === 'all'\)\) \{\s*\n\s*var sorted = sortGames\((?:GAMES|OPEN)\.filter\(function \(g\) \{ return \(cat === 'all' \|\| g\.cat === cat\) && peopleFit\(g, people\); \}\), sort\);/.test(html),
       'the flat list is drawn for a sort or a players filter, and applies both the category and the filter');
   }
   return { testMenuFlatWithPlayersFilter };

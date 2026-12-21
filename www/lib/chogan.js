@@ -385,6 +385,7 @@
     cardBack: 'carpet',  // carpet | termeh, shared by every card game (#181)
     cardSpeed: 'normal', // slow | normal | fast: the pace of every card game (#425)
     pinned: [],          // game ids pinned to the top of the menu, in pin order (#193)
+    hidden: [],          // game ids the player hid from the menu; search still finds them (#1839)
     colors: 'default',   // one of COLOR_THEMES, the app's colour theme (#875)
     pattern: 'dots'      // one of MENU_PATTERNS, the faint pattern behind the menu (#883)
   };
@@ -429,6 +430,7 @@
   function tidyState() {
     if (!isObj(state.settings)) state.settings = Object.assign({}, DEFAULT_SETTINGS);
     if (!Array.isArray(state.settings.pinned)) state.settings.pinned = [];
+    if (!Array.isArray(state.settings.hidden)) state.settings.hidden = [];
     // LOCALES is defined below; an unknown two-letter code already falls back in localeOf
     if (typeof state.settings.lang !== 'string' || !/^[a-z]{2}$/.test(state.settings.lang)) state.settings.lang = DEFAULT_SETTINGS.lang;
     if (typeof state.settings.mascot !== 'string') delete state.settings.mascot;
@@ -3306,9 +3308,26 @@
       var p = Chogan.pins.list().slice(), at = p.indexOf(id);
       if (at >= 0) p.splice(at, 1); else p.push(id);
       state.settings.pinned = p;
+      // pinning a hidden game brings it back, so a pin never points at a game the menu hides (#1839)
+      if (at < 0) state.settings.hidden = Chogan.hidden.list().filter(function (x) { return x !== id; });
       appStore.set('settings', state.settings);
       return at < 0;
     }
+  };
+  // Games the player never plays can be hidden from the menu (#1839). Search still lists them,
+  // so there is always a way back; hiding a pinned game unpins it.
+  Chogan.hidden = {
+    list: function () { var h = state.settings.hidden; return Array.isArray(h) ? h : []; },
+    has: function (id) { return Chogan.hidden.list().indexOf(id) >= 0; },
+    toggle: function (id) {
+      var h = Chogan.hidden.list().slice(), at = h.indexOf(id);
+      if (at >= 0) h.splice(at, 1); else h.push(id);
+      state.settings.hidden = h;
+      if (at < 0) state.settings.pinned = Chogan.pins.list().filter(function (x) { return x !== id; });
+      appStore.set('settings', state.settings);
+      return at < 0;
+    },
+    clear: function () { state.settings.hidden = []; appStore.set('settings', state.settings); }
   };
 
   /* ======================================= player names on one phone (#1299) */
