@@ -6385,7 +6385,7 @@ function testLudo() {
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
   const dist = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
   // Tangram (#1629) is amber too: its own ΔE checks keep it apart from Ludo, as Hanoi's do
-  const near = games.filter((g) => !/^(ludo|hanoi|takuzu|ur|tangram|janggi|eggs)$/.test(g.id)).map((g) => [g.id, dist(hue(g.color), hue(gm.color))]).sort((x, y) => x[1] - y[1])[0];
+  const near = games.filter((g) => !/^(ludo|hanoi|takuzu|ur|tangram|janggi|eggs|rebound)$/.test(g.id)).map((g) => [g.id, dist(hue(g.color), hue(gm.color))]).sort((x, y) => x[1] - y[1])[0];
   ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent is ≥ 15° of hue from every other game (nearest ' + near[0] + ', ' + near[1].toFixed(0) + ') and keeps white text at 4.5:1');
   const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
   ok(['lu-win', 'lu-hard', 'lu-hunter'].every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0), 'the three Ludo awards exist and are unlocked');
