@@ -1,0 +1,1537 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/sideshooter/">
+<meta name="theme-color" content="#FBF6EF">
+<title>پرواز نوا — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The pad and the special button are the player's hands, so they carry their own colours in each
+     theme and stay readable on the page's cream and on its dark. */
+  :root { --nr-pad: #E9DDF0; --nr-pad-line: #B58BC9; --nr-arrow: #7A3C8F; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --nr-pad: #2A2238; --nr-pad-line: #6B4A82; --nr-arrow: #C9A3DB; --nr-hot: #FF8FA0; }
+  }
+  :root[data-theme="dark"] { --nr-pad: #2A2238; --nr-pad-line: #6B4A82; --nr-arrow: #C9A3DB; --nr-hot: #FF8FA0; }
+  .nr-wrap > .ch-fit { --fit-ar: calc(480 / 320); }
+  .ch-fit > .nr-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  .nr-canvas { display: block; touch-action: none; border-radius: var(--r-lg); box-shadow: var(--sh-2); direction: ltr; image-rendering: pixelated; }
+  .nr-hud { display: flex; justify-content: center; align-items: stretch; gap: var(--s-2); width: 100%; max-width: 440px; }
+  .nr-pill { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 8px; border-radius: var(--r-md); background: var(--c-surface-2); min-width: 0; }
+  .nr-pill--lives { flex: 1.3; }
+  .nr-pill--sp { flex: 1.5; }
+  .nr-pill__label { font-size: var(--fs-xs); color: var(--c-text-dim); white-space: nowrap; }
+  .nr-pill__value { font-size: var(--fs-md); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.4; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+  .nr-lives { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; align-items: center; color: var(--nr-hot, var(--game)); direction: ltr; }
+  .nr-lives svg { display: block; }
+  .nr-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  .nr-controls { display: flex; direction: ltr; justify-content: space-between; align-items: center; gap: var(--s-4); width: 100%; max-width: 440px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .nr-pad {
+    position: relative; width: 132px; height: 132px; flex: none; border-radius: 50%;
+    background: var(--nr-pad); border: 2px solid var(--nr-pad-line); touch-action: none;
+  }
+  .nr-pad__a { position: absolute; width: 0; height: 0; border: 7px solid transparent; pointer-events: none; }
+  .nr-pad__a--u { top: 8px; left: 50%; margin-left: -7px; border-bottom-color: var(--nr-arrow); border-top-width: 0; }
+  .nr-pad__a--d { bottom: 8px; left: 50%; margin-left: -7px; border-top-color: var(--nr-arrow); border-bottom-width: 0; }
+  .nr-pad__a--l { left: 8px; top: 50%; margin-top: -7px; border-right-color: var(--nr-arrow); border-left-width: 0; }
+  .nr-pad__a--r { right: 8px; top: 50%; margin-top: -7px; border-left-color: var(--nr-arrow); border-right-width: 0; }
+  .nr-pad__knob {
+    position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%;
+    background: var(--nr-hot, var(--game)); box-shadow: var(--sh-2); pointer-events: none; will-change: transform;
+  }
+  .nr-sp {
+    position: relative; width: 96px; height: 96px; flex: none; border-radius: 50%; border: 3px solid var(--nr-hot, var(--game));
+    background: var(--game-soft); color: var(--nr-hot, var(--game)); cursor: pointer; touch-action: none;
+    display: flex; align-items: center; justify-content: center; font: inherit;
+  }
+  .nr-sp .ch-icon { pointer-events: none; }
+  .nr-sp--on { background: var(--game); color: #fff; }
+  .nr-sp--empty { opacity: .45; }
+  .nr-sp__n { position: absolute; bottom: 8px; font-size: var(--fs-sm); font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: none; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function NovaRunEngineFactory() {
+  'use strict';
+
+  // The field is 480 × 320 units, y down; the ship flies in the left half and everything else comes
+  // from the right. A run is five levels of four waves and a boss. It advances in fixed steps of 1/60 s,
+  // so a frame rate never changes the game, and every chance is drawn from the run's own seeded generator
+  // (kept in the state): a saved run goes on exactly as it would have, and a bot can be tested against
+  // the very rules the page plays.
+  var W = 480, H = 320, DT = 1 / 60;
+  var LEVELS = 5, WAVES = 4, LIVES = 3, MAXL = 5;
+  var PR = 6, PSPEED = 190, PXMIN = 16, PXMAX = 210;   // hit radius, top speed, how far right the ship may go
+  var FIRE_GAP = 0.17, BV = 440, BR = 2.5;             // own shot: time between shots, speed, radius
+  var INTRO = 1.8, GAP = 0.9, BOSSIN = 1.8, CLEAR = 2.4, DEAD = 0.9, INV = 2;
+  var BEAM_T = 0.6, BARRIER_T = 5, MISSILE_DMG = 3, BEAM_DMG = 2;
+  var MAXB = 70;                                       // enemy shots alive at once
+  // The one special: what a capsule gives and the most that can be held
+  var SPECIAL = { h: { give: 6, cap: 12 }, b: { give: 3, cap: 6 }, s: { give: 3, cap: 5 } };
+  var KIND = {
+    d: { hp: 1, r: 8, pts: 10 },    // drone: waves up and down
+    w: { hp: 1, r: 8, pts: 15 },    // darter: leans toward the ship, then runs straight
+    c: { hp: 3, r: 9, pts: 30 },    // crystal: shoots at the ship
+    g: { hp: 7, r: 13, pts: 80 },   // guard: slow, shoots a fan
+    k: { hp: 1, r: 26, pts: 500 }   // the boss; hp and size come from the level
+  };
+  var PHASES = { intro: 1, wave: 1, gap: 1, bossin: 1, boss: 1, clear: 1 };
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function isInt(x, a, b) { return typeof x === 'number' && Math.floor(x) === x && x >= a && x <= b; }
+  function isNum(x, a, b) { return typeof x === 'number' && x === x && x >= a && x <= b; }
+  function rnd(S) {
+    var t = (S.rs = (S.rs + 0x6D2B79F5) | 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  // 0 at level 1 wave 1, 1 at level 5 wave 4: waves get harder inside a level and every level
+  // starts above the last one's start
+  function diff(level, wave) { return clamp(((level - 1) * WAVES + (clamp(wave, 1, WAVES) - 1)) / (LEVELS * WAVES - 1), 0, 1); }
+  function bossHp(level) { return 32 + 20 * level; }
+  function bossR(level) { return 22 + 2 * level; }
+  function shotV(level) { return 112 + 16 * level; }
+
+  function newRun(seed, opts) {
+    opts = opts || {};
+    var level = isInt(opts.level, 1, LEVELS) ? opts.level : 1;
+    return {
+      v: 1, rs: (seed | 0) || 1, tick: 0, time: 0, level: level, wave: 0, phase: 'intro', ph: INTRO,
+      p: { x: 56, y: H / 2, cool: 0, inv: INV, dead: 0 },
+      lives: LIVES, score: 0, sp: { k: null, n: 0 }, spPrev: false, beam: 0, beamT: 0, barrier: 0,
+      es: [], eb: [], pb: [], ms: [], pk: [], boss: null, queue: [], wt: 0,
+      kills: 0, shots: 0, hits: 0, hurt: 0, lvHurt: 0, nid: 1, over: false, won: false
+    };
+  }
+
+  // ---------------------------------------------------------------- waves
+  function kindsFor(level) { return level <= 1 ? 'd' : level === 2 ? 'dw' : level === 3 ? 'dwc' : level === 4 ? 'dwcg' : 'dwcgg'; }
+  function pickKind(S, pool) { return pool.charAt(Math.floor(rnd(S) * pool.length)); }
+  function startWave(S) {
+    var d = diff(S.level, S.wave), pool = kindsFor(S.level), n = 7 + Math.floor(d * 10), q = [], i, j;
+    var pat = Math.floor(rnd(S) * 4);
+    if (S.level === 1 && S.wave === 1) pat = 0;
+    if (pat === 0) {                                    // a stream along one lane
+      var y = 40 + rnd(S) * (H - 80), k0 = pickKind(S, pool.replace(/[cg]/g, '') || 'd');
+      for (i = 0; i < n; i++) q.push({ t: i * 0.42, k: k0, y: y });
+    } else if (pat === 1) {                             // columns that fill the height in steps
+      var rows = 3 + (S.level > 2 ? 1 : 0), cols = Math.max(2, Math.round(n / rows)), k1 = pickKind(S, pool.replace(/[cg]/g, '') || 'd');
+      for (j = 0; j < cols; j++) for (i = 0; i < rows; i++) q.push({ t: j * 1.1, k: k1, y: 40 + (i + 0.5) * (H - 80) / rows });
+    } else if (pat === 2) {                             // a wedge
+      var yc = 70 + rnd(S) * (H - 140), k2 = pickKind(S, pool.replace(/[cg]/g, '') || 'd');
+      for (i = 0; i < n; i++) q.push({ t: i * 0.3, k: k2, y: clamp(yc + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 20, 24, H - 24) });
+    } else {                                            // shooters mixed with drones
+      var nn = 3 + Math.floor(d * 4);
+      for (i = 0; i < nn; i++) q.push({ t: i * 0.9, k: pickKind(S, pool.replace(/d/g, '') || 'd'), y: 40 + rnd(S) * (H - 80) });
+      for (i = 0; i < nn; i++) q.push({ t: 0.45 + i * 0.9, k: 'd', y: 40 + rnd(S) * (H - 80) });
+    }
+    q.sort(function (a, b) { return a.t - b.t; });
+    q[Math.floor(rnd(S) * q.length)].car = true;       // exactly one carries a capsule
+    S.queue = q; S.wt = 0;
+  }
+  function spawn(S, item) {
+    var K = KIND[item.k];
+    S.es.push({ id: S.nid++, k: item.k, x: W + 20, y: item.y, y0: item.y, hp: K.hp + ('g' === item.k ? S.level : 0), t: 0, ph: rnd(S) * 6.28, cd: 0.7 + rnd(S) * 1.2, car: !!item.car });
+  }
+
+  // ---------------------------------------------------------------- shots
+  function enemyShot(S, x, y, ang, v) {
+    if (S.eb.length >= MAXB) return;
+    S.eb.push({ x: x, y: y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v });
+  }
+  function aimAt(S, x, y) { return Math.atan2(S.p.y - y, S.p.x - x); }
+
+  function capsule(S, e) {
+    var r = rnd(S), k;
+    if (S.lives < 3 && r < 0.45) k = 'L';
+    else if (r < 0.12) k = 'L';
+    else k = ['H', 'B', 'S'][Math.floor(rnd(S) * 3)];
+    S.pk.push({ x: e.x, y: e.y, k: k, t: 0 });
+  }
+  function giveSpecial(S, k) {
+    var key = k.toLowerCase(), c = SPECIAL[key];
+    if (S.sp.k === key) S.sp.n = Math.min(c.cap, S.sp.n + c.give);
+    else { S.sp.k = key; S.sp.n = c.give; }
+  }
+
+  function damage(S, e, dmg, ev) {
+    if (e.hp <= 0) return false;                      // the boss already down this step: a second shot scores nothing
+    e.hp -= dmg;
+    if (e.hp > 0) { ev.push({ e: 'hit', x: e.x, y: e.y, k: e.k }); return false; }
+    S.kills++;
+    S.score += KIND[e.k].pts * ('k' === e.k ? S.level : 1);
+    ev.push({ e: 'kill', x: e.x, y: e.y, k: e.k });
+    if (e.car) capsule(S, e);
+    return true;
+  }
+
+  function hurt(S, ev) {
+    var P = S.p;
+    S.lives--; S.hurt++; S.lvHurt++;
+    P.dead = DEAD; P.cool = 0;
+    S.eb = []; S.ms = [];
+    S.beam = 0; S.barrier = 0;
+    ev.push({ e: 'hurt', x: P.x, y: P.y });
+  }
+
+  // ---------------------------------------------------------------- step
+  // inp: { dx, dy } the direction asked for (-1..1 each, the page's pad may be in between) and
+  // sp, true while the special is asked for (it fires on the press, not while held)
+  function step(S, inp) {
+    var ev = [], P = S.p, i, j, e, b, dx, dy, len;
+    if (S.over) return ev;
+    inp = inp || {};
+    S.tick++; S.time += DT;
+    var alive = P.dead <= 0;
+
+    // --- the ship
+    if (!alive) {
+      P.dead -= DT;
+      if (P.dead <= 0) {
+        if (S.lives <= 0) { S.over = true; ev.push({ e: 'over' }); return ev; }
+        P.dead = 0; P.x = 56; P.y = H / 2; P.inv = INV;
+      }
+    } else {
+      dx = clamp(+inp.dx || 0, -1, 1); dy = clamp(+inp.dy || 0, -1, 1);
+      len = Math.sqrt(dx * dx + dy * dy);
+      if (len > 1) { dx /= len; dy /= len; }
+      P.x = clamp(P.x + dx * PSPEED * DT, PXMIN, PXMAX);
+      P.y = clamp(P.y + dy * PSPEED * DT, 12, H - 12);
+      if (P.inv > 0) P.inv -= DT;
+      P.cool -= DT;
+      if (P.cool <= 0 && S.phase !== 'clear') {
+        P.cool = FIRE_GAP; S.shots++;
+        S.pb.push({ x: P.x + 10, y: P.y });
+        ev.push({ e: 'shot' });
+      }
+      var want = !!inp.sp;
+      if (want && !S.spPrev) {
+        if (S.sp.n <= 0 || !S.sp.k) ev.push({ e: 'nospecial' });
+        else if ('h' === S.sp.k) {
+          S.sp.n--; for (i = -1; i <= 1; i++) S.ms.push({ x: P.x + 8, y: P.y + i * 5, vx: 180, vy: i * 70, t: 0 });
+          ev.push({ e: 'special', k: 'h' });
+        } else if ('b' === S.sp.k) {
+          if (S.beam <= 0) { S.sp.n--; S.beam = BEAM_T; S.beamT = 0; ev.push({ e: 'special', k: 'b' }); }
+        } else if ('s' === S.sp.k) {
+          if (S.barrier <= 0) { S.sp.n--; S.barrier = BARRIER_T; ev.push({ e: 'special', k: 's' }); }
+        }
+        if (S.sp.n <= 0) S.sp.k = null;
+      }
+      S.spPrev = want;
+    }
+    if (!alive) S.spPrev = !!inp.sp;
+    if (S.barrier > 0) S.barrier -= DT;
+
+    // --- phases
+    S.ph -= DT;
+    if (S.phase === 'intro') {
+      if (S.ph <= 0) { S.wave = 1; S.phase = 'wave'; startWave(S); ev.push({ e: 'wave', n: S.wave }); }
+    } else if (S.phase === 'wave') {
+      S.wt += DT;
+      while (S.queue.length && S.queue[0].t <= S.wt) spawn(S, S.queue.shift());
+      if (!S.queue.length && !S.es.length) { S.phase = 'gap'; S.ph = GAP; }
+    } else if (S.phase === 'gap') {
+      if (S.ph <= 0) {
+        if (S.wave < WAVES) { S.wave++; S.phase = 'wave'; startWave(S); ev.push({ e: 'wave', n: S.wave }); }
+        else {
+          S.phase = 'bossin'; S.ph = BOSSIN;
+          S.boss = { id: S.nid++, k: 'k', x: W + 60, y: H / 2, hp: bossHp(S.level), max: bossHp(S.level), r: bossR(S.level), t: 0, cd: 1.6, n: 0 };
+          ev.push({ e: 'boss' });
+        }
+      }
+    } else if (S.phase === 'bossin') {
+      var Bs = S.boss;
+      Bs.x = Math.max(W - 74, Bs.x - 60 * DT);
+      if (S.ph <= 0 && Bs.x <= W - 74) { S.phase = 'boss'; }
+    } else if (S.phase === 'clear') {
+      if (S.ph <= 0) {
+        if (S.level < LEVELS) {
+          S.level++; S.wave = 0; S.phase = 'intro'; S.ph = INTRO; S.lvHurt = 0;
+          ev.push({ e: 'level', n: S.level });
+        } else {
+          S.score += 400 * S.lives; S.won = true; S.over = true; ev.push({ e: 'won' });
+          return ev;
+        }
+      }
+    }
+
+    // --- enemies
+    for (i = S.es.length - 1; i >= 0; i--) {
+      e = S.es[i]; e.t += DT;
+      var sp = 0;
+      if ('d' === e.k) { e.x -= (78 + 9 * S.level) * DT; e.y = clamp(e.y0 + Math.sin(e.t * 2.4 + e.ph) * 34, 12, H - 12); }
+      else if ('w' === e.k) {
+        e.x -= (105 + 8 * S.level) * DT;
+        if (e.x > P.x + 130) e.y = clamp(e.y + clamp(P.y - e.y, -1, 1) * 62 * DT, 12, H - 12);
+      } else if ('c' === e.k) {
+        e.x -= (58 + 5 * S.level) * DT;
+        e.cd -= DT;
+        if (e.cd <= 0 && e.x < W - 20 && e.x > P.x + 40) { e.cd = Math.max(0.9, 1.9 - 0.16 * S.level); enemyShot(S, e.x, e.y, aimAt(S, e.x, e.y), shotV(S.level)); }
+      } else if ('g' === e.k) {
+        e.x -= 36 * DT;
+        e.cd -= DT;
+        if (e.cd <= 0 && e.x < W - 30 && e.x > P.x + 60) {
+          e.cd = Math.max(1.3, 2.4 - 0.18 * S.level);
+          var a0 = aimAt(S, e.x, e.y), fan = S.level >= 4 ? 2 : 1;
+          for (j = -fan; j <= fan; j++) enemyShot(S, e.x, e.y, a0 + j * 0.28, shotV(S.level));
+        }
+      }
+      if (e.x < -30) { S.es.splice(i, 1); continue; }
+      // touching the ship
+      if (alive && P.inv <= 0 && S.phase !== 'clear') {
+        var rr = KIND[e.k].r + PR;
+        if ((e.x - P.x) * (e.x - P.x) + (e.y - P.y) * (e.y - P.y) < rr * rr) {
+          S.es.splice(i, 1);
+          if (S.barrier > 0) { ev.push({ e: 'block', x: e.x, y: e.y }); ev.push({ e: 'kill', x: e.x, y: e.y, k: e.k }); S.kills++; S.score += KIND[e.k].pts; if (e.car) capsule(S, e); }
+          else { ev.push({ e: 'kill', x: e.x, y: e.y, k: e.k }); hurt(S, ev); alive = false; }
+        }
+      }
+    }
+
+    // --- the boss
+    var B = S.boss;
+    if (B && (S.phase === 'boss' || S.phase === 'bossin')) {
+      B.t += DT;
+      if (S.phase === 'boss') {
+        var amp = H / 2 - B.r - 14;
+        B.y = H / 2 + Math.sin(B.t * (0.8 + 0.1 * S.level)) * amp;
+        B.cd -= DT;
+        if (B.cd <= 0) bossFire(S, B);
+      }
+      if (alive && P.inv <= 0) {
+        var rb = B.r + PR - 2;
+        if ((B.x - P.x) * (B.x - P.x) + (B.y - P.y) * (B.y - P.y) < rb * rb) {
+          if (S.barrier > 0) S.barrier = 0; else { hurt(S, ev); alive = false; }
+        }
+      }
+    }
+
+    // --- own shots
+    for (i = S.pb.length - 1; i >= 0; i--) {
+      b = S.pb[i]; b.x += BV * DT;
+      var gone = b.x > W + 6, hit = false;
+      for (j = 0; j < S.es.length && !gone; j++) {
+        e = S.es[j];
+        var r2 = KIND[e.k].r + BR;
+        if (e.x < W && (e.x - b.x) * (e.x - b.x) + (e.y - b.y) * (e.y - b.y) < r2 * r2) {
+          hit = true; S.hits++;
+          if (damage(S, e, 1, ev)) S.es.splice(j, 1);
+          break;
+        }
+      }
+      if (!hit && B && S.phase === 'boss') {
+        var rb2 = B.r + BR;
+        if ((B.x - b.x) * (B.x - b.x) + (B.y - b.y) * (B.y - b.y) < rb2 * rb2) { hit = true; S.hits++; damage(S, B, 1, ev); }
+      }
+      if (gone || hit) S.pb.splice(i, 1);
+    }
+    // homing missiles
+    for (i = S.ms.length - 1; i >= 0; i--) {
+      b = S.ms[i]; b.t += DT;
+      var tgt = null, bd = 1e9;
+      for (j = 0; j < S.es.length; j++) {
+        e = S.es[j]; if (e.x > W - 4 || e.x < b.x - 10) continue;
+        var dd = (e.x - b.x) * (e.x - b.x) + (e.y - b.y) * (e.y - b.y);
+        if (dd < bd) { bd = dd; tgt = e; }
+      }
+      if (!tgt && B && S.phase === 'boss') tgt = B;
+      if (tgt) {
+        var ang = Math.atan2(b.vy, b.vx), want2 = Math.atan2(tgt.y - b.y, tgt.x - b.x), da = want2 - ang;
+        while (da > Math.PI) da -= 2 * Math.PI;
+        while (da < -Math.PI) da += 2 * Math.PI;
+        ang += clamp(da, -6 * DT, 6 * DT);
+        b.vx = Math.cos(ang) * 300; b.vy = Math.sin(ang) * 300;
+      } else { b.vx = Math.min(300, b.vx + 400 * DT); b.vy *= 0.97; }
+      b.x += b.vx * DT; b.y += b.vy * DT;
+      var dead = b.x > W + 10 || b.x < -10 || b.y < -10 || b.y > H + 10 || b.t > 3, hit2 = false;
+      for (j = 0; j < S.es.length && !dead; j++) {
+        e = S.es[j];
+        var r3 = KIND[e.k].r + 4;
+        if (e.x < W && (e.x - b.x) * (e.x - b.x) + (e.y - b.y) * (e.y - b.y) < r3 * r3) { hit2 = true; if (damage(S, e, MISSILE_DMG, ev)) S.es.splice(j, 1); break; }
+      }
+      if (!hit2 && !dead && B && S.phase === 'boss') {
+        var rb3 = B.r + 4;
+        if ((B.x - b.x) * (B.x - b.x) + (B.y - b.y) * (B.y - b.y) < rb3 * rb3) { hit2 = true; damage(S, B, MISSILE_DMG, ev); }
+      }
+      if (dead || hit2) S.ms.splice(i, 1);
+    }
+    // the beam: a band from the ship to the edge that hurts everything in it and wipes shots
+    if (S.beam > 0) {
+      S.beam -= DT; S.beamT -= DT;
+      if (S.beamT <= 0) {
+        S.beamT = 0.1;
+        for (j = S.es.length - 1; j >= 0; j--) {
+          e = S.es[j];
+          if (e.x > P.x && e.x < W + 4 && Math.abs(e.y - P.y) <= KIND[e.k].r + 6) { if (damage(S, e, BEAM_DMG, ev)) S.es.splice(j, 1); }
+        }
+        if (B && S.phase === 'boss' && B.x > P.x && Math.abs(B.y - P.y) <= B.r + 6) damage(S, B, BEAM_DMG, ev);
+      }
+      for (i = S.eb.length - 1; i >= 0; i--) if (S.eb[i].x > P.x && Math.abs(S.eb[i].y - P.y) < 8) S.eb.splice(i, 1);
+    }
+    if (B && B.hp <= 0 && S.phase === 'boss') {
+      S.score += 300 * S.level;
+      S.boss = null; S.es = []; S.eb = []; S.queue = [];
+      S.phase = 'clear'; S.ph = CLEAR; ev.push({ e: 'cleared', n: S.level });
+    }
+
+    // --- enemy shots
+    for (i = S.eb.length - 1; i >= 0; i--) {
+      b = S.eb[i]; b.x += b.vx * DT; b.y += b.vy * DT;
+      if (b.x < -8 || b.x > W + 8 || b.y < -8 || b.y > H + 8) { S.eb.splice(i, 1); continue; }
+      if (alive && S.phase !== 'clear') {
+        if (S.barrier > 0) {
+          if ((b.x - P.x) * (b.x - P.x) + (b.y - P.y) * (b.y - P.y) < 18 * 18) { S.eb.splice(i, 1); ev.push({ e: 'block', x: b.x, y: b.y }); }
+        } else if (P.inv <= 0) {
+          var rs = PR + 3;
+          if ((b.x - P.x) * (b.x - P.x) + (b.y - P.y) * (b.y - P.y) < rs * rs) { hurt(S, ev); alive = false; break; }
+        }
+      }
+    }
+
+    // --- capsules
+    for (i = S.pk.length - 1; i >= 0; i--) {
+      var c = S.pk[i]; c.t += DT; c.x -= 52 * DT; c.y += Math.sin(c.t * 3) * 14 * DT;
+      if (c.x < -14) { S.pk.splice(i, 1); continue; }
+      if (alive && (c.x - P.x) * (c.x - P.x) + (c.y - P.y) * (c.y - P.y) < 15 * 15) {
+        S.pk.splice(i, 1);
+        if ('L' === c.k) { if (S.lives < MAXL) S.lives++; else S.score += 200; }
+        else giveSpecial(S, c.k);
+        ev.push({ e: 'pick', k: c.k, x: c.x, y: c.y });
+      }
+    }
+    return ev;
+  }
+
+  // What the boss does each time its timer runs out; every level adds something
+  function bossFire(S, B) {
+    var L = S.level, v = shotV(L) + 20, a = aimAt(S, B.x, B.y), j;
+    B.n++;
+    if (L === 1) { enemyShot(S, B.x - B.r, B.y, a, v); B.cd = 1.0; }
+    else if (L === 2) { for (j = -1; j <= 1; j++) enemyShot(S, B.x - B.r, B.y, a + j * 0.32, v); B.cd = 1.25; }
+    else if (L === 3) {
+      for (j = -1; j <= 1; j++) enemyShot(S, B.x - B.r, B.y, a + j * 0.3, v);
+      if (B.n % 3 === 0) { S.es.push({ id: S.nid++, k: 'd', x: B.x - B.r, y: B.y, y0: B.y, hp: 1, t: 0, ph: 0, cd: 1, car: false }); }
+      B.cd = 1.15;
+    } else if (L === 4) {
+      for (j = -2; j <= 2; j++) enemyShot(S, B.x - B.r, B.y, a + j * 0.26, v);
+      if (B.n % 2 === 0) enemyShot(S, B.x - B.r, B.y, a, v + 50);
+      B.cd = 1.25;
+    } else {
+      if (B.n % 2) for (j = -3; j <= 3; j++) enemyShot(S, B.x - B.r, B.y, Math.PI + j * 0.24, v);
+      else { enemyShot(S, B.x - B.r, B.y - 12, a, v + 60); enemyShot(S, B.x - B.r, B.y + 12, a, v + 60); }
+      if (B.n % 4 === 0) S.es.push({ id: S.nid++, k: 'w', x: B.x - B.r, y: B.y, y0: B.y, hp: 1, t: 0, ph: 0, cd: 1, car: false });
+      B.cd = 0.95;
+    }
+  }
+
+  // ---------------------------------------------------------------- save
+  function clone(S) { return JSON.parse(JSON.stringify(S)); }
+  function snapshot(S) { return clone(S); }
+  function listOf(a, max, ok) {
+    if (!Array.isArray(a) || a.length > max) return false;
+    for (var i = 0; i < a.length; i++) if (!a[i] || typeof a[i] !== 'object' || !ok(a[i])) return false;
+    return true;
+  }
+  // A saved run is checked field by field; anything off is refused and the page starts fresh
+  function restore(o) {
+    if (!o || typeof o !== 'object' || o.v !== 1) return null;
+    if (!isInt(o.level, 1, LEVELS) || !isInt(o.wave, 0, WAVES) || !PHASES[o.phase] || !isInt(o.lives, 0, MAXL)) return null;
+    if (o.over || !isInt(o.score, 0, 1e9) || !isInt(o.rs, -2147483648, 2147483647) || !isNum(o.ph, -5, 10) || !isNum(o.wt, 0, 200)) return null;
+    if (!o.p || !isNum(o.p.x, 0, W) || !isNum(o.p.y, 0, H) || !isNum(o.p.inv, -5, 5) || !isNum(o.p.dead, 0, 5) || !isNum(o.p.cool, -5, 5)) return null;
+    if (!o.sp || !(o.sp.k === null || SPECIAL[o.sp.k]) || !isInt(o.sp.n, 0, 12) || (o.sp.k && o.sp.n > SPECIAL[o.sp.k].cap)) return null;
+    if (!isNum(o.beam, 0, 2) || !isNum(o.beamT, -1, 2) || !isNum(o.barrier, -1, 10) || !isInt(o.nid, 1, 1e9)) return null;
+    var xy = function (m) { return isNum(m.x, -100, W + 100) && isNum(m.y, -100, H + 100); };
+    if (!listOf(o.es, 80, function (e) { return KIND[e.k] && 'k' !== e.k && xy(e) && isNum(e.hp, 0, 40) && isNum(e.t, 0, 1e4) && isNum(e.y0, -100, H + 100) && isNum(e.cd, -10, 10) && isNum(e.ph, -10, 10); })) return null;
+    if (!listOf(o.eb, MAXB, function (m) { return xy(m) && isNum(m.vx, -600, 600) && isNum(m.vy, -600, 600); })) return null;
+    if (!listOf(o.pb, 80, xy) || !listOf(o.ms, 30, function (m) { return xy(m) && isNum(m.vx, -600, 600) && isNum(m.vy, -600, 600) && isNum(m.t, 0, 10); })) return null;
+    if (!listOf(o.pk, 20, function (m) { return xy(m) && ('L' === m.k || 'H' === m.k || 'B' === m.k || 'S' === m.k); })) return null;
+    if (!listOf(o.queue, 80, function (m) { return KIND[m.k] && isNum(m.t, 0, 60) && isNum(m.y, 0, H); })) return null;
+    if (o.boss !== null && !(o.boss && xy(o.boss) && isNum(o.boss.hp, 0, 1000) && isNum(o.boss.max, 1, 1000) && isNum(o.boss.r, 1, 60) && isNum(o.boss.t, 0, 1e4) && isNum(o.boss.cd, -10, 10) && isInt(o.boss.n, 0, 1e6))) return null;
+    if ((o.phase === 'boss' || o.phase === 'bossin') !== !!o.boss) return null;
+    if (!isInt(o.kills, 0, 1e6) || !isInt(o.shots, 0, 1e7) || !isInt(o.hits, 0, 1e7) || !isInt(o.hurt, 0, 1e6) || !isInt(o.lvHurt, 0, 1e6) || !isInt(o.tick, 0, 1e9) || !isNum(o.time, 0, 1e6)) return null;
+    return clone(o);
+  }
+
+  function score(S) { return S.score; }
+  function accuracy(S) { return S.shots ? Math.round(S.hits / S.shots * 100) : 0; }
+
+  return {
+    W: W, H: H, DT: DT, LEVELS: LEVELS, WAVES: WAVES, LIVES: LIVES, MAXL: MAXL, PR: PR, KIND: KIND, SPECIAL: SPECIAL, PXMAX: PXMAX, PSPEED: PSPEED,
+    newRun: newRun, step: step, clone: clone, snapshot: snapshot, restore: restore, score: score, accuracy: accuracy,
+    diff: diff, bossHp: bossHp, bossR: bossR, shotV: shotV
+  };
+}
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = NovaRunEngineFactory();
+
+  C.boot({});
+
+  var ACCENT = '#5A020E';
+  var ctx = C.game({
+    id: 'sideshooter',
+    name: { fa: 'پرواز نوا', en: 'Nova Run', zh: '新星飞行', de: 'Nova-Flug', es: 'Vuelo Nova', pl: 'Lot Nova', fr: 'Vol Nova', ar: 'رحلة نوفا', hi: 'नोवा उड़ान', ru: 'Полёт Нова', pt: 'Voo Nova', it: 'Volo Nova', el: 'Πτήση Νόβα', ca: 'Vol Nova' },
+    accent: ACCENT,
+    mood: 'tower-defence',
+    strings: {
+      fa: {
+        nrField: 'آسمان پرستاره با سفینه‌ی بلورین و پهپادها',
+        nrLevel: 'مرحله',
+        nrLevelN: 'مرحله‌ی {n}',
+        nrWaveN: 'موج {n}',
+        nrLives: 'جان‌ها',
+        nrSpecial: 'ویژه',
+        nrNone: 'خالی',
+        nrHoming: 'موشک هدف‌یاب',
+        nrBeam: 'پرتو',
+        nrBarrier: 'سد محافظ',
+        nrPkL: 'جان اضافه',
+        nrBoss: 'غول مرحله از راه می‌رسد',
+        nrCleared: 'مرحله تمام شد',
+        nrHeld: 'ایستاده؛ بزن تا ادامه بدهی',
+        nrHow: 'با دسته‌ی پایین سفینه را هدایت کن؛ شلیک خودکار است.',
+        nrPad: 'دسته‌ی حرکت سفینه',
+        nrKMove: 'حرکت سفینه',
+        nrKSpecial: 'سلاح ویژه',
+        nrKPause: 'توقف',
+        nrWon: 'سفر را به پایان رساندی',
+        nrLost: 'جانی نمانده',
+        nrKills: 'پهپادهای زده‌شده',
+        nrAcc: 'دقت',
+        nrReached: 'مرحله‌ی رسیده',
+        nrLeft: 'جان‌های مانده',
+        nrBestN: 'بهترین {n}',
+        nrRetry: 'پرواز از اول',
+        nrT1T: 'پنج مرحله، پنج غول',
+        nrT1: 'دسته‌دسته پهپاد از راست می‌آیند. هر مرحله چهار موج دارد و با یک غول تمام می‌شود. غول مرحله‌ی پنجم پایان سفر است. سه جان داری.',
+        nrT2T: 'دسته‌ی حرکت و شلیک خودکار',
+        nrT2: 'دسته‌ی پایین را بکش تا سفینه به بالا، پایین، چپ و راست برود. تیر معمولی بی‌پایان است و خودش شلیک می‌شود. با کلید‌های جهت‌دار یا WASD هم می‌شود.',
+        nrT3T: 'یک سلاح ویژه در هر زمان',
+        nrT3: 'از پهپادهای حامل کپسول می‌افتد: موشک هدف‌یاب، پرتو یا سد محافظ، با تعداد محدود، یا یک جان اضافه. کپسول نوع دیگر جای قبلی را می‌گیرد. دکمه‌ی ویژه را بزن تا مصرف شود.'
+      },
+      en: {
+        nrField: 'Starfield with a crystal ship and drones',
+        nrLevel: 'Level',
+        nrLevelN: 'Level {n}',
+        nrWaveN: 'Wave {n}',
+        nrLives: 'Lives',
+        nrSpecial: 'Special',
+        nrNone: 'Empty',
+        nrHoming: 'Homing missiles',
+        nrBeam: 'Beam',
+        nrBarrier: 'Barrier',
+        nrPkL: 'Extra life',
+        nrBoss: 'The boss approaches',
+        nrCleared: 'Level cleared',
+        nrHeld: 'Paused; tap to go on',
+        nrHow: 'Steer with the pad; the ship fires by itself.',
+        nrPad: 'Ship steering pad',
+        nrKMove: 'Move the ship',
+        nrKSpecial: 'Use the special',
+        nrKPause: 'Pause',
+        nrWon: 'The journey is complete',
+        nrLost: 'Out of lives',
+        nrKills: 'Drones downed',
+        nrAcc: 'Accuracy',
+        nrReached: 'Level reached',
+        nrLeft: 'Lives left',
+        nrBestN: 'Best {n}',
+        nrRetry: 'Fly again',
+        nrT1T: 'Five levels, five bosses',
+        nrT1: 'Drones fly in from the right in waves. Each level has four waves and ends with a boss. The fifth boss is the end of the journey. You have three lives.',
+        nrT2T: 'Steer; the ship fires itself',
+        nrT2: 'Slide the pad to fly up, down, left and right. The normal shot is unlimited and fires by itself. Arrow keys or WASD work too.',
+        nrT3T: 'One special at a time',
+        nrT3: 'Carrier drones drop capsules: homing missiles, a beam or a barrier with a few charges, or an extra life. A capsule of another kind replaces the one you hold. Press the special button to use it.'
+      },
+      zh: {
+        nrField: '星空中的水晶飞船和无人机',
+        nrLevel: '关卡',
+        nrLevelN: '第 {n} 关',
+        nrWaveN: '第 {n} 波',
+        nrLives: '生命',
+        nrSpecial: '特殊武器',
+        nrNone: '无',
+        nrHoming: '追踪导弹',
+        nrBeam: '光束',
+        nrBarrier: '护盾',
+        nrPkL: '额外生命',
+        nrBoss: '首领来了',
+        nrCleared: '过关',
+        nrHeld: '已暂停；点按继续',
+        nrHow: '用方向盘操控飞船；飞船会自动射击。',
+        nrPad: '飞船方向盘',
+        nrKMove: '移动飞船',
+        nrKSpecial: '使用特殊武器',
+        nrKPause: '暂停',
+        nrWon: '旅程圆满完成',
+        nrLost: '生命用完了',
+        nrKills: '击落的无人机',
+        nrAcc: '命中率',
+        nrReached: '到达的关卡',
+        nrLeft: '剩余生命',
+        nrBestN: '最高 {n}',
+        nrRetry: '重新起飞',
+        nrT1T: '五个关卡，五个首领',
+        nrT1: '无人机一波波从右边飞来。每一关有四波，最后是一个首领。第五个首领是旅程的终点。你有三条命。',
+        nrT2T: '操控飞船，自动射击',
+        nrT2: '拖动方向盘，飞船就会上下左右移动。普通子弹无限且自动发射。方向键或 WASD 也可以。',
+        nrT3T: '一次只带一种特殊武器',
+        nrT3: '携带胶囊的无人机会掉落：追踪导弹、光束或护盾（次数有限），或额外生命。拾取另一种胶囊会替换手上的。按特殊按钮使用。'
+      },
+      de: {
+        nrField: 'Sternenfeld mit Kristallschiff und Drohnen',
+        nrLevel: 'Level',
+        nrLevelN: 'Level {n}',
+        nrWaveN: 'Welle {n}',
+        nrLives: 'Leben',
+        nrSpecial: 'Spezial',
+        nrNone: 'Leer',
+        nrHoming: 'Lenkraketen',
+        nrBeam: 'Strahl',
+        nrBarrier: 'Schutzwall',
+        nrPkL: 'Extraleben',
+        nrBoss: 'Der Boss nähert sich',
+        nrCleared: 'Level geschafft',
+        nrHeld: 'Pausiert; tippe zum Weiterspielen',
+        nrHow: 'Steuere mit dem Pad; das Schiff schießt von selbst.',
+        nrPad: 'Steuerpad des Schiffs',
+        nrKMove: 'Schiff bewegen',
+        nrKSpecial: 'Spezialwaffe einsetzen',
+        nrKPause: 'Pause',
+        nrWon: 'Die Reise ist geschafft',
+        nrLost: 'Keine Leben mehr',
+        nrKills: 'Abgeschossene Drohnen',
+        nrAcc: 'Treffsicherheit',
+        nrReached: 'Erreichtes Level',
+        nrLeft: 'Übrige Leben',
+        nrBestN: 'Bestwert {n}',
+        nrRetry: 'Neu starten',
+        nrT1T: 'Fünf Level, fünf Bosse',
+        nrT1: 'Drohnen fliegen in Wellen von rechts heran. Jedes Level hat vier Wellen und endet mit einem Boss. Der fünfte Boss ist das Ende der Reise. Du hast drei Leben.',
+        nrT2T: 'Steuern; das Schiff schießt selbst',
+        nrT2: 'Ziehe am Pad, um nach oben, unten, links und rechts zu fliegen. Der normale Schuss ist unbegrenzt und kommt von selbst. Pfeiltasten oder WASD gehen auch.',
+        nrT3T: 'Immer nur eine Spezialwaffe',
+        nrT3: 'Trägerdrohnen lassen Kapseln fallen: Lenkraketen, Strahl oder Schutzwall mit wenigen Ladungen, oder ein Extraleben. Eine Kapsel anderer Art ersetzt die, die du hast. Mit der Spezial-Taste setzt du sie ein.'
+      },
+      es: {
+        nrField: 'Campo de estrellas con una nave de cristal y drones',
+        nrLevel: 'Nivel',
+        nrLevelN: 'Nivel {n}',
+        nrWaveN: 'Oleada {n}',
+        nrLives: 'Vidas',
+        nrSpecial: 'Especial',
+        nrNone: 'Vacío',
+        nrHoming: 'Misiles guiados',
+        nrBeam: 'Rayo',
+        nrBarrier: 'Barrera',
+        nrPkL: 'Vida extra',
+        nrBoss: 'Se acerca el jefe',
+        nrCleared: 'Nivel superado',
+        nrHeld: 'En pausa; toca para seguir',
+        nrHow: 'Guía la nave con el mando; dispara sola.',
+        nrPad: 'Mando de la nave',
+        nrKMove: 'Mover la nave',
+        nrKSpecial: 'Usar el especial',
+        nrKPause: 'Pausa',
+        nrWon: 'Has completado el viaje',
+        nrLost: 'Sin vidas',
+        nrKills: 'Drones derribados',
+        nrAcc: 'Precisión',
+        nrReached: 'Nivel alcanzado',
+        nrLeft: 'Vidas restantes',
+        nrBestN: 'Mejor {n}',
+        nrRetry: 'Volver a volar',
+        nrT1T: 'Cinco niveles, cinco jefes',
+        nrT1: 'Los drones llegan en oleadas por la derecha. Cada nivel tiene cuatro oleadas y termina con un jefe. El quinto jefe es el final del viaje. Tienes tres vidas.',
+        nrT2T: 'Guía; la nave dispara sola',
+        nrT2: 'Desliza el mando para volar arriba, abajo, a izquierda y derecha. El disparo normal es ilimitado y sale solo. También valen las flechas o WASD.',
+        nrT3T: 'Un especial a la vez',
+        nrT3: 'Los drones portadores sueltan cápsulas: misiles guiados, rayo o barrera con pocas cargas, o una vida extra. Una cápsula de otro tipo reemplaza la que llevas. Pulsa el botón especial para usarla.'
+      },
+      pl: {
+        nrField: 'Pole gwiazd ze statkiem z kryształu i dronami',
+        nrLevel: 'Poziom',
+        nrLevelN: 'Poziom {n}',
+        nrWaveN: 'Fala {n}',
+        nrLives: 'Życia',
+        nrSpecial: 'Specjalna',
+        nrNone: 'Brak',
+        nrHoming: 'Rakiety samonaprowadzające',
+        nrBeam: 'Promień',
+        nrBarrier: 'Bariera',
+        nrPkL: 'Dodatkowe życie',
+        nrBoss: 'Nadlatuje boss',
+        nrCleared: 'Poziom ukończony',
+        nrHeld: 'Pauza; dotknij, aby kontynuować',
+        nrHow: 'Steruj padem; statek strzela sam.',
+        nrPad: 'Pad sterowania statkiem',
+        nrKMove: 'Ruch statku',
+        nrKSpecial: 'Użyj specjalnej',
+        nrKPause: 'Pauza',
+        nrWon: 'Podróż ukończona',
+        nrLost: 'Koniec żyć',
+        nrKills: 'Zestrzelone drony',
+        nrAcc: 'Celność',
+        nrReached: 'Osiągnięty poziom',
+        nrLeft: 'Pozostałe życia',
+        nrBestN: 'Rekord {n}',
+        nrRetry: 'Leć jeszcze raz',
+        nrT1T: 'Pięć poziomów, pięciu bossów',
+        nrT1: 'Drony nadlatują falami z prawej strony. Każdy poziom ma cztery fale i kończy się bossem. Piąty boss to koniec podróży. Masz trzy życia.',
+        nrT2T: 'Steruj; statek strzela sam',
+        nrT2: 'Przesuwaj pad, aby lecieć w górę, w dół, w lewo i w prawo. Zwykły strzał jest nieograniczony i leci sam. Działają też strzałki lub WASD.',
+        nrT3T: 'Jedna specjalna naraz',
+        nrT3: 'Drony-nosiciele zrzucają kapsuły: rakiety samonaprowadzające, promień lub barierę z kilkoma ładunkami albo dodatkowe życie. Kapsuła innego rodzaju zastępuje tę, którą masz. Przycisk specjalny jej używa.'
+      },
+      fr: {
+        nrField: 'Champ d’étoiles avec un vaisseau de cristal et des drones',
+        nrLevel: 'Niveau',
+        nrLevelN: 'Niveau {n}',
+        nrWaveN: 'Vague {n}',
+        nrLives: 'Vies',
+        nrSpecial: 'Spécial',
+        nrNone: 'Vide',
+        nrHoming: 'Missiles guidés',
+        nrBeam: 'Rayon',
+        nrBarrier: 'Barrière',
+        nrPkL: 'Vie en plus',
+        nrBoss: 'Le boss approche',
+        nrCleared: 'Niveau terminé',
+        nrHeld: 'En pause ; touche pour continuer',
+        nrHow: 'Dirige le vaisseau avec le pad ; il tire tout seul.',
+        nrPad: 'Pad de pilotage du vaisseau',
+        nrKMove: 'Déplacer le vaisseau',
+        nrKSpecial: 'Utiliser le spécial',
+        nrKPause: 'Pause',
+        nrWon: 'Le voyage est terminé',
+        nrLost: 'Plus de vies',
+        nrKills: 'Drones abattus',
+        nrAcc: 'Précision',
+        nrReached: 'Niveau atteint',
+        nrLeft: 'Vies restantes',
+        nrBestN: 'Record {n}',
+        nrRetry: 'Reprendre l’envol',
+        nrT1T: 'Cinq niveaux, cinq boss',
+        nrT1: 'Les drones arrivent par vagues depuis la droite. Chaque niveau compte quatre vagues et se termine par un boss. Le cinquième boss marque la fin du voyage. Tu as trois vies.',
+        nrT2T: 'Pilote ; le vaisseau tire seul',
+        nrT2: 'Fais glisser le pad pour aller en haut, en bas, à gauche et à droite. Le tir normal est illimité et part tout seul. Les flèches ou WASD marchent aussi.',
+        nrT3T: 'Un seul spécial à la fois',
+        nrT3: 'Les drones porteurs lâchent des capsules : missiles guidés, rayon ou barrière en quelques charges, ou une vie en plus. Une capsule d’un autre type remplace celle que tu as. Touche le bouton spécial pour l’utiliser.'
+      },
+      ar: {
+        nrField: 'حقل نجوم مع سفينة بلورية وطائرات مسيّرة',
+        nrLevel: 'المستوى',
+        nrLevelN: 'المستوى {n}',
+        nrWaveN: 'الموجة {n}',
+        nrLives: 'الأرواح',
+        nrSpecial: 'خاص',
+        nrNone: 'فارغ',
+        nrHoming: 'صواريخ موجّهة',
+        nrBeam: 'شعاع',
+        nrBarrier: 'حاجز',
+        nrPkL: 'حياة إضافية',
+        nrBoss: 'الزعيم يقترب',
+        nrCleared: 'اكتمل المستوى',
+        nrHeld: 'متوقفة؛ انقر للمتابعة',
+        nrHow: 'وجّه السفينة بالمقبض؛ تطلق النار وحدها.',
+        nrPad: 'مقبض توجيه السفينة',
+        nrKMove: 'حرّك السفينة',
+        nrKSpecial: 'استخدم السلاح الخاص',
+        nrKPause: 'إيقاف مؤقت',
+        nrWon: 'أتممت الرحلة',
+        nrLost: 'نفدت الأرواح',
+        nrKills: 'الطائرات المُسقطة',
+        nrAcc: 'الدقة',
+        nrReached: 'المستوى الذي بلغته',
+        nrLeft: 'الأرواح المتبقية',
+        nrBestN: 'الأفضل {n}',
+        nrRetry: 'حلّق من جديد',
+        nrT1T: 'خمسة مستويات، خمسة زعماء',
+        nrT1: 'تأتي الطائرات المسيّرة من اليمين على شكل موجات. لكل مستوى أربع موجات وينتهي بزعيم. الزعيم الخامس هو نهاية الرحلة. لديك ثلاث أرواح.',
+        nrT2T: 'وجّه؛ السفينة تطلق النار وحدها',
+        nrT2: 'حرّك المقبض لتطير إلى الأعلى والأسفل واليسار واليمين. الطلقة العادية بلا حدود وتنطلق وحدها. تعمل مفاتيح الأسهم أو WASD أيضًا.',
+        nrT3T: 'سلاح خاص واحد في كل مرة',
+        nrT3: 'تُسقط الطائرات الحاملة كبسولات: صواريخ موجّهة أو شعاعًا أو حاجزًا بعدد محدود من الشحنات، أو حياة إضافية. تحلّ كبسولة من نوع آخر محل ما تحمله. اضغط زر الخاص لاستخدامه.'
+      },
+      hi: {
+        nrField: 'क्रिस्टल यान और ड्रोन वाला तारों भरा आसमान',
+        nrLevel: 'स्तर',
+        nrLevelN: 'स्तर {n}',
+        nrWaveN: 'लहर {n}',
+        nrLives: 'जानें',
+        nrSpecial: 'विशेष',
+        nrNone: 'खाली',
+        nrHoming: 'पीछा करने वाली मिसाइलें',
+        nrBeam: 'किरण',
+        nrBarrier: 'रक्षा-दीवार',
+        nrPkL: 'एक और जान',
+        nrBoss: 'बॉस आ रहा है',
+        nrCleared: 'स्तर पूरा',
+        nrHeld: 'रुका है; आगे बढ़ने के लिए छुएँ',
+        nrHow: 'पैड से यान चलाएँ; यान अपने आप गोली चलाता है।',
+        nrPad: 'यान चलाने का पैड',
+        nrKMove: 'यान हिलाएँ',
+        nrKSpecial: 'विशेष हथियार चलाएँ',
+        nrKPause: 'रोकें',
+        nrWon: 'सफ़र पूरा हुआ',
+        nrLost: 'जानें ख़त्म',
+        nrKills: 'गिराए गए ड्रोन',
+        nrAcc: 'निशाना',
+        nrReached: 'पहुँचा स्तर',
+        nrLeft: 'बची जानें',
+        nrBestN: 'रिकॉर्ड {n}',
+        nrRetry: 'फिर उड़ान भरें',
+        nrT1T: 'पाँच स्तर, पाँच बॉस',
+        nrT1: 'ड्रोन दाईं ओर से लहरों में आते हैं। हर स्तर में चार लहरें होती हैं और अंत में एक बॉस। पाँचवाँ बॉस सफ़र का अंत है। आपके पास तीन जानें हैं।',
+        nrT2T: 'चलाएँ; यान खुद गोली चलाता है',
+        nrT2: 'पैड सरकाकर ऊपर, नीचे, बाएँ और दाएँ उड़ें। सामान्य गोली असीमित है और अपने आप चलती है। तीर वाले बटन या WASD भी चलते हैं।',
+        nrT3T: 'एक समय में एक विशेष हथियार',
+        nrT3: 'वाहक ड्रोन कैप्सूल गिराते हैं: कुछ बार चलने वाली पीछा करती मिसाइलें, किरण या रक्षा-दीवार, या एक और जान। दूसरी तरह का कैप्सूल पहले वाले की जगह ले लेता है। उसे चलाने के लिए विशेष बटन दबाएँ।'
+      },
+      ru: {
+        nrField: 'Звёздное поле с кристальным кораблём и дронами',
+        nrLevel: 'Уровень',
+        nrLevelN: 'Уровень {n}',
+        nrWaveN: 'Волна {n}',
+        nrLives: 'Жизни',
+        nrSpecial: 'Спецоружие',
+        nrNone: 'Пусто',
+        nrHoming: 'Самонаводящиеся ракеты',
+        nrBeam: 'Луч',
+        nrBarrier: 'Барьер',
+        nrPkL: 'Лишняя жизнь',
+        nrBoss: 'Приближается босс',
+        nrCleared: 'Уровень пройден',
+        nrHeld: 'Пауза; нажми, чтобы продолжить',
+        nrHow: 'Веди корабль падом; он стреляет сам.',
+        nrPad: 'Пад управления кораблём',
+        nrKMove: 'Двигать корабль',
+        nrKSpecial: 'Применить спецоружие',
+        nrKPause: 'Пауза',
+        nrWon: 'Путешествие завершено',
+        nrLost: 'Жизни кончились',
+        nrKills: 'Сбито дронов',
+        nrAcc: 'Точность',
+        nrReached: 'Достигнутый уровень',
+        nrLeft: 'Осталось жизней',
+        nrBestN: 'Рекорд {n}',
+        nrRetry: 'Лететь снова',
+        nrT1T: 'Пять уровней, пять боссов',
+        nrT1: 'Дроны летят справа волнами. В каждом уровне четыре волны и босс в конце. Пятый босс — конец путешествия. У тебя три жизни.',
+        nrT2T: 'Рули; корабль стреляет сам',
+        nrT2: 'Двигай пад, чтобы лететь вверх, вниз, влево и вправо. Обычный выстрел безлимитный и летит сам. Подойдут и стрелки, или WASD.',
+        nrT3T: 'Одно спецоружие за раз',
+        nrT3: 'Дроны-носители роняют капсулы: самонаводящиеся ракеты, луч или барьер с несколькими зарядами, либо лишнюю жизнь. Капсула другого вида заменяет ту, что у тебя. Кнопка спецоружия его применяет.'
+      },
+      pt: {
+        nrField: 'Campo de estrelas com uma nave de cristal e drones',
+        nrLevel: 'Nível',
+        nrLevelN: 'Nível {n}',
+        nrWaveN: 'Onda {n}',
+        nrLives: 'Vidas',
+        nrSpecial: 'Especial',
+        nrNone: 'Vazio',
+        nrHoming: 'Mísseis teleguiados',
+        nrBeam: 'Raio',
+        nrBarrier: 'Barreira',
+        nrPkL: 'Vida extra',
+        nrBoss: 'O chefe se aproxima',
+        nrCleared: 'Nível concluído',
+        nrHeld: 'Em pausa; toque para continuar',
+        nrHow: 'Guie a nave com o direcional; ela atira sozinha.',
+        nrPad: 'Direcional da nave',
+        nrKMove: 'Mover a nave',
+        nrKSpecial: 'Usar o especial',
+        nrKPause: 'Pausa',
+        nrWon: 'A jornada está completa',
+        nrLost: 'Sem vidas',
+        nrKills: 'Drones abatidos',
+        nrAcc: 'Precisão',
+        nrReached: 'Nível alcançado',
+        nrLeft: 'Vidas restantes',
+        nrBestN: 'Melhor {n}',
+        nrRetry: 'Voar de novo',
+        nrT1T: 'Cinco níveis, cinco chefes',
+        nrT1: 'Os drones chegam em ondas pela direita. Cada nível tem quatro ondas e termina com um chefe. O quinto chefe é o fim da jornada. Você tem três vidas.',
+        nrT2T: 'Guie; a nave atira sozinha',
+        nrT2: 'Deslize o direcional para voar para cima, baixo, esquerda e direita. O tiro normal é ilimitado e sai sozinho. As setas ou WASD também funcionam.',
+        nrT3T: 'Um especial de cada vez',
+        nrT3: 'Drones transportadores soltam cápsulas: mísseis teleguiados, raio ou barreira com poucas cargas, ou uma vida extra. Uma cápsula de outro tipo substitui a que você tem. O botão especial a usa.'
+      },
+      it: {
+        nrField: 'Campo di stelle con una nave di cristallo e droni',
+        nrLevel: 'Livello',
+        nrLevelN: 'Livello {n}',
+        nrWaveN: 'Ondata {n}',
+        nrLives: 'Vite',
+        nrSpecial: 'Speciale',
+        nrNone: 'Vuoto',
+        nrHoming: 'Missili a ricerca',
+        nrBeam: 'Raggio',
+        nrBarrier: 'Barriera',
+        nrPkL: 'Vita extra',
+        nrBoss: 'Il boss si avvicina',
+        nrCleared: 'Livello superato',
+        nrHeld: 'In pausa; tocca per continuare',
+        nrHow: 'Guida la nave con il pad; spara da sola.',
+        nrPad: 'Pad di guida della nave',
+        nrKMove: 'Muovere la nave',
+        nrKSpecial: 'Usare lo speciale',
+        nrKPause: 'Pausa',
+        nrWon: 'Il viaggio è completo',
+        nrLost: 'Vite esaurite',
+        nrKills: 'Droni abbattuti',
+        nrAcc: 'Precisione',
+        nrReached: 'Livello raggiunto',
+        nrLeft: 'Vite rimaste',
+        nrBestN: 'Record {n}',
+        nrRetry: 'Vola di nuovo',
+        nrT1T: 'Cinque livelli, cinque boss',
+        nrT1: 'I droni arrivano a ondate da destra. Ogni livello ha quattro ondate e finisce con un boss. Il quinto boss è la fine del viaggio. Hai tre vite.',
+        nrT2T: 'Guida; la nave spara da sola',
+        nrT2: 'Fai scorrere il pad per volare su, giù, a sinistra e a destra. Il colpo normale è illimitato e parte da solo. Vanno bene anche le frecce o WASD.',
+        nrT3T: 'Uno speciale alla volta',
+        nrT3: 'I droni portatori lasciano cadere capsule: missili a ricerca, raggio o barriera con poche cariche, oppure una vita extra. Una capsula di un altro tipo sostituisce quella che hai. Il pulsante speciale la usa.'
+      },
+      el: {
+        nrField: 'Αστρικό πεδίο με κρυστάλλινο σκάφος και drones',
+        nrLevel: 'Επίπεδο',
+        nrLevelN: 'Επίπεδο {n}',
+        nrWaveN: 'Κύμα {n}',
+        nrLives: 'Ζωές',
+        nrSpecial: 'Ειδικό',
+        nrNone: 'Άδειο',
+        nrHoming: 'Βλήματα με καθοδήγηση',
+        nrBeam: 'Ακτίνα',
+        nrBarrier: 'Φράγμα',
+        nrPkL: 'Επιπλέον ζωή',
+        nrBoss: 'Ο αρχηγός πλησιάζει',
+        nrCleared: 'Το επίπεδο ολοκληρώθηκε',
+        nrHeld: 'Παύση· άγγιξε για να συνεχίσεις',
+        nrHow: 'Οδήγησε το σκάφος με το πληκτρολόγιο αφής· πυροβολεί μόνο του.',
+        nrPad: 'Χειριστήριο σκάφους',
+        nrKMove: 'Κίνηση σκάφους',
+        nrKSpecial: 'Χρήση του ειδικού',
+        nrKPause: 'Παύση',
+        nrWon: 'Το ταξίδι ολοκληρώθηκε',
+        nrLost: 'Τέλος ζωών',
+        nrKills: 'Drones που καταρρίφθηκαν',
+        nrAcc: 'Ακρίβεια',
+        nrReached: 'Επίπεδο που έφτασες',
+        nrLeft: 'Ζωές που έμειναν',
+        nrBestN: 'Ρεκόρ {n}',
+        nrRetry: 'Πέτα ξανά',
+        nrT1T: 'Πέντε επίπεδα, πέντε αρχηγοί',
+        nrT1: 'Τα drones έρχονται σε κύματα από δεξιά. Κάθε επίπεδο έχει τέσσερα κύματα και τελειώνει με έναν αρχηγό. Ο πέμπτος αρχηγός είναι το τέλος του ταξιδιού. Έχεις τρεις ζωές.',
+        nrT2T: 'Οδήγησε· το σκάφος πυροβολεί μόνο του',
+        nrT2: 'Σύρε το χειριστήριο για να πετάξεις πάνω, κάτω, αριστερά και δεξιά. Η κανονική βολή είναι απεριόριστη και φεύγει μόνη της. Δουλεύουν και τα βελάκια ή το WASD.',
+        nrT3T: 'Ένα ειδικό κάθε φορά',
+        nrT3: 'Τα drones-μεταφορείς ρίχνουν κάψουλες: βλήματα με καθοδήγηση, ακτίνα ή φράγμα με λίγες φορτίσεις, ή μια επιπλέον ζωή. Μια κάψουλα άλλου είδους αντικαθιστά αυτήν που έχεις. Το κουμπί ειδικού τη χρησιμοποιεί.'
+      },
+      ca: {
+        nrField: 'Camp d’estrelles amb una nau de cristall i drons',
+        nrLevel: 'Nivell',
+        nrLevelN: 'Nivell {n}',
+        nrWaveN: 'Onada {n}',
+        nrLives: 'Vides',
+        nrSpecial: 'Especial',
+        nrNone: 'Buit',
+        nrHoming: 'Míssils guiats',
+        nrBeam: 'Raig',
+        nrBarrier: 'Barrera',
+        nrPkL: 'Vida extra',
+        nrBoss: 'S’acosta el cap',
+        nrCleared: 'Nivell superat',
+        nrHeld: 'En pausa; toca per continuar',
+        nrHow: 'Guia la nau amb el comandament; dispara sola.',
+        nrPad: 'Comandament de la nau',
+        nrKMove: 'Moure la nau',
+        nrKSpecial: 'Usar l’especial',
+        nrKPause: 'Pausa',
+        nrWon: 'El viatge és complet',
+        nrLost: 'Sense vides',
+        nrKills: 'Drons abatuts',
+        nrAcc: 'Precisió',
+        nrReached: 'Nivell assolit',
+        nrLeft: 'Vides restants',
+        nrBestN: 'Rècord {n}',
+        nrRetry: 'Torna a volar',
+        nrT1T: 'Cinc nivells, cinc caps',
+        nrT1: 'Els drons arriben per onades des de la dreta. Cada nivell té quatre onades i acaba amb un cap. El cinquè cap és el final del viatge. Tens tres vides.',
+        nrT2T: 'Guia; la nau dispara sola',
+        nrT2: 'Llisca el comandament per volar amunt, avall, a l’esquerra i a la dreta. El tret normal és il·limitat i surt sol. També van les fletxes o WASD.',
+        nrT3T: 'Un especial alhora',
+        nrT3: 'Els drons portadors deixen anar càpsules: míssils guiats, raig o barrera amb poques càrregues, o una vida extra. Una càpsula d’un altre tipus substitueix la que portes. El botó especial l’usa.'
+      }
+    }
+  });
+
+  /* ---------------------------------------------------------- state */
+
+  // S: the run. held: stopped until a tap or a key, after a pause or a restored save, so nobody is
+  // dropped straight into enemy fire
+  var S = null, raf = 0, last = 0, acc = 0, held = false, ended = false, startedAt = 0, seedN = 0;
+  var fx = [], banner = null, sfxAt = {}, sparkT = 0;
+  var keys = { l: false, r: false, u: false, d: false, sp: false };
+  var pad = { x: 0, y: 0, id: null }, spHeld = false, spLatch = false;
+  var cache = { score: -1, lives: -1, level: -1, wave: -1, sp: '?', hint: '' };
+
+  /* ---------------------------------------------------------- pixel sprites */
+
+  // Small bitmaps drawn once into their own canvases and then blown up without smoothing, so the
+  // game keeps its blocky look on every screen density.
+  function sprite(rows, pal) {
+    var cv = document.createElement('canvas'), w = rows[0].length, h = rows.length, g;
+    cv.width = w; cv.height = h; g = cv.getContext('2d');
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var c = rows[y].charAt(x);
+      if (c !== '.' && pal[c]) { g.fillStyle = pal[c]; g.fillRect(x, y, 1, 1); }
+    }
+    return cv;
+  }
+  var SPR = {
+    ship: sprite([
+      '...ooo........',
+      '..obbbo.......',
+      '.obbbbboo.....',
+      'obbbwwbbbooo..',
+      'oaabwwbbbbbbo.',
+      'obbbwwbbbooo..',
+      '.obbbbboo.....',
+      '..obbbo.......',
+      '...ooo........'], { o: '#1B1038', b: '#B8A4FF', w: '#FFFFFF', a: '#FF5FD2' }),
+    d: sprite([
+      '..oooo..',
+      '.oggggo.',
+      'ogwggwgo',
+      'ogwggwgo',
+      'oggrrggo',
+      '.oggggo.',
+      '..oooo..'], { o: '#2A0F00', g: '#FF9A3C', w: '#FFFFFF', r: '#C2410C' }),
+    w: sprite([
+      '....oo..',
+      '...orro.',
+      '..orppro',
+      '.orppwpo',
+      '..orppro',
+      '...orro.',
+      '....oo..'], { o: '#33001C', r: '#FF5C8A', p: '#FF2E6E', w: '#FFFFFF' }),
+    c: sprite([
+      '....oo....',
+      '...obbo...',
+      '..obwbbo..',
+      '.obwbbbbo.',
+      'obbbbccbbo',
+      '.obbbccbo.',
+      '..obbbbo..',
+      '...obbo...',
+      '....oo....'], { o: '#001C3A', b: '#4FC3FF', w: '#FFFFFF', c: '#0A6CC4' }),
+    g: sprite([
+      '...oooooo...',
+      '..oyyyyyyo..',
+      '.oyyyyyyyyo.',
+      'oyywyyyywyyo',
+      'oyyyyddyyyyo',
+      'oyyyyddyyyyo',
+      'oyywyyyywyyo',
+      '.oyyyyyyyyo.',
+      '..oyyyyyyo..',
+      '...oooooo...'], { o: '#2B2200', y: '#8F6BFF', w: '#FFFFFF', d: '#3B1FA8' })
+  };
+  var PKCOL = { L: '#22C55E', H: '#FF8A1F', B: '#22D3EE', S: '#FACC15' };
+
+  /* ---------------------------------------------------------- stars */
+
+  var STARS = (function () {
+    var out = [], s = 12345;
+    function r() { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; return s / 0x7fffffff; }
+    for (var i = 0; i < 70; i++) out.push({ x: r() * E.W, y: r() * E.H, l: i % 3, a: 0.35 + r() * 0.6 });
+    return out;
+  })();
+  var LAYER_V = [8, 20, 44];
+
+  /* ---------------------------------------------------------- layout */
+
+  var canvas = el('canvas', { class: 'nr-canvas', role: 'img', 'aria-label': C.t('nrField') });
+  var box = el('div', { class: 'nr-box' }, [canvas]);
+  var pLevel = pill(C.t('nrLevel')), pLives = pill(C.t('nrLives')), pSpecial = pill(C.t('nrSpecial'));
+  pLives.val.classList.add('nr-lives');
+  pLives.box.classList.add('nr-pill--lives');
+  pSpecial.box.classList.add('nr-pill--sp');
+  var status = el('div', { class: 'nr-status', role: 'status' });
+
+  function pill(label) {
+    var v = el('div', { class: 'nr-pill__value' });
+    return { box: el('div', { class: 'nr-pill' }, [el('div', { class: 'nr-pill__label', text: label }), v]), val: v };
+  }
+
+  // the steering pad: a thumb anywhere on it steers by how far it is from the middle, so a nudge
+  // is a slow move and a full push is full speed
+  var knob = el('div', { class: 'nr-pad__knob' });
+  var padEl = el('div', { class: 'nr-pad', role: 'group', 'aria-label': C.t('nrPad') }, [
+    el('span', { class: 'nr-pad__a nr-pad__a--u' }), el('span', { class: 'nr-pad__a nr-pad__a--d' }),
+    el('span', { class: 'nr-pad__a nr-pad__a--l' }), el('span', { class: 'nr-pad__a nr-pad__a--r' }), knob]);
+  var spCount = el('span', { class: 'nr-sp__n' });
+  var spBtn = el('button', { class: 'nr-sp', type: 'button', 'aria-label': C.t('nrSpecial') }, [C.icon('bolt', 30), spCount]);
+  var controls = el('div', { class: 'nr-controls' }, [padEl, spBtn]);
+  var wrap = el('div', { class: 'nr-wrap ch-split' }, [
+    el('div', { class: 'ch-fit' }, [box]),
+    el('div', { class: 'ch-side' }, [el('div', { class: 'nr-hud' }, [pLevel.box, pLives.box, pSpecial.box]), status, controls])]);
+
+  ctx.stat('score', C.t('score'));
+  ctx.button({ icon: 'pause', label: C.t('pause'), onClick: function () { if (S && !ended) { held = !held; if (!held) { last = 0; } paintHint(true); } } });
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () {
+    if (S && !ended && S.tick > 600) C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { newRun(); } });
+    else newRun();
+  } });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ---------------------------------------------------------- run control */
+
+  function newRun() {
+    seedN = (Math.floor(C.now()) ^ (seedN * 7919)) & 0x7fffffff;
+    S = E.newRun(seedN || 1);
+    ended = false; held = false; acc = 0; last = 0; fx = []; banner = null; startedAt = C.now();
+    cache = { score: -1, lives: -1, level: -1, wave: -1, sp: '?', hint: '' };
+    hud(); say(C.t('nrHow'));
+    kick();
+  }
+  function say(t) { status.textContent = t || ''; }
+  function paintHint(force) {
+    var h = held ? C.t('nrHeld') : '';
+    if (force || h !== cache.hint) { cache.hint = h; say(h); }
+  }
+
+  function inputNow() {
+    var dx = pad.x + (keys.r ? 1 : 0) - (keys.l ? 1 : 0), dy = pad.y + (keys.d ? 1 : 0) - (keys.u ? 1 : 0);
+    var sp = spHeld || spLatch || keys.sp;
+    spLatch = false;
+    return { dx: dx, dy: dy, sp: sp };
+  }
+
+  /* ---------------------------------------------------------- the loop */
+
+  function blocked() { return held || document.hidden || !!document.querySelector('.ch-scrim'); }
+  function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    if (!S) return;
+    if (!ended && !blocked()) {
+      acc += dt;
+      var n = 0;
+      while (acc >= E.DT && n < 6 && !S.over) { events(E.step(S, inputNow())); acc -= E.DT; n++; }
+      if (n >= 6) acc = 0;
+      stepFx(dt);
+      if (S.over) finish();
+    } else acc = 0;
+    hud();
+    paintHint(false);
+    draw();
+  }
+
+  function sfx(name, gap) {
+    var t = S ? S.time : 0;
+    if (sfxAt[name] !== undefined && t - sfxAt[name] < (gap || 0.06)) return;
+    sfxAt[name] = t;
+    C.audio.sfx(name);
+  }
+  function burst(x, y, col, n) {
+    if (C.ui.reduceMotion()) n = Math.ceil(n / 3);
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 90;
+      fx.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.35 + Math.random() * 0.35, c: col });
+    }
+    if (fx.length > 160) fx.splice(0, fx.length - 160);
+  }
+  function stepFx(dt) {
+    for (var i = fx.length - 1; i >= 0; i--) {
+      var p = fx[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.t >= p.life) fx.splice(i, 1);
+    }
+    if (banner) { banner.t += dt; if (banner.t > banner.len) banner = null; }
+  }
+  function ban(text, len) { banner = { text: text, t: 0, len: len || 1.6 }; }
+
+  function events(ev) {
+    for (var i = 0; i < ev.length; i++) {
+      var e = ev[i];
+      if (e.e === 'kill') { burst(e.x, e.y, 'k' === e.k ? '#FFFFFF' : '#FFD27A', 'k' === e.k ? 36 : 9); sfx('k' === e.k ? 'boom' : 'pop', 0.05); }
+      else if (e.e === 'hit') sfx('hit', 0.08);
+      else if (e.e === 'hurt') { burst(e.x, e.y, '#B8A4FF', 28); sfx('boom', 0.1); C.feedback('bad'); ctx.save(); }
+      else if (e.e === 'pick') {
+        sfx('coin', 0.05); C.feedback('good');
+        if ('L' === e.k) C.ui.toast({ icon: 'star', title: C.t('nrPkL') });
+        ctx.save();
+      }
+      else if (e.e === 'special') sfx('shoot', 0.05);
+      else if (e.e === 'nospecial') sfx('error', 0.3);
+      else if (e.e === 'block') sfx('tap', 0.08);
+      else if (e.e === 'wave') { ban(C.t('nrWaveN', { n: C.num(e.n) }), 1.1); ctx.save(); }
+      else if (e.e === 'boss') { ban(C.t('nrBoss'), 1.7); sfx('thud', 0.2); }
+      else if (e.e === 'level') { ban(C.t('nrLevelN', { n: C.num(e.n) }), 1.6); ctx.save(); }
+      else if (e.e === 'cleared') {
+        ban(C.t('nrCleared'), 2); sfx('good', 0.3); ctx.save();
+        if (S.lvHurt === 0) C.achievements.unlock('nr-flawless');
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------- the end */
+
+  function finish() {
+    if (ended) return;
+    ended = true;
+    draw();
+    var won = S.won, n = S.score, snap = E.clone(S);
+    var best = C.stats.best('sideshooter', 'score', n);
+    var note = best && n > 0 ? C.t('nrBestN', { n: C.num(n) }) : null;
+    if (won) {
+      C.achievements.unlock('nr-win');
+      if (S.hurt === 0) C.achievements.unlock('nr-perfect');
+    }
+    var coins = won ? 10 : 1 + S.level, points = won ? 40 : 3 + S.level * 3;
+    ctx.clearSave();
+    ctx.finish({
+      won: won,
+      title: won ? C.t('nrWon') : C.t('nrLost'),
+      note: note,
+      timeMs: C.now() - startedAt, coins: coins, points: points,
+      lines: [
+        { label: C.t('score'), value: C.num(n) },
+        { label: C.t('nrReached'), value: C.num(snap.level) + '/' + C.num(E.LEVELS) },
+        { label: C.t('nrKills'), value: C.num(snap.kills) },
+        { label: C.t('nrAcc'), value: C.num(E.accuracy(snap)) + '%' },
+        { label: C.t('nrLeft'), value: C.num(snap.lives) }
+      ],
+      shareText: C.shareHead() + '\n' + C.t('nrLevelN', { n: C.num(snap.level) }) + ' · ' + C.t('score') + ' ' + C.num(n),
+      paint: function (g, w, h) {
+        var k = Math.min(w / E.W, h / E.H);
+        g.save(); g.translate((w - E.W * k) / 2, (h - E.H * k) / 2); g.scale(k, k);
+        paintField(g, snap, true);
+        g.restore();
+      },
+      againLabel: C.t('nrRetry'),
+      onAgain: function () { newRun(); }
+    });
+  }
+
+  /* ---------------------------------------------------------- saving */
+
+  // A run is saved at every wave, capsule and lost life, and when the app goes away; it comes
+  // back held, waiting for a tap
+  ctx.autosave(function () {
+    if (!S || S.over || ended || S.tick < 180) return { inProgress: false };
+    return { s: E.snapshot(S), elapsed: C.now() - startedAt };
+  });
+
+  /* ---------------------------------------------------------- hud */
+
+  var SPNAME = { h: 'nrHoming', b: 'nrBeam', s: 'nrBarrier' };
+  function shipIcon(on) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 20 14'); s.setAttribute('width', '20'); s.setAttribute('height', '14'); s.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M1 1L19 7L1 13L5 7Z'); p.setAttribute('fill', 'currentColor');
+    if (!on) p.setAttribute('opacity', '.22');
+    s.appendChild(p);
+    return s;
+  }
+  function hud() {
+    if (!S) return;
+    if (cache.score !== S.score) { cache.score = S.score; ctx.setStat('score', S.score); }
+    if (cache.level !== S.level) { cache.level = S.level; pLevel.val.textContent = C.num(S.level) + '/' + C.num(E.LEVELS); }
+    if (cache.lives !== S.lives) {
+      cache.lives = S.lives;
+      pLives.val.textContent = '';
+      for (var i = 0; i < E.MAXL; i++) if (i < S.lives || i < E.LIVES) pLives.val.appendChild(shipIcon(i < S.lives));
+      pLives.box.setAttribute('aria-label', C.t('nrLives') + ' ' + C.num(S.lives));
+    }
+    var sk = S.sp.k ? S.sp.k + S.sp.n : '';
+    if (cache.sp !== sk) {
+      cache.sp = sk;
+      pSpecial.val.textContent = S.sp.k ? C.t(SPNAME[S.sp.k]) + ' ×' + C.num(S.sp.n) : C.t('nrNone');
+      spCount.textContent = S.sp.k ? C.num(S.sp.n) : '';
+      spBtn.classList.toggle('nr-sp--empty', !S.sp.k);
+      spBtn.setAttribute('aria-label', C.t('nrSpecial') + ' ' + (S.sp.k ? C.t(SPNAME[S.sp.k]) + ' ' + C.num(S.sp.n) : C.t('nrNone')));
+    }
+  }
+
+  /* ---------------------------------------------------------- drawing */
+
+  function size() {
+    var r = box.getBoundingClientRect(), h = Math.floor(Math.min(r.height, r.width * E.H / E.W));
+    h = Math.max(120, h || 0);
+    return { w: Math.round(h * E.W / E.H), h: h };
+  }
+  function draw() {
+    if (!S) return;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var Wp = Math.round(Z.w * dpr), Hp = Math.round(Z.h * dpr);
+    if (canvas.width !== Wp || canvas.height !== Hp) { canvas.width = Wp; canvas.height = Hp; }
+    canvas.style.width = Z.w + 'px'; canvas.style.height = Z.h + 'px';
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.save(); g.scale(Z.w / E.W, Z.w / E.W);
+    paintField(g, S, false);
+    g.restore();
+  }
+
+  function spr(g, c, x, y, s) {
+    var w = c.width * s, h = c.height * s;
+    g.drawImage(c, Math.round(x - w / 2), Math.round(y - h / 2), w, h);
+  }
+  function text(g, t, x, y, px, col) {
+    g.font = '800 ' + px + 'px Vazirmatn, system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    var w = g.measureText(t).width, k = Math.min(1, (E.W - 30) / w);
+    g.save(); g.translate(x, y); g.scale(k, k);
+    g.lineWidth = 4; g.strokeStyle = 'rgba(8,6,24,.85)'; g.strokeText(t, 0, 0);
+    g.fillStyle = col; g.fillText(t, 0, 0);
+    g.restore();
+  }
+
+  function paintBoss(g, B, level, t) {
+    var hue = [286, 200, 160, 38, 340][level - 1], r = B.r;
+    g.save(); g.translate(B.x, B.y);
+    g.fillStyle = 'hsl(' + hue + ',70%,22%)';
+    g.strokeStyle = 'hsl(' + hue + ',85%,72%)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(-r, 0); g.lineTo(-r * 0.3, -r); g.lineTo(r * 0.8, -r * 0.65); g.lineTo(r, 0); g.lineTo(r * 0.8, r * 0.65); g.lineTo(-r * 0.3, r); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = 'hsl(' + hue + ',80%,45%)';
+    g.beginPath(); g.moveTo(-r * 0.75, 0); g.lineTo(-r * 0.25, -r * 0.55); g.lineTo(r * 0.45, 0); g.lineTo(-r * 0.25, r * 0.55); g.closePath(); g.fill();
+    var pulse = 0.5 + 0.5 * Math.sin(t * 6);
+    g.fillStyle = '#FFFFFF'; g.globalAlpha = 0.6 + 0.4 * pulse;
+    g.beginPath(); g.arc(-r * 0.2, 0, r * 0.2, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1;
+    g.restore();
+    var bw = 200, x0 = (E.W - bw) / 2;
+    g.fillStyle = 'rgba(8,6,24,.75)'; g.fillRect(x0 - 2, 6, bw + 4, 9);
+    g.fillStyle = '#FF4D8D'; g.fillRect(x0, 8, Math.max(0, bw * B.hp / B.max), 5);
+  }
+
+  // Everything the player sees of a run, in field units. `still` is the finish card: no banner,
+  // no held overlay.
+  function paintField(g, s, still) {
+    var t = s.time, i, p;
+    g.fillStyle = '#0B0A24'; g.fillRect(0, 0, E.W, E.H);
+    var grd = g.createLinearGradient(0, 0, 0, E.H);
+    grd.addColorStop(0, 'rgba(194,10,175,.16)'); grd.addColorStop(1, 'rgba(34,211,238,.08)');
+    g.fillStyle = grd; g.fillRect(0, 0, E.W, E.H);
+    for (i = 0; i < STARS.length; i++) {
+      var st = STARS[i], x = ((st.x - t * LAYER_V[st.l]) % E.W + E.W) % E.W, sz = st.l === 2 ? 2 : 1;
+      g.globalAlpha = st.a; g.fillStyle = st.l === 0 ? '#9AA5FF' : '#FFFFFF';
+      g.fillRect(Math.round(x), Math.round(st.y), sz, sz);
+    }
+    g.globalAlpha = 1;
+    g.imageSmoothingEnabled = false;
+    var P = s.p;
+
+    for (i = 0; i < s.pk.length; i++) {
+      p = s.pk[i];
+      g.fillStyle = PKCOL[p.k]; g.beginPath(); g.arc(p.x, p.y, 7.5, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#FFFFFF'; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = '#FFFFFF'; g.strokeStyle = '#FFFFFF';
+      if ('L' === p.k) { g.fillRect(p.x - 4, p.y - 1, 8, 2); g.fillRect(p.x - 1, p.y - 4, 2, 8); }
+      else if ('H' === p.k) { g.beginPath(); g.arc(p.x, p.y, 3.5, 0, Math.PI * 2); g.lineWidth = 1.5; g.stroke(); g.fillRect(p.x - 1, p.y - 1, 2, 2); }
+      else if ('B' === p.k) g.fillRect(p.x - 4.5, p.y - 1.5, 9, 3);
+      else { g.beginPath(); g.arc(p.x, p.y, 4, -Math.PI * 0.8, Math.PI * 0.8); g.lineWidth = 1.8; g.stroke(); }
+    }
+    for (i = 0; i < s.es.length; i++) { p = s.es[i]; spr(g, SPR[p.k], p.x, p.y, 2); }
+    if (s.boss) paintBoss(g, s.boss, s.level, t);
+
+    if (s.beam > 0) {
+      g.globalAlpha = Math.min(1, s.beam * 3) * (0.55 + 0.25 * Math.sin(t * 60));
+      g.fillStyle = '#22D3EE'; g.fillRect(P.x, P.y - 5, E.W - P.x, 10);
+      g.fillStyle = '#FFFFFF'; g.fillRect(P.x, P.y - 2, E.W - P.x, 4);
+      g.globalAlpha = 1;
+    }
+    g.fillStyle = '#7DF9FF';
+    for (i = 0; i < s.pb.length; i++) g.fillRect(Math.round(s.pb[i].x - 4), Math.round(s.pb[i].y - 1), 8, 2);
+    for (i = 0; i < s.ms.length; i++) {
+      p = s.ms[i];
+      g.fillStyle = 'rgba(255,138,31,.45)'; g.fillRect(Math.round(p.x - 12), Math.round(p.y - 1), 10, 2);
+      g.fillStyle = '#FF8A1F'; g.fillRect(Math.round(p.x - 4), Math.round(p.y - 2), 8, 4);
+    }
+    for (i = 0; i < s.eb.length; i++) {
+      p = s.eb[i];
+      g.fillStyle = 'rgba(255,60,140,.35)'; g.fillRect(Math.round(p.x - 4), Math.round(p.y - 4), 8, 8);
+      g.fillStyle = '#FF79B0'; g.fillRect(Math.round(p.x - 2), Math.round(p.y - 2), 4, 4);
+    }
+
+    if (P.dead <= 0 && !(s.over && !s.won)) {
+      var blink = P.inv > 0 && Math.floor(t * 12) % 2 === 0;
+      if (!blink) {
+        spr(g, SPR.ship, P.x, P.y, 2);
+        g.fillStyle = (Math.floor(t * 20) % 2) ? '#FFB347' : '#FF6B2C';
+        g.fillRect(Math.round(P.x - 16), Math.round(P.y - 1), 3 + (Math.floor(t * 20) % 2), 2);
+      }
+      if (s.barrier > 0 && (s.barrier > 1 || Math.floor(t * 10) % 2 === 0)) {
+        g.strokeStyle = '#FACC15'; g.lineWidth = 2; g.globalAlpha = 0.9;
+        g.beginPath(); g.arc(P.x, P.y, 18, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = 'rgba(250,204,21,.16)'; g.fill(); g.globalAlpha = 1;
+      }
+    }
+    for (i = 0; i < fx.length; i++) {
+      p = fx[i];
+      g.globalAlpha = Math.max(0, 1 - p.t / p.life); g.fillStyle = p.c;
+      g.fillRect(Math.round(p.x), Math.round(p.y), 3, 3);
+    }
+    g.globalAlpha = 1;
+    if (still) return;
+    if (s.phase === 'intro' && !banner) text(g, C.t('nrLevelN', { n: C.num(s.level) }), E.W / 2, E.H / 2, 26, '#FFFFFF');
+    if (banner && !held) text(g, banner.text, E.W / 2, E.H * 0.38, 22, '#FFFFFF');
+    if (held && !s.over) {
+      g.fillStyle = 'rgba(8,6,24,.62)'; g.fillRect(0, 0, E.W, E.H);
+      text(g, C.t('nrHeld'), E.W / 2, E.H / 2, 20, '#FFFFFF');
+    }
+  }
+
+  /* ---------------------------------------------------------- input */
+
+  function release() { if (held) { held = false; last = 0; acc = 0; paintHint(true); } }
+
+  // the pad
+  function padMove(ev) {
+    var r = padEl.getBoundingClientRect(), R = r.width / 2;
+    var vx = (ev.clientX - (r.left + R)) / (R * 0.8), vy = (ev.clientY - (r.top + R)) / (R * 0.8);
+    var len = Math.sqrt(vx * vx + vy * vy);
+    if (len > 1) { vx /= len; vy /= len; len = 1; }
+    if (len < 0.16) { vx = 0; vy = 0; }
+    pad.x = vx; pad.y = vy;
+    knob.style.transform = 'translate(' + Math.round(vx * R * 0.55) + 'px,' + Math.round(vy * R * 0.55) + 'px)';
+  }
+  function padEnd(ev) {
+    if (pad.id !== ev.pointerId) return;
+    pad.id = null; pad.x = 0; pad.y = 0; knob.style.transform = '';
+    try { padEl.releasePointerCapture(ev.pointerId); } catch (e) { /* none held */ }
+  }
+  padEl.addEventListener('pointerdown', function (ev) {
+    if (pad.id !== null) return;
+    release();
+    pad.id = ev.pointerId;
+    try { padEl.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+    padMove(ev); ev.preventDefault();
+  });
+  padEl.addEventListener('pointermove', function (ev) { if (pad.id === ev.pointerId) padMove(ev); });
+  padEl.addEventListener('pointerup', padEnd);
+  padEl.addEventListener('pointercancel', padEnd);
+
+  // the special button
+  spBtn.addEventListener('pointerdown', function (ev) {
+    release(); spHeld = true; spLatch = true; spBtn.classList.add('nr-sp--on');
+    try { spBtn.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+    ev.preventDefault();
+  });
+  function spEnd() { spHeld = false; spBtn.classList.remove('nr-sp--on'); }
+  spBtn.addEventListener('pointerup', spEnd);
+  spBtn.addEventListener('pointercancel', spEnd);
+
+  // a tap on the field wakes a held run
+  canvas.addEventListener('pointerdown', function (ev) { release(); ev.preventDefault(); });
+
+  function typing(e) {
+    var tg = e.target, tag = tg && tg.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable);
+  }
+  // the field is never mirrored, so the arrows are not reversed in a right-to-left language
+  function setKey(e, down) {
+    var k = e.key, hit = true;
+    if (k === 'ArrowLeft' || C.keyIs(e, 'a')) keys.l = down;
+    else if (k === 'ArrowRight' || C.keyIs(e, 'd')) keys.r = down;
+    else if (k === 'ArrowUp' || C.keyIs(e, 'w')) keys.u = down;
+    else if (k === 'ArrowDown' || C.keyIs(e, 's')) keys.d = down;
+    else if (k === ' ' || k === 'Enter' || C.keyIs(e, 'x')) { keys.sp = down; if (down) spLatch = true; }
+    else hit = false;
+    return hit;
+  }
+  window.addEventListener('keydown', function (e) {
+    if (!S || typing(e) || document.querySelector('.ch-scrim')) return;
+    if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (C.keyIs(e, 'p')) { held = !held; if (!held) last = 0; paintHint(true); e.preventDefault(); return; }
+    if (setKey(e, true)) { release(); e.preventDefault(); }
+  });
+  window.addEventListener('keyup', function (e) { if (setKey(e, false)) e.preventDefault(); });
+  window.addEventListener('blur', function () { keys.l = keys.r = keys.u = keys.d = keys.sp = false; });
+
+  /* ---------------------------------------------------------- lifecycle */
+
+  C.onPause(function () { if (S && !ended) { held = true; ctx.save(); } });
+  C.onResume(function () { last = 0; acc = 0; kick(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S && !ended) { held = true; last = 0; kick(); } });
+
+  /* ---------------------------------------------------------- help */
+
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('nrT1') }),
+        el('p', { class: 'ch-dim', text: C.t('nrT2') }),
+        el('p', { class: 'ch-dim', text: C.t('nrT3') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kb('← ↑ → ↓', C.t('nrKMove')),
+          kb('Space', C.t('nrKSpecial')),
+          kb('P', C.t('nrKPause'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+  function art(inner) { return '<svg viewBox="0 0 200 110" width="100%" direction="ltr" aria-hidden="true"><rect width="200" height="110" rx="10" fill="#0B0A24"/>' + inner + '</svg>'; }
+  var shipArt = '<path d="M22 55L52 40L58 55L52 70Z" fill="#B8A4FF" stroke="#1B1038" stroke-width="2"/><circle cx="46" cy="55" r="4" fill="#FFF"/>';
+  var TUT = [
+    { title: C.t('nrT1T'), text: C.t('nrT1'),
+      art: art(shipArt + '<g fill="#FF9A3C"><circle cx="130" cy="30" r="9"/><circle cx="150" cy="55" r="9"/><circle cx="130" cy="80" r="9"/></g><rect x="68" y="54" width="22" height="3" fill="#7DF9FF"/><path d="M168 20l14 35l-14 35l-9-35z" fill="#7C3AED" stroke="#FFF" stroke-width="2"/>') },
+    { title: C.t('nrT2T'), text: C.t('nrT2'),
+      art: art(shipArt + '<rect x="68" y="54" width="22" height="3" fill="#7DF9FF"/><circle cx="148" cy="55" r="34" fill="#2A2650" stroke="#FF5FD2" stroke-width="3"/><circle cx="148" cy="55" r="12" fill="#FF5FD2"/><path d="M148 28l5 8h-10zM148 82l5-8h-10zM121 55l8-5v10zM175 55l-8-5v10z" fill="#FFF"/>') },
+    { title: C.t('nrT3T'), text: C.t('nrT3'),
+      art: art(shipArt + '<g stroke="#FFF" stroke-width="2"><circle cx="100" cy="30" r="12" fill="#FF8A1F"/><circle cx="130" cy="75" r="12" fill="#22D3EE"/><circle cx="160" cy="35" r="12" fill="#FACC15"/><circle cx="175" cy="80" r="12" fill="#22C55E"/></g><g fill="#FFF"><circle cx="100" cy="30" r="3"/><rect x="124" y="73" width="12" height="4"/><path d="M171 79h8M175 75v8" stroke="#FFF" stroke-width="2"/></g>') }
+  ];
+
+  /* ---------------------------------------------------------- start */
+
+  function restore(sv) {
+    var s = sv && sv.s ? E.restore(sv.s) : null;
+    if (!s) return false;
+    S = s; seedN = s.rs; ended = false; held = true; acc = 0; last = 0;
+    startedAt = C.now() - (typeof sv.elapsed === 'number' && sv.elapsed > 0 ? sv.elapsed : 0);
+    hud();
+    return true;
+  }
+  var saved = ctx.loadSave();
+  if (!restore(saved)) newRun(); else kick();
+  ctx.tutorialIfNew(TUT);
+
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  else window.addEventListener('resize', draw);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  draw();
+})();
+</script>
+</body>
+</html>
