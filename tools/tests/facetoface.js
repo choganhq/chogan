@@ -152,5 +152,19 @@ module.exports = function (T) {
     ok(/\.cr-player--on\.ch-face\.ch-face \{ transform: rotate\(180deg\) translateY\(-2px\)/.test(cr), 'chain: the lifted turn marker keeps the half turn');
     ok(!/faceToFace:\s*'/.test(dt + cr), 'the two games carry no copy of the string');
   }
-  return { testFaceToFaceJ, testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF, testFaceToFaceI, testFaceToFaceG };
+  // #1823: the pieces of the second player turn too, not only the box above the board
+  function testFaceToFaceK() {
+    head('Face to face: second player\'s pieces turn (#1823)');
+    const ad = read('www/games/aadupuli/index.html'), ck = read('www/games/checkers/index.html'), sg = read('www/games/shogi/index.html');
+    ok(/function piece\(g, x, y, r, col, v, flip\)\s*\{\s*if \(flip\) \{ g\.save\(\); g\.translate\(x, y\); g\.rotate\(Math\.PI\)/.test(ad) && /if \(flip\) g\.restore\(\)/.test(ad), 'aadupuli can draw a piece turned a half turn about its own centre');
+    ok(/function faceTigers\(\) \{ return !!S && S\.mode === '2p' && C\.faceToFace\.get\(ctx\.store\); \}/.test(ad), 'aadupuli turns the tigers only in two-player play with the option on');
+    ok(/piece\(g, x, y, r, col, v\.board\[i\], v\.faceTigers && v\.board\[i\] === 2\)/.test(ad), 'aadupuli turns tigers only, never goats');
+    ok(/C\.faceToFace\.row\(ctx\.store, function \(\) \{ if \(S\) \{ drawPlayers\(\); draw\(\); \} \}\)/.test(ad), 'aadupuli redraws the canvas when the switch changes');
+    ok(/if \(facePieces && !p1\) \{ g\.translate\(cx, cy\); g\.rotate\(Math\.PI\)/.test(ck), 'checkers turns the crown of player 2 about the piece centre');
+    ok(/facePieces = S\.mode === '2p' && C\.faceToFace\.get\(ctx\.store\);[\s\S]{0,400}facePieces = false;/.test(ck), 'checkers sets the turn only around the live board, not the result card');
+    ok(/C\.faceToFace\.gear\(ctx\.store, function \(\) \{ drawPlayers\(\); draw\(\); \}\)/.test(ck), 'checkers redraws the board when the gear switch changes');
+    // shogi: gote's tile and glyph are already drawn a half turn, so there is nothing more to turn
+    ok(/\(gote \? ' transform="rotate\(180 50 50\)"' : ''\)/.test(sg), 'shogi already draws every gote piece (tile and glyph) a half turn');
+  }
+  return { testFaceToFaceK, testFaceToFaceJ, testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF, testFaceToFaceI, testFaceToFaceG };
 };
