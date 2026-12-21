@@ -380,10 +380,12 @@
     keepAwake: true,     // keep the screen on while a game is open (#1137)
     seasonal: true,      // menu decorations for Christmas, Yalda, Nowruz, Chinese New Year and Diwali (#1407), Easter, Tirgan, Mid-Autumn and Halloween (#1416)
     dailyBanner: true,   // the Daily Challenge card at the top of the games menu (#1669)
+    showTimer: true,     // false hides the clock in the game bar of Sudoku, Minesweeper and the like (#1837)
     slimBar: false,      // a thinner bar on top of the games, for small screens (#1671)
     cardBack: 'carpet',  // carpet | termeh, shared by every card game (#181)
     cardSpeed: 'normal', // slow | normal | fast: the pace of every card game (#425)
     pinned: [],          // game ids pinned to the top of the menu, in pin order (#193)
+    hidden: [],          // game ids the player hid from the menu; search still finds them (#1839)
     colors: 'default',   // one of COLOR_THEMES, the app's colour theme (#875)
     pattern: 'dots'      // one of MENU_PATTERNS, the faint pattern behind the menu (#883)
   };
@@ -428,6 +430,7 @@
   function tidyState() {
     if (!isObj(state.settings)) state.settings = Object.assign({}, DEFAULT_SETTINGS);
     if (!Array.isArray(state.settings.pinned)) state.settings.pinned = [];
+    if (!Array.isArray(state.settings.hidden)) state.settings.hidden = [];
     // LOCALES is defined below; an unknown two-letter code already falls back in localeOf
     if (typeof state.settings.lang !== 'string' || !/^[a-z]{2}$/.test(state.settings.lang)) state.settings.lang = DEFAULT_SETTINGS.lang;
     if (typeof state.settings.mascot !== 'string') delete state.settings.mascot;
@@ -543,6 +546,7 @@
       achievements: 'دستاوردها', profile: 'پروفایل', settings: 'تنظیمات',
       play: 'بازی', resume: 'ادامه', newGame: 'بازی تازه', again: 'دوباره',
       cardBack: 'پشت کارت', backCarpet: 'قالی', backTermeh: 'ترمه', cardSpeed: 'سرعت بازی', speedSlow: 'آرام', speedNormal: 'معمولی', speedFast: 'تند',
+      faceToFace: 'روبه‌رو', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'بازیکن یک',
       menu: 'منو', back: 'بازگشت', undo: 'برگرداندن', close: 'بستن', cancel: 'انصراف', result: 'نتیجه', seeBoard: 'دیدن صفحه‌ی بازی',
       saveImage: 'ذخیره‌ی عکس', copyText: 'کپی متن',
@@ -595,6 +599,7 @@
       achievements: 'Awards', profile: 'Profile', settings: 'Settings',
       play: 'Play', resume: 'Resume', newGame: 'New game', again: 'Again',
       cardBack: 'Card back', backCarpet: 'Carpet', backTermeh: 'Termeh', cardSpeed: 'Speed', speedSlow: 'Slow', speedNormal: 'Normal', speedFast: 'Fast',
+      faceToFace: 'Face to face', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Player 1',
       menu: 'Menu', back: 'Back', undo: 'Undo', close: 'Close', cancel: 'Cancel', result: 'Result', seeBoard: 'See the board',
       saveImage: 'Save image', copyText: 'Copy text',
@@ -647,6 +652,7 @@
       achievements: 'Osiągnięcia', profile: 'Profil', settings: 'Ustawienia',
       play: 'Graj', resume: 'Wznów', newGame: 'Nowa gra', again: 'Jeszcze raz',
       cardBack: 'Rewers karty', backCarpet: 'Dywan', backTermeh: 'Termeh', cardSpeed: 'Prędkość', speedSlow: 'Wolno', speedNormal: 'Normalnie', speedFast: 'Szybko',
+      faceToFace: 'Twarzą w twarz', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Gracz 1',
       menu: 'Menu', back: 'Wstecz', undo: 'Cofnij', close: 'Zamknij', cancel: 'Anuluj', result: 'Wynik', seeBoard: 'Zobacz planszę',
       saveImage: 'Zapisz obraz', copyText: 'Kopiuj tekst',
@@ -699,6 +705,7 @@
       achievements: 'Trophées', profile: 'Profil', settings: 'Réglages',
       play: 'Jouer', resume: 'Reprendre', newGame: 'Nouvelle partie', again: 'Rejouer',
       cardBack: 'Dos des cartes', backCarpet: 'Tapis', backTermeh: 'Termeh', cardSpeed: 'Vitesse', speedSlow: 'Lente', speedNormal: 'Normale', speedFast: 'Rapide',
+      faceToFace: 'Face à face', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Joueur 1',
       menu: 'Menu', back: 'Retour', undo: 'Annuler', close: 'Fermer', cancel: 'Annuler', result: 'Résultat', seeBoard: 'Voir le plateau',
       saveImage: 'Enregistrer l’image', copyText: 'Copier le texte',
@@ -751,6 +758,7 @@
       achievements: 'الجوائز', profile: 'الملف', settings: 'الإعدادات',
       play: 'العب', resume: 'تابع', newGame: 'لعبة جديدة', again: 'مرة أخرى',
       cardBack: 'ظهر الورق', backCarpet: 'سجادة', backTermeh: 'ترمه', cardSpeed: 'السرعة', speedSlow: 'بطيء', speedNormal: 'عادي', speedFast: 'سريع',
+      faceToFace: 'وجهًا لوجه', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'اللاعب 1',
       menu: 'القائمة', back: 'رجوع', undo: 'تراجع', close: 'إغلاق', cancel: 'إلغاء', result: 'النتيجة', seeBoard: 'عرض اللوحة',
       saveImage: 'حفظ الصورة', copyText: 'نسخ النص',
@@ -803,6 +811,7 @@
       achievements: 'पुरस्कार', profile: 'प्रोफ़ाइल', settings: 'सेटिंग्स',
       play: 'खेलें', resume: 'जारी रखें', newGame: 'नया खेल', again: 'फिर खेलें',
       cardBack: 'पत्तों की पीठ', backCarpet: 'क़ालीन', backTermeh: 'तिरमा', cardSpeed: 'गति', speedSlow: 'धीमी', speedNormal: 'सामान्य', speedFast: 'तेज़',
+      faceToFace: 'आमने-सामने', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'खिलाड़ी 1',
       menu: 'मेन्यू', back: 'वापस', undo: 'वापस लें', close: 'बंद करें', cancel: 'रद्द करें', result: 'नतीजा', seeBoard: 'बोर्ड देखें',
       saveImage: 'तस्वीर सहेजें', copyText: 'टेक्स्ट कॉपी करें',
@@ -855,6 +864,7 @@
       achievements: 'Награды', profile: 'Профиль', settings: 'Настройки',
       play: 'Играть', resume: 'Продолжить', newGame: 'Новая игра', again: 'Ещё раз',
       cardBack: 'Рубашка карт', backCarpet: 'Ковёр', backTermeh: 'Терме', cardSpeed: 'Скорость', speedSlow: 'Медленно', speedNormal: 'Обычно', speedFast: 'Быстро',
+      faceToFace: 'Лицом к лицу', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Игрок 1',
       menu: 'Меню', back: 'Назад', undo: 'Отменить', close: 'Закрыть', cancel: 'Отмена', result: 'Итог', seeBoard: 'Посмотреть доску',
       saveImage: 'Сохранить картинку', copyText: 'Копировать текст',
@@ -907,6 +917,7 @@
       achievements: 'Conquistas', profile: 'Perfil', settings: 'Configurações',
       play: 'Jogar', resume: 'Continuar', newGame: 'Novo jogo', again: 'De novo',
       cardBack: 'Verso das cartas', backCarpet: 'Tapete', backTermeh: 'Termeh', cardSpeed: 'Velocidade', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Rápida',
+      faceToFace: 'Frente a frente', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Jogador 1',
       menu: 'Menu', back: 'Voltar', undo: 'Desfazer', close: 'Fechar', cancel: 'Cancelar', result: 'Resultado', seeBoard: 'Ver o tabuleiro',
       saveImage: 'Salvar imagem', copyText: 'Copiar texto',
@@ -959,6 +970,7 @@
       achievements: 'Traguardi', profile: 'Profilo', settings: 'Impostazioni',
       play: 'Gioca', resume: 'Riprendi', newGame: 'Nuova partita', again: 'Ancora',
       cardBack: 'Dorso delle carte', backCarpet: 'Tappeto', backTermeh: 'Termeh', cardSpeed: 'Velocità', speedSlow: 'Lenta', speedNormal: 'Normale', speedFast: 'Veloce',
+      faceToFace: 'Faccia a faccia', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Giocatore 1',
       menu: 'Menu', back: 'Indietro', undo: 'Annulla', close: 'Chiudi', cancel: 'Annulla', result: 'Risultato', seeBoard: 'Guarda il tavolo',
       saveImage: 'Salva immagine', copyText: 'Copia testo',
@@ -1011,6 +1023,7 @@
       achievements: 'Διακρίσεις', profile: 'Προφίλ', settings: 'Ρυθμίσεις',
       play: 'Παίξε', resume: 'Συνέχεια', newGame: 'Νέο παιχνίδι', again: 'Ξανά',
       cardBack: 'Πλάτη φύλλων', backCarpet: 'Χαλί', backTermeh: 'Τερμέχ', cardSpeed: 'Ταχύτητα', speedSlow: 'Αργή', speedNormal: 'Κανονική', speedFast: 'Γρήγορη',
+      faceToFace: 'Αντικριστά', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Παίκτης 1',
       menu: 'Μενού', back: 'Πίσω', undo: 'Αναίρεση', close: 'Κλείσιμο', cancel: 'Άκυρο', result: 'Αποτέλεσμα', seeBoard: 'Δες το ταμπλό',
       saveImage: 'Αποθήκευση εικόνας', copyText: 'Αντιγραφή κειμένου',
@@ -1063,6 +1076,7 @@
       achievements: '成就', profile: '个人', settings: '设置',
       play: '开始', resume: '继续', newGame: '新游戏', again: '再来一局',
       cardBack: '牌背', backCarpet: '波斯地毯', backTermeh: '波斯织锦', cardSpeed: '速度', speedSlow: '慢', speedNormal: '正常', speedFast: '快',
+      faceToFace: '面对面', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: '玩家一',
       menu: '菜单', back: '返回', undo: '撤销', close: '关闭', cancel: '取消', result: '结果', seeBoard: '查看棋盘',
       saveImage: '保存图片', copyText: '复制文字',
@@ -1115,6 +1129,7 @@
       achievements: 'Erfolge', profile: 'Profil', settings: 'Einstellungen',
       play: 'Spielen', resume: 'Weiter', newGame: 'Neues Spiel', again: 'Nochmal',
       cardBack: 'Kartenrücken', backCarpet: 'Teppich', backTermeh: 'Termeh-Brokat', cardSpeed: 'Tempo', speedSlow: 'Langsam', speedNormal: 'Normal', speedFast: 'Schnell',
+      faceToFace: 'Gegenüber', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Spieler 1',
       menu: 'Menü', back: 'Zurück', undo: 'Rückgängig', close: 'Schließen', cancel: 'Abbrechen', result: 'Ergebnis', seeBoard: 'Spielfeld ansehen',
       saveImage: 'Bild speichern', copyText: 'Text kopieren',
@@ -1167,6 +1182,7 @@
       achievements: 'Logros', profile: 'Perfil', settings: 'Ajustes',
       play: 'Jugar', resume: 'Seguir', newGame: 'Nueva partida', again: 'Otra vez',
       cardBack: 'Reverso', backCarpet: 'Alfombra', backTermeh: 'Termeh', cardSpeed: 'Velocidad', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Rápida',
+      faceToFace: 'Cara a cara', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Jugador 1',
       menu: 'Menú', back: 'Atrás', undo: 'Deshacer', close: 'Cerrar', cancel: 'Cancelar', result: 'Resultado', seeBoard: 'Ver el tablero',
       saveImage: 'Guardar imagen', copyText: 'Copiar texto',
@@ -1219,6 +1235,7 @@
       achievements: 'Assoliments', profile: 'Perfil', settings: 'Ajustos',
       play: 'Juga', resume: 'Continua', newGame: 'Partida nova', again: 'Una altra vegada',
       cardBack: 'Revers', backCarpet: 'Catifa', backTermeh: 'Termeh', cardSpeed: 'Velocitat', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Ràpida',
+      faceToFace: 'Cara a cara', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Jugador 1',
       menu: 'Menú', back: 'Enrere', undo: 'Desfés', close: 'Tanca', cancel: 'Cancel·la', result: 'Resultat', seeBoard: 'Mostra el tauler',
       saveImage: 'Desa la imatge', copyText: 'Copia el text',
@@ -1318,8 +1335,9 @@
   Chogan.duration = function (ms) {
     var mins = Math.round(ms / 60000);
     if (mins < 60) return Chogan.num(mins) + ' ' + Chogan.t('minutes');
-    var h = Math.floor(mins / 60);
-    return Chogan.num(h) + ' ' + Chogan.t('hours');
+    var h = Math.floor(mins / 60), m = mins % 60;
+    // Whole hours alone hid the minutes of a 1 h 59 min total (#1835); a round hour stays short.
+    return Chogan.num(h) + ' ' + Chogan.t('hours') + (m ? ' ' + Chogan.num(m) + ' ' + Chogan.t('minutes') : '');
   };
 
   // "3 hours ago" beside the version in the Profile (#659). `when` is an ISO time
@@ -2863,6 +2881,9 @@
     { id: 'bub-stars3', icon: 'star' },
     { id: 'bub-drop', icon: 'crown' },
     { id: 'bub-daily', icon: 'calendar' },
+    { id: 'nr-win', icon: 'trophy' },
+    { id: 'nr-flawless', icon: 'shield' },
+    { id: 'nr-perfect', icon: 'crown' },
     { id: 'ur-win', icon: 'trophy' },
     { id: 'ur-hard', icon: 'crown' },
     { id: 'ur-shutout', icon: 'shield' },
@@ -2915,7 +2936,7 @@
     tw: 'towerup', dom: 'dominoes', ws: 'watersort', fb: 'football', wg: 'wrigglers', tri: 'trio',
     fr: 'fourrow', pk: 'peak', tr: 'territories', pw: 'pipes', db: 'doubles', sk: 'storekeeper',
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
-    bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
+    nr: 'sideshooter', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };
@@ -3290,9 +3311,26 @@
       var p = Chogan.pins.list().slice(), at = p.indexOf(id);
       if (at >= 0) p.splice(at, 1); else p.push(id);
       state.settings.pinned = p;
+      // pinning a hidden game brings it back, so a pin never points at a game the menu hides (#1839)
+      if (at < 0) state.settings.hidden = Chogan.hidden.list().filter(function (x) { return x !== id; });
       appStore.set('settings', state.settings);
       return at < 0;
     }
+  };
+  // Games the player never plays can be hidden from the menu (#1839). Search still lists them,
+  // so there is always a way back; hiding a pinned game unpins it.
+  Chogan.hidden = {
+    list: function () { var h = state.settings.hidden; return Array.isArray(h) ? h : []; },
+    has: function (id) { return Chogan.hidden.list().indexOf(id) >= 0; },
+    toggle: function (id) {
+      var h = Chogan.hidden.list().slice(), at = h.indexOf(id);
+      if (at >= 0) h.splice(at, 1); else h.push(id);
+      state.settings.hidden = h;
+      if (at < 0) state.settings.pinned = Chogan.pins.list().filter(function (x) { return x !== id; });
+      appStore.set('settings', state.settings);
+      return at < 0;
+    },
+    clear: function () { state.settings.hidden = []; appStore.set('settings', state.settings); }
   };
 
   /* ======================================= player names on one phone (#1299) */
@@ -5187,6 +5225,35 @@
     return b;
   };
 
+  // #1802: "Face to face" for two-player board games. A tablet lying flat between two people
+  // shows the opponent's bar upside down to them; with the option on, that bar turns 180
+  // degrees (the .ch-face class, chogan.css) while the window is portrait-ish. The choice is
+  // kept per game in the game's own store. A game calls row() for its gear sheet and apply()
+  // on the opponent's element each time it draws, passing whether this is a two-player game.
+  Chogan.faceToFace = {
+    KEY: 'faceToFace',
+    get: function (store) { return !!store.get(Chogan.faceToFace.KEY, false); },
+    set: function (store, on) { store.set(Chogan.faceToFace.KEY, !!on); },
+    apply: function (node, store, twoPlayers) {
+      node.classList.toggle('ch-face', !!twoPlayers && Chogan.faceToFace.get(store));
+    },
+    row: function (store, onChange) {
+      return el('div', { class: 'ch-item' }, [
+        el('div', { class: 'ch-item__label', text: Chogan.t('faceToFace') }),
+        ui.switch(Chogan.faceToFace.get(store), function (v) { Chogan.faceToFace.set(store, v); if (onChange) onChange(v); })
+      ]);
+    },
+    // a gear that holds only this option, for a game with no other options; it is a round icon
+    // button for the row under the game bar, where every game keeps its gear (#1558)
+    gear: function (store, onChange) {
+      var g = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': Chogan.t('settings'), title: Chogan.t('settings') }, [Chogan.icon('gear', 20)]);
+      g.addEventListener('click', function () {
+        ui.modal({ title: Chogan.t('settings'), closeButton: true, body: [el('div', { class: 'ch-list' }, [Chogan.faceToFace.row(store, onChange)])], actions: [{ label: Chogan.t('done'), kind: 'primary' }] });
+      });
+      return g;
+    }
+  };
+
   // The chosen pill slides to the new choice instead of jumping (#1481). It is a throwaway
   // copy under the labels, so the resting look stays plain CSS and nothing has to be measured
   // again after a rotation, a language change or a hidden dialog.
@@ -6159,6 +6226,35 @@
 
       mount: function () {
         // آخر از همه اضافه می‌شود تا بعد از دکمه‌های خود بازی بنشیند
+        // #1821: this game's awards, one tap from the game bar. The window pauses the game like
+        // help does; the texts come with lib/awards.js, so the list waits for them.
+        var mine = Chogan.achievements.all.filter(function (d) { return Chogan.achievements.game(d.id) === cfg.id; });
+        if (mine.length) {
+          var awBtn = el('button', { class: 'ch-iconbtn ch-iconbtn--plain', type: 'button', 'data-awards': '',
+            'aria-label': Chogan.t('achievements') }, [Chogan.icon('trophy', 22)]);
+          awBtn.addEventListener('click', asReading(function () {
+            Chogan.feedback('tap');
+            Chogan.achievements.ready(function () {
+              var got = mine.filter(function (d) { return Chogan.achievements.has(d.id); }).length;
+              var rows = mine.map(function (d) {
+                var un = Chogan.achievements.has(d.id), tx = Chogan.achText(d);
+                return el('div', { class: 'ch-ach' + (un ? '' : ' ch-ach--locked') }, [
+                  el('div', { style: { color: un ? 'var(--c-gold)' : 'var(--c-text-faint)' } }, [Chogan.icon(d.icon, 40)]),
+                  el('div', { class: 'ch-ach__body' }, [
+                    el('div', { class: 'ch-ach__n', text: tx.title }),
+                    el('div', { class: 'ch-ach__sub', text: tx.sub })
+                  ])
+                ]);
+              });
+              Chogan.ui.modal({
+                title: Chogan.t('achievements') + ' ' + Chogan.num(got) + ' / ' + Chogan.num(mine.length),
+                body: [el('div', { class: 'ch-achs ch-achs--list ch-achs--one' }, rows)],
+                actions: [{ label: Chogan.t('close'), kind: 'primary' }]
+              });
+            });
+          }));
+          bar.appendChild(awBtn);
+        }
         if (fsBtn) bar.appendChild(fsBtn);
         document.body.className = 'ch-noscroll';
         document.body.appendChild(root);
@@ -6174,6 +6270,9 @@
         var b = el('b', { text: Chogan.num(0) });
         var box = el('div', { class: 'ch-gamebar__stat' }, [b, el('span', { text: label })]);
         stats[key] = { node: b, box: box, label: box.querySelector('span'), value: 0 };
+        // the clock distracts some players from games that need focus (#1837); only the stat
+        // named «time» is a clock, scores and move counters stay
+        if (key === 'time' && Chogan.state.settings.showTimer === false) box.style.display = 'none';
         bar.appendChild(box);
         return box;
       },
@@ -6948,6 +7047,28 @@
     if (/^[a-z]$/i.test(key)) return key.toLowerCase() === letter;
     return !!e && e.code === 'Key' + letter.toUpperCase();
   };
+
+  // #1822: F toggles fullscreen on the menu and in games (a Chromebook has no F11). Games
+  // that type letters or own the F key stay out, or typing an F would flip the window: the
+  // list is by game folder, and an unlisted game that ever claims F with preventDefault is
+  // left alone too. Same letter test as the other shortcuts (#341, the Persian layout types ب).
+  var F_KEY_OFF = ['chess', 'corners', 'fiveletters', 'flood', 'minesweeper', 'petals', 'tangram',
+    'wordfall', 'hamlet', 'piano', 'crossword', 'morse', 'wordsearch'];
+  Chogan.fullscreenKey = function (e) {
+    if (!e || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return false;
+    if (!Chogan.keyIs(e, 'f')) return false;
+    var m = /\/games\/([^\/]+)\//.exec(global.location ? global.location.pathname : '');
+    if (m && F_KEY_OFF.indexOf(m[1]) >= 0) return false;
+    var t = e.target;
+    if (t && t.nodeType === 1 && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return false;
+    if (document.querySelector('.ch-scrim') || !Chogan.fullscreen.available()) return false;
+    e.preventDefault();
+    var p = Chogan.fullscreen.toggle();
+    if (p && p.catch) p.catch(function () { /* the browser said no */ });
+    return true;
+  };
+  // bubble phase on window: a game's own handler on document runs first and can claim F
+  global.addEventListener('keydown', function (e) { Chogan.fullscreenKey(e); });
 
   // #1715: «?» (also the Persian «؟») and F1 open the game's help once, from here, so no game
   // copies it. The game bar's help button is the one thing every game already has; the key

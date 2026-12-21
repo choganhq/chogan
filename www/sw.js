@@ -15,6 +15,8 @@ const SHELL = [
   './version.js',
   './games.json',
   './whatsnew.json',
+  './whatsnew/ids.json',
+  './whatsnew-next.json',
   './manifest.webmanifest',
   './favicon.svg',
   './privacy.html',

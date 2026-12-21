@@ -143,7 +143,7 @@ module.exports = function (T) {
     ok(/pointerdown/.test(html) && /pointermove/.test(html) && /setPointerCapture/.test(html), 'pointer events with capture, so several fingers work');
     ok(/addEventListener\('keydown'[\s\S]*?\},\s*true\)/.test(html) && /stopImmediatePropagation/.test(html), 'a key handler in the capture phase stops Escape and Backspace from leaving the game');
     ok(/C\.back\(\)/.test(html) && /cornersHeld/.test(html), 'holding the corners calls the back action');
-    ok(!/<(img|link)[^>]+(https?:)?\/\/(?!www)/.test(html.replace(/xmlns="[^"]*"/g, '')) && !/https?:\/\//.test(html.replace(/xmlns="[^"]*"/g, '').replace(/<!--[\s\S]*?-->/g, '')), 'no external resource');
+    ok(!/<(img|link)[^>]+(https?:)?\/\/(?!www)/.test(html.replace(/xmlns="[^"]*"/g, '').replace(/<link rel="canonical"[^>]*>/, '')) && !/https?:\/\//.test(html.replace(/xmlns="[^"]*"/g, '').replace(/<!--[\s\S]*?-->/g, '')), 'no external resource');
 
     ok(/S\.sounds\.length[\s\S]{0,80}popSound\(S\.sounds\.shift\(\), 0\.3\)/.test(html), 'the page plays the scene\'s own sounds quietly');
     // strings: nine languages, every key present in each

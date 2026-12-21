@@ -173,7 +173,7 @@ module.exports = function (T) {
     vm.createContext(sb);
     vm.runInContext(block + '\nthis.stop = clockStop; this.go = clockGo;', sb);
     sb.C = {
-      now: () => sb.Chogan.now(), time: (ms) => String(ms), num: String, t: (k, v) => (v && v.n !== undefined ? v.n : k),
+      state: { settings: {} }, now: () => sb.Chogan.now(), time: (ms) => String(ms), num: String, t: (k, v) => (v && v.n !== undefined ? v.n : k),
       onPause: (f) => pauses.push(f), onResume: (f) => resumes.push(f)
     };
     return {

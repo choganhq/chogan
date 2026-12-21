@@ -2450,7 +2450,7 @@ function testCodebreaker() {
   const html = fs.readFileSync(path.join(ROOT, 'www/games/mastermind/index.html'), 'utf8');
   ok(/E\.submit\(S, S\.cur\)/.test(html), 'صفحه حدس را با submit موتور ثبت می‌کند');
   ok(/C\.daily\('mastermind', daily\)\.rng/.test(html) && /newGame\('normal', dailyDate\)/.test(html), 'روزانه سطح معمولی و بذر هسته را می‌گیرد');
-  ok(!/mastermind/i.test(html.replace(/'mastermind'|\.mastermind\b/g, '')), 'نام تجاری Mastermind در صفحه نیامده');
+  ok(!/mastermind/i.test(html.replace(/'mastermind'|\.mastermind\b/g, '').replace(/<link rel="canonical"[^>]*>/, '')), 'نام تجاری Mastermind در صفحه نیامده'); // #1790: the canonical carries the game's id
 }
 
 /* ----------------------------------------------------------- آجرشکن */
@@ -2949,7 +2949,7 @@ function testFiles() {
   const catLabels = ['all'].concat(cats).map((c) => 'cat' + c.charAt(0).toUpperCase() + c.slice(1));
   const noLabel = catLabels.filter((k) => (menu.match(new RegExp('\\b' + k + ": '[^']+'", 'g')) || []).length !== LOCALE_CODES.length);
   ok(noLabel.length === 0, 'each category has a label in every language' + (noLabel.length ? ' (' + noLabel.join(',') + ')' : ''));
-  ok(/GAMES\.filter\(function \(g\) \{ return g\.cat === c(?: && peopleFit\(g, people\))?; \}\)/.test(menu) && /settings\.gameCat/.test(menu), 'the menu groups the games by cat and remembers the chosen category');
+  ok(/(?:GAMES|OPEN)\.filter\(function \(g\) \{ return g\.cat === c(?: && peopleFit\(g, people\))?; \}\)/.test(menu) && /settings\.gameCat/.test(menu), 'the menu groups the games by cat and remembers the chosen category');
   // A full render() scrolls to the top, so a chip or a pin tap must not jump the page (#285)
   const chipFn = (menu.match(/C\.ui\.segmented\(\['all'\][\s\S]*?function \(v\) \{([\s\S]*?)\n    \}\);/) || [])[1] || '';
   ok(/drawGames\(\)/.test(chipFn) && !/render\(/.test(chipFn), 'a category chip redraws only the games, not the whole page');
