@@ -6202,6 +6202,35 @@
 
       mount: function () {
         // آخر از همه اضافه می‌شود تا بعد از دکمه‌های خود بازی بنشیند
+        // #1821: this game's awards, one tap from the game bar. The window pauses the game like
+        // help does; the texts come with lib/awards.js, so the list waits for them.
+        var mine = Chogan.achievements.all.filter(function (d) { return Chogan.achievements.game(d.id) === cfg.id; });
+        if (mine.length) {
+          var awBtn = el('button', { class: 'ch-iconbtn ch-iconbtn--plain', type: 'button', 'data-awards': '',
+            'aria-label': Chogan.t('achievements') }, [Chogan.icon('trophy', 22)]);
+          awBtn.addEventListener('click', asReading(function () {
+            Chogan.feedback('tap');
+            Chogan.achievements.ready(function () {
+              var got = mine.filter(function (d) { return Chogan.achievements.has(d.id); }).length;
+              var rows = mine.map(function (d) {
+                var un = Chogan.achievements.has(d.id), tx = Chogan.achText(d);
+                return el('div', { class: 'ch-ach' + (un ? '' : ' ch-ach--locked') }, [
+                  el('div', { style: { color: un ? 'var(--c-gold)' : 'var(--c-text-faint)' } }, [Chogan.icon(d.icon, 40)]),
+                  el('div', { class: 'ch-ach__body' }, [
+                    el('div', { class: 'ch-ach__n', text: tx.title }),
+                    el('div', { class: 'ch-ach__sub', text: tx.sub })
+                  ])
+                ]);
+              });
+              Chogan.ui.modal({
+                title: Chogan.t('achievements') + ' ' + Chogan.num(got) + ' / ' + Chogan.num(mine.length),
+                body: [el('div', { class: 'ch-achs ch-achs--list ch-achs--one' }, rows)],
+                actions: [{ label: Chogan.t('close'), kind: 'primary' }]
+              });
+            });
+          }));
+          bar.appendChild(awBtn);
+        }
         if (fsBtn) bar.appendChild(fsBtn);
         document.body.className = 'ch-noscroll';
         document.body.appendChild(root);
