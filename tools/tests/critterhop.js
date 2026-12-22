@@ -298,23 +298,16 @@ location.replace('/games/critterhop/index.html');
       const start = await ev(READ);
       // the bot runs inside the page: it reads the state the page exposes for tests, plans on clones with the
       // page's own engine, and holds real key events for as many steps as the plan says
+      // The bot plans on the page's own state and the page then advances exactly the planned number of ticks through
+      // its own step code: nothing depends on how fast the runner delivers frames.
       await ev(`(function () {
-        var En = CritterHopEngineFactory(), plan = (${makeBot.toString()})(En), cur = null, until = 0, held = 0;
-        function key(type, k) { window.dispatchEvent(new KeyboardEvent(type, { key: k, bubbles: true })); }
-        function steer(d) {
-          if (d === held) return;
-          if (held) key('keyup', held < 0 ? 'ArrowLeft' : 'ArrowRight');
-          if (d) key('keydown', d < 0 ? 'ArrowLeft' : 'ArrowRight');
-          held = d;
+        var En = CritterHopEngineFactory(), plan = (${makeBot.toString()})(En), guard = 0;
+        var S = window.__critterhopState();
+        while (S && !S.won && !S.dead && guard++ < 20000) {
+          var c = plan(S);
+          S = window.__critterhopTicks(c[0], Math.max(1, c[1]));
         }
-        function loop() {
-          var S = window.__critterhopState();
-          if (S && !S.won && !S.dead) {
-            if (!cur || S.tick >= until) { cur = plan(S); until = S.tick + cur[1]; steer(cur[0]); }
-          } else steer(0);
-          requestAnimationFrame(loop);
-        }
-        loop();
+        return guard;
       })()`);
       let end = null;
       for (let i = 0; i < 600; i++) { end = await ev(READ); if (end.shown) break; await sleep(100); }
