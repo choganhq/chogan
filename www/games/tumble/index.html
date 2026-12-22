@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/tumble/">
+<meta name="theme-color" content="#FBF6EF">
+<title>غلتان — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .tm-wrap > .ch-fit { --fit-ar: calc(5 / 6); }
+  .ch-fit > .tm-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  /* the board is a picture, the same way round in every language, so left is left on the screen */
+  .tm-canvas { display: block; touch-action: none; direction: ltr; user-select: none; -webkit-user-select: none; cursor: pointer; border-radius: var(--r-md); box-shadow: var(--sh-2); }
+  .tm-canvas:focus-visible { outline: 3px solid var(--game, var(--c-accent)); outline-offset: 3px; }
+  .tm-side { align-items: center; }
+  .tm-side > .ch-btn { align-self: center; width: auto; }
+  .tm-level { font-weight: 800; font-size: var(--fs-lg); text-align: center; }
+  .tm-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-variant-numeric: tabular-nums; }
+  .tm-goal { font-size: var(--fs-sm); color: var(--c-text-dim); text-align: center; }
+  .tm-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); }
+  .tm-lv {
+    min-height: 56px; border: 2px solid transparent; border-radius: var(--r-md);
+    background: var(--c-surface-2); color: var(--c-text); font: inherit; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    touch-action: manipulation;
+  }
+  .tm-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .tm-lv--on { border-color: var(--game); }
+  .tm-lv--done { background: var(--game-soft); }
+  .tm-lv__stars { display: flex; gap: 1px; color: var(--c-gold); direction: ltr; min-height: 11px; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function TumbleEngineFactory() {
+  'use strict';
+
+  // A level is rows of text: '#' a wall, '.' air, 'a'..'e' a block of that kind. Blocks fall; a move
+  // slides one block a single cell left or right into air; once everything has settled, every group of
+  // two or more touching blocks of one kind (sides only) vanishes, then what is above falls again, and
+  // so on until nothing more vanishes. The level is won when no block is left.
+  var KINDS = 'abcde';
+  var MAXW = 9, MAXH = 9;
+  var LEVELS = [
+    ["....b","....#","b.b..","###b.","#####"],
+    ["..ac.",".#ca.",".####","..###","#####"],
+    [".....b..",".....#..","b..b...b","########"],
+    ["...c.b.","..##.#.","...##..","....##.",".c....b","#######"],
+    ["..a...","###cb.","...ac.","..###b","######"],
+    ["...ac.","#b.ba.",".#.##.","......",".....c","######"],
+    [".b....","#a....",".#a#b.","######"],
+    ["b.......","#.......",".....a..","...ba#..",".#.##...","########"],
+    ["a.....","b.a...","###...","##..b#","...b#.","######"],
+    ["..a.....","###..ac.",".a...ca.","########"],
+    [".c..b..",".a.###.","##a....","..c...b","#######"],
+    ["...b.",".ac##","bca..","a##.a","#####"],
+    ["...c..","...ac.","ca###c","######"],
+    [".b......",".a......","####....","........","###...##","....ba..","########"],
+    ["....a..","a...##.","#......",".a.....",".b.....",".a##.b.","#######"],
+    ["..b..",".a#..",".#.a.","a..b.","b###a","#####"],
+    [".ac..c.b","a#b.baba","########"],
+    ["......a.",".b...a#.",".a.b.b.b","########"],
+    ["...a..","...b.c",".a##.a",".###.#","ac..bc","######"],
+    [".....b.","....##.",".......","..a....","b.b..a.","#######"],
+    ["..#....","b......","#a.....",".b.b...",".####ab","#######"],
+    [".c...","ada..","c####","b.##.","d..b.","#####"],
+    [".##....","..b...c",".###..#",".......","b..baca","#######"],
+    ["ac...","###..",".....","...cb","ac.bc","#####"],
+    ["b.a.c","##b.a",".bc.c","c##.b","#####"],
+    [".c....",".bd...","###...","......","......","....#c","a..abd","######"],
+    ["...a....","...c...c","...#####",".a......",".b..bc..","########"],
+    ["...a..",".###b.","b.a##.","#.##..",".a....",".cacb.","######"],
+    ["..a.a.","..###b","a...ba","######"],
+    [".d....",".bac..",".###..","bcd..d","##a..b","######"]
+  ];
+  // the fewest moves that clear each level, found by the solver and checked again by tools/tests/tumble.js
+  var PAR = [2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 5, 6, 6, 6, 6, 7, 7, 8, 8, 8, 9, 9, 9, 11, 12, 14, 15, 16];
+
+  function isBlock(c) { return c !== '.' && c !== '#'; }
+
+  function parse(rows) {
+    var w = rows[0].length, h = rows.length;
+    return { w: w, h: h, g: rows.join('') };
+  }
+  function rowsOf(L, g) {
+    var out = [];
+    for (var y = 0; y < L.h; y++) out.push(g.substr(y * L.w, L.w));
+    return out;
+  }
+
+  // one row of fall for every block that has air under it; false when nothing moved
+  function fallStep(w, h, a) {
+    var moved = false;
+    for (var y = h - 2; y >= 0; y--) {
+      for (var x = 0; x < w; x++) {
+        var c = a[y * w + x];
+        if (isBlock(c) && a[(y + 1) * w + x] === '.') { a[(y + 1) * w + x] = c; a[y * w + x] = '.'; moved = true; }
+      }
+    }
+    return moved;
+  }
+
+  // cells of every group of two or more touching blocks of one kind
+  function groups(w, h, a) {
+    var seen = {}, out = [];
+    for (var s = 0; s < a.length; s++) {
+      var c = a[s];
+      if (!isBlock(c) || seen[s]) continue;
+      var comp = [s], q = [s]; seen[s] = 1;
+      while (q.length) {
+        var i = q.pop(), x = i % w, y = (i - x) / w, nb = [];
+        if (x > 0) nb.push(i - 1);
+        if (x < w - 1) nb.push(i + 1);
+        if (y > 0) nb.push(i - w);
+        if (y < h - 1) nb.push(i + w);
+        for (var k = 0; k < nb.length; k++) {
+          var n = nb[k];
+          if (!seen[n] && a[n] === c) { seen[n] = 1; comp.push(n); q.push(n); }
+        }
+      }
+      if (comp.length >= 2) for (var j = 0; j < comp.length; j++) out.push(comp[j]);
+    }
+    return out;
+  }
+
+  // Lets everything fall and vanish until it is still. With `frames` given, every picture on the way is
+  // pushed to it: { g, pop } where pop lists the cells about to vanish in that picture.
+  // Returns how many vanishing rounds there were and how many blocks went.
+  function settle(w, h, a, frames) {
+    var rounds = 0, gone = 0;
+    for (;;) {
+      while (fallStep(w, h, a)) if (frames) frames.push({ g: a.join(''), pop: [] });
+      var rm = groups(w, h, a);
+      if (!rm.length) break;
+      rounds++; gone += rm.length;
+      if (frames) frames.push({ g: a.join(''), pop: rm });
+      for (var i = 0; i < rm.length; i++) a[rm[i]] = '.';
+      if (frames) frames.push({ g: a.join(''), pop: [] });
+    }
+    return { rounds: rounds, gone: gone };
+  }
+
+  // A move is [cell, dir]: the block in `cell` slides one cell to dir (-1 or 1) into air.
+  function canMove(L, g, i, dir) {
+    var c = g.charAt(i);
+    if (!isBlock(c) || (dir !== -1 && dir !== 1)) return false;
+    var x = i % L.w, nx = x + dir;
+    return nx >= 0 && nx < L.w && g.charAt(i + dir) === '.';
+  }
+  function moves(L, g) {
+    var out = [];
+    for (var i = 0; i < g.length; i++) {
+      if (!isBlock(g.charAt(i))) continue;
+      if (canMove(L, g, i, -1)) out.push([i, -1]);
+      if (canMove(L, g, i, 1)) out.push([i, 1]);
+    }
+    return out;
+  }
+  // the board after a move: { g, frames, rounds, gone }, or null when the move is not allowed
+  function move(L, g, i, dir, withFrames) {
+    if (!canMove(L, g, i, dir)) return null;
+    var a = g.split(''), c = a[i];
+    a[i] = '.'; a[i + dir] = c;
+    var frames = withFrames ? [{ g: a.join(''), pop: [] }] : null;
+    var r = settle(L.w, L.h, a, frames);
+    return { g: a.join(''), frames: frames, rounds: r.rounds, gone: r.gone };
+  }
+
+  function count(g) {
+    var n = 0;
+    for (var i = 0; i < g.length; i++) if (isBlock(g.charAt(i))) n++;
+    return n;
+  }
+  function kindCounts(g) {
+    var o = {};
+    for (var i = 0; i < g.length; i++) { var c = g.charAt(i); if (isBlock(c)) o[c] = (o[c] || 0) + 1; }
+    return o;
+  }
+  function won(g) { return count(g) === 0; }
+  // A kind with exactly one block left can never vanish, so the level cannot be won from here.
+  function lonely(g) {
+    var o = kindCounts(g);
+    for (var k in o) if (o[k] === 1) return k;
+    return null;
+  }
+  function stuck(L, g) { return !won(g) && (lonely(g) !== null || moves(L, g).length === 0); }
+
+  // Breadth first over boards: the shortest list of moves that clears the level, so its length is the
+  // level's par. Boards with a lonely kind are dropped. { path, seen, capped }; path is null if none.
+  function solve(L, g, cap) {
+    cap = cap || 400000;
+    if (won(g)) return { path: [], seen: 1, capped: false };
+    var parent = {}, q = [g], head = 0, seen = 1;
+    parent[g] = null;
+    while (head < q.length) {
+      var cur = q[head++], ms = moves(L, cur);
+      for (var m = 0; m < ms.length; m++) {
+        var r = move(L, cur, ms[m][0], ms[m][1], false);
+        if (parent.hasOwnProperty(r.g) || lonely(r.g) !== null) continue;
+        parent[r.g] = { from: cur, mv: ms[m] };
+        if (won(r.g)) {
+          var path = [], at = r.g;
+          while (parent[at]) { path.push(parent[at].mv); at = parent[at].from; }
+          return { path: path.reverse(), seen: ++seen, capped: false };
+        }
+        if (++seen > cap) return { path: null, seen: seen, capped: true };
+        q.push(r.g);
+      }
+    }
+    return { path: null, seen: seen, capped: false };
+  }
+
+  // A level as drawn must already be still: nothing in the air, nothing touching its own kind.
+  function validLevel(rows) {
+    if (!Array.isArray(rows) || rows.length < 3 || rows.length > MAXH) return false;
+    var w = rows[0].length;
+    if (typeof rows[0] !== 'string' || w < 3 || w > MAXW) return false;
+    for (var y = 0; y < rows.length; y++) {
+      if (typeof rows[y] !== 'string' || rows[y].length !== w || !/^[.#a-e]+$/.test(rows[y])) return false;
+    }
+    var L = parse(rows), a = L.g.split('');
+    if (count(L.g) === 0) return false;
+    if (fallStep(L.w, L.h, a.slice())) return false;
+    if (groups(L.w, L.h, a).length) return false;
+    return lonely(L.g) === null;
+  }
+
+  // a saved board must belong to the level: same walls, only kinds the level has, no more of them
+  // than the level began with, and still
+  function validBoard(L, g) {
+    if (typeof g !== 'string' || g.length !== L.g.length || !/^[.#a-e]+$/.test(g)) return false;
+    var o = kindCounts(L.g), p = kindCounts(g);
+    for (var i = 0; i < g.length; i++) if ((g.charAt(i) === '#') !== (L.g.charAt(i) === '#')) return false;
+    for (var k in p) if (!o[k] || p[k] > o[k]) return false;
+    var a = g.split('');
+    if (fallStep(L.w, L.h, a.slice())) return false;
+    return groups(L.w, L.h, a).length === 0;
+  }
+
+  // 3 stars at par or better, 2 within half again (at least two moves) of it, otherwise 1
+  function stars(n, par) {
+    if (n <= par) return 3;
+    return n <= par + Math.max(2, Math.ceil(par / 2)) ? 2 : 1;
+  }
+
+  var api = {
+    KINDS: KINDS, MAXW: MAXW, MAXH: MAXH, LEVELS: LEVELS, PAR: PAR,
+    parse: parse, rowsOf: rowsOf, fallStep: fallStep, groups: groups, settle: settle,
+    canMove: canMove, moves: moves, move: move, count: count, kindCounts: kindCounts, won: won,
+    lonely: lonely, stuck: stuck, solve: solve, validLevel: validLevel, validBoard: validBoard, stars: stars
+  };
+  if (typeof self !== 'undefined') self.TumbleEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = TumbleEngineFactory;
+/* ==== ENGINE END ==== */
+
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = TumbleEngineFactory();
+  var ACCENT = '#400058';
+  var N = E.LEVELS.length;
+  var LV = E.LEVELS.map(E.parse);
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'tumble',
+    name: { fa: 'غلتان', en: 'Tumble', zh: '滚落消除', de: 'Purzelblöcke', es: 'Derrumbe', pl: 'Osuwisko', fr: 'Dégringolade', ar: 'تساقط', hi: 'ढुलकन', ru: 'Кувырок', pt: 'Desabamento', it: 'Crollo', el: 'Κατρακύλα', ca: 'Esfondrament' },
+    accent: ACCENT,
+    mood: 'menu',
+    strings: {
+      fa: {
+        tmBoard: 'صفحه',
+        tmLevel: 'مرحله {n}',
+        tmMoves: 'حرکت: {n}',
+        tmPar: 'حرکت مناسب: {n}',
+        tmLeft: 'بلوک باقی‌مانده: {n}',
+        tmLevels: 'مرحله‌ها',
+        tmRestart: 'از اول',
+        tmCleared: 'صفحه پاک شد!',
+        tmAllDone: 'هر {n} مرحله را پاک کردی!',
+        tmNext: 'مرحله‌ی بعد',
+        tmMovesL: 'حرکت‌ها',
+        tmParL: 'حرکت مناسب',
+        tmStuck: 'این صفحه دیگر پاک نمی‌شود: یک حرکت را برگردان.',
+        tmKMove: 'مکان‌نما را ببر، یا بلوک برداشته‌شده را بلغزان',
+        tmKPick: 'بلوک را بردار یا زمین بگذار',
+        tmRules: 'بلوک را یک خانه به چپ یا راست، توی خانه‌ی خالی، بلغزان؛ بلوک هیچ‌وقت بالا نمی‌رود. بلوکی که زیرش خالی است می‌افتد. وقتی دو بلوک یا بیشتر از یک نوع و یک شکل کنار هم یا روی هم بنشینند ناپدید می‌شوند و بالایی‌ها می‌ریزند. همه‌ی بلوک‌ها را پاک کن تا ببری. نوعی که یک بلوک بیشتر ندارد هیچ‌وقت پاک نمی‌شود، پس پیش از آن حرکت را برگردان. روی بلوک بزن و بعد روی خانه‌ی خالی کنارش، یا بلوک را به پهلو بکش. حرکت کمتر، ستاره‌ی بیشتر.',
+        tmTutT0: 'بلوک را بلغزان',
+        tmTut0: 'روی بلوک بزن، بعد روی خانه‌ی خالی کنارش بزن، یا بلوک را به پهلو بکش. یک خانه جابه‌جا می‌شود.',
+        tmTutT1: 'همسان‌ها ناپدید می‌شوند',
+        tmTut1: 'وقتی دو بلوک هم‌نوع و هم‌شکل به هم برسند، هر دو ناپدید می‌شوند و بالایی‌ها می‌ریزند.',
+        tmTutT2: 'صفحه را پاک کن',
+        tmTut2: 'همه‌ی بلوک‌ها باید بروند. از هر نوع دست‌کم دو تا نگه دار: اگر نوعی به یکی رسید، حرکت را برگردان. حرکت کمتر، ستاره‌ی بیشتر.'
+      },
+      en: {
+        tmBoard: 'The board',
+        tmLevel: 'Level {n}',
+        tmMoves: 'Moves: {n}',
+        tmPar: 'Par: {n}',
+        tmLeft: 'Blocks left: {n}',
+        tmLevels: 'Levels',
+        tmRestart: 'Start over',
+        tmCleared: 'Board cleared!',
+        tmAllDone: 'You cleared all {n} levels!',
+        tmNext: 'Next level',
+        tmMovesL: 'Moves',
+        tmParL: 'Par',
+        tmStuck: 'This board can no longer be cleared: undo a move.',
+        tmKMove: 'Move the cursor, or slide the picked block',
+        tmKPick: 'Pick up or put down a block',
+        tmRules: 'Slide a block one cell left or right into an empty cell; blocks never go up. A block with nothing under it falls. When two or more blocks of the same kind and shape touch side by side or one above the other, they vanish, and what was above them falls. Clear every block to win. A kind with a single block left can never vanish, so undo before that happens. Tap a block, then the empty cell beside it, or drag it sideways. Fewer moves, more stars.',
+        tmTutT0: 'Slide a block',
+        tmTut0: 'Tap a block, then tap the empty cell next to it, or drag the block sideways. It moves one cell.',
+        tmTutT1: 'Matching blocks vanish',
+        tmTut1: 'When two blocks of the same kind and shape touch, both vanish and what is above them falls.',
+        tmTutT2: 'Clear the board',
+        tmTut2: 'Every block must go. Keep at least two of each kind: if a kind is down to one, undo. Fewer moves, more stars.'
+      },
+      zh: {
+        tmBoard: '棋盘',
+        tmLevel: '第 {n} 关',
+        tmMoves: '步数：{n}',
+        tmPar: '标准步数：{n}',
+        tmLeft: '剩余方块：{n}',
+        tmLevels: '关卡',
+        tmRestart: '重新开始',
+        tmCleared: '清空了！',
+        tmAllDone: '你清空了全部 {n} 关！',
+        tmNext: '下一关',
+        tmMovesL: '步数',
+        tmParL: '标准步数',
+        tmStuck: '这个局面已经无法清空：请撤销一步。',
+        tmKMove: '移动光标，或滑动已拿起的方块',
+        tmKPick: '拿起或放下方块',
+        tmRules: '把方块向左或向右滑入一个空格；方块不会往上走。下面没有东西的方块会掉落。两个或更多相同种类和形状的方块左右或上下相邻时会消失，上面的方块随之落下。清空所有方块即过关。某种方块只剩一个时就再也消不掉了，所以请在那之前撤销。点一个方块，再点它旁边的空格，或把它向侧面拖动。步数越少，星星越多。',
+        tmTutT0: '滑动方块',
+        tmTut0: '点一个方块，再点它旁边的空格，或向侧面拖动方块。它会移动一格。',
+        tmTutT1: '相同方块会消失',
+        tmTut1: '两个相同种类和形状的方块相邻时，会一起消失，上面的方块落下。',
+        tmTutT2: '清空棋盘',
+        tmTut2: '所有方块都要消掉。每种至少留两个：某种只剩一个时请撤销。步数越少，星星越多。'
+      },
+      de: {
+        tmBoard: 'Das Brett',
+        tmLevel: 'Level {n}',
+        tmMoves: 'Züge: {n}',
+        tmPar: 'Par: {n}',
+        tmLeft: 'Blöcke übrig: {n}',
+        tmLevels: 'Level',
+        tmRestart: 'Von vorn',
+        tmCleared: 'Brett leer!',
+        tmAllDone: 'Du hast alle {n} Level geschafft!',
+        tmNext: 'Nächstes Level',
+        tmMovesL: 'Züge',
+        tmParL: 'Par',
+        tmStuck: 'Dieses Brett lässt sich nicht mehr leeren: nimm einen Zug zurück.',
+        tmKMove: 'Cursor bewegen oder den aufgenommenen Block schieben',
+        tmKPick: 'Block aufnehmen oder absetzen',
+        tmRules: 'Schiebe einen Block ein Feld nach links oder rechts in ein leeres Feld; Blöcke gehen nie nach oben. Ein Block ohne Halt darunter fällt. Berühren sich zwei oder mehr Blöcke gleicher Art und Form nebeneinander oder übereinander, verschwinden sie, und was darüber lag, fällt nach. Räume alle Blöcke ab, um zu gewinnen. Bleibt von einer Art nur ein Block, kann er nie verschwinden; nimm vorher einen Zug zurück. Tippe einen Block an, dann das leere Feld daneben, oder ziehe ihn zur Seite. Weniger Züge, mehr Sterne.',
+        tmTutT0: 'Block schieben',
+        tmTut0: 'Tippe einen Block an, dann das leere Feld daneben, oder ziehe den Block zur Seite. Er rückt ein Feld.',
+        tmTutT1: 'Gleiche Blöcke verschwinden',
+        tmTut1: 'Berühren sich zwei Blöcke gleicher Art und Form, verschwinden beide und was darüber liegt, fällt nach.',
+        tmTutT2: 'Brett leeren',
+        tmTut2: 'Jeder Block muss weg. Lass von jeder Art mindestens zwei übrig: bleibt eine Art bei einem, nimm den Zug zurück. Weniger Züge, mehr Sterne.'
+      },
+      es: {
+        tmBoard: 'El tablero',
+        tmLevel: 'Nivel {n}',
+        tmMoves: 'Movimientos: {n}',
+        tmPar: 'Par: {n}',
+        tmLeft: 'Bloques restantes: {n}',
+        tmLevels: 'Niveles',
+        tmRestart: 'Empezar de nuevo',
+        tmCleared: '¡Tablero despejado!',
+        tmAllDone: '¡Has despejado los {n} niveles!',
+        tmNext: 'Siguiente nivel',
+        tmMovesL: 'Movimientos',
+        tmParL: 'Par',
+        tmStuck: 'Este tablero ya no se puede despejar: deshaz un movimiento.',
+        tmKMove: 'Mueve el cursor o desliza el bloque cogido',
+        tmKPick: 'Coger o soltar un bloque',
+        tmRules: 'Desliza un bloque una casilla a la izquierda o a la derecha, a una casilla vacía; los bloques nunca suben. Un bloque sin nada debajo cae. Cuando dos o más bloques del mismo tipo y forma se tocan, uno junto a otro o uno sobre otro, desaparecen y lo de encima cae. Despeja todos los bloques para ganar. Un tipo con un solo bloque ya no puede desaparecer, así que deshaz antes. Toca un bloque y luego la casilla vacía de al lado, o arrástralo hacia un lado. Menos movimientos, más estrellas.',
+        tmTutT0: 'Desliza un bloque',
+        tmTut0: 'Toca un bloque y luego la casilla vacía de al lado, o arrastra el bloque hacia un lado. Se mueve una casilla.',
+        tmTutT1: 'Los iguales desaparecen',
+        tmTut1: 'Cuando dos bloques del mismo tipo y forma se tocan, ambos desaparecen y lo de encima cae.',
+        tmTutT2: 'Despeja el tablero',
+        tmTut2: 'Todos los bloques tienen que irse. Deja al menos dos de cada tipo: si un tipo se queda en uno, deshaz. Menos movimientos, más estrellas.'
+      },
+      pl: {
+        tmBoard: 'Plansza',
+        tmLevel: 'Poziom {n}',
+        tmMoves: 'Ruchy: {n}',
+        tmPar: 'Wzorzec: {n}',
+        tmLeft: 'Pozostałe klocki: {n}',
+        tmLevels: 'Poziomy',
+        tmRestart: 'Od nowa',
+        tmCleared: 'Plansza pusta!',
+        tmAllDone: 'Ukończono wszystkie poziomy: {n}!',
+        tmNext: 'Następny poziom',
+        tmMovesL: 'Ruchy',
+        tmParL: 'Wzorzec',
+        tmStuck: 'Tej planszy nie da się już opróżnić: cofnij ruch.',
+        tmKMove: 'Przesuń kursor lub klocek, który trzymasz',
+        tmKPick: 'Podnieś lub odłóż klocek',
+        tmRules: 'Przesuń klocek o jedno pole w lewo lub w prawo, na puste pole; klocki nigdy nie idą w górę. Klocek bez niczego pod spodem spada. Gdy dwa lub więcej klocków tego samego rodzaju i kształtu zetknie się bokiem lub jeden nad drugim, znikają, a to, co było nad nimi, spada. Usuń wszystkie klocki, aby wygrać. Rodzaj z jednym klockiem nigdy już nie zniknie, więc cofnij ruch wcześniej. Stuknij klocek, potem puste pole obok, albo przeciągnij go w bok. Mniej ruchów, więcej gwiazdek.',
+        tmTutT0: 'Przesuń klocek',
+        tmTut0: 'Stuknij klocek, potem puste pole obok niego, albo przeciągnij klocek w bok. Przesunie się o jedno pole.',
+        tmTutT1: 'Takie same znikają',
+        tmTut1: 'Gdy zetkną się dwa klocki tego samego rodzaju i kształtu, oba znikają, a to, co nad nimi, spada.',
+        tmTutT2: 'Opróżnij planszę',
+        tmTut2: 'Każdy klocek musi zniknąć. Zostaw z każdego rodzaju co najmniej dwa: jeśli został jeden, cofnij ruch. Mniej ruchów, więcej gwiazdek.'
+      },
+      fr: {
+        tmBoard: 'Le plateau',
+        tmLevel: 'Niveau {n}',
+        tmMoves: 'Coups : {n}',
+        tmPar: 'Référence : {n}',
+        tmLeft: 'Blocs restants : {n}',
+        tmLevels: 'Niveaux',
+        tmRestart: 'Recommencer',
+        tmCleared: 'Plateau vidé !',
+        tmAllDone: 'Tu as vidé les {n} niveaux !',
+        tmNext: 'Niveau suivant',
+        tmMovesL: 'Coups',
+        tmParL: 'Référence',
+        tmStuck: 'Ce plateau ne peut plus être vidé : annule un coup.',
+        tmKMove: 'Déplace le curseur ou fais glisser le bloc pris',
+        tmKPick: 'Prendre ou poser un bloc',
+        tmRules: 'Fais glisser un bloc d’une case à gauche ou à droite, dans une case vide ; les blocs ne montent jamais. Un bloc sans rien dessous tombe. Quand deux blocs ou plus de même type et de même forme se touchent, côte à côte ou l’un sur l’autre, ils disparaissent et ce qui était au-dessus tombe. Vide tous les blocs pour gagner. Un type réduit à un seul bloc ne disparaîtra jamais : annule avant. Touche un bloc, puis la case vide à côté, ou fais-le glisser sur le côté. Moins de coups, plus d’étoiles.',
+        tmTutT0: 'Fais glisser un bloc',
+        tmTut0: 'Touche un bloc, puis la case vide à côté, ou fais-le glisser sur le côté. Il avance d’une case.',
+        tmTutT1: 'Les pareils disparaissent',
+        tmTut1: 'Quand deux blocs de même type et de même forme se touchent, ils disparaissent tous les deux et ce qui est au-dessus tombe.',
+        tmTutT2: 'Vide le plateau',
+        tmTut2: 'Tous les blocs doivent partir. Garde au moins deux blocs de chaque type : s’il n’en reste qu’un, annule. Moins de coups, plus d’étoiles.'
+      },
+      ar: {
+        tmBoard: 'اللوحة',
+        tmLevel: 'المستوى {n}',
+        tmMoves: 'الحركات: {n}',
+        tmPar: 'الحركات المثالية: {n}',
+        tmLeft: 'الكتل المتبقية: {n}',
+        tmLevels: 'المستويات',
+        tmRestart: 'البدء من جديد',
+        tmCleared: 'تم إخلاء اللوحة!',
+        tmAllDone: 'أنهيت جميع المستويات ({n})!',
+        tmNext: 'المستوى التالي',
+        tmMovesL: 'الحركات',
+        tmParL: 'المثالية',
+        tmStuck: 'لم يعد ممكنًا إخلاء هذه اللوحة: تراجع عن حركة.',
+        tmKMove: 'حرّك المؤشر أو حرّك الكتلة الملتقطة',
+        tmKPick: 'التقاط كتلة أو وضعها',
+        tmRules: 'حرّك كتلة خانة واحدة يمينًا أو يسارًا إلى خانة فارغة؛ الكتل لا تصعد أبدًا. الكتلة التي لا شيء تحتها تسقط. عندما تتلامس كتلتان أو أكثر من النوع والشكل نفسهما جنبًا إلى جنب أو إحداهما فوق الأخرى تختفيان ويسقط ما فوقهما. أخلِ كل الكتل لتفوز. النوع الذي لم يبقَ منه إلا كتلة واحدة لن يختفي أبدًا، فتراجع قبل ذلك. المس كتلة ثم الخانة الفارغة بجانبها، أو اسحبها جانبًا. حركات أقل، نجوم أكثر.',
+        tmTutT0: 'حرّك كتلة',
+        tmTut0: 'المس كتلة ثم الخانة الفارغة بجانبها، أو اسحب الكتلة جانبًا. تتحرك خانة واحدة.',
+        tmTutT1: 'المتماثلة تختفي',
+        tmTut1: 'عندما تتلامس كتلتان من النوع والشكل نفسهما تختفيان معًا ويسقط ما فوقهما.',
+        tmTutT2: 'أخلِ اللوحة',
+        tmTut2: 'يجب أن تختفي كل الكتل. أبقِ كتلتين على الأقل من كل نوع: إن بقيت كتلة واحدة من نوع فتراجع. حركات أقل، نجوم أكثر.'
+      },
+      hi: {
+        tmBoard: 'बोर्ड',
+        tmLevel: 'स्तर {n}',
+        tmMoves: 'चालें: {n}',
+        tmPar: 'मानक चालें: {n}',
+        tmLeft: 'बचे ब्लॉक: {n}',
+        tmLevels: 'स्तर',
+        tmRestart: 'फिर से शुरू',
+        tmCleared: 'बोर्ड साफ़!',
+        tmAllDone: 'आपने सभी {n} स्तर साफ़ कर दिए!',
+        tmNext: 'अगला स्तर',
+        tmMovesL: 'चालें',
+        tmParL: 'मानक',
+        tmStuck: 'यह बोर्ड अब साफ़ नहीं हो सकता: एक चाल पलटें।',
+        tmKMove: 'कर्सर हिलाएँ, या उठाया हुआ ब्लॉक खिसकाएँ',
+        tmKPick: 'ब्लॉक उठाएँ या रखें',
+        tmRules: 'ब्लॉक को एक खाना बाएँ या दाएँ खाली खाने में खिसकाएँ; ब्लॉक कभी ऊपर नहीं जाते। जिसके नीचे कुछ नहीं, वह गिर जाता है। जब एक ही प्रकार और आकार के दो या ज़्यादा ब्लॉक बगल में या ऊपर-नीचे छूते हैं तो वे गायब हो जाते हैं और ऊपर वाले गिरते हैं। जीतने के लिए सारे ब्लॉक साफ़ करें। जिस प्रकार का एक ही ब्लॉक बचे, वह कभी गायब नहीं होगा, इसलिए पहले चाल पलट दें। ब्लॉक को छुएँ, फिर उसके बगल का खाली खाना छुएँ, या उसे बगल में खींचें। कम चालें, ज़्यादा सितारे।',
+        tmTutT0: 'ब्लॉक खिसकाएँ',
+        tmTut0: 'ब्लॉक को छुएँ, फिर उसके बगल का खाली खाना छुएँ, या ब्लॉक को बगल में खींचें। वह एक खाना खिसकता है।',
+        tmTutT1: 'एक जैसे ब्लॉक गायब',
+        tmTut1: 'जब एक ही प्रकार और आकार के दो ब्लॉक छूते हैं तो दोनों गायब हो जाते हैं और ऊपर वाले गिरते हैं।',
+        tmTutT2: 'बोर्ड साफ़ करें',
+        tmTut2: 'हर ब्लॉक हटना चाहिए। हर प्रकार के कम से कम दो रखें: किसी प्रकार का एक ही बचे तो चाल पलटें। कम चालें, ज़्यादा सितारे।'
+      },
+      ru: {
+        tmBoard: 'Поле',
+        tmLevel: 'Уровень {n}',
+        tmMoves: 'Ходы: {n}',
+        tmPar: 'Норма: {n}',
+        tmLeft: 'Блоков осталось: {n}',
+        tmLevels: 'Уровни',
+        tmRestart: 'Сначала',
+        tmCleared: 'Поле очищено!',
+        tmAllDone: 'Ты прошёл все уровни ({n})!',
+        tmNext: 'Следующий уровень',
+        tmMovesL: 'Ходы',
+        tmParL: 'Норма',
+        tmStuck: 'Это поле уже не очистить: отмени ход.',
+        tmKMove: 'Двигай курсор или сдвигай взятый блок',
+        tmKPick: 'Взять или поставить блок',
+        tmRules: 'Сдвинь блок на одну клетку влево или вправо, в пустую клетку; вверх блоки не ходят. Блок, под которым пусто, падает. Когда два или больше блока одного вида и формы касаются друг друга сбоку или сверху, они исчезают, а то, что было выше, падает. Убери все блоки, чтобы выиграть. Вид с единственным блоком уже не исчезнет, так что отмени ход заранее. Нажми на блок, затем на пустую клетку рядом, или перетащи его вбок. Меньше ходов, больше звёзд.',
+        tmTutT0: 'Сдвинь блок',
+        tmTut0: 'Нажми на блок, затем на пустую клетку рядом или перетащи блок вбок. Он сдвинется на одну клетку.',
+        tmTutT1: 'Одинаковые исчезают',
+        tmTut1: 'Когда два блока одного вида и формы соприкасаются, оба исчезают, а то, что выше, падает.',
+        tmTutT2: 'Очисти поле',
+        tmTut2: 'Все блоки должны исчезнуть. Оставляй каждого вида не меньше двух: если остался один, отмени ход. Меньше ходов, больше звёзд.'
+      },
+      pt: {
+        tmBoard: 'O tabuleiro',
+        tmLevel: 'Nível {n}',
+        tmMoves: 'Jogadas: {n}',
+        tmPar: 'Par: {n}',
+        tmLeft: 'Blocos restantes: {n}',
+        tmLevels: 'Níveis',
+        tmRestart: 'Recomeçar',
+        tmCleared: 'Tabuleiro limpo!',
+        tmAllDone: 'Você limpou todos os {n} níveis!',
+        tmNext: 'Próximo nível',
+        tmMovesL: 'Jogadas',
+        tmParL: 'Par',
+        tmStuck: 'Este tabuleiro não pode mais ser limpo: desfaça uma jogada.',
+        tmKMove: 'Mova o cursor ou deslize o bloco pego',
+        tmKPick: 'Pegar ou soltar um bloco',
+        tmRules: 'Deslize um bloco uma casa para a esquerda ou a direita, numa casa vazia; os blocos nunca sobem. Um bloco sem nada embaixo cai. Quando dois ou mais blocos do mesmo tipo e formato se tocam, lado a lado ou um sobre o outro, eles somem e o que estava em cima cai. Limpe todos os blocos para vencer. Um tipo com um único bloco nunca vai sumir, então desfaça antes. Toque num bloco e depois na casa vazia ao lado, ou arraste-o para o lado. Menos jogadas, mais estrelas.',
+        tmTutT0: 'Deslize um bloco',
+        tmTut0: 'Toque num bloco e depois na casa vazia ao lado, ou arraste o bloco para o lado. Ele anda uma casa.',
+        tmTutT1: 'Os iguais somem',
+        tmTut1: 'Quando dois blocos do mesmo tipo e formato se tocam, ambos somem e o que está em cima cai.',
+        tmTutT2: 'Limpe o tabuleiro',
+        tmTut2: 'Todos os blocos precisam sair. Deixe pelo menos dois de cada tipo: se um tipo ficar com um só, desfaça. Menos jogadas, mais estrelas.'
+      },
+      it: {
+        tmBoard: 'La tavola',
+        tmLevel: 'Livello {n}',
+        tmMoves: 'Mosse: {n}',
+        tmPar: 'Par: {n}',
+        tmLeft: 'Blocchi rimasti: {n}',
+        tmLevels: 'Livelli',
+        tmRestart: 'Ricomincia',
+        tmCleared: 'Tavola svuotata!',
+        tmAllDone: 'Hai svuotato tutti i {n} livelli!',
+        tmNext: 'Livello successivo',
+        tmMovesL: 'Mosse',
+        tmParL: 'Par',
+        tmStuck: 'Questa tavola non si può più svuotare: annulla una mossa.',
+        tmKMove: 'Sposta il cursore o fai scorrere il blocco preso',
+        tmKPick: 'Prendi o posa un blocco',
+        tmRules: 'Fai scorrere un blocco di una casella a sinistra o a destra, in una casella vuota; i blocchi non salgono mai. Un blocco senza nulla sotto cade. Quando due o più blocchi dello stesso tipo e forma si toccano, affiancati o uno sopra l’altro, spariscono e ciò che stava sopra cade. Svuota tutti i blocchi per vincere. Un tipo con un solo blocco non sparirà mai, quindi annulla prima. Tocca un blocco, poi la casella vuota accanto, oppure trascinalo di lato. Meno mosse, più stelle.',
+        tmTutT0: 'Fai scorrere un blocco',
+        tmTut0: 'Tocca un blocco, poi la casella vuota accanto, oppure trascina il blocco di lato. Si sposta di una casella.',
+        tmTutT1: 'Gli uguali spariscono',
+        tmTut1: 'Quando due blocchi dello stesso tipo e forma si toccano, spariscono entrambi e ciò che sta sopra cade.',
+        tmTutT2: 'Svuota la tavola',
+        tmTut2: 'Ogni blocco deve sparire. Tieni almeno due blocchi per tipo: se ne resta uno solo, annulla la mossa. Meno mosse, più stelle.'
+      },
+      el: {
+        tmBoard: 'Ο πίνακας',
+        tmLevel: 'Επίπεδο {n}',
+        tmMoves: 'Κινήσεις: {n}',
+        tmPar: 'Στόχος: {n}',
+        tmLeft: 'Μπλοκ που απομένουν: {n}',
+        tmLevels: 'Επίπεδα',
+        tmRestart: 'Από την αρχή',
+        tmCleared: 'Ο πίνακας καθάρισε!',
+        tmAllDone: 'Καθάρισες και τα {n} επίπεδα!',
+        tmNext: 'Επόμενο επίπεδο',
+        tmMovesL: 'Κινήσεις',
+        tmParL: 'Στόχος',
+        tmStuck: 'Αυτός ο πίνακας δεν μπορεί πια να καθαριστεί: αναίρεσε μια κίνηση.',
+        tmKMove: 'Μετακίνησε τον κέρσορα ή σύρε το μπλοκ που πήρες',
+        tmKPick: 'Πάρε ή άφησε ένα μπλοκ',
+        tmRules: 'Σύρε ένα μπλοκ ένα κελί αριστερά ή δεξιά, σε κενό κελί· τα μπλοκ δεν ανεβαίνουν ποτέ. Ένα μπλοκ χωρίς τίποτα από κάτω πέφτει. Όταν δύο ή περισσότερα μπλοκ του ίδιου είδους και σχήματος αγγίζονται, δίπλα-δίπλα ή το ένα πάνω στο άλλο, εξαφανίζονται και ό,τι ήταν από πάνω πέφτει. Καθάρισε όλα τα μπλοκ για να κερδίσεις. Ένα είδος με ένα μόνο μπλοκ δεν θα εξαφανιστεί ποτέ, γι’ αυτό αναίρεσε νωρίτερα. Πάτα ένα μπλοκ και μετά το κενό κελί δίπλα του, ή σύρε το στο πλάι. Λιγότερες κινήσεις, περισσότερα αστέρια.',
+        tmTutT0: 'Σύρε ένα μπλοκ',
+        tmTut0: 'Πάτα ένα μπλοκ και μετά το κενό κελί δίπλα του, ή σύρε το μπλοκ στο πλάι. Μετακινείται ένα κελί.',
+        tmTutT1: 'Τα ίδια εξαφανίζονται',
+        tmTut1: 'Όταν δύο μπλοκ του ίδιου είδους και σχήματος αγγίζονται, εξαφανίζονται και τα δύο και ό,τι είναι από πάνω πέφτει.',
+        tmTutT2: 'Καθάρισε τον πίνακα',
+        tmTut2: 'Κάθε μπλοκ πρέπει να φύγει. Κράτα τουλάχιστον δύο από κάθε είδος: αν ένα είδος μείνει σε ένα, αναίρεσε. Λιγότερες κινήσεις, περισσότερα αστέρια.'
+      },
+      ca: {
+        tmBoard: 'El tauler',
+        tmLevel: 'Nivell {n}',
+        tmMoves: 'Moviments: {n}',
+        tmPar: 'Par: {n}',
+        tmLeft: 'Blocs restants: {n}',
+        tmLevels: 'Nivells',
+        tmRestart: 'Tornar a començar',
+        tmCleared: 'Tauler buidat!',
+        tmAllDone: 'Has buidat tots els {n} nivells!',
+        tmNext: 'Nivell següent',
+        tmMovesL: 'Moviments',
+        tmParL: 'Par',
+        tmStuck: 'Aquest tauler ja no es pot buidar: desfés un moviment.',
+        tmKMove: 'Mou el cursor o llisca el bloc agafat',
+        tmKPick: 'Agafar o deixar un bloc',
+        tmRules: 'Llisca un bloc una casella a l’esquerra o a la dreta, cap a una casella buida; els blocs mai no pugen. Un bloc sense res a sota cau. Quan dos o més blocs del mateix tipus i forma es toquen, un al costat de l’altre o un sobre l’altre, desapareixen i el que hi havia a sobre cau. Buida tots els blocs per guanyar. Un tipus amb un sol bloc ja no pot desaparèixer, així que desfés abans. Toca un bloc i després la casella buida del costat, o arrossega’l de costat. Menys moviments, més estrelles.',
+        tmTutT0: 'Llisca un bloc',
+        tmTut0: 'Toca un bloc i després la casella buida del costat, o arrossega el bloc de costat. Es mou una casella.',
+        tmTutT1: 'Els iguals desapareixen',
+        tmTut1: 'Quan dos blocs del mateix tipus i forma es toquen, tots dos desapareixen i el que hi ha a sobre cau.',
+        tmTutT2: 'Buida el tauler',
+        tmTut2: 'Tots els blocs han de marxar. Deixa almenys dos blocs de cada tipus: si en queda un de sol, desfés. Menys moviments, més estrelles.'
+      }
+    }
+  });
+
+  // stars per level, one slot for each; a record with another shape is dropped, not repaired
+  var prog = ctx.store.get('prog', null);
+  if (!prog || prog.v !== 1 || !Array.isArray(prog.stars) || prog.stars.length !== N) prog = { v: 1, stars: LV.map(function () { return 0; }) };
+  prog.stars = prog.stars.map(function (s) { return s === 1 || s === 2 || s === 3 ? s : 0; });
+  function cleared() { return prog.stars.filter(function (s) { return s > 0; }).length; }
+
+  // S: { lv, g, stack } — g the board now, stack the boards before each move (undo)
+  var S = null, startedAt = 0, ended = false;
+  var sel = -1, cur = -1, kbOn = false;
+  var disp = '', pops = [], busy = null;
+  var view = null;
+  var STEP_MS = 95, POP_MS = 240;
+
+  var cv = el('canvas', { class: 'tm-canvas', tabindex: '0', role: 'img', 'aria-label': C.t('tmBoard') });
+  var box = el('div', { class: 'tm-box' }, [cv]);
+  var fit = el('div', { class: 'ch-fit' }, [box]);
+  var levelLine = el('div', { class: 'tm-level' });
+  var status = el('div', { class: 'tm-status', role: 'status', 'aria-live': 'polite' });
+  var goalLine = el('div', { class: 'tm-goal' });
+  var restartBtn = el('button', { class: 'ch-btn ch-btn--soft ch-btn--sm', type: 'button', onclick: function () { askRestart(); } }, [C.icon('refresh', 16), el('span', { text: C.t('tmRestart') })]);
+  var wrap = el('div', { class: 'tm-wrap ch-split' }, [fit, el('div', { class: 'ch-side tm-side' }, [levelLine, status, goalLine, restartBtn])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'undo', label: C.t('undo'), onClick: undo });
+  ctx.button({ icon: 'grid', label: C.t('tmLevels'), onClick: showLevels });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  function Lv() { return LV[S.lv]; }
+
+  /* ------------------------------------------------------------- game */
+
+  function begin(i) {
+    stopAnim();
+    S = { lv: i, g: LV[i].g, stack: [] };
+    sel = -1; cur = -1; ended = false; startedAt = C.now();
+    disp = S.g; pops = [];
+    layout(); render(); ctx.save();
+  }
+
+  // Everything is decided before it is shown: the board is already the final one while the
+  // pictures play, so closing the page mid-fall saves the right game.
+  function doMove(i, dir) {
+    if (!S || ended) return;
+    if (busy) { skipAnim(); if (ended) return; }
+    var r = E.move(Lv(), S.g, i, dir, true);
+    if (!r) { C.feedback('bad'); return; }
+    S.stack.push(S.g); S.g = r.g; sel = -1; cur = i + dir;
+    if (r.rounds >= 2) C.achievements.unlock('tmb-chain');
+    ctx.save();
+    render();
+    play(r.frames, function () { settled(r); });
+  }
+  function settled() {
+    render();
+    if (E.won(S.g)) { win(); return; }
+    if (E.stuck(Lv(), S.g)) C.ui.toast({ icon: 'undo', title: C.t('tmStuck') });
+  }
+
+  function play(frames, done) {
+    if (C.ui.reduceMotion()) { disp = S.g; pops = []; draw(); if (frames.some(function (f) { return f.pop.length; })) C.feedback('good'); done(); return; }
+    var k = 0, sounded = false;
+    busy = { done: done, t: 0 };
+    (function step() {
+      if (k >= frames.length) { var d = busy.done; busy = null; disp = S.g; pops = []; draw(); d(); return; }
+      var f = frames[k++];
+      disp = f.g; pops = f.pop;
+      if (pops.length && !sounded) { sounded = true; C.feedback('good'); }
+      draw();
+      busy.t = setTimeout(step, pops.length ? POP_MS : STEP_MS);
+    })();
+  }
+  function stopAnim() { if (busy) { clearTimeout(busy.t); busy = null; } disp = S ? S.g : ''; pops = []; }
+  function skipAnim() { var b = busy; stopAnim(); draw(); if (b) b.done(); }
+
+  function undo() {
+    if (!S || ended) return;
+    if (busy) skipAnim();
+    if (ended) return;
+    if (!S.stack.length) { C.feedback('bad'); return; }
+    S.g = S.stack.pop(); disp = S.g; pops = []; sel = -1;
+    C.feedback('tap'); ctx.save(); render();
+  }
+  function askRestart() {
+    if (!S || ended || !S.stack.length) return;
+    C.ui.confirm({ title: C.t('tmRestart'), body: C.t('resetWarn'), onOk: function () { begin(S.lv); } });
+  }
+
+  function win() {
+    ended = true;
+    var n = S.stack.length, par = E.PAR[S.lv], st = E.stars(n, par), first = prog.stars[S.lv] === 0;
+    if (st > prog.stars[S.lv]) prog.stars[S.lv] = st;
+    ctx.store.set('prog', prog);
+    var done = cleared(), all = done === N, lvIdx = S.lv;
+    var coins = first ? 2 + 2 * st : 1, points = first ? 10 * st : 1;
+    if (st === 3) C.achievements.unlock('tmb-perfect');
+    if (all) C.achievements.unlock('tmb-all');
+    C.stats.best('tumble', 'cleared', done, false);
+    ctx.clearSave();
+    var elapsed = C.now() - startedAt;
+    setTimeout(function () {
+      ctx.finish({
+        won: true, title: C.t('tmCleared'), note: all ? C.t('tmAllDone', { n: C.num(N) }) : null, stars: st, timeMs: elapsed, coins: coins, points: points,
+        lines: [
+          { label: C.t('tmLevel', { n: C.num(lvIdx + 1) }), value: '' },
+          { label: C.t('tmMovesL'), value: C.num(n) },
+          { label: C.t('tmParL'), value: C.num(par) }
+        ],
+        shareText: C.shareHead(null) + '\n' + C.t('tmLevel', { n: C.num(lvIdx + 1) }) + ' · ' + n + ' / ' + par + '\n' + '★'.repeat(st),
+        againLabel: lvIdx < N - 1 ? C.t('tmNext') : C.t('tmLevels'),
+        onAgain: function () { if (lvIdx < N - 1) begin(lvIdx + 1); else showLevels(); }
+      });
+    }, C.ui.reduceMotion() ? 200 : 450);
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  function dark() {
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark') return true;
+    if (t === 'light') return false;
+    return !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+  // Kinds differ by colour and by shape, so a colour-blind player loses nothing.
+  var PAL = {
+    light: { bg: '#EFE8F3', cell: '#E4DAEB', wall: '#4E3E5C', wallHi: '#68577A', sel: '#400058', tgt: '#6B4A80', ink: '#FFFFFF', edge: 'rgba(0,0,0,.28)',
+      k: { a: '#D1491A', b: '#2A66C8', c: '#25904F', d: '#B5800E', e: '#8541C2' } },
+    dark: { bg: '#241B2D', cell: '#2D2338', wall: '#150F1B', wallHi: '#3A2D47', sel: '#E8C8F5', tgt: '#B994CC', ink: '#FFFFFF', edge: 'rgba(0,0,0,.4)',
+      k: { a: '#EE6A3A', b: '#5B96EE', c: '#43BC78', d: '#E3B03A', e: '#B57BEA' } }
+  };
+  function size() {
+    // read on every draw, so a turned phone gets a new view
+    var L = Lv(), r = box.getBoundingClientRect();
+    var c = Math.max(12, Math.floor(Math.min((r.width || 300) / L.w, (r.height || 300) / L.h)));
+    return { c: c, w: c * L.w, h: c * L.h };
+  }
+  function layout() {
+    if (!S) return;
+    fit.style.setProperty('--fit-ar', 'calc(' + Lv().w + ' / ' + Lv().h + ')');
+    draw();
+  }
+  function rr(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  function glyph(g, kind, cx, cy, r) {
+    g.beginPath();
+    if (kind === 'a') g.arc(cx, cy, r, 0, 6.2832);
+    else if (kind === 'b') { var s = r * 0.86; g.rect(cx - s, cy - s, 2 * s, 2 * s); }
+    else if (kind === 'c') { g.moveTo(cx, cy - r * 1.05); g.lineTo(cx + r * 1.0, cy + r * 0.8); g.lineTo(cx - r * 1.0, cy + r * 0.8); g.closePath(); }
+    else if (kind === 'd') { g.moveTo(cx, cy - r * 1.1); g.lineTo(cx + r * 1.1, cy); g.lineTo(cx, cy + r * 1.1); g.lineTo(cx - r * 1.1, cy); g.closePath(); }
+    else { for (var j = 0; j < 6; j++) { var an = Math.PI / 6 + j * Math.PI / 3; g[j ? 'lineTo' : 'moveTo'](cx + r * 1.05 * Math.cos(an), cy + r * 1.05 * Math.sin(an)); } g.closePath(); }
+  }
+  function draw() {
+    if (!S) return;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    // both sides: a new canvas is 300×150 (#359)
+    if (cv.width !== Math.round(Z.w * dpr) || cv.height !== Math.round(Z.h * dpr)) { cv.width = Math.round(Z.w * dpr); cv.height = Math.round(Z.h * dpr); }
+    cv.style.width = Z.w + 'px'; cv.style.height = Z.h + 'px';
+    var g = cv.getContext('2d'), P = PAL[dark() ? 'dark' : 'light'], c = Z.c, L = Lv();
+    // input is read against the view last drawn, never a fresh measure (Bowling, 2026-10-19)
+    view = { c: c, w: Z.w, h: Z.h };
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = P.bg; g.fillRect(0, 0, Z.w, Z.h);
+    var popSet = {};
+    pops.forEach(function (i) { popSet[i] = 1; });
+    for (var i = 0; i < L.g.length; i++) {
+      var x = (i % L.w) * c, y = Math.floor(i / L.w) * c, ch = disp.charAt(i);
+      if (ch === '#') {
+        g.fillStyle = P.wall; g.fillRect(x, y, c + 0.5, c + 0.5);
+        g.fillStyle = P.wallHi; g.fillRect(x + 1, y + 1, c - 2, Math.max(2, c * 0.08));
+        continue;
+      }
+      g.fillStyle = P.cell; rr(g, x + 1, y + 1, c - 2, c - 2, c * 0.14); g.fill();
+    }
+    // the cells a selected block can slide to
+    if (sel >= 0 && !busy) {
+      [-1, 1].forEach(function (d) {
+        if (!E.canMove(L, disp, sel, d)) return;
+        var t = sel + d, x = (t % L.w) * c, y = Math.floor(t / L.w) * c;
+        g.strokeStyle = P.tgt; g.lineWidth = Math.max(2, c * 0.05); g.setLineDash([c * 0.12, c * 0.1]);
+        rr(g, x + c * 0.1, y + c * 0.1, c * 0.8, c * 0.8, c * 0.18); g.stroke(); g.setLineDash([]);
+        g.beginPath(); g.moveTo(x + c * (d > 0 ? 0.42 : 0.58), y + c * 0.32); g.lineTo(x + c * (d > 0 ? 0.62 : 0.38), y + c * 0.5); g.lineTo(x + c * (d > 0 ? 0.42 : 0.58), y + c * 0.68);
+        g.lineWidth = Math.max(2, c * 0.07); g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke();
+      });
+    }
+    for (i = 0; i < L.g.length; i++) {
+      ch = disp.charAt(i);
+      if (ch === '#' || ch === '.') continue;
+      x = (i % L.w) * c; y = Math.floor(i / L.w) * c;
+      var pad = c * 0.07, pop = popSet[i], grow = pop ? c * 0.05 : 0;
+      g.fillStyle = P.k[ch]; rr(g, x + pad - grow, y + pad - grow, c - 2 * pad + 2 * grow, c - 2 * pad + 2 * grow, c * 0.2); g.fill();
+      g.strokeStyle = P.edge; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = P.ink; g.strokeStyle = P.edge; g.lineWidth = 1.2;
+      glyph(g, ch, x + c / 2, y + c / 2, c * 0.22); g.fill(); g.stroke();
+      if (pop) { g.fillStyle = 'rgba(255,255,255,.55)'; rr(g, x + pad - grow, y + pad - grow, c - 2 * pad + 2 * grow, c - 2 * pad + 2 * grow, c * 0.2); g.fill(); }
+    }
+    if (sel >= 0 && disp.charAt(sel) !== '.') {
+      x = (sel % L.w) * c; y = Math.floor(sel / L.w) * c;
+      g.strokeStyle = P.sel; g.lineWidth = Math.max(3, c * 0.08); rr(g, x + 2, y + 2, c - 4, c - 4, c * 0.22); g.stroke();
+    }
+    if (kbOn && cur >= 0 && !busy) {
+      x = (cur % L.w) * c; y = Math.floor(cur / L.w) * c;
+      g.strokeStyle = P.sel; g.lineWidth = 2; g.setLineDash([4, 3]); rr(g, x + 3, y + 3, c - 6, c - 6, c * 0.2); g.stroke(); g.setLineDash([]);
+    }
+  }
+  function render() {
+    if (!S) return;
+    var left = E.count(S.g);
+    levelLine.textContent = C.t('tmLevel', { n: C.num(S.lv + 1) }) + ' / ' + C.num(N);
+    status.textContent = C.t('tmMoves', { n: C.num(S.stack.length) }) + ' · ' + C.t('tmPar', { n: C.num(E.PAR[S.lv]) });
+    goalLine.textContent = C.t('tmLeft', { n: C.num(left) });
+    cv.setAttribute('aria-label', C.t('tmBoard') + ' · ' + C.t('tmLeft', { n: C.num(left) }));
+    restartBtn.disabled = ended || !S.stack.length;
+    draw();
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  // A tap picks a block and then the empty side to slide it to; a drag sideways slides it at once.
+  function cellAt(e) {
+    var r = cv.getBoundingClientRect(), L = Lv();
+    var x = Math.floor((e.clientX - r.left) / view.c), y = Math.floor((e.clientY - r.top) / view.c);
+    return x < 0 || y < 0 || x >= L.w || y >= L.h ? -1 : y * L.w + x;
+  }
+  var down = null;
+  cv.addEventListener('pointerdown', function (e) {
+    if (!view || !S) return;
+    kbOn = false;
+    down = { id: e.pointerId, x: e.clientX, y: e.clientY, cell: cellAt(e) };
+    try { cv.setPointerCapture(e.pointerId); } catch (er) { /* not every browser */ }
+    e.preventDefault();
+  });
+  cv.addEventListener('pointerup', function (e) {
+    if (!down || down.id !== e.pointerId) return;
+    var d0 = down, dx = e.clientX - d0.x, dy = e.clientY - d0.y;
+    down = null;
+    if (!S || ended) return;
+    if (busy) { skipAnim(); if (ended) return; }
+    var far = Math.max(14, view.c * 0.4);
+    if (Math.abs(dx) >= far && Math.abs(dx) > Math.abs(dy) && d0.cell >= 0 && isBlockAt(d0.cell)) { doMove(d0.cell, dx > 0 ? 1 : -1); return; }
+    tapAt(cellAt(e));
+  });
+  cv.addEventListener('pointercancel', function () { down = null; });
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  function isBlockAt(i) { var ch = S.g.charAt(i); return ch !== '.' && ch !== '#'; }
+  function tapAt(t) {
+    if (!S || ended || t < 0) return;
+    var L = Lv();
+    if (isBlockAt(t)) { sel = sel === t ? -1 : t; C.feedback('tap'); draw(); return; }
+    if (sel >= 0 && Math.floor(t / L.w) === Math.floor(sel / L.w) && t !== sel) { doMove(sel, t > sel ? 1 : -1); return; }
+    sel = -1; draw();
+  }
+
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || !S) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var L = Lv();
+    var d = { ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0] }[e.key];
+    if (d) {
+      e.preventDefault();
+      if (ended) return;
+      if (busy) skipAnim();
+      kbOn = true;
+      if (cur < 0) { cur = S.g.split('').findIndex(function (ch) { return ch !== '.' && ch !== '#'; }); if (cur < 0) cur = 0; draw(); return; }
+      // with a block picked up, left and right slide it
+      if (sel >= 0 && d[1] === 0) { doMove(sel, d[0]); return; }
+      var x = cur % L.w + d[0], y = Math.floor(cur / L.w) + d[1];
+      if (x >= 0 && y >= 0 && x < L.w && y < L.h) { cur = y * L.w + x; sel = -1; }
+      draw();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (ended) return;
+      kbOn = true;
+      if (cur < 0) cur = 0;
+      if (isBlockAt(cur)) { sel = sel === cur ? -1 : cur; C.feedback('tap'); }
+      draw();
+      return;
+    }
+    if (C.keyIs(e, 'r')) { askRestart(); e.preventDefault(); }
+  });
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw); } catch (er) { /* old WebViews */ } }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); });
+  window.addEventListener('resize', draw);
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function showLevels() {
+    var grid = el('div', { class: 'tm-levels' }), m = null;
+    for (var i = 0; i < N; i++) {
+      (function (idx) {
+        var best = prog.stars[idx], sr = el('span', { class: 'tm-lv__stars' });
+        for (var s = 1; s <= 3 && best; s++) {
+          var ic = C.icon('star', 11);
+          if (s <= best) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+          sr.appendChild(ic);
+        }
+        var b = el('button', {
+          class: 'tm-lv' + (S && idx === S.lv ? ' tm-lv--on' : '') + (best ? ' tm-lv--done' : ''), type: 'button',
+          'aria-label': C.t('tmLevel', { n: C.num(idx + 1) })
+        }, [el('b', { text: C.num(idx + 1) }), sr]);
+        b.addEventListener('click', function () { if (m) m.close(); begin(idx); });
+        grid.appendChild(b);
+      })(i);
+    }
+    m = C.ui.modal({ title: C.t('tmLevels'), body: [grid], actions: [{ label: C.t('cancel') }] });
+  }
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('tmRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('tmKMove')), kb('Enter / Space', C.t('tmKPick')), kb('U / Ctrl+Z', C.t('undo')), kb('R', C.t('tmRestart'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // little boards for the tutorial: rows of '#' walls, '.' air and 'a'..'c' blocks, '>' an arrow
+  function tArt(rows) {
+    var P = PAL[dark() ? 'dark' : 'light'], n = rows[0].length, k = 30, w = n * k, h = rows.length * k, ox = (200 - w) / 2;
+    var s = '<svg viewBox="0 0 200 ' + (h + 8) + '" width="100%"><g transform="translate(' + ox + ' 4)">';
+    rows.forEach(function (row, y) {
+      for (var x = 0; x < n; x++) {
+        var ch = row.charAt(x), X0 = x * k, Y0 = y * k;
+        if (ch === '#') { s += '<rect x="' + X0 + '" y="' + Y0 + '" width="' + k + '" height="' + k + '" fill="' + P.wall + '"/>'; continue; }
+        s += '<rect x="' + (X0 + 1) + '" y="' + (Y0 + 1) + '" width="' + (k - 2) + '" height="' + (k - 2) + '" rx="4" fill="' + P.cell + '"/>';
+        if (ch === '>') { s += '<path d="M' + (X0 + 7) + ' ' + (Y0 + 15) + 'h15m-5-5 5 5-5 5" fill="none" stroke="' + P.tgt + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'; continue; }
+        if (ch === '.') continue;
+        s += '<rect x="' + (X0 + 2) + '" y="' + (Y0 + 2) + '" width="' + (k - 4) + '" height="' + (k - 4) + '" rx="6" fill="' + P.k[ch] + '"/>';
+        var cx = X0 + k / 2, cy = Y0 + k / 2;
+        if (ch === 'a') s += '<circle cx="' + cx + '" cy="' + cy + '" r="6.5" fill="#fff"/>';
+        else if (ch === 'b') s += '<rect x="' + (cx - 5.6) + '" y="' + (cy - 5.6) + '" width="11.2" height="11.2" fill="#fff"/>';
+        else s += '<path d="M' + cx + ' ' + (cy - 7) + 'l7 12h-14z" fill="#fff"/>';
+      }
+    });
+    return s + '</g></svg>';
+  }
+  var TUT = [
+    { title: C.t('tmTutT0'), text: C.t('tmTut0'), art: tArt(['#####', '.a>..', '###.#']) },
+    { title: C.t('tmTutT1'), text: C.t('tmTut1'), art: tArt(['.....', '.b...', '.aa..', '#####']) },
+    { title: C.t('tmTutT2'), text: C.t('tmTut2'), art: tArt(['.....', '.....', '.b.bc', '#####']) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after every move; a board that does not belong to its level is thrown away
+  ctx.autosave(function () {
+    if (!S || ended || !S.stack.length) return { inProgress: false };
+    return { lv: S.lv, g: S.g, stack: S.stack.slice(-400), elapsed: C.now() - startedAt };
+  });
+  var saved = ctx.loadSave();
+  if (saved && typeof saved.lv === 'number' && saved.lv >= 0 && saved.lv < N && saved.lv % 1 === 0 && E.validBoard(LV[saved.lv], saved.g) && !E.won(saved.g)) {
+    var lv0 = LV[saved.lv];
+    S = {
+      lv: saved.lv, g: saved.g,
+      stack: Array.isArray(saved.stack) ? saved.stack.filter(function (b) { return E.validBoard(lv0, b); }).slice(-400) : []
+    };
+    disp = S.g; startedAt = C.now() - (saved.elapsed > 0 ? saved.elapsed : 0);
+    layout(); render();
+  } else {
+    var first = prog.stars.findIndex(function (s) { return s === 0; });
+    begin(first < 0 ? N - 1 : first);
+  }
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
