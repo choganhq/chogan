@@ -1,0 +1,1305 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/rebound/">
+<meta name="theme-color" content="#FBF6EF">
+<title>توپ جهنده — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The two steering zones are the player's hands, so they carry their own colours in each theme and
+     stay readable on the page's cream and on its dark. */
+  :root { --rb-zone: #F3E0D2; --rb-zone-line: #C98F6B; --rb-arrow: #2B121E; --rb-bar: #E8D2C2; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --rb-zone: #3A2A22; --rb-zone-line: #8A5A3E; --rb-arrow: #F0B48C; --rb-bar: #4A372C; }
+  }
+  :root[data-theme="dark"] { --rb-zone: #3A2A22; --rb-zone-line: #8A5A3E; --rb-arrow: #F0B48C; --rb-bar: #4A372C; }
+  .rb-wrap > .ch-fit { --fit-ar: calc(480 / 300); }
+  .ch-fit > .rb-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  .rb-canvas { display: block; touch-action: none; border-radius: var(--r-lg); box-shadow: var(--sh-2); direction: ltr; }
+  .rb-hud { display: flex; justify-content: center; align-items: stretch; gap: var(--s-2); width: 100%; max-width: 440px; }
+  .rb-pill { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 8px; border-radius: var(--r-md); background: var(--c-surface-2); min-width: 0; }
+  .rb-pill--mo { flex: 1.5; }
+  .rb-pill__label { font-size: var(--fs-xs); color: var(--c-text-dim); white-space: nowrap; }
+  .rb-pill__value { font-size: var(--fs-md); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.4; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+  .rb-bar { width: 100%; height: 10px; margin: 7px 0 6px; border-radius: 5px; background: var(--rb-bar); overflow: hidden; direction: ltr; }
+  .rb-bar__fill { height: 100%; width: 0; border-radius: 5px; background: var(--game); transition: width .12s linear; }
+  .rb-bar--low .rb-bar__fill { background: #D4202E; }
+  .rb-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  .rb-controls { display: flex; direction: ltr; gap: var(--s-3); width: 100%; max-width: 440px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .rb-zone {
+    flex: 1; min-height: 96px; border-radius: var(--r-lg); border: 2px solid var(--rb-zone-line); background: var(--rb-zone); color: var(--rb-arrow);
+    display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none; font: inherit;
+  }
+  .rb-zone .ch-icon { pointer-events: none; }
+  .rb-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); }
+  .rb-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
+    border: 2px solid transparent; border-radius: var(--r-md); background: var(--c-surface-2); color: var(--c-text); cursor: pointer; font: inherit;
+    touch-action: manipulation; }
+  .rb-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .rb-lv--on { border-color: var(--game); }
+  .rb-lv--done { background: var(--game-soft); }
+  .rb-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+  .rb-zone--on { background: var(--game); border-color: var(--game); color: #fff; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function ReboundEngineFactory() {
+  'use strict';
+
+  // The world is 480 × 300 units on screen and scrolls sideways, y down. The ball moves on its own
+  // in fixed steps of 1/60 s, so a frame rate never changes the game; there is no chance in it, a
+  // level is built from its number alone. Momentum is the ball's forward speed: flat ground bleeds it
+  // at every bounce, slopes down and springs give it back, and a ball that stops has lost the level.
+  var W = 480, H = 300, DT = 1 / 60, LEVELS = 20;
+  var R = 7, GRAV = 900;                                // ball radius, gravity
+  var VSTART = 105, VMAX = 190;                         // starting and top forward speed
+  var STEER = 26, NUDGE = 8, DRAG = 2;                  // held steering (per second², air only), one tap's push, air drag
+  var FLAT_LOSS = 18, SLOPE_K = 100, FLAT_S = 0.06;     // speed lost on a flat landing, speed per unit of slope, what counts as flat
+  var BASE_V = 215, V_PER = 0.45, DOWN_V = 150, MAX_V = 400;   // bounce speed: base, per unit of forward speed, per unit of downhill slope, top
+  var SPRING_V = 400, SPRING_VX = 40, SPRING_W = 13;    // a spring's launch, its forward kick, half its width
+  var CRUMBLE = 0.5, EXT = 4, STALL_V = 14, STALL_T = 1.1;   // a crumbling slab's life after the first landing, edge slack, stall limits
+  var DEAD = { spike: 1, water: 1, fell: 1, block: 1, rotor: 1, stall: 1, locked: 1, wall: 1 };
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function isInt(x, a, b) { return typeof x === 'number' && Math.floor(x) === x && x >= a && x <= b; }
+  function isNum(x, a, b) { return typeof x === 'number' && x === x && x >= a && x <= b; }
+
+  // ---------------------------------------------------------------- the levels
+  function rng(seed) {
+    var a = seed | 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  // the first level where each kind of trouble shows up, so a new one is met on its own
+  var FEATURE = { 3: 'pit', 4: 'spikes', 5: 'lake', 7: 'crumble', 9: 'block', 11: 'rotor' };
+  var CACHE = {};
+
+  function buildLevel(n) {
+    var r = rng(n * 7919 + 13), d = (n - 1) / (LEVELS - 1), len = 2300 + 85 * n;
+    var L = { n: n, w: 0, need: 0, total: 0, segs: [], gaps: [], spikes: [], springs: [], blocks: [], rotors: [], orbs: [] };
+    var x = 0, y = 215, en = 105, forced = FEATURE[n] || null, madeForced = false;
+    function seg(l, dy, c) {
+      var s = { x0: x, x1: x + l, y0: y, y1: y + dy, s: dy / l, c: c ? 1 : 0 };
+      L.segs.push(s); x += l; y += dy; return s;
+    }
+    function gap(w, water) { L.gaps.push({ x0: x, x1: x + w, water: water ? 1 : 0 }); x += w; }
+    function yAt(px) {
+      for (var i = 0; i < L.segs.length; i++) { var s = L.segs[i]; if (px >= s.x0 && px <= s.x1) return s.y0 + s.s * (px - s.x0); }
+      return y;
+    }
+    var clusters = 3 + Math.floor(n / 7);
+    function orbs(x0, count, hi, step) {
+      if (clusters <= 0 || r() < 0.35) return;
+      clusters--;
+      for (var i = 0; i < count; i++) { var ox = x0 + i * (step || 22); L.orbs.push({ x: Math.round(ox), y: Math.round(yAt(ox) - (hi ? 46 : 26)) }); }
+    }
+    function room(dy) { return y + dy < 120 ? 0 : y + dy > 245 ? 0 : 1; }
+    function flat(l) { var s = x; seg(l, 0); return s; }
+    function up(l, rise) { if (!room(-rise)) rise = 0; var s = x; seg(l, -rise); en += (15 - rise / l * SLOPE_K) * l / 58; return s; }
+    function down(l, drop) { if (!room(drop)) drop = 0; var s = x; seg(l, drop); en += (15 + drop / l * SLOPE_K) * l / 58; return s; }
+
+    flat(110);
+    var guard = 0;
+    while (x < len && guard++ < 200) {
+      var pool = ['flat', 'hill', 'valley', 'down'];
+      if (n >= 2) pool.push('spring', 'spring');
+      if (n >= 3) pool.push('pit');
+      if (n >= 4) pool.push('spikes');
+      if (n >= 5) pool.push('lake');
+      if (n >= 7) pool.push('crumble');
+      if (n >= 9) pool.push('block');
+      if (n >= 11) pool.push('rotor');
+      var k = pool[Math.floor(r() * pool.length)];
+      if (forced && !madeForced && x > len * 0.25) k = forced;
+      if (en < 85 && k !== 'down' && k !== 'spring' && k !== 'hill') k = r() < 0.5 ? 'down' : 'spring';
+      if (k === forced) madeForced = true;
+      var s0 = x, l, rise, hz = 0;
+      if (k === 'flat') { l = 60 + Math.floor(r() * 5) * 20; flat(l); en -= 9 * l / 58; if (r() < 0.5) orbs(s0 + 14, 3, r() < d + 0.2); }
+      else if (k === 'hill') {
+        rise = 30 + Math.floor(r() * 4) * 8; l = 90 + Math.floor(r() * 3) * 20;
+        up(l, rise); flat(24); down(l, rise); orbs(s0 + l - 10, 3, true, 24);
+      } else if (k === 'valley') {
+        rise = 28 + Math.floor(r() * 4) * 8; l = 80 + Math.floor(r() * 3) * 20;
+        down(l, rise); flat(30); up(l, rise); if (r() < 0.6) orbs(s0 + l - 12, 3, false);
+      } else if (k === 'down') {
+        l = 100 + Math.floor(r() * 4) * 20; down(l, Math.round(l * (0.22 + 0.1 * r()))); if (r() < 0.5) orbs(s0 + 20, 3, true, 26);
+      } else if (k === 'spring') {
+        flat(40); L.springs.push({ x: x + 12 }); flat(70); en += 40; orbs(s0 + 36, 3, true, 20);
+      } else if (k === 'pit') {
+        flat(30); gap(34 + Math.round(8 * d) + Math.floor(r() * 3) * 6, 0); flat(70); en -= 12; hz = 1;
+        orbs(s0 + 30, 3, true, 22);
+      } else if (k === 'lake') {
+        flat(30); gap(40 + Math.round(10 * d) + Math.floor(r() * 3) * 6, 1); flat(70); en -= 12; hz = 1;
+        orbs(s0 + 36, 3, true, 22);
+      } else if (k === 'spikes') {
+        flat(50); var sx = x + 10, cnt = 1 + (r() < 0.4 + 0.4 * d ? 1 : 0);
+        for (var i = 0; i < cnt; i++) L.spikes.push({ x: Math.round(sx + i * 12) });
+        flat(30 + cnt * 12 + 40); en -= 12; hz = 1; if (r() < 0.5) orbs(s0 + 20, 3, true, 24);
+      } else if (k === 'crumble') {
+        flat(40); var pads = 3 + Math.floor(r() * 2 + d * 2);
+        for (var p = 0; p < pads; p++) { gap(26 + Math.round(6 * d), 0); seg(34, 0, 1); }
+        flat(60); hz = 1; en -= 10; orbs(s0 + 52, 3, true, 30);
+      } else if (k === 'block') {
+        flat(60); var bx = x + 20;
+        L.blocks.push({ x: bx, w: 30, h: 10, mid: y - 52, amp: 26, per: 2.6 - 0.8 * d, ph: Math.floor(r() * 6) * 1.0 });
+        flat(110); hz = 1; en -= 10; if (r() < 0.5) orbs(s0 + 24, 3, false);
+      } else if (k === 'rotor') {
+        flat(60); var rx = x + 30;
+        L.rotors.push({ x: rx, y: y - 20, len: 16, w: 1.6 + 0.8 * d + 0.4 * (r() - 0.5), ph: Math.floor(r() * 6) * 1.0 });
+        flat(120); hz = 1; en -= 10; if (r() < 0.5) orbs(s0 + 24, 3, false);
+      }
+      if (hz) { flat(30 + Math.floor(r() * 2) * 20); }
+    }
+    L.w = x + 70; flat(140);
+    L.total = L.orbs.length;
+    L.need = Math.max(1, Math.ceil(L.total * 0.55));
+    return L;
+  }
+  function level(n) { return CACHE[n] || (CACHE[n] = buildLevel(n)); }
+
+  // ---------------------------------------------------------------- the ground
+  function segAt(L, S, px) {
+    var i, s;
+    for (i = 0; i < L.segs.length; i++) {
+      s = L.segs[i];
+      if (px >= s.x0 - EXT && px <= s.x1 + EXT && S.cr[i] !== -1) return i;
+    }
+    return -1;
+  }
+  function groundY(s, px) { return s.y0 + s.s * clamp(px - s.x0, 0, s.x1 - s.x0); }
+  // what is under a ball that has lost the ground: the nearest slab sets how low is too low
+  function floorAt(L, px) {
+    var best = 1e9, by = 215, i, s, d;
+    for (i = 0; i < L.segs.length; i++) {
+      s = L.segs[i]; d = px < s.x0 ? s.x0 - px : px > s.x1 ? px - s.x1 : 0;
+      if (d < best) { best = d; by = px < s.x0 ? s.y0 : px > s.x1 ? s.y1 : groundY(s, px); }
+    }
+    return by;
+  }
+  function inWater(L, px) {
+    for (var i = 0; i < L.gaps.length; i++) if (L.gaps[i].water && px >= L.gaps[i].x0 - 10 && px <= L.gaps[i].x1 + 10) return true;
+    return false;
+  }
+  function blockRect(b, t) { var cy = b.mid + b.amp * Math.sin(6.2831853 * t / b.per + b.ph); return { x0: b.x - b.w / 2, x1: b.x + b.w / 2, y0: cy - b.h / 2, y1: cy + b.h / 2 }; }
+  function rotorEnd(o, t) { var a = o.ph + o.w * t; return { dx: Math.cos(a) * o.len, dy: Math.sin(a) * o.len }; }
+  function hitRect(px, py, rr, x0, y0, x1, y1) {
+    var cx = clamp(px, x0, x1), cy = clamp(py, y0, y1), dx = px - cx, dy = py - cy;
+    return dx * dx + dy * dy < rr * rr;
+  }
+  function hitBar(px, py, rr, o, e) {
+    var ax = o.x - e.dx, ay = o.y - e.dy, bx = o.x + e.dx, by = o.y + e.dy;
+    var vx = bx - ax, vy = by - ay, t = clamp(((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy), 0, 1);
+    var dx = px - (ax + t * vx), dy = py - (ay + t * vy);
+    return dx * dx + dy * dy < rr * rr;
+  }
+
+  // ---------------------------------------------------------------- state
+  function newLevel(n) {
+    var L = level(n), i, cr = [], orb = [];
+    for (i = 0; i < L.segs.length; i++) cr.push(9);
+    for (i = 0; i < L.orbs.length; i++) orb.push(0);
+    return { v: 1, level: n, tick: 0, time: 0, x: 40, y: 215 - R, vx: VSTART, vy: 0, nudged: false, got: 0, orb: orb, cr: cr,
+      stall: 0, lands: 0, dead: null, won: false, peak: 0 };
+  }
+  function clone(S) {
+    var o = {}, k;
+    for (k in S) o[k] = S[k];
+    o.orb = S.orb.slice(); o.cr = S.cr.slice();
+    return o;
+  }
+
+  function land(S, L, i, ev) {
+    var s = L.segs[i], gy = groundY(s, S.x), sl = s.s, spring = null, j;
+    S.y = gy - R;
+    for (j = 0; j < L.springs.length; j++) if (Math.abs(L.springs[j].x - S.x) < SPRING_W && Math.abs(gy - yAtSpring(L, L.springs[j])) < 1) spring = L.springs[j];
+    if (spring) {
+      S.vy = -SPRING_V; S.vx = Math.min(VMAX, S.vx + SPRING_VX);
+      ev.push({ e: 'spring' });
+    } else {
+      if (Math.abs(sl) < FLAT_S) S.vx -= FLAT_LOSS; else S.vx += sl * SLOPE_K;
+      S.vx = clamp(S.vx, 0, VMAX);
+      S.vy = -clamp(BASE_V + V_PER * S.vx + Math.max(0, sl) * DOWN_V, BASE_V, MAX_V);
+      ev.push({ e: 'bounce', up: sl < -FLAT_S ? 1 : sl > FLAT_S ? -1 : 0 });
+    }
+    S.nudged = false; S.lands++;
+    if (s.c && S.cr[i] === 9) S.cr[i] = CRUMBLE;
+  }
+  function yAtSpring(L, sp) {
+    for (var i = 0; i < L.segs.length; i++) { var s = L.segs[i]; if (sp.x >= s.x0 && sp.x <= s.x1) return groundY(s, sp.x); }
+    return 0;
+  }
+
+  // dx: -1 0 1 held steering (air only); nudge: -1 0 1 a tap (once per bounce, sideways only, never touches the arc)
+  function step(S, inp) {
+    var ev = [];
+    if (S.dead || S.won) return ev;
+    var L = level(S.level), dx = inp && inp.dx > 0 ? 1 : inp && inp.dx < 0 ? -1 : 0, nu = inp && inp.nudge > 0 ? 1 : inp && inp.nudge < 0 ? -1 : 0, i, k;
+    S.tick++; S.time = S.tick * DT;
+    S.vx = clamp(S.vx + dx * STEER * DT - DRAG * DT, 0, VMAX);
+    if (nu && !S.nudged) { S.nudged = true; S.vx = clamp(S.vx + nu * NUDGE, 0, VMAX); ev.push({ e: 'nudge' }); }
+    for (i = 0; i < S.cr.length; i++) if (S.cr[i] !== 9 && S.cr[i] !== -1) { S.cr[i] -= DT; if (S.cr[i] <= 0) { S.cr[i] = -1; ev.push({ e: 'crumble' }); } }
+    S.vy += GRAV * DT;
+    S.x += S.vx * DT; S.y += S.vy * DT;
+    if (-S.y + 215 > S.peak) S.peak = Math.round(215 - S.y);
+    var gi = segAt(L, S, S.x);
+    if (gi >= 0) {
+      var gy = groundY(L.segs[gi], S.x), depth = S.y + R - gy;
+      if (depth >= 0) {
+        if (depth > 14) { S.dead = 'wall'; ev.push({ e: 'die', why: 'wall' }); return ev; }
+        land(S, L, gi, ev);
+      }
+    } else {
+      var fl = floorAt(L, S.x);
+      if (S.y + R > fl + 10) { S.dead = inWater(L, S.x) ? 'water' : 'fell'; ev.push({ e: 'die', why: S.dead }); return ev; }
+    }
+    for (i = 0; i < L.spikes.length; i++) {
+      k = L.spikes[i];
+      if (Math.abs(k.x - S.x) < 20 && hitRect(S.x, S.y, R - 1.5, k.x - 6, yAtSpike(L, k) - 10, k.x + 6, yAtSpike(L, k))) { S.dead = 'spike'; ev.push({ e: 'die', why: 'spike' }); return ev; }
+    }
+    for (i = 0; i < L.blocks.length; i++) {
+      k = L.blocks[i];
+      if (Math.abs(k.x - S.x) < 40) { var rc = blockRect(k, S.time); if (hitRect(S.x, S.y, R - 1, rc.x0, rc.y0, rc.x1, rc.y1)) { S.dead = 'block'; ev.push({ e: 'die', why: 'block' }); return ev; } }
+    }
+    for (i = 0; i < L.rotors.length; i++) {
+      k = L.rotors[i];
+      if (Math.abs(k.x - S.x) < 40 && hitBar(S.x, S.y, R - 1 + 2, k, rotorEnd(k, S.time))) { S.dead = 'rotor'; ev.push({ e: 'die', why: 'rotor' }); return ev; }
+    }
+    for (i = 0; i < L.orbs.length; i++) {
+      if (S.orb[i]) continue;
+      k = L.orbs[i];
+      if (Math.abs(k.x - S.x) < 16 && (k.x - S.x) * (k.x - S.x) + (k.y - S.y) * (k.y - S.y) < 14 * 14) { S.orb[i] = 1; S.got++; ev.push({ e: 'orb', i: i }); }
+    }
+    if (S.x >= L.w) {
+      if (S.got >= L.need) { S.won = true; ev.push({ e: 'win' }); } else { S.dead = 'locked'; ev.push({ e: 'die', why: 'locked' }); }
+      return ev;
+    }
+    if (S.vx < STALL_V) { S.stall += DT; if (S.stall > STALL_T) { S.dead = 'stall'; ev.push({ e: 'die', why: 'stall' }); } } else S.stall = 0;
+    return ev;
+  }
+  function yAtSpike(L, k) { return yAtSpring(L, k); }
+
+  // ---------------------------------------------------------------- results and saving
+  // 3 stars: every orb; 2: the door's share and half of the rest; 1: through the door
+  function stars(S) {
+    var L = level(S.level), rest = L.total - L.need;
+    if (S.got >= L.total) return 3;
+    return S.got >= L.need + Math.ceil(rest / 2) ? 2 : 1;
+  }
+  function score(S) { return S.got * 10 + (S.won ? 50 + Math.max(0, Math.round(60 - S.time)) : 0); }
+
+  function snapshot(S) { return clone(S); }
+  // A save comes from storage, so nothing in it is trusted: every field is checked against this
+  // level before it is used, and a bad one gives null (a fresh level) rather than a half-state.
+  function restore(o) {
+    if (!o || typeof o !== 'object' || o.v !== 1 || !isInt(o.level, 1, LEVELS)) return null;
+    var L = level(o.level), i;
+    if (!Array.isArray(o.orb) || o.orb.length !== L.orbs.length || !Array.isArray(o.cr) || o.cr.length !== L.segs.length) return null;
+    var got = 0;
+    for (i = 0; i < o.orb.length; i++) { if (o.orb[i] !== 0 && o.orb[i] !== 1) return null; got += o.orb[i]; }
+    for (i = 0; i < o.cr.length; i++) if (!(o.cr[i] === -1 || o.cr[i] === 9 || isNum(o.cr[i], 0, CRUMBLE))) return null;
+    if (o.got !== got || !isInt(o.tick, 0, 600000) || !isInt(o.lands, 0, 600000) || !isInt(o.peak, -1000, 1000)) return null;
+    if (!isNum(o.x, 0, L.w + 100) || !isNum(o.y, -400, H + 100) || !isNum(o.vx, 0, VMAX) || !isNum(o.vy, -MAX_V - 1, 1000)) return null;
+    if (typeof o.nudged !== 'boolean' || !isNum(o.stall, 0, STALL_T + 1) || o.dead !== null || o.won !== false) return null;
+    var S = clone(o);
+    S.time = S.tick * DT;
+    return S;
+  }
+
+  // Progress: levels are open in order. `done` is how many are cleared, so the next one is done + 1.
+  function cleanProgress(p) {
+    var d = p && typeof p === 'object' && isInt(p.done, 0, LEVELS) ? p.done : 0;
+    return { done: d };
+  }
+  function openLevels(p) { var out = [], n = Math.min(LEVELS, cleanProgress(p).done + 1); for (var i = 1; i <= n; i++) out.push(i); return out; }
+  function recordWin(p, n) { var q = cleanProgress(p); if (n > q.done) q.done = n; return q; }
+  function nextLevel(n) { return n >= LEVELS ? LEVELS : n + 1; }
+
+  return { W: W, H: H, DT: DT, LEVELS: LEVELS, R: R, VSTART: VSTART, VMAX: VMAX, NUDGE: NUDGE, STEER: STEER, FLAT_LOSS: FLAT_LOSS, STALL_T: STALL_T,
+    level: level, newLevel: newLevel, step: step, clone: clone, stars: stars, score: score, snapshot: snapshot, restore: restore,
+    cleanProgress: cleanProgress, openLevels: openLevels, recordWin: recordWin, nextLevel: nextLevel,
+    blockRect: blockRect, rotorEnd: rotorEnd, groundY: groundY };
+}
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = ReboundEngineFactory();
+
+  C.boot({});
+
+  var ACCENT = '#2B121E';
+  var ctx = C.game({
+    id: 'rebound',
+    name: { fa: 'توپ جهنده', en: 'Rebound', zh: '反弹', de: 'Rückprall', es: 'Rebote', pl: 'Odbicie', fr: 'Rebond', ar: 'ارتداد', hi: 'उछलती गेंद', ru: 'Отскок', pt: 'Ricochete', it: 'Rimbalzo', el: 'Αναπήδηση', ca: 'Rebot' },
+    accent: ACCENT,
+    mood: 'dots',
+    strings: {
+      fa: {
+        rbField: 'مسیر کناری‌پیمایش با توپ جهنده',
+        rbLevelN: 'مرحله‌ی {n}',
+        rbLevel: 'مرحله',
+        rbOrbs: 'گوی‌ها',
+        rbMomentum: 'شتاب',
+        rbChoose: 'انتخاب مرحله',
+        rbHow: 'برای هدایت، سمت چپ یا راست را نگه دار. برای هل کوچک، ضربه بزن.',
+        rbHeld: 'برای ادامه ضربه بزن',
+        rbLeft: 'هدایت به چپ',
+        rbRight: 'هدایت به راست',
+        rbWon: 'مرحله تمام شد',
+        rbAllDone: 'همه‌ی مرحله‌ها تمام شد!',
+        rbLost: 'مرحله نشد',
+        rbRetry: 'دوباره',
+        rbNext: 'مرحله‌ی بعد',
+        rbDieSpike: 'روی خارها افتادی.',
+        rbDieWater: 'توی آب افتادی.',
+        rbDieFell: 'توی گودال افتادی.',
+        rbDieHit: 'به مانع خوردی.',
+        rbDieStall: 'توپ شتابش را از دست داد.',
+        rbDieLocked: 'خروجی بسته بود. گوی‌های بیشتری جمع کن.',
+        rbT1T: 'خودش جست می‌زند',
+        rbT1: 'توپ خودش می‌غلتد و جست می‌زند. سمت چپ یا راست را نگه دار تا در هوا هدایتش کنی. زمین صاف شتاب را کم‌کم می‌گیرد؛ سرازیری و فنر پسش می‌دهند.',
+        rbT2T: 'یک هل کوچک',
+        rbT2: 'وقتی توپ در هواست یک بار ضربه بزن تا کمی به پهلو برود. هل هیچ‌وقت پرش را بلندتر نمی‌کند و در هر جست فقط یک بار داری.',
+        rbT3T: 'خروجی را باز کن',
+        rbT3: 'گوی‌های کافی جمع کن تا خروجی باز شود. از خار، آب، گودال و مانع‌های متحرک دوری کن. اگر توپ بایستد، مرحله را باخته‌ای.',
+        rbKSteer: 'هدایت',
+        rbKNudge: 'هل',
+        rbKPause: 'مکث'
+      },
+      en: {
+        rbField: 'A side-scrolling course with a bouncing ball',
+        rbLevelN: 'Level {n}',
+        rbLevel: 'Level',
+        rbOrbs: 'Orbs',
+        rbMomentum: 'Momentum',
+        rbChoose: 'Choose a level',
+        rbHow: 'Hold left or right to steer. Tap to nudge.',
+        rbHeld: 'Tap to roll on',
+        rbLeft: 'Steer left',
+        rbRight: 'Steer right',
+        rbWon: 'Level clear',
+        rbAllDone: 'Every level cleared!',
+        rbLost: 'Level failed',
+        rbRetry: 'Try again',
+        rbNext: 'Next level',
+        rbDieSpike: 'Spikes got you.',
+        rbDieWater: 'You fell in the water.',
+        rbDieFell: 'You fell into a gap.',
+        rbDieHit: 'You hit an obstacle.',
+        rbDieStall: 'The ball ran out of momentum.',
+        rbDieLocked: 'The exit was shut. Gather more orbs.',
+        rbT1T: 'It bounces by itself',
+        rbT1: 'The ball rolls and bounces on its own. Hold the left or right side to steer it in the air. Flat ground slowly drains its speed, while downhill slopes and springs give it back.',
+        rbT2T: 'A small nudge',
+        rbT2: 'Tap once while in the air to push the ball sideways. A nudge never makes it jump higher, and you get one per bounce.',
+        rbT3T: 'Open the exit',
+        rbT3: 'Gather enough orbs to open the exit. Avoid spikes, water, gaps and moving obstacles. If the ball stops, the level is lost.',
+        rbKSteer: 'Steer',
+        rbKNudge: 'Nudge',
+        rbKPause: 'Pause'
+      },
+      zh: {
+        rbField: '带弹跳球的横向滚动关卡',
+        rbLevelN: '第 {n} 关',
+        rbLevel: '关卡',
+        rbOrbs: '光球',
+        rbMomentum: '动量',
+        rbChoose: '选择关卡',
+        rbHow: '按住左侧或右侧来转向，轻点可微推。',
+        rbHeld: '点按继续',
+        rbLeft: '向左转向',
+        rbRight: '向右转向',
+        rbWon: '过关',
+        rbAllDone: '全部关卡通关！',
+        rbLost: '未能过关',
+        rbRetry: '再试一次',
+        rbNext: '下一关',
+        rbDieSpike: '被尖刺扎到了。',
+        rbDieWater: '你掉进了水里。',
+        rbDieFell: '你掉进了缺口。',
+        rbDieHit: '你撞上了障碍。',
+        rbDieStall: '球失去了动量。',
+        rbDieLocked: '出口还没打开，再多收集些光球。',
+        rbT1T: '它会自己弹跳',
+        rbT1: '球会自己滚动和弹跳。按住左侧或右侧可在空中转向。平地会慢慢消耗速度，下坡和弹簧能把速度还给它。',
+        rbT2T: '轻轻一推',
+        rbT2: '球在空中时轻点一下，可把它向侧面推一点。微推不会让球跳得更高，每次弹跳只能用一次。',
+        rbT3T: '打开出口',
+        rbT3: '收集足够的光球就能打开出口。避开尖刺、水、缺口和移动的障碍。球一旦停下，就算失败。',
+        rbKSteer: '转向',
+        rbKNudge: '微推',
+        rbKPause: '暂停'
+      },
+      de: {
+        rbField: 'Seitlich scrollende Strecke mit hüpfendem Ball',
+        rbLevelN: 'Level {n}',
+        rbLevel: 'Level',
+        rbOrbs: 'Kugeln',
+        rbMomentum: 'Schwung',
+        rbChoose: 'Level wählen',
+        rbHow: 'Links oder rechts halten zum Lenken. Tippen für einen Stups.',
+        rbHeld: 'Tippen zum Weiterrollen',
+        rbLeft: 'Nach links lenken',
+        rbRight: 'Nach rechts lenken',
+        rbWon: 'Level geschafft',
+        rbAllDone: 'Alle Level geschafft!',
+        rbLost: 'Level verpasst',
+        rbRetry: 'Nochmal',
+        rbNext: 'Nächstes Level',
+        rbDieSpike: 'Die Stacheln haben dich erwischt.',
+        rbDieWater: 'Du bist ins Wasser gefallen.',
+        rbDieFell: 'Du bist in eine Lücke gefallen.',
+        rbDieHit: 'Du bist gegen ein Hindernis geprallt.',
+        rbDieStall: 'Dem Ball ging der Schwung aus.',
+        rbDieLocked: 'Der Ausgang war zu. Sammle mehr Kugeln.',
+        rbT1T: 'Er hüpft von allein',
+        rbT1: 'Der Ball rollt und hüpft von selbst. Halte links oder rechts, um ihn in der Luft zu lenken. Ebener Boden zehrt langsam am Tempo, Gefälle und Federn geben es zurück.',
+        rbT2T: 'Ein kleiner Stups',
+        rbT2: 'Tippe einmal in der Luft, um den Ball seitlich anzustoßen. Ein Stups macht den Sprung nie höher, und du hast einen pro Hüpfer.',
+        rbT3T: 'Öffne den Ausgang',
+        rbT3: 'Sammle genug Kugeln, um den Ausgang zu öffnen. Meide Stacheln, Wasser, Lücken und bewegte Hindernisse. Bleibt der Ball stehen, ist das Level verloren.',
+        rbKSteer: 'Lenken',
+        rbKNudge: 'Stups',
+        rbKPause: 'Pause'
+      },
+      es: {
+        rbField: 'Recorrido lateral con una pelota que rebota',
+        rbLevelN: 'Nivel {n}',
+        rbLevel: 'Nivel',
+        rbOrbs: 'Orbes',
+        rbMomentum: 'Impulso',
+        rbChoose: 'Elegir nivel',
+        rbHow: 'Mantén izquierda o derecha para guiar. Toca para dar un empujoncito.',
+        rbHeld: 'Toca para seguir',
+        rbLeft: 'Guiar a la izquierda',
+        rbRight: 'Guiar a la derecha',
+        rbWon: 'Nivel superado',
+        rbAllDone: '¡Todos los niveles superados!',
+        rbLost: 'Nivel fallido',
+        rbRetry: 'Otra vez',
+        rbNext: 'Siguiente nivel',
+        rbDieSpike: 'Te pillaron los pinchos.',
+        rbDieWater: 'Caíste al agua.',
+        rbDieFell: 'Caíste en un hueco.',
+        rbDieHit: 'Chocaste con un obstáculo.',
+        rbDieStall: 'A la pelota se le acabó el impulso.',
+        rbDieLocked: 'La salida estaba cerrada. Reúne más orbes.',
+        rbT1T: 'Rebota solo',
+        rbT1: 'La pelota rueda y rebota sola. Mantén izquierda o derecha para guiarla en el aire. El suelo llano le quita velocidad poco a poco; las bajadas y los muelles se la devuelven.',
+        rbT2T: 'Un empujoncito',
+        rbT2: 'Toca una vez en el aire para empujar la pelota hacia un lado. El empujón nunca la hace saltar más alto y tienes uno por rebote.',
+        rbT3T: 'Abre la salida',
+        rbT3: 'Reúne suficientes orbes para abrir la salida. Evita pinchos, agua, huecos y obstáculos móviles. Si la pelota se detiene, pierdes el nivel.',
+        rbKSteer: 'Guiar',
+        rbKNudge: 'Empujón',
+        rbKPause: 'Pausa'
+      },
+      pl: {
+        rbField: 'Trasa z odbijającą się piłką',
+        rbLevelN: 'Poziom {n}',
+        rbLevel: 'Poziom',
+        rbOrbs: 'Kule',
+        rbMomentum: 'Rozped',
+        rbChoose: 'Wybierz poziom',
+        rbHow: 'Przytrzymaj lewą lub prawą stronę, by kierować. Stuknij, by popchnąć.',
+        rbHeld: 'Stuknij, aby ruszyć',
+        rbLeft: 'Kieruj w lewo',
+        rbRight: 'Kieruj w prawo',
+        rbWon: 'Poziom ukończony',
+        rbAllDone: 'Wszystkie poziomy ukończone!',
+        rbLost: 'Poziom nieudany',
+        rbRetry: 'Jeszcze raz',
+        rbNext: 'Następny poziom',
+        rbDieSpike: 'Dopadły cię kolce.',
+        rbDieWater: 'Wpadłeś do wody.',
+        rbDieFell: 'Wpadłeś w przerwę.',
+        rbDieHit: 'Uderzyłeś w przeszkodę.',
+        rbDieStall: 'Piłce zabrakło rozpędu.',
+        rbDieLocked: 'Wyjście było zamknięte. Zbierz więcej kul.',
+        rbT1T: 'Odbija się sama',
+        rbT1: 'Piłka toczy się i odbija sama. Przytrzymaj lewą lub prawą stronę, by kierować nią w powietrzu. Płaski teren powoli zabiera prędkość, a zjazdy i sprężyny ją oddają.',
+        rbT2T: 'Małe popchnięcie',
+        rbT2: 'Stuknij raz w powietrzu, by popchnąć piłkę w bok. Popchnięcie nie podnosi skoku, a na jedno odbicie masz jedno.',
+        rbT3T: 'Otwórz wyjście',
+        rbT3: 'Zbierz dość kul, by otworzyć wyjście. Unikaj kolców, wody, przerw i ruchomych przeszkód. Jeśli piłka stanie, poziom jest przegrany.',
+        rbKSteer: 'Kierowanie',
+        rbKNudge: 'Popchnięcie',
+        rbKPause: 'Pauza'
+      },
+      fr: {
+        rbField: 'Parcours défilant avec une balle rebondissante',
+        rbLevelN: 'Niveau {n}',
+        rbLevel: 'Niveau',
+        rbOrbs: 'Orbes',
+        rbMomentum: 'Élan',
+        rbChoose: 'Choisir un niveau',
+        rbHow: 'Maintiens gauche ou droite pour diriger. Touche pour donner un petit coup.',
+        rbHeld: 'Appuie pour repartir',
+        rbLeft: 'Aller à gauche',
+        rbRight: 'Aller à droite',
+        rbWon: 'Niveau réussi',
+        rbAllDone: 'Tous les niveaux sont réussis !',
+        rbLost: 'Niveau raté',
+        rbRetry: 'Réessayer',
+        rbNext: 'Niveau suivant',
+        rbDieSpike: 'Les pointes t’ont eu.',
+        rbDieWater: 'Tu es tombé à l’eau.',
+        rbDieFell: 'Tu es tombé dans un trou.',
+        rbDieHit: 'Tu as heurté un obstacle.',
+        rbDieStall: 'La balle a perdu son élan.',
+        rbDieLocked: 'La sortie était fermée. Ramasse plus d’orbes.',
+        rbT1T: 'Elle rebondit toute seule',
+        rbT1: 'La balle roule et rebondit seule. Maintiens la gauche ou la droite pour la diriger en l’air. Le sol plat lui prend peu à peu sa vitesse ; les pentes et les ressorts la lui rendent.',
+        rbT2T: 'Un petit coup de pouce',
+        rbT2: 'Touche une fois en l’air pour pousser la balle sur le côté. Le coup de pouce ne fait jamais sauter plus haut, et tu en as un par rebond.',
+        rbT3T: 'Ouvre la sortie',
+        rbT3: 'Ramasse assez d’orbes pour ouvrir la sortie. Évite les pointes, l’eau, les trous et les obstacles mobiles. Si la balle s’arrête, le niveau est perdu.',
+        rbKSteer: 'Diriger',
+        rbKNudge: 'Coup de pouce',
+        rbKPause: 'Pause'
+      },
+      ar: {
+        rbField: 'مضمار جانبي مع كرة نطاطة',
+        rbLevelN: 'المستوى {n}',
+        rbLevel: 'المستوى',
+        rbOrbs: 'الكرات',
+        rbMomentum: 'الزخم',
+        rbChoose: 'اختر مستوى',
+        rbHow: 'اضغط مطولًا على اليسار أو اليمين للتوجيه. اضغط مرة لدفعة صغيرة.',
+        rbHeld: 'اضغط للمتابعة',
+        rbLeft: 'توجيه لليسار',
+        rbRight: 'توجيه لليمين',
+        rbWon: 'اكتمل المستوى',
+        rbAllDone: 'تم اجتياز كل المستويات!',
+        rbLost: 'فشل المستوى',
+        rbRetry: 'حاول مجددًا',
+        rbNext: 'المستوى التالي',
+        rbDieSpike: 'أصابتك الأشواك.',
+        rbDieWater: 'سقطت في الماء.',
+        rbDieFell: 'سقطت في فجوة.',
+        rbDieHit: 'اصطدمت بعائق.',
+        rbDieStall: 'نفد زخم الكرة.',
+        rbDieLocked: 'كان المخرج مغلقًا. اجمع كرات أكثر.',
+        rbT1T: 'ترتد وحدها',
+        rbT1: 'تتدحرج الكرة وترتد وحدها. اضغط مطولًا على اليسار أو اليمين لتوجيهها في الهواء. الأرض المستوية تستنزف سرعتها ببطء، والمنحدرات والنوابض تعيدها.',
+        rbT2T: 'دفعة صغيرة',
+        rbT2: 'اضغط مرة واحدة أثناء الطيران لدفع الكرة جانبًا. الدفعة لا ترفع القفزة أبدًا، ولديك واحدة لكل ارتداد.',
+        rbT3T: 'افتح المخرج',
+        rbT3: 'اجمع كرات كافية لفتح المخرج. تجنّب الأشواك والماء والفجوات والعوائق المتحركة. إن توقفت الكرة خسرت المستوى.',
+        rbKSteer: 'توجيه',
+        rbKNudge: 'دفعة',
+        rbKPause: 'إيقاف مؤقت'
+      },
+      hi: {
+        rbField: 'उछलती गेंद वाला साइड-स्क्रॉल रास्ता',
+        rbLevelN: 'स्तर {n}',
+        rbLevel: 'स्तर',
+        rbOrbs: 'गोले',
+        rbMomentum: 'गति',
+        rbChoose: 'स्तर चुनें',
+        rbHow: 'मोड़ने के लिए बाएँ या दाएँ दबाए रखें। हल्के धक्के के लिए टैप करें।',
+        rbHeld: 'जारी रखने के लिए टैप करें',
+        rbLeft: 'बाएँ मोड़ें',
+        rbRight: 'दाएँ मोड़ें',
+        rbWon: 'स्तर पूरा',
+        rbAllDone: 'सारे स्तर पूरे!',
+        rbLost: 'स्तर असफल',
+        rbRetry: 'फिर कोशिश करें',
+        rbNext: 'अगला स्तर',
+        rbDieSpike: 'काँटों ने पकड़ लिया।',
+        rbDieWater: 'आप पानी में गिर गए।',
+        rbDieFell: 'आप गड्ढे में गिर गए।',
+        rbDieHit: 'आप बाधा से टकराए।',
+        rbDieStall: 'गेंद की गति खत्म हो गई।',
+        rbDieLocked: 'निकास बंद था। और गोले जमा करें।',
+        rbT1T: 'यह खुद उछलती है',
+        rbT1: 'गेंद खुद लुढ़कती और उछलती है। हवा में मोड़ने के लिए बाएँ या दाएँ दबाए रखें। समतल ज़मीन धीरे-धीरे गति घटाती है, ढलान और स्प्रिंग उसे लौटाते हैं।',
+        rbT2T: 'हल्का धक्का',
+        rbT2: 'हवा में एक बार टैप करके गेंद को बगल की ओर धकेलें। धक्का कूद को कभी ऊँचा नहीं करता, और हर उछाल पर एक ही मिलता है।',
+        rbT3T: 'निकास खोलें',
+        rbT3: 'निकास खोलने के लिए काफ़ी गोले जमा करें। काँटों, पानी, गड्ढों और चलती बाधाओं से बचें। गेंद रुक गई तो स्तर हार गए।',
+        rbKSteer: 'मोड़ना',
+        rbKNudge: 'धक्का',
+        rbKPause: 'रुकें'
+      },
+      ru: {
+        rbField: 'Горизонтальная трасса с прыгающим мячом',
+        rbLevelN: 'Уровень {n}',
+        rbLevel: 'Уровень',
+        rbOrbs: 'Шары',
+        rbMomentum: 'Импульс',
+        rbChoose: 'Выбор уровня',
+        rbHow: 'Удерживайте левую или правую часть для руления. Нажмите для толчка.',
+        rbHeld: 'Нажмите, чтобы продолжить',
+        rbLeft: 'Руль влево',
+        rbRight: 'Руль вправо',
+        rbWon: 'Уровень пройден',
+        rbAllDone: 'Все уровни пройдены!',
+        rbLost: 'Уровень не пройден',
+        rbRetry: 'Ещё раз',
+        rbNext: 'Следующий уровень',
+        rbDieSpike: 'Вас достали шипы.',
+        rbDieWater: 'Вы упали в воду.',
+        rbDieFell: 'Вы упали в провал.',
+        rbDieHit: 'Вы врезались в препятствие.',
+        rbDieStall: 'Мячу не хватило импульса.',
+        rbDieLocked: 'Выход был закрыт. Соберите больше шаров.',
+        rbT1T: 'Он прыгает сам',
+        rbT1: 'Мяч катится и прыгает сам. Удерживайте левую или правую часть, чтобы рулить в воздухе. Ровная земля понемногу съедает скорость, а спуски и пружины её возвращают.',
+        rbT2T: 'Лёгкий толчок',
+        rbT2: 'Нажмите один раз в воздухе, чтобы подтолкнуть мяч вбок. Толчок никогда не поднимает прыжок выше, и он один на отскок.',
+        rbT3T: 'Откройте выход',
+        rbT3: 'Соберите достаточно шаров, чтобы открыть выход. Избегайте шипов, воды, провалов и движущихся преград. Если мяч остановится, уровень проигран.',
+        rbKSteer: 'Руль',
+        rbKNudge: 'Толчок',
+        rbKPause: 'Пауза'
+      },
+      pt: {
+        rbField: 'Percurso lateral com uma bola saltitante',
+        rbLevelN: 'Fase {n}',
+        rbLevel: 'Fase',
+        rbOrbs: 'Orbes',
+        rbMomentum: 'Impulso',
+        rbChoose: 'Escolher fase',
+        rbHow: 'Segure esquerda ou direita para guiar. Toque para dar um empurrãozinho.',
+        rbHeld: 'Toque para continuar',
+        rbLeft: 'Guiar para a esquerda',
+        rbRight: 'Guiar para a direita',
+        rbWon: 'Fase concluída',
+        rbAllDone: 'Todas as fases concluídas!',
+        rbLost: 'Fase perdida',
+        rbRetry: 'Tentar de novo',
+        rbNext: 'Próxima fase',
+        rbDieSpike: 'Os espinhos pegaram você.',
+        rbDieWater: 'Você caiu na água.',
+        rbDieFell: 'Você caiu num buraco.',
+        rbDieHit: 'Você bateu num obstáculo.',
+        rbDieStall: 'A bola ficou sem impulso.',
+        rbDieLocked: 'A saída estava fechada. Colete mais orbes.',
+        rbT1T: 'Ela salta sozinha',
+        rbT1: 'A bola rola e salta sozinha. Segure esquerda ou direita para guiá-la no ar. O chão plano rouba velocidade aos poucos; descidas e molas devolvem.',
+        rbT2T: 'Um empurrãozinho',
+        rbT2: 'Toque uma vez no ar para empurrar a bola de lado. O empurrão nunca faz o salto ficar mais alto, e você tem um por quique.',
+        rbT3T: 'Abra a saída',
+        rbT3: 'Colete orbes suficientes para abrir a saída. Evite espinhos, água, buracos e obstáculos em movimento. Se a bola parar, a fase está perdida.',
+        rbKSteer: 'Guiar',
+        rbKNudge: 'Empurrão',
+        rbKPause: 'Pausar'
+      },
+      it: {
+        rbField: 'Percorso a scorrimento laterale con una palla che rimbalza',
+        rbLevelN: 'Livello {n}',
+        rbLevel: 'Livello',
+        rbOrbs: 'Sfere',
+        rbMomentum: 'Slancio',
+        rbChoose: 'Scegli un livello',
+        rbHow: 'Tieni premuto a sinistra o a destra per sterzare. Tocca per una spintarella.',
+        rbHeld: 'Tocca per continuare',
+        rbLeft: 'Sterza a sinistra',
+        rbRight: 'Sterza a destra',
+        rbWon: 'Livello superato',
+        rbAllDone: 'Tutti i livelli superati!',
+        rbLost: 'Livello fallito',
+        rbRetry: 'Riprova',
+        rbNext: 'Livello successivo',
+        rbDieSpike: 'Le punte ti hanno preso.',
+        rbDieWater: 'Sei caduto in acqua.',
+        rbDieFell: 'Sei caduto in una buca.',
+        rbDieHit: 'Hai urtato un ostacolo.',
+        rbDieStall: 'La palla ha perso slancio.',
+        rbDieLocked: 'L’uscita era chiusa. Raccogli più sfere.',
+        rbT1T: 'Rimbalza da sola',
+        rbT1: 'La palla rotola e rimbalza da sola. Tieni premuto a sinistra o a destra per guidarla in aria. Il terreno piano ruba velocità a poco a poco; discese e molle la restituiscono.',
+        rbT2T: 'Una spintarella',
+        rbT2: 'Tocca una volta in aria per spingere la palla di lato. La spintarella non alza mai il salto e ne hai una per rimbalzo.',
+        rbT3T: 'Apri l’uscita',
+        rbT3: 'Raccogli abbastanza sfere per aprire l’uscita. Evita punte, acqua, buche e ostacoli mobili. Se la palla si ferma, il livello è perso.',
+        rbKSteer: 'Sterzare',
+        rbKNudge: 'Spintarella',
+        rbKPause: 'Pausa'
+      },
+      el: {
+        rbField: 'Διαδρομή πλευρικής κύλισης με μπάλα που αναπηδά',
+        rbLevelN: 'Επίπεδο {n}',
+        rbLevel: 'Επίπεδο',
+        rbOrbs: 'Σφαίρες',
+        rbMomentum: 'Ορμή',
+        rbChoose: 'Επιλογή επιπέδου',
+        rbHow: 'Κρατήστε αριστερά ή δεξιά για πηδάλιο. Πατήστε για ελαφρύ σπρώξιμο.',
+        rbHeld: 'Πατήστε για συνέχεια',
+        rbLeft: 'Στροφή αριστερά',
+        rbRight: 'Στροφή δεξιά',
+        rbWon: 'Επίπεδο ολοκληρώθηκε',
+        rbAllDone: 'Όλα τα επίπεδα ολοκληρώθηκαν!',
+        rbLost: 'Το επίπεδο απέτυχε',
+        rbRetry: 'Δοκιμάστε ξανά',
+        rbNext: 'Επόμενο επίπεδο',
+        rbDieSpike: 'Σε έπιασαν τα αγκάθια.',
+        rbDieWater: 'Έπεσες στο νερό.',
+        rbDieFell: 'Έπεσες σε κενό.',
+        rbDieHit: 'Χτύπησες σε εμπόδιο.',
+        rbDieStall: 'Η μπάλα έχασε την ορμή της.',
+        rbDieLocked: 'Η έξοδος ήταν κλειστή. Μάζεψε περισσότερες σφαίρες.',
+        rbT1T: 'Αναπηδά μόνη της',
+        rbT1: 'Η μπάλα κυλά και αναπηδά μόνη της. Κρατήστε αριστερά ή δεξιά για να την κατευθύνετε στον αέρα. Το επίπεδο έδαφος μειώνει σιγά σιγά την ταχύτητα· οι κατηφόρες και τα ελατήρια την επιστρέφουν.',
+        rbT2T: 'Ένα μικρό σπρώξιμο',
+        rbT2: 'Πατήστε μία φορά στον αέρα για να σπρώξετε την μπάλα στο πλάι. Το σπρώξιμο δεν ανεβάζει ποτέ το άλμα και έχετε ένα ανά αναπήδηση.',
+        rbT3T: 'Άνοιξε την έξοδο',
+        rbT3: 'Μάζεψε αρκετές σφαίρες για να ανοίξει η έξοδος. Απόφυγε αγκάθια, νερό, κενά και κινούμενα εμπόδια. Αν η μπάλα σταματήσει, το επίπεδο χάνεται.',
+        rbKSteer: 'Πηδάλιο',
+        rbKNudge: 'Σπρώξιμο',
+        rbKPause: 'Παύση'
+      },
+      ca: {
+        rbField: 'Recorregut lateral amb una pilota que rebota',
+        rbLevelN: 'Nivell {n}',
+        rbLevel: 'Nivell',
+        rbOrbs: 'Orbes',
+        rbMomentum: 'Impuls',
+        rbChoose: 'Tria un nivell',
+        rbHow: 'Mantén esquerra o dreta per guiar. Toca per donar un petit cop.',
+        rbHeld: 'Toca per continuar',
+        rbLeft: 'Guia a l’esquerra',
+        rbRight: 'Guia a la dreta',
+        rbWon: 'Nivell superat',
+        rbAllDone: 'Tots els nivells superats!',
+        rbLost: 'Nivell fallit',
+        rbRetry: 'Torna-ho a provar',
+        rbNext: 'Nivell següent',
+        rbDieSpike: 'Les punxes t’han agafat.',
+        rbDieWater: 'Has caigut a l’aigua.',
+        rbDieFell: 'Has caigut en un forat.',
+        rbDieHit: 'Has xocat amb un obstacle.',
+        rbDieStall: 'La pilota s’ha quedat sense impuls.',
+        rbDieLocked: 'La sortida era tancada. Recull més orbes.',
+        rbT1T: 'Rebota sola',
+        rbT1: 'La pilota roda i rebota sola. Mantén esquerra o dreta per guiar-la a l’aire. El terra pla li pren velocitat a poc a poc; les baixades i les molles la hi tornen.',
+        rbT2T: 'Un petit cop',
+        rbT2: 'Toca una vegada a l’aire per empènyer la pilota de costat. El cop no fa saltar mai més amunt i en tens un per rebot.',
+        rbT3T: 'Obre la sortida',
+        rbT3: 'Recull prou orbes per obrir la sortida. Evita punxes, aigua, forats i obstacles mòbils. Si la pilota s’atura, perds el nivell.',
+        rbKSteer: 'Guiar',
+        rbKNudge: 'Cop',
+        rbKPause: 'Pausa'
+      }
+    }
+  });
+
+  // S: the level being played. held: stopped until a tap or a key, after a pause or a restored save,
+  // so nobody is dropped back into a roll they did not see coming
+  var S = null, raf = 0, last = 0, acc = 0, held = false, ended = false, endWait = 0, startedAt = 0;
+  var fx = [], sfxAt = {}, cam = 0;
+  var zone = { l: {}, r: {} }, keys = { l: false, r: false }, nudgeLatch = 0;
+  var cache = { level: -1, got: -1, mo: -1, hint: '' };
+  var prog = E.cleanProgress(ctx.store.get('progress', null));
+  var stars = ctx.store.get('stars', null);
+  if (!stars || typeof stars !== 'object' || Array.isArray(stars)) stars = {};
+  var streak = ctx.store.get('streak', 0);
+  if (typeof streak !== 'number' || !(streak >= 0 && streak <= 1000)) streak = 0;
+
+  /* ---------------------------------------------------------- layout */
+
+  var canvas = el('canvas', { class: 'rb-canvas', role: 'img', 'aria-label': C.t('rbField') });
+  var box = el('div', { class: 'rb-box' }, [canvas]);
+  function pill(label) {
+    var v = el('div', { class: 'rb-pill__value' });
+    return { box: el('div', { class: 'rb-pill' }, [el('div', { class: 'rb-pill__label', text: label }), v]), val: v };
+  }
+  var pLevel = pill(C.t('rbLevel')), pOrbs = pill(C.t('rbOrbs'));
+  pLevel.box.style.cursor = 'pointer';
+  var barFill = el('div', { class: 'rb-bar__fill' }), bar = el('div', { class: 'rb-bar', role: 'img', 'aria-label': C.t('rbMomentum') }, [barFill]);
+  var pMo = { box: el('div', { class: 'rb-pill rb-pill--mo' }, [el('div', { class: 'rb-pill__label', text: C.t('rbMomentum') }), bar]) };
+  var status = el('div', { class: 'rb-status', role: 'status' });
+  var zl = el('button', { class: 'rb-zone', type: 'button', 'aria-label': C.t('rbLeft') }, [C.icon('back', 40)]);
+  var zr = el('button', { class: 'rb-zone', type: 'button', 'aria-label': C.t('rbRight') }, [C.icon('forward', 40)]);
+  var controls = el('div', { class: 'rb-controls' }, [zl, zr]);
+  var wrap = el('div', { class: 'rb-wrap ch-split' }, [
+    el('div', { class: 'ch-fit' }, [box]),
+    el('div', { class: 'ch-side' }, [el('div', { class: 'rb-hud' }, [pLevel.box, pOrbs.box, pMo.box]), status, controls])]);
+
+  ctx.stat('score', C.t('score'));
+  ctx.button({ icon: 'pause', label: C.t('pause'), onClick: function () { if (S && !ended) { held = !held; if (!held) last = 0; paintHint(true); } } });
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () {
+    if (S && !ended && S.tick > 600) C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { startLevel(S.level); } });
+    else startLevel(S ? S.level : 1);
+  } });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ---------------------------------------------------------- level control */
+
+  function startLevel(n) {
+    S = E.newLevel(n);
+    ended = false; held = false; acc = 0; last = 0; fx = []; endWait = 0; startedAt = C.now(); cam = 0;
+    cache = { level: -1, got: -1, mo: -1, hint: '' };
+    hud(); say(C.t('rbHow'));
+    kick();
+  }
+  function say(t) { status.textContent = t || ''; }
+  function paintHint(force) {
+    var h = held ? C.t('rbHeld') : '';
+    if (force || h !== cache.hint) { cache.hint = h; say(h || (S && S.tick < 240 ? C.t('rbHow') : '')); }
+  }
+
+  function inputNow() {
+    var dx = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + (Object.keys(zone.r).length ? 1 : 0) - (Object.keys(zone.l).length ? 1 : 0);
+    var nu = nudgeLatch;
+    nudgeLatch = 0;
+    return { dx: dx, nudge: nu };
+  }
+
+  /* ---------------------------------------------------------- the loop */
+
+  function blocked() { return held || document.hidden || !!document.querySelector('.ch-scrim'); }
+  function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    if (!S) return;
+    if (!ended && !blocked()) {
+      acc += dt;
+      var n = 0;
+      while (acc >= E.DT && n < 6 && !S.dead && !S.won) { events(E.step(S, inputNow())); acc -= E.DT; n++; }
+      if (n >= 6) acc = 0;
+      stepFx(dt);
+      if (S.dead || S.won) { ended = true; endWait = S.won ? 0.5 : 0.8; }
+    } else if (ended) {
+      stepFx(dt);
+      endWait -= dt;
+      if (endWait <= 0 && ended === true) { ended = 'done'; finish(); }
+    } else acc = 0;
+    hud();
+    paintHint(false);
+    draw();
+  }
+
+  function sfx(name, gap) {
+    var t = S ? S.time : 0;
+    if (sfxAt[name] !== undefined && t - sfxAt[name] < (gap || 0.06) && t >= sfxAt[name]) return;
+    sfxAt[name] = t;
+    C.audio.sfx(name);
+  }
+  function burst(x, y, col, n) {
+    if (C.ui.reduceMotion()) n = Math.ceil(n / 3);
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 90;
+      fx.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.35 + Math.random() * 0.35, c: col });
+    }
+    if (fx.length > 140) fx.splice(0, fx.length - 140);
+  }
+  function stepFx(dt) {
+    for (var i = fx.length - 1; i >= 0; i--) {
+      var p = fx[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.t >= p.life) fx.splice(i, 1);
+    }
+  }
+
+  function events(ev) {
+    for (var i = 0; i < ev.length; i++) {
+      var e = ev[i];
+      if (e.e === 'orb') { sfx('coin', 0.05); C.feedback('good'); burst(E.level(S.level).orbs[e.i].x, E.level(S.level).orbs[e.i].y, '#FFD84A', 10); }
+      else if (e.e === 'bounce') sfx('tap', 0.12);
+      else if (e.e === 'spring') { sfx('good', 0.12); burst(S.x, S.y + 8, '#FFFFFF', 8); }
+      else if (e.e === 'nudge') sfx('pop', 0.1);
+      else if (e.e === 'crumble') sfx('select', 0.15);
+      else if (e.e === 'die') { sfx('boom', 0.1); C.feedback('bad'); burst(S.x, S.y, ACCENT, 26); }
+      else if (e.e === 'win') { sfx('good', 0.2); burst(S.x, S.y, '#FFD84A', 30); }
+    }
+  }
+
+  /* ---------------------------------------------------------- the end */
+
+  var DIE = { spike: 'rbDieSpike', water: 'rbDieWater', fell: 'rbDieFell', block: 'rbDieHit', rotor: 'rbDieHit', wall: 'rbDieHit', stall: 'rbDieStall', locked: 'rbDieLocked' };
+
+  function finish() {
+    var snap = E.clone(S), n = snap.level, L = E.level(n), won = snap.won, st = won ? E.stars(snap) : 0;
+    var elapsed = C.now() - startedAt, next = E.nextLevel(n), last20 = n >= E.LEVELS;
+    ctx.clearSave();
+    if (won) {
+      prog = E.recordWin(prog, n);
+      ctx.store.set('progress', prog);
+      if (!(stars[String(n)] >= st)) { stars[String(n)] = st; ctx.store.set('stars', stars); }
+      streak++; ctx.store.set('streak', streak);
+      C.stats.best('rebound', 'level', n, false);
+      if (st === 3) C.achievements.unlock('rb-gold');
+      if (streak >= 5) C.achievements.unlock('rb-streak');
+      if (prog.done >= E.LEVELS) C.achievements.unlock('rb-win');
+    } else {
+      streak = 0; ctx.store.set('streak', 0);
+    }
+    var note = won ? (last20 && prog.done >= E.LEVELS ? C.t('rbAllDone') : null) : C.t(DIE[snap.dead] || 'rbDieHit');
+    ctx.finish({
+      won: won,
+      title: won ? C.t('rbWon') : C.t('rbLost'),
+      note: note, stars: won ? st : undefined,
+      timeMs: elapsed, coins: won ? 3 + st * 2 : 0, points: won ? 10 + st * 10 : 1,
+      lines: [
+        { label: C.t('rbLevel'), value: C.num(n) + '/' + C.num(E.LEVELS) },
+        { label: C.t('rbOrbs'), value: C.num(snap.got) + '/' + C.num(L.total) }
+      ],
+      shareText: C.shareHead() + '\n' + C.t('rbLevelN', { n: C.num(n) }) + ' · ' + C.t('rbOrbs') + ' ' + C.num(snap.got) + '/' + C.num(L.total),
+      paint: function (g, w, h) {
+        var k = Math.min(w / E.W, h / E.H);
+        g.save(); g.translate((w - E.W * k) / 2, (h - E.H * k) / 2); g.scale(k, k);
+        g.beginPath(); g.rect(0, 0, E.W, E.H); g.clip();
+        paintField(g, snap, camFor(snap));
+        g.restore();
+      },
+      againLabel: won ? (last20 ? C.t('rbRetry') : C.t('rbNext')) : C.t('rbRetry'),
+      onAgain: function () { startLevel(won ? (last20 ? 1 : next) : n); }
+    });
+  }
+
+  /* ---------------------------------------------------------- saving */
+
+  // a level is saved when the app goes away or is paused, and comes back held, waiting for a tap
+  ctx.autosave(function () {
+    if (!S || S.dead || S.won || ended || S.tick < 120) return { inProgress: false };
+    return { s: E.snapshot(S), elapsed: C.now() - startedAt };
+  });
+
+  /* ---------------------------------------------------------- hud */
+
+  function hud() {
+    if (!S) return;
+    var L = E.level(S.level);
+    if (cache.level !== S.level) { cache.level = S.level; pLevel.val.textContent = C.num(S.level) + '/' + C.num(E.LEVELS); ctx.setStat('score', E.score(S)); }
+    if (cache.got !== S.got) {
+      cache.got = S.got;
+      pOrbs.val.textContent = C.num(S.got) + '/' + C.num(L.need);
+      ctx.setStat('score', E.score(S));
+    }
+    var mo = Math.round(Math.max(0, Math.min(1, S.vx / E.VMAX)) * 100);
+    if (cache.mo !== mo) {
+      cache.mo = mo; barFill.style.width = mo + '%'; bar.classList.toggle('rb-bar--low', mo < 22);
+      bar.setAttribute('aria-valuenow', String(mo));
+    }
+  }
+
+  /* ---------------------------------------------------------- drawing */
+
+  function size() {
+    var r = box.getBoundingClientRect(), h = Math.floor(Math.min(r.height, r.width * E.H / E.W));
+    h = Math.max(120, h || 0);
+    return { w: Math.round(h * E.W / E.H), h: h };
+  }
+  function camFor(s) {
+    var L = E.level(s.level);
+    return Math.max(0, Math.min(s.x - 130, L.w + 40 - E.W));
+  }
+  function draw() {
+    if (!S) return;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var Wp = Math.round(Z.w * dpr), Hp = Math.round(Z.h * dpr);
+    if (canvas.width !== Wp || canvas.height !== Hp) { canvas.width = Wp; canvas.height = Hp; }
+    canvas.style.width = Z.w + 'px'; canvas.style.height = Z.h + 'px';
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.save(); g.scale(Z.w / E.W, Z.w / E.W);
+    cam = camFor(S);
+    paintField(g, S, cam);
+    g.restore();
+  }
+
+  function text(g, t, x, y, px, col) {
+    g.font = '800 ' + px + 'px Vazirmatn, system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    var w = g.measureText(t).width, k = Math.min(1, (E.W - 30) / w);
+    g.save(); g.translate(x, y); g.scale(k, k);
+    g.lineWidth = 4; g.strokeStyle = 'rgba(40,16,4,.85)'; g.strokeText(t, 0, 0);
+    g.fillStyle = col; g.fillText(t, 0, 0);
+    g.restore();
+  }
+
+  function hills(g, cx, k, base, amp, col) {
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, E.H);
+    for (var x = 0; x <= E.W + 8; x += 8) g.lineTo(x, base + Math.sin((x + cx * k) / 60) * amp + Math.sin((x + cx * k) / 23) * amp * 0.35);
+    g.lineTo(E.W + 8, E.H); g.closePath(); g.fill();
+  }
+
+  // Everything the player sees of a level, in field units. `cx` is the camera.
+  function paintField(g, s, cx) {
+    var L = E.level(s.level), t = s.time, i, k;
+    var sky = g.createLinearGradient(0, 0, 0, E.H);
+    sky.addColorStop(0, '#9FD3F2'); sky.addColorStop(1, '#F8E8CF');
+    g.fillStyle = sky; g.fillRect(0, 0, E.W, E.H);
+    hills(g, cx, 0.25, 190, 14, '#C9DDC0');
+    hills(g, cx, 0.5, 215, 10, '#A9C79A');
+    g.save(); g.translate(-Math.round(cx), 0);
+
+    // water and pits first, so the ground's edge sits over them
+    for (i = 0; i < L.gaps.length; i++) {
+      k = L.gaps[i];
+      if (k.x1 < cx - 20 || k.x0 > cx + E.W + 20) continue;
+      var gy = 0, best = 1e9, j, sg;
+      for (j = 0; j < L.segs.length; j++) { sg = L.segs[j]; var d = Math.abs(sg.x1 - k.x0); if (d < best) { best = d; gy = sg.y1; } }
+      if (k.water) {
+        g.fillStyle = '#2F7FC4'; g.fillRect(k.x0, gy + 8, k.x1 - k.x0, E.H - gy);
+        g.fillStyle = '#8FD0F5'; g.beginPath();
+        for (var wx = k.x0; wx <= k.x1; wx += 4) g.lineTo(wx, gy + 8 + Math.sin(wx / 5 + t * 4) * 1.6);
+        g.lineTo(k.x1, gy + 14); g.lineTo(k.x0, gy + 14); g.closePath(); g.fill();
+      } else { g.fillStyle = '#3B2A22'; g.fillRect(k.x0, gy + 6, k.x1 - k.x0, E.H - gy); }
+    }
+    // ground
+    for (i = 0; i < L.segs.length; i++) {
+      k = L.segs[i];
+      if (k.x1 < cx - 20 || k.x0 > cx + E.W + 20 || s.cr[i] === -1) continue;
+      var shake = k.c && s.cr[i] !== 9 ? Math.sin(t * 60 + i) * 0.8 : 0;
+      g.globalAlpha = k.c && s.cr[i] !== 9 ? Math.max(0.35, s.cr[i] * 2) : 1;
+      g.fillStyle = k.c ? '#C9A27A' : '#8A5A3E';
+      g.beginPath(); g.moveTo(k.x0, k.y0 + shake);
+      g.lineTo(k.x1, k.y1 + shake);
+      g.lineTo(k.x1, k.c ? k.y1 + 12 : E.H); g.lineTo(k.x0, k.c ? k.y0 + 12 : E.H); g.closePath(); g.fill();
+      g.strokeStyle = k.c ? '#8F6B48' : '#5FA83A'; g.lineWidth = 4; g.lineCap = 'butt';
+      g.beginPath(); g.moveTo(k.x0, k.y0 + 1.5 + shake); g.lineTo(k.x1, k.y1 + 1.5 + shake); g.stroke();
+      g.globalAlpha = 1;
+    }
+    // springs
+    for (i = 0; i < L.springs.length; i++) {
+      k = L.springs[i];
+      if (k.x < cx - 30 || k.x > cx + E.W + 30) continue;
+      var sy = E.groundY(L.segs[segOf(L, k.x)], k.x);
+      g.fillStyle = '#E8C44A'; g.fillRect(k.x - 12, sy - 4, 24, 4);
+      g.strokeStyle = '#6B6B73'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(k.x - 8, sy); g.lineTo(k.x + 8, sy - 4); g.moveTo(k.x + 8, sy); g.lineTo(k.x - 8, sy - 4); g.stroke();
+    }
+    // spikes
+    g.fillStyle = '#D7DBE0'; g.strokeStyle = '#4B4F57'; g.lineWidth = 1.2;
+    for (i = 0; i < L.spikes.length; i++) {
+      k = L.spikes[i];
+      if (k.x < cx - 30 || k.x > cx + E.W + 30) continue;
+      var py = E.groundY(L.segs[segOf(L, k.x)], k.x);
+      g.beginPath(); g.moveTo(k.x - 6, py); g.lineTo(k.x, py - 11); g.lineTo(k.x + 6, py); g.closePath(); g.fill(); g.stroke();
+    }
+    // moving blocks and rotors
+    for (i = 0; i < L.blocks.length; i++) {
+      var rc = E.blockRect(L.blocks[i], t);
+      if (rc.x1 < cx - 20 || rc.x0 > cx + E.W + 20) continue;
+      g.fillStyle = '#6A4C93'; g.fillRect(rc.x0, rc.y0, rc.x1 - rc.x0, rc.y1 - rc.y0);
+      g.fillStyle = '#9E83C7'; g.fillRect(rc.x0, rc.y0, rc.x1 - rc.x0, 3);
+    }
+    for (i = 0; i < L.rotors.length; i++) {
+      k = L.rotors[i];
+      if (k.x < cx - 40 || k.x > cx + E.W + 40) continue;
+      var re = E.rotorEnd(k, t);
+      g.strokeStyle = '#B3262F'; g.lineWidth = 5; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(k.x - re.dx, k.y - re.dy); g.lineTo(k.x + re.dx, k.y + re.dy); g.stroke();
+      g.fillStyle = '#4B4F57'; g.beginPath(); g.arc(k.x, k.y, 4, 0, 6.2832); g.fill();
+    }
+    // orbs
+    for (i = 0; i < L.orbs.length; i++) {
+      if (s.orb[i]) continue;
+      k = L.orbs[i];
+      if (k.x < cx - 20 || k.x > cx + E.W + 20) continue;
+      var bob = Math.sin(t * 4 + i) * 1.5;
+      g.fillStyle = '#FFD84A'; g.strokeStyle = '#B07A00'; g.lineWidth = 1.6;
+      g.beginPath(); g.arc(k.x, k.y + bob, 5.5, 0, 6.2832); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(k.x - 1.8, k.y + bob - 1.8, 1.6, 0, 6.2832); g.fill();
+    }
+    // the exit: shut until enough orbs are in
+    var open = s.got >= L.need, ey = E.groundY(L.segs[L.segs.length - 1], L.w);
+    g.fillStyle = open ? '#2E9E57' : '#6B6B73';
+    g.fillRect(L.w - 3, ey - 56, 6, 56);
+    g.fillStyle = open ? '#7BE3A0' : '#9A9AA5';
+    g.beginPath(); g.moveTo(L.w + 3, ey - 56); g.lineTo(L.w + 28, ey - 46); g.lineTo(L.w + 3, ey - 36); g.closePath(); g.fill();
+    if (!open) { g.strokeStyle = '#6B6B73'; g.lineWidth = 3; g.beginPath(); g.moveTo(L.w + 40, ey); g.lineTo(L.w + 40, ey - 56); g.stroke(); }
+    // particles
+    for (i = 0; i < fx.length; i++) {
+      k = fx[i];
+      g.globalAlpha = Math.max(0, 1 - k.t / k.life); g.fillStyle = k.c;
+      g.fillRect(Math.round(k.x), Math.round(k.y), 3, 3);
+    }
+    g.globalAlpha = 1;
+    // the ball
+    if (!s.dead) {
+      g.fillStyle = 'rgba(0,0,0,.18)';
+      var by = E.groundY(L.segs[Math.max(0, segOf(L, s.x))], s.x);
+      g.beginPath(); g.ellipse(s.x, by + 1, Math.max(2, 7 - (by - s.y) / 14), 2, 0, 0, 6.2832); g.fill();
+      var gr = g.createRadialGradient(s.x - 2.4, s.y - 2.6, 1, s.x, s.y, E.R + 1);
+      gr.addColorStop(0, '#FFB27A'); gr.addColorStop(1, ACCENT);
+      g.fillStyle = gr; g.beginPath(); g.arc(s.x, s.y, E.R, 0, 6.2832); g.fill();
+      g.strokeStyle = '#3E1700'; g.lineWidth = 1.4; g.stroke();
+    }
+    g.restore();
+    if (held && !s.dead && !s.won) {
+      g.fillStyle = 'rgba(40,16,4,.5)'; g.fillRect(0, 0, E.W, E.H);
+      text(g, C.t('rbHeld'), E.W / 2, E.H / 2, 20, '#FFFFFF');
+    } else if (s.tick < 90 && !s.dead) text(g, C.t('rbLevelN', { n: C.num(s.level) }), E.W / 2, 46, 22, '#FFFFFF');
+  }
+  function segOf(L, x) {
+    for (var i = 0; i < L.segs.length; i++) if (x >= L.segs[i].x0 - 4 && x <= L.segs[i].x1 + 4) return i;
+    return 0;
+  }
+
+  /* ---------------------------------------------------------- input */
+
+  function release() { if (held) { held = false; last = 0; acc = 0; paintHint(true); } }
+
+  // A touch on a zone steers while it stays down, and its first moment is also a nudge, so one
+  // tap is a small push and a long press is steering.
+  function bindZone(btn, side, dir) {
+    btn.addEventListener('pointerdown', function (ev) {
+      release();
+      zone[side][ev.pointerId] = 1; nudgeLatch = dir; btn.classList.add('rb-zone--on');
+      try { btn.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+      ev.preventDefault();
+    });
+    function end(ev) {
+      delete zone[side][ev.pointerId];
+      if (!Object.keys(zone[side]).length) btn.classList.remove('rb-zone--on');
+    }
+    btn.addEventListener('pointerup', end);
+    btn.addEventListener('pointercancel', end);
+  }
+  bindZone(zl, 'l', -1);
+  bindZone(zr, 'r', 1);
+
+  // a tap on the field wakes a held level, and otherwise acts as the zone on that side of it
+  canvas.addEventListener('pointerdown', function (ev) {
+    var r = canvas.getBoundingClientRect(), left = ev.clientX < r.left + r.width / 2;
+    if (held) { release(); ev.preventDefault(); return; }
+    var side = left ? 'l' : 'r';
+    zone[side][ev.pointerId] = 1; nudgeLatch = left ? -1 : 1;
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+    ev.preventDefault();
+  });
+  function canvasEnd(ev) { delete zone.l[ev.pointerId]; delete zone.r[ev.pointerId]; }
+  canvas.addEventListener('pointerup', canvasEnd);
+  canvas.addEventListener('pointercancel', canvasEnd);
+
+  function typing(e) {
+    var tg = e.target, tag = tg && tg.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable);
+  }
+  // the field is never mirrored, so the arrows are not reversed in a right-to-left language
+  function setKey(e, down) {
+    var k = e.key, hit = true;
+    if (k === 'ArrowLeft' || C.keyIs(e, 'a')) { if (down && !keys.l) nudgeLatch = -1; keys.l = down; }
+    else if (k === 'ArrowRight' || C.keyIs(e, 'd')) { if (down && !keys.r) nudgeLatch = 1; keys.r = down; }
+    else hit = false;
+    return hit;
+  }
+  window.addEventListener('keydown', function (e) {
+    if (!S || typing(e) || document.querySelector('.ch-scrim')) return;
+    if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (C.keyIs(e, 'p')) { held = !held; if (!held) last = 0; paintHint(true); e.preventDefault(); return; }
+    if (C.keyIs(e, 'l')) { showLevels(); e.preventDefault(); return; }
+    if (setKey(e, true)) { release(); e.preventDefault(); }
+  });
+  window.addEventListener('keyup', function (e) { if (setKey(e, false)) e.preventDefault(); });
+  window.addEventListener('blur', function () { keys.l = keys.r = false; zone.l = {}; zone.r = {}; zl.classList.remove('rb-zone--on'); zr.classList.remove('rb-zone--on'); });
+
+  /* ---------------------------------------------------------- levels */
+
+  function showLevels() {
+    if (!S) return;
+    var m = null, list = el('div', { class: 'rb-levels' }), on = null;
+    E.openLevels(prog).forEach(function (L) {
+      var st = stars[String(L)] || 0, kids = [el('b', { text: C.num(L) })];
+      if (st) {
+        var row = el('span', { class: 'rb-lv__stars' });
+        for (var k = 1; k <= 3; k++) {
+          var ic = C.icon('star', 11);
+          if (k <= st) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+          row.appendChild(ic);
+        }
+        kids.push(row);
+      }
+      var b = el('button', {
+        class: 'rb-lv' + (L === S.level ? ' rb-lv--on' : '') + (L <= prog.done ? ' rb-lv--done' : ''),
+        type: 'button', 'aria-label': C.t('rbLevelN', { n: C.num(L) })
+      }, kids);
+      if (L === S.level) on = b;
+      b.addEventListener('click', function () {
+        if (m) m.close();
+        if (L === S.level && S.tick < 60) return;
+        if (S.tick > 600 && !ended) C.ui.confirm({ title: C.t('rbChoose'), body: C.t('resetWarn'), onOk: function () { startLevel(L); } });
+        else startLevel(L);
+      });
+      list.appendChild(b);
+    });
+    m = C.ui.modal({ title: C.t('rbChoose'), body: [list], actions: [{ label: C.t('cancel') }] });
+    if (on && on.scrollIntoView) setTimeout(function () { on.scrollIntoView({ block: 'center' }); }, 60);
+  }
+  pLevel.box.addEventListener('click', showLevels);
+
+  /* ---------------------------------------------------------- lifecycle */
+
+  C.onPause(function () { if (S && !ended) { held = true; ctx.save(); } });
+  C.onResume(function () { last = 0; acc = 0; kick(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S && !ended) { held = true; last = 0; kick(); } });
+
+  /* ---------------------------------------------------------- help */
+
+  function kbRow(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('rbT1') }),
+        el('p', { class: 'ch-dim', text: C.t('rbT2') }),
+        el('p', { class: 'ch-dim', text: C.t('rbT3') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kbRow('← →', C.t('rbKSteer') + ' · ' + C.t('rbKNudge')),
+          kbRow('L', C.t('rbChoose')),
+          kbRow('P', C.t('rbKPause'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+  function art(inner) { return '<svg viewBox="0 0 200 110" width="100%" direction="ltr" aria-hidden="true"><rect width="200" height="110" rx="10" fill="#CFE8F7"/><path d="M0 84H200V110H0Z" fill="#8A5A3E"/><path d="M0 84H200" stroke="#5FA83A" stroke-width="5"/>' + inner + '</svg>'; }
+  var ball = function (x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="8" fill="#2B121E" stroke="#3E1700" stroke-width="2"/><circle cx="' + (x - 2.5) + '" cy="' + (y - 3) + '" r="2" fill="#FFB27A"/>'; };
+  var TUT = [
+    { title: C.t('rbT1T'), text: C.t('rbT1'),
+      art: art('<path d="M20 76Q50 14 80 76Q110 14 140 76" fill="none" stroke="#2B121E" stroke-width="2.5" stroke-dasharray="5 4"/>' + ball(80, 76) + '<path d="M150 78L186 62" stroke="#3E1700" stroke-width="2"/><path d="M150 78L150 84L186 84L186 62Z" fill="#E8C44A" opacity=".0"/>') },
+    { title: C.t('rbT2T'), text: C.t('rbT2'),
+      art: art('<path d="M30 76Q70 20 110 76" fill="none" stroke="#2B121E" stroke-width="2.5" stroke-dasharray="5 4"/>' + ball(70, 38) + '<path d="M84 38H118" stroke="#2F7FC4" stroke-width="3"/><path d="M118 38l-8-5v10z" fill="#2F7FC4"/><circle cx="70" cy="38" r="15" fill="none" stroke="#2F7FC4" stroke-width="2" opacity=".6"/>') },
+    { title: C.t('rbT3T'), text: C.t('rbT3'),
+      art: art('<g fill="#FFD84A" stroke="#B07A00" stroke-width="1.5"><circle cx="50" cy="52" r="6"/><circle cx="72" cy="46" r="6"/><circle cx="94" cy="52" r="6"/></g><path d="M118 84l6-12 6 12zM132 84l6-12 6 12z" fill="#D7DBE0" stroke="#4B4F57" stroke-width="1.2"/><rect x="164" y="30" width="5" height="54" fill="#2E9E57"/><path d="M169 30l22 9-22 9z" fill="#7BE3A0"/>' + ball(22, 76)) }
+  ];
+
+  /* ---------------------------------------------------------- start */
+
+  function restore(sv) {
+    var s = sv && sv.s ? E.restore(sv.s) : null;
+    if (!s) return false;
+    S = s; ended = false; held = true; acc = 0; last = 0; fx = [];
+    startedAt = C.now() - (typeof sv.elapsed === 'number' && sv.elapsed > 0 ? sv.elapsed : 0);
+    hud();
+    return true;
+  }
+  var saved = ctx.loadSave();
+  if (!restore(saved)) startLevel(Math.min(E.LEVELS, prog.done + 1)); else kick();
+  ctx.tutorialIfNew(TUT);
+
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  else window.addEventListener('resize', draw);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  draw();
+})();
+</script>
+</body>
+</html>
