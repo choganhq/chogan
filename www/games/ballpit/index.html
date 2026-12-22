@@ -1,0 +1,1422 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/ballpit/">
+<meta name="theme-color" content="#FBF6EF">
+<title>آزمایشگاه پرش — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The pad and the ball buttons sit under the sky and are read on the page's own cream and on its dark, so they carry
+     their own blues in each theme. */
+  :root { --bl-key: #DCEFF6; --bl-key-line: #187B9F; --bl-ink: #0B3D50; --bl-bar: #187B9F; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bl-key: #14303B; --bl-key-line: #4FA6C6; --bl-ink: #A9DCEE; --bl-bar: #5BB5D6; }
+  }
+  :root[data-theme="dark"] { --bl-key: #14303B; --bl-key-line: #4FA6C6; --bl-ink: #A9DCEE; --bl-bar: #5BB5D6; }
+  .bl-wrap > .ch-fit { --fit-ar: calc(400 / 360); }
+  .ch-fit > .bl-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  .bl-canvas { display: block; touch-action: none; border-radius: var(--r-lg); box-shadow: var(--sh-2); direction: ltr; cursor: grab; }
+  .bl-hud { display: flex; justify-content: center; align-items: stretch; gap: var(--s-2); width: 100%; max-width: 440px; }
+  .bl-pill { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 6px; border-radius: var(--r-md); background: var(--c-surface-2); min-width: 0; }
+  .bl-pill__label { font-size: var(--fs-xs); color: var(--c-text-dim); white-space: nowrap; }
+  .bl-pill__value { font-size: var(--fs-sm); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.4; text-align: center; max-width: 100%; white-space: nowrap; }
+  .bl-goal { min-height: 2.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); max-width: 440px; }
+  .bl-bars { display: flex; align-items: flex-end; justify-content: center; gap: 3px; height: 34px; width: 100%; max-width: 440px; direction: ltr; }
+  .bl-bar { flex: 0 0 14px; background: var(--bl-bar); border-radius: 3px 3px 0 0; min-height: 2px; }
+  .bl-controls { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); width: 100%; max-width: 440px; direction: ltr; user-select: none; -webkit-user-select: none; }
+  .bl-pad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 52px); gap: 4px; }
+  .bl-key {
+    min-width: 48px; min-height: 48px; border-radius: var(--r-md); border: 2px solid var(--bl-key-line); background: var(--bl-key); color: var(--bl-ink);
+    font: inherit; font-size: var(--fs-lg); font-weight: 800; cursor: pointer; touch-action: none; display: flex; align-items: center; justify-content: center; padding: 0 10px;
+  }
+  .bl-key:active, .bl-key--on { background: var(--game); border-color: var(--game); color: #fff; }
+  .bl-up { grid-column: 2; grid-row: 1; } .bl-left { grid-column: 1; grid-row: 2; } .bl-down { grid-column: 2; grid-row: 2; } .bl-right { grid-column: 3; grid-row: 2; }
+  .bl-row { display: flex; gap: var(--s-2); flex-wrap: wrap; justify-content: center; }
+  .bl-ball { font-size: var(--fs-sm); }
+  .bl-key--pick { background: var(--game); border-color: var(--game); color: #fff; }
+  .bl-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
+  .bl-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
+    border: 2px solid transparent; border-radius: var(--r-md); background: var(--c-surface-2); color: var(--c-text); cursor: pointer; font: inherit;
+    touch-action: manipulation; }
+  .bl-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .bl-lv--on { border-color: var(--game); }
+  .bl-lv--done { background: var(--game-soft); }
+  .bl-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function BallpitEngineFactory() {
+  'use strict';
+
+  // The sky is 400 x 360 units, y down, the grass is the bottom 30 units, 30 units are one metre. Nothing in it is random: the
+  // ball moves in fixed steps of 1/120 s, so a drop always ends the same way whatever the frame rate. Gravity points to one of
+  // the four edges (0 down, 1 up, 2 left, 3 right); the edge it points to is the "floor" of that moment, and a bounce is a
+  // hit on that edge. The ball loses a share of its speed at every hit (its restitution e), so the height of the next peak is
+  // the last one times e squared: that decay is what the page shows.
+  var W = 400, H = 360, FLOOR = 330, UNIT = 30, DT = 1 / 120, G = 600;
+  var REST = 24;                 // a hit slower than this stops the ball on the edge instead of bouncing it
+  var IMPACT_MIN = 36;           // a hit this fast counts as a bounce
+  var VMAX = 520;                // the fastest a release may throw
+  var LEVELS = 15;
+  var GV = [[0, 1], [0, -1], [-1, 0], [1, 0]];
+  // gm: how strongly gravity pulls it (a beach ball is light), drag: air resistance per second, mu: how fast it stops sliding
+  var BALLS = {
+    rubber: { r: 11, e: 0.82, gm: 1, drag: 0.04, mu: 0.5 },
+    steel: { r: 9, e: 0.38, gm: 1, drag: 0.01, mu: 2.2 },
+    beach: { r: 17, e: 0.62, gm: 0.55, drag: 0.7, mu: 0.9 }
+  };
+  var BALL_IDS = ['rubber', 'steel', 'beach'];
+
+  // The challenges. goal.kind: peak (the n-th bounce must rise above a line), under (n bounces in a row that stay below a
+  // line) or rings (pass through every ring; gravity may be turned). Lines are heights above the grass in units.
+  var LV = [
+    null,
+    { ball: 'rubber', goal: { kind: 'peak', n: 1, line: 140 }, par: 1 },
+    { ball: 'rubber', goal: { kind: 'peak', n: 3, line: 70 }, par: 1 },
+    { ball: 'steel', goal: { kind: 'peak', n: 1, line: 35 }, par: 1 },
+    { ball: 'beach', goal: { kind: 'peak', n: 2, line: 9 }, par: 1 },
+    { ball: 'rubber', goal: { kind: 'under', n: 5, line: 110 }, par: 1 },
+    { ball: 'beach', goal: { kind: 'under', n: 3, line: 120 }, par: 1 },
+    { ball: 'steel', goal: { kind: 'under', n: 3, line: 120 }, par: 1 },
+    { ball: 'rubber', goal: { kind: 'rings', rings: [{ x: 110, y: 200 }] }, par: 1 },
+    { ball: 'rubber', goal: { kind: 'rings', rings: [{ x: 80, y: 150 }, { x: 320, y: 150 }] }, par: 2 },
+    { ball: 'steel', goal: { kind: 'rings', rings: [{ x: 120, y: 40 }, { x: 300, y: 40 }] }, par: 2 },
+    { ball: 'beach', goal: { kind: 'rings', rings: [{ x: 370, y: 90 }, { x: 370, y: 250 }] }, par: 2 },
+    { ball: 'rubber', goal: { kind: 'rings', rings: [{ x: 60, y: 200 }, { x: 200, y: 200 }, { x: 340, y: 200 }] }, par: 3 },
+    { ball: 'steel', goal: { kind: 'rings', rings: [{ x: 30, y: 180 }, { x: 370, y: 180 }, { x: 200, y: 60 }] }, par: 3 },
+    { ball: 'rubber', goal: { kind: 'rings', rings: [{ x: 200, y: 60 }, { x: 60, y: 300 }, { x: 340, y: 300 }] }, par: 3 },
+    { ball: 'beach', goal: { kind: 'rings', rings: [{ x: 40, y: 40 }, { x: 360, y: 40 }, { x: 40, y: 300 }, { x: 360, y: 300 }] }, par: 4 }
+  ];
+  var RING_R = 16;
+
+  function isInt(v, lo, hi) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= lo && v <= hi; }
+  function isNum(v, lo, hi) { return typeof v === 'number' && isFinite(v) && v >= lo && v <= hi; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function level(n) { return isInt(n, 1, LEVELS) ? LV[n] : null; }
+
+  function newLevel(n, ball) {
+    var L = level(n), id = L ? L.ball : (BALLS[ball] ? ball : 'rubber'), B = BALLS[id];
+    return {
+      v: 1, level: isInt(n, 0, LEVELS) ? n : 0, ball: id, phase: 1, rest: true, g: 0,
+      x: W / 2, y: FLOOR - B.r, vx: 0, vy: 0, tick: 0, time: 0,
+      bounces: 0, peaks: [], streak: 0, over: false, up: false, base: 0, hits: 0,
+      releases: 0, rings: L && L.goal.kind === 'rings' ? L.goal.rings.map(function () { return false; }) : [], won: false
+    };
+  }
+
+  // height of the ball's lowest point above the edge gravity points to, in units
+  function hgt(S) {
+    var r = BALLS[S.ball].r;
+    return S.g === 0 ? FLOOR - S.y - r : S.g === 1 ? S.y - r : S.g === 2 ? S.x - r : W - S.x - r;
+  }
+  function energy(S) {
+    var B = BALLS[S.ball];
+    return G * B.gm * Math.max(0, hgt(S)) + (S.vx * S.vx + S.vy * S.vy) / 2;
+  }
+  function rebase(S) { S.base = energy(S); }
+  // what the page shows live: metres, metres per second, and the share of the energy of the last release that is still left
+  function readout(S) {
+    var e = energy(S);
+    return { h: Math.max(0, hgt(S)) / UNIT, v: Math.sqrt(S.vx * S.vx + S.vy * S.vy) / UNIT,
+      pct: S.rest ? 0 : S.base > 1 ? Math.max(0, Math.min(150, e / S.base * 100)) : 0 };
+  }
+
+  function grab(S, x, y) {
+    var r = BALLS[S.ball].r;
+    S.phase = 0; S.rest = false; S.vx = 0; S.vy = 0;
+    S.x = Math.max(r, Math.min(W - r, x));
+    S.y = Math.max(r, Math.min(FLOOR - r, y));
+  }
+  // let go: v is clamped, and the ball counts as a drop only if it was really lifted or thrown
+  function release(S, vx, vy, gd) {
+    var ev = [], sp = Math.sqrt(vx * vx + vy * vy);
+    if (sp > VMAX) { vx = vx * VMAX / sp; vy = vy * VMAX / sp; sp = VMAX; }
+    if (!isFinite(vx) || !isFinite(vy)) { vx = 0; vy = 0; sp = 0; }
+    S.g = gd === 1 || gd === 2 || gd === 3 ? gd : 0;
+    S.phase = 1; S.rest = false; S.vx = vx; S.vy = vy;
+    if (hgt(S) > 3 || sp > 20) S.releases++;
+    S.bounces = 0; S.peaks = []; S.streak = 0; S.up = false; S.over = overLine(S);
+    rebase(S);
+    ev.push({ e: 'release' });
+    return ev;
+  }
+  function overLine(S) {
+    var L = level(S.level);
+    return !!(L && L.goal.kind === 'under' && S.g === 0 && hgt(S) > L.goal.line);
+  }
+
+  function setGravity(S, gd, ev) {
+    S.g = gd; S.rest = false; S.up = false; rebase(S);
+    ev.push({ e: 'grav', g: gd });
+  }
+
+  // one fixed step. gd is the direction gravity points to right now (what the player holds). Returns the events of the step.
+  function step(S, gd) {
+    var ev = [];
+    if (S.phase === 0 || S.won) return ev;
+    if (gd !== S.g) setGravity(S, gd === 1 || gd === 2 || gd === 3 ? gd : 0, ev);
+    if (S.rest) return ev;
+    var B = BALLS[S.ball], L = level(S.level), gv = GV[S.g], a = G * B.gm, dr = 1 - B.drag * DT;
+    S.vx = (S.vx + gv[0] * a * DT) * dr; S.vy = (S.vy + gv[1] * a * DT) * dr;
+    S.x += S.vx * DT; S.y += S.vy * DT;
+    S.tick++; S.time = S.tick * DT;
+    var touch = false;
+    if (S.y > FLOOR - B.r) { S.y = FLOOR - B.r; touch = wall(S, B, L, ev, 0) || touch; }
+    if (S.y < B.r) { S.y = B.r; touch = wall(S, B, L, ev, 1) || touch; }
+    if (S.x < B.r) { S.x = B.r; touch = wall(S, B, L, ev, 2) || touch; }
+    if (S.x > W - B.r) { S.x = W - B.r; touch = wall(S, B, L, ev, 3) || touch; }
+    // sliding on the edge gravity pulls to slows the ball down; resting is a ball that is on it and no longer moving
+    if (touch) {
+      var tx = S.g < 2 ? 'vx' : 'vy', f = Math.max(0, 1 - B.mu * DT);
+      S[tx] *= f;
+      if (Math.abs(S[tx]) < 3) S[tx] = 0;
+      if (S.vx === 0 && S.vy === 0) { S.rest = true; ev.push({ e: 'rest' }); }
+    }
+    // the peak of a flight: the moment the ball stops moving away from the edge
+    var up = -(S.vx * gv[0] + S.vy * gv[1]) > 0;
+    if (S.up && !up && S.bounces >= 1) {
+      var h = Math.max(0, hgt(S));
+      S.peaks.push(Math.round(h * 10) / 10); if (S.peaks.length > 16) S.peaks.shift();
+      ev.push({ e: 'apex', h: h, n: S.bounces });
+      if (L && L.goal.kind === 'peak' && S.g === 0 && S.bounces >= L.goal.n && h >= L.goal.line) win(S, ev);
+    }
+    S.up = up;
+    if (L && L.goal.kind === 'under' && S.g === 0 && hgt(S) > L.goal.line) S.over = true;
+    if (L && L.goal.kind === 'rings') {
+      var all = true;
+      for (var i = 0; i < L.goal.rings.length; i++) {
+        if (!S.rings[i]) {
+          var q = L.goal.rings[i], dx = S.x - q.x, dy = S.y - q.y;
+          if (dx * dx + dy * dy <= (RING_R + B.r * 0.3) * (RING_R + B.r * 0.3)) { S.rings[i] = true; ev.push({ e: 'ring', i: i }); }
+          else all = false;
+        }
+      }
+      if (all) win(S, ev);
+    }
+    return ev;
+  }
+  function win(S, ev) { if (!S.won) { S.won = true; ev.push({ e: 'win' }); } }
+
+  // a hit on the edge with index id (the edge gravity points to when id equals S.g). Returns true when the ball is lying on it.
+  function wall(S, B, L, ev, id) {
+    var n = GV[id], vn = S.vx * n[0] + S.vy * n[1];
+    if (vn <= 0) return id === S.g && vn > -1;
+    var pull = id === S.g;
+    if (pull && vn < REST) { S.vx -= vn * n[0]; S.vy -= vn * n[1]; return true; }
+    S.vx -= vn * n[0] * (1 + B.e); S.vy -= vn * n[1] * (1 + B.e);
+    // a hit also takes a little of the sliding speed
+    if (n[0] === 0) S.vx *= 0.97; else S.vy *= 0.97;
+    S.hits++;
+    if (vn >= IMPACT_MIN) ev.push({ e: 'hit', id: id, v: vn, pull: pull });
+    if (pull && vn >= IMPACT_MIN) {
+      S.bounces++;
+      ev.push({ e: 'bounce', n: S.bounces });
+      if (L && L.goal.kind === 'under' && S.g === 0) {
+        S.streak = S.over ? 0 : S.streak + 1;
+        S.over = false;
+        if (S.streak >= L.goal.n) win(S, ev);
+      }
+    }
+    return false;
+  }
+
+  // 3 stars: at most the par number of drops; 2: two more; 1: any
+  function stars(S) { var L = level(S.level); return !L ? 0 : S.releases <= L.par ? 3 : S.releases <= L.par + 2 ? 2 : 1; }
+  function score(S) { return S.won ? 10 + stars(S) * 10 : 0; }
+  function snapshot(S) { return clone(S); }
+  // A save comes from storage, so nothing in it is trusted. Only a ball at rest is saved, with what it has gathered.
+  function restore(o) {
+    if (!o || typeof o !== 'object' || o.v !== 1 || !isInt(o.level, 1, LEVELS) || !isInt(o.releases, 1, 100000)) return null;
+    var L = level(o.level), S = newLevel(o.level);
+    if (L.goal.kind === 'rings') {
+      if (!Array.isArray(o.rings) || o.rings.length !== L.goal.rings.length) return null;
+      for (var i = 0; i < o.rings.length; i++) { if (typeof o.rings[i] !== 'boolean') return null; S.rings[i] = o.rings[i]; }
+      if (S.rings.every(function (b) { return b; })) return null;
+    }
+    S.releases = o.releases;
+    return S;
+  }
+  // A saved score for the level picker and the awards
+  function cleanStars(s) {
+    var out = {};
+    if (s && typeof s === 'object' && !Array.isArray(s)) {
+      for (var i = 1; i <= LEVELS; i++) { var v = s[String(i)]; if (isInt(v, 1, 3)) out[String(i)] = v; }
+    }
+    return out;
+  }
+  function cleanTried(t) {
+    var out = [];
+    if (Array.isArray(t)) BALL_IDS.forEach(function (b) { if (t.indexOf(b) >= 0) out.push(b); });
+    return out;
+  }
+
+  return { W: W, H: H, DT: DT, FLOOR: FLOOR, UNIT: UNIT, G: G, VMAX: VMAX, LEVELS: LEVELS, RING_R: RING_R, REST: REST, IMPACT_MIN: IMPACT_MIN,
+    BALLS: BALLS, BALL_IDS: BALL_IDS, GV: GV, level: level, newLevel: newLevel, step: step, grab: grab, release: release, hgt: hgt,
+    readout: readout, stars: stars, score: score, snapshot: snapshot, restore: restore, clone: clone, cleanStars: cleanStars, cleanTried: cleanTried };
+}
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = BallpitEngineFactory();
+
+  C.boot({});
+
+  var ACCENT = '#187B9F';
+  var ctx = C.game({
+    id: 'ballpit',
+    name: { fa: 'آزمایشگاه پرش', en: 'Bounce Lab', zh: '弹跳实验室', de: 'Sprunglabor', es: 'Laboratorio de rebotes', pl: 'Laboratorium odbić', fr: 'Labo des rebonds', ar: 'مختبر الارتداد', hi: 'उछाल प्रयोगशाला', ru: 'Лаборатория отскоков', pt: 'Laboratório de saltos', it: 'Laboratorio dei rimbalzi', el: 'Εργαστήριο αναπηδήσεων', ca: 'Laboratori de rebots'},
+    accent: ACCENT,
+    mood: 'sudoku',
+    strings: {
+      fa: {
+        blField: 'آسمان آزمایشگاه پرش: توپ را بگیر و رها کن',
+        blLevelN: 'مرحله‌ی {n}',
+        blLevel: 'مرحله',
+        blFree: 'بازی آزاد',
+        blChoose: 'انتخاب مرحله',
+        blBall: 'توپ',
+        blRubber: 'لاستیکی',
+        blSteel: 'فولادی',
+        blBeach: 'ساحلی',
+        blHeight: 'ارتفاع',
+        blSpeed: 'سرعت',
+        blEnergy: 'انرژی',
+        blBounces: 'جهش‌ها',
+        blDrops: 'رها کردن‌ها',
+        blRings: 'حلقه‌ها',
+        blM: 'م',
+        blMs: 'م/ث',
+        blGoalFree: 'بازی آزاد: توپ را بگیر، رها کن و ببین با هر جهش چقدر انرژی از دست می‌دهد.',
+        blGoalPeak: 'جهش شماره‌ی {n} باید از خط نقطه‌چین بالاتر برود.',
+        blGoalUnder: '{n} جهش پشت‌سرهم بزن بدون اینکه توپ از خط نقطه‌چین بالاتر برود.',
+        blGoalRings: 'از همه‌ی حلقه‌ها بگذران.',
+        blWon: 'مرحله تمام شد',
+        blAllDone: 'همه‌ی مرحله‌ها تمام شد!',
+        blRetry: 'دوباره',
+        blNext: 'مرحله‌ی بعد',
+        blHow: 'توپ را هرجا بگیر و رها کن تا بیفتد.',
+        blUp: 'به بالا بکش',
+        blDown: 'به پایین بکش',
+        blLeft: 'به چپ بکش',
+        blRight: 'به راست بکش',
+        blTop: 'رها کردن از بالا',
+        blT1T: 'توپ را بگیر و رها کن',
+        blT1: 'انگشتت را روی توپ بگذار و هرجا خواستی رها کن، یا با دست پرتابش کن. توپ می‌افتد و با هر جهش انرژی و ارتفاعش کمتر می‌شود. ستون‌های پایین ارتفاع هر جهش را نشان می‌دهند.',
+        blT2T: 'جاذبه را عوض کن',
+        blT2: 'یکی از دکمه‌های جهت را نگه دار تا توپ به آن سمت کشیده شود؛ مثلاً با نگه داشتن بالا به سقف می‌چسبد. دکمه را رها کنی دوباره می‌افتد.',
+        blT3T: 'توپ‌ها فرق دارند',
+        blT3: 'توپ لاستیکی خوب جست می‌زند، فولادی زود می‌ایستد و ساحلی سبک است و آرام می‌افتد. در بازی آزاد هر کدام را امتحان کن و در مرحله‌ها هدف را بگیر.',
+        blKPull: 'کشیدن توپ (نگه دار)',
+        blKTop: 'رها کردن از بالا',
+        blKBall: 'توپ'
+      },
+      en: {
+        blField: 'The Bounce Lab sky: grab the ball and let go',
+        blLevelN: 'Level {n}',
+        blLevel: 'Level',
+        blFree: 'Free play',
+        blChoose: 'Choose a level',
+        blBall: 'Ball',
+        blRubber: 'Rubber',
+        blSteel: 'Steel',
+        blBeach: 'Beach',
+        blHeight: 'Height',
+        blSpeed: 'Speed',
+        blEnergy: 'Energy',
+        blBounces: 'Bounces',
+        blDrops: 'Drops',
+        blRings: 'Rings',
+        blM: 'm',
+        blMs: 'm/s',
+        blGoalFree: 'Free play: grab the ball, let go, and watch how much energy it loses at every bounce.',
+        blGoalPeak: 'Bounce number {n} must rise above the dashed line.',
+        blGoalUnder: 'Bounce {n} times in a row without rising above the dashed line.',
+        blGoalRings: 'Pass the ball through every ring.',
+        blWon: 'Level clear',
+        blAllDone: 'Every level cleared!',
+        blRetry: 'Try again',
+        blNext: 'Next level',
+        blHow: 'Grab the ball anywhere and let go to drop it.',
+        blUp: 'Pull up',
+        blDown: 'Pull down',
+        blLeft: 'Pull left',
+        blRight: 'Pull right',
+        blTop: 'Drop from the top',
+        blT1T: 'Grab the ball and let go',
+        blT1: 'Put your finger on the ball and let go anywhere, or throw it. It falls, and at every bounce it loses energy and height. The bars below show how high each bounce went.',
+        blT2T: 'Change gravity',
+        blT2: 'Hold a direction button to pull the ball that way; hold up and it sticks to the top. Let go and it falls again.',
+        blT3T: 'Balls are different',
+        blT3: 'A rubber ball bounces well, a steel one stops quickly and a beach ball is light and falls slowly. Try each in free play, and reach the goal in the levels.',
+        blKPull: 'Pull the ball (hold)',
+        blKTop: 'Drop from the top',
+        blKBall: 'Ball'
+      },
+      zh: {
+        blField: '弹跳实验室的天空：抓住球再松手',
+        blLevelN: '第 {n} 关',
+        blLevel: '关卡',
+        blFree: '自由玩',
+        blChoose: '选择关卡',
+        blBall: '球',
+        blRubber: '橡胶球',
+        blSteel: '钢球',
+        blBeach: '沙滩球',
+        blHeight: '高度',
+        blSpeed: '速度',
+        blEnergy: '能量',
+        blBounces: '弹跳',
+        blDrops: '放手次数',
+        blRings: '圆环',
+        blM: '米',
+        blMs: '米/秒',
+        blGoalFree: '自由玩：抓住球，松手，看看每次弹跳损失多少能量。',
+        blGoalPeak: '第 {n} 次弹跳必须高过虚线。',
+        blGoalUnder: '连续弹跳 {n} 次，且球不能高过虚线。',
+        blGoalRings: '让球穿过每一个圆环。',
+        blWon: '过关',
+        blAllDone: '全部关卡通关！',
+        blRetry: '再试一次',
+        blNext: '下一关',
+        blHow: '在任意位置抓住球，松手让它落下。',
+        blUp: '向上拉',
+        blDown: '向下拉',
+        blLeft: '向左拉',
+        blRight: '向右拉',
+        blTop: '从顶部落下',
+        blT1T: '抓住球再松手',
+        blT1: '手指按住球，在任何位置松手，或把它扔出去。球会落下，每次弹跳都会损失能量和高度。下方的柱子显示每次弹跳的高度。',
+        blT2T: '改变重力',
+        blT2: '按住方向键，球就被拉向那边；按住向上，球会吸在顶部。松开后它又会落下。',
+        blT3T: '球各不相同',
+        blT3: '橡胶球弹得好，钢球很快停下，沙滩球很轻、落得慢。在自由玩里都试试，在关卡里完成目标。',
+        blKPull: '拉球（按住）',
+        blKTop: '从顶部落下',
+        blKBall: '球'
+      },
+      de: {
+        blField: 'Der Himmel des Sprunglabors: Ball greifen und loslassen',
+        blLevelN: 'Level {n}',
+        blLevel: 'Level',
+        blFree: 'Freies Spiel',
+        blChoose: 'Level wählen',
+        blBall: 'Ball',
+        blRubber: 'Gummi',
+        blSteel: 'Stahl',
+        blBeach: 'Strand',
+        blHeight: 'Höhe',
+        blSpeed: 'Tempo',
+        blEnergy: 'Energie',
+        blBounces: 'Sprünge',
+        blDrops: 'Würfe',
+        blRings: 'Ringe',
+        blM: 'm',
+        blMs: 'm/s',
+        blGoalFree: 'Freies Spiel: Greife den Ball, lass los und sieh, wie viel Energie er bei jedem Aufprall verliert.',
+        blGoalPeak: 'Sprung Nummer {n} muss über die gestrichelte Linie steigen.',
+        blGoalUnder: 'Springe {n}-mal hintereinander, ohne über die gestrichelte Linie zu steigen.',
+        blGoalRings: 'Lass den Ball durch alle Ringe fliegen.',
+        blWon: 'Level geschafft',
+        blAllDone: 'Alle Level geschafft!',
+        blRetry: 'Nochmal',
+        blNext: 'Nächstes Level',
+        blHow: 'Greife den Ball irgendwo und lass los, damit er fällt.',
+        blUp: 'Nach oben ziehen',
+        blDown: 'Nach unten ziehen',
+        blLeft: 'Nach links ziehen',
+        blRight: 'Nach rechts ziehen',
+        blTop: 'Von oben fallen lassen',
+        blT1T: 'Ball greifen und loslassen',
+        blT1: 'Lege den Finger auf den Ball und lass irgendwo los oder wirf ihn. Er fällt und verliert bei jedem Aufprall Energie und Höhe. Die Balken unten zeigen, wie hoch jeder Sprung war.',
+        blT2T: 'Schwerkraft ändern',
+        blT2: 'Halte eine Richtungstaste, um den Ball dorthin zu ziehen; halte oben, und er klebt an der Decke. Lass los, und er fällt wieder.',
+        blT3T: 'Bälle sind verschieden',
+        blT3: 'Ein Gummiball springt gut, ein Stahlball bleibt schnell liegen, ein Strandball ist leicht und fällt langsam. Probiere jeden im freien Spiel und erreiche in den Leveln das Ziel.',
+        blKPull: 'Ball ziehen (halten)',
+        blKTop: 'Von oben fallen lassen',
+        blKBall: 'Ball'
+      },
+      es: {
+        blField: 'El cielo del Laboratorio de Rebotes: agarra la pelota y suéltala',
+        blLevelN: 'Nivel {n}',
+        blLevel: 'Nivel',
+        blFree: 'Juego libre',
+        blChoose: 'Elegir nivel',
+        blBall: 'Pelota',
+        blRubber: 'Goma',
+        blSteel: 'Acero',
+        blBeach: 'Playa',
+        blHeight: 'Altura',
+        blSpeed: 'Velocidad',
+        blEnergy: 'Energía',
+        blBounces: 'Rebotes',
+        blDrops: 'Soltadas',
+        blRings: 'Aros',
+        blM: 'm',
+        blMs: 'm/s',
+        blGoalFree: 'Juego libre: agarra la pelota, suéltala y mira cuánta energía pierde en cada rebote.',
+        blGoalPeak: 'El rebote número {n} debe subir por encima de la línea de puntos.',
+        blGoalUnder: 'Haz {n} rebotes seguidos sin subir por encima de la línea de puntos.',
+        blGoalRings: 'Haz pasar la pelota por todos los aros.',
+        blWon: 'Nivel superado',
+        blAllDone: '¡Todos los niveles superados!',
+        blRetry: 'Otra vez',
+        blNext: 'Siguiente nivel',
+        blHow: 'Agarra la pelota en cualquier punto y suéltala para que caiga.',
+        blUp: 'Tirar hacia arriba',
+        blDown: 'Tirar hacia abajo',
+        blLeft: 'Tirar a la izquierda',
+        blRight: 'Tirar a la derecha',
+        blTop: 'Soltar desde arriba',
+        blT1T: 'Agarra y suelta',
+        blT1: 'Pon el dedo sobre la pelota y suéltala donde quieras, o lánzala. Cae y en cada rebote pierde energía y altura. Las barras de abajo muestran lo alto que subió cada rebote.',
+        blT2T: 'Cambia la gravedad',
+        blT2: 'Mantén un botón de dirección para tirar de la pelota hacia allí; mantén arriba y se pega al techo. Suéltalo y vuelve a caer.',
+        blT3T: 'Las pelotas son distintas',
+        blT3: 'Una pelota de goma rebota bien, una de acero se para pronto y una de playa es ligera y cae despacio. Prueba cada una en juego libre y cumple el objetivo en los niveles.',
+        blKPull: 'Tirar de la pelota (mantener)',
+        blKTop: 'Soltar desde arriba',
+        blKBall: 'Pelota'
+      },
+      pl: {
+        blField: 'Niebo Laboratorium Odbić: chwyć piłkę i puść',
+        blLevelN: 'Poziom {n}',
+        blLevel: 'Poziom',
+        blFree: 'Swobodna gra',
+        blChoose: 'Wybierz poziom',
+        blBall: 'Piłka',
+        blRubber: 'Gumowa',
+        blSteel: 'Stalowa',
+        blBeach: 'Plażowa',
+        blHeight: 'Wysokość',
+        blSpeed: 'Prędkość',
+        blEnergy: 'Energia',
+        blBounces: 'Odbicia',
+        blDrops: 'Upuszczenia',
+        blRings: 'Kółka',
+        blM: 'm',
+        blMs: 'm/s',
+        blGoalFree: 'Swobodna gra: chwyć piłkę, puść i patrz, ile energii traci przy każdym odbiciu.',
+        blGoalPeak: 'Odbicie numer {n} musi wznieść się ponad przerywaną linię.',
+        blGoalUnder: 'Odbij się {n} razy z rzędu, nie wznosząc się ponad przerywaną linię.',
+        blGoalRings: 'Przeprowadź piłkę przez wszystkie kółka.',
+        blWon: 'Poziom ukończony',
+        blAllDone: 'Wszystkie poziomy ukończone!',
+        blRetry: 'Jeszcze raz',
+        blNext: 'Następny poziom',
+        blHow: 'Chwyć piłkę w dowolnym miejscu i puść, by spadła.',
+        blUp: 'Przyciągnij w górę',
+        blDown: 'Przyciągnij w dół',
+        blLeft: 'Przyciągnij w lewo',
+        blRight: 'Przyciągnij w prawo',
+        blTop: 'Upuść z góry',
+        blT1T: 'Chwyć i puść',
+        blT1: 'Połóż palec na piłce i puść w dowolnym miejscu albo ją rzuć. Spada i przy każdym odbiciu traci energię i wysokość. Słupki poniżej pokazują, jak wysoko sięgało każde odbicie.',
+        blT2T: 'Zmień grawitację',
+        blT2: 'Przytrzymaj przycisk kierunku, by przyciągnąć piłkę w tę stronę; przytrzymaj górę, a przyklei się do sufitu. Puść, a znów spadnie.',
+        blT3T: 'Piłki są różne',
+        blT3: 'Gumowa dobrze skacze, stalowa szybko się zatrzymuje, a plażowa jest lekka i spada powoli. Wypróbuj każdą w swobodnej grze i osiągnij cel na poziomach.',
+        blKPull: 'Przyciąganie piłki (przytrzymaj)',
+        blKTop: 'Upuść z góry',
+        blKBall: 'Piłka'
+      },
+      fr: {
+        blField: 'Le ciel du Labo des rebonds : attrape la balle et lâche',
+        blLevelN: 'Niveau {n}',
+        blLevel: 'Niveau',
+        blFree: 'Jeu libre',
+        blChoose: 'Choisir un niveau',
+        blBall: 'Balle',
+        blRubber: 'Caoutchouc',
+        blSteel: 'Acier',
+        blBeach: 'Plage',
+        blHeight: 'Hauteur',
+        blSpeed: 'Vitesse',
+        blEnergy: 'Énergie',
+        blBounces: 'Rebonds',
+        blDrops: 'Lâchers',
+        blRings: 'Anneaux',
+        blM: 'm',
+        blMs: 'm/s',
+        blGoalFree: 'Jeu libre : attrape la balle, lâche-la et regarde combien d’énergie elle perd à chaque rebond.',
+        blGoalPeak: 'Le rebond numéro {n} doit monter au-dessus de la ligne pointillée.',
+        blGoalUnder: 'Fais {n} rebonds de suite sans monter au-dessus de la ligne pointillée.',
+        blGoalRings: 'Fais passer la balle dans tous les anneaux.',
+        blWon: 'Niveau réussi',
+        blAllDone: 'Tous les niveaux sont réussis !',
+        blRetry: 'Réessayer',
+        blNext: 'Niveau suivant',
+        blHow: 'Attrape la balle n’importe où et lâche-la pour la faire tomber.',
+        blUp: 'Tirer vers le haut',
+        blDown: 'Tirer vers le bas',
+        blLeft: 'Tirer vers la gauche',
+        blRight: 'Tirer vers la droite',
+        blTop: 'Lâcher du haut',
+        blT1T: 'Attrape et lâche',
+        blT1: 'Pose le doigt sur la balle et lâche n’importe où, ou lance-la. Elle tombe et perd de l’énergie et de la hauteur à chaque rebond. Les barres en bas montrent la hauteur de chaque rebond.',
+        blT2T: 'Change la gravité',
+        blT2: 'Maintiens une touche de direction pour tirer la balle de ce côté ; maintiens haut et elle colle au plafond. Relâche et elle retombe.',
+        blT3T: 'Les balles sont différentes',
+        blT3: 'Une balle en caoutchouc rebondit bien, une en acier s’arrête vite et un ballon de plage est léger et tombe lentement. Essaie chacune en jeu libre et atteins l’objectif dans les niveaux.',
+        blKPull: 'Tirer la balle (maintenir)',
+        blKTop: 'Lâcher du haut',
+        blKBall: 'Balle'
+      },
+      ar: {
+        blField: 'سماء مختبر الارتداد: أمسك الكرة ثم اتركها',
+        blLevelN: 'المستوى {n}',
+        blLevel: 'المستوى',
+        blFree: 'لعب حر',
+        blChoose: 'اختر مستوى',
+        blBall: 'الكرة',
+        blRubber: 'مطاطية',
+        blSteel: 'فولاذية',
+        blBeach: 'شاطئية',
+        blHeight: 'الارتفاع',
+        blSpeed: 'السرعة',
+        blEnergy: 'الطاقة',
+        blBounces: 'الارتدادات',
+        blDrops: 'مرات الإسقاط',
+        blRings: 'الحلقات',
+        blM: 'م',
+        blMs: 'م/ث',
+        blGoalFree: 'لعب حر: أمسك الكرة واتركها وشاهد كم من الطاقة تفقد عند كل ارتداد.',
+        blGoalPeak: 'يجب أن يرتفع الارتداد رقم {n} فوق الخط المنقّط.',
+        blGoalUnder: 'ارتد {n} مرات متتالية دون أن ترتفع فوق الخط المنقّط.',
+        blGoalRings: 'مرّر الكرة عبر كل الحلقات.',
+        blWon: 'اكتمل المستوى',
+        blAllDone: 'تم اجتياز كل المستويات!',
+        blRetry: 'حاول مجددًا',
+        blNext: 'المستوى التالي',
+        blHow: 'أمسك الكرة من أي مكان واتركها لتسقط.',
+        blUp: 'اسحب للأعلى',
+        blDown: 'اسحب للأسفل',
+        blLeft: 'اسحب لليسار',
+        blRight: 'اسحب لليمين',
+        blTop: 'إسقاط من الأعلى',
+        blT1T: 'أمسك الكرة واتركها',
+        blT1: 'ضع إصبعك على الكرة واتركها في أي مكان، أو ارمها. تسقط وتفقد عند كل ارتداد جزءًا من طاقتها وارتفاعها. تُظهر الأعمدة بالأسفل ارتفاع كل ارتداد.',
+        blT2T: 'غيّر الجاذبية',
+        blT2: 'اضغط باستمرار على زر اتجاه ليُسحب الكرة نحوه؛ اضغط للأعلى فتلتصق بالسقف. اتركه فتسقط من جديد.',
+        blT3T: 'الكرات مختلفة',
+        blT3: 'الكرة المطاطية ترتد جيدًا، والفولاذية تتوقف سريعًا، والشاطئية خفيفة وتسقط ببطء. جرّب كل واحدة في اللعب الحر وحقق الهدف في المستويات.',
+        blKPull: 'سحب الكرة (باستمرار)',
+        blKTop: 'إسقاط من الأعلى',
+        blKBall: 'الكرة'
+      },
+      hi: {
+        blField: 'उछाल प्रयोगशाला का आसमान: गेंद पकड़ें और छोड़ें',
+        blLevelN: 'स्तर {n}',
+        blLevel: 'स्तर',
+        blFree: 'खुला खेल',
+        blChoose: 'स्तर चुनें',
+        blBall: 'गेंद',
+        blRubber: 'रबर',
+        blSteel: 'स्टील',
+        blBeach: 'बीच',
+        blHeight: 'ऊँचाई',
+        blSpeed: 'गति',
+        blEnergy: 'ऊर्जा',
+        blBounces: 'उछालें',
+        blDrops: 'छोड़ना',
+        blRings: 'छल्ले',
+        blM: 'मी',
+        blMs: 'मी/से',
+        blGoalFree: 'खुला खेल: गेंद पकड़ें, छोड़ें और देखें कि हर उछाल में वह कितनी ऊर्जा खोती है।',
+        blGoalPeak: 'उछाल संख्या {n} बिंदीदार रेखा से ऊपर जानी चाहिए।',
+        blGoalUnder: 'बिंदीदार रेखा से ऊपर गए बिना लगातार {n} उछालें लगाएँ।',
+        blGoalRings: 'गेंद को सारे छल्लों से गुज़ारें।',
+        blWon: 'स्तर पूरा',
+        blAllDone: 'सारे स्तर पूरे!',
+        blRetry: 'फिर कोशिश करें',
+        blNext: 'अगला स्तर',
+        blHow: 'गेंद को कहीं से भी पकड़ें और छोड़ें, वह गिरेगी।',
+        blUp: 'ऊपर खींचें',
+        blDown: 'नीचे खींचें',
+        blLeft: 'बाएँ खींचें',
+        blRight: 'दाएँ खींचें',
+        blTop: 'ऊपर से गिराएँ',
+        blT1T: 'गेंद पकड़ें और छोड़ें',
+        blT1: 'उँगली गेंद पर रखें और कहीं भी छोड़ दें, या उसे फेंकें। वह गिरती है और हर उछाल में ऊर्जा और ऊँचाई खोती है। नीचे की पट्टियाँ हर उछाल की ऊँचाई दिखाती हैं।',
+        blT2T: 'गुरुत्व बदलें',
+        blT2: 'किसी दिशा का बटन दबाए रखें तो गेंद उधर खिंचती है; ऊपर दबाए रखें तो वह छत से चिपक जाती है। छोड़ें तो फिर गिरती है।',
+        blT3T: 'गेंदें अलग हैं',
+        blT3: 'रबर की गेंद अच्छा उछलती है, स्टील की जल्दी रुक जाती है और बीच बॉल हल्की होकर धीरे गिरती है। खुले खेल में हर एक आज़माएँ और स्तरों में लक्ष्य पूरा करें।',
+        blKPull: 'गेंद खींचें (दबाए रखें)',
+        blKTop: 'ऊपर से गिराएँ',
+        blKBall: 'गेंद'
+      },
+      ru: {
+        blField: 'Небо Лаборатории отскоков: схватите мяч и отпустите',
+        blLevelN: 'Уровень {n}',
+        blLevel: 'Уровень',
+        blFree: 'Свободная игра',
+        blChoose: 'Выбор уровня',
+        blBall: 'Мяч',
+        blRubber: 'Резиновый',
+        blSteel: 'Стальной',
+        blBeach: 'Пляжный',
+        blHeight: 'Высота',
+        blSpeed: 'Скорость',
+        blEnergy: 'Энергия',
+        blBounces: 'Отскоки',
+        blDrops: 'Броски',
+        blRings: 'Кольца',
+        blM: 'м',
+        blMs: 'м/с',
+        blGoalFree: 'Свободная игра: схватите мяч, отпустите и посмотрите, сколько энергии он теряет при каждом отскоке.',
+        blGoalPeak: 'Отскок номер {n} должен подняться выше пунктирной линии.',
+        blGoalUnder: 'Сделайте {n} отскоков подряд, не поднимаясь выше пунктирной линии.',
+        blGoalRings: 'Проведите мяч через все кольца.',
+        blWon: 'Уровень пройден',
+        blAllDone: 'Все уровни пройдены!',
+        blRetry: 'Ещё раз',
+        blNext: 'Следующий уровень',
+        blHow: 'Схватите мяч в любом месте и отпустите, чтобы он упал.',
+        blUp: 'Тянуть вверх',
+        blDown: 'Тянуть вниз',
+        blLeft: 'Тянуть влево',
+        blRight: 'Тянуть вправо',
+        blTop: 'Уронить сверху',
+        blT1T: 'Схватите и отпустите',
+        blT1: 'Положите палец на мяч и отпустите где угодно или бросьте его. Он падает и при каждом отскоке теряет энергию и высоту. Столбики внизу показывают высоту каждого отскока.',
+        blT2T: 'Меняйте гравитацию',
+        blT2: 'Удерживайте кнопку направления, чтобы тянуть мяч туда; удерживайте вверх, и он прилипнет к потолку. Отпустите, и он снова упадёт.',
+        blT3T: 'Мячи разные',
+        blT3: 'Резиновый мяч хорошо отскакивает, стальной быстро останавливается, а пляжный лёгкий и падает медленно. Попробуйте каждый в свободной игре и выполните цель на уровнях.',
+        blKPull: 'Тянуть мяч (удерживать)',
+        blKTop: 'Уронить сверху',
+        blKBall: 'Мяч'
+      },
+      pt: {
+        blField: 'O céu do Laboratório de Saltos: pegue a bola e solte',
+        blLevelN: 'Fase {n}',
+        blLevel: 'Fase',
+        blFree: 'Jogo livre',
+        blChoose: 'Escolher fase',
+        blBall: 'Bola',
+        blRubber: 'Borracha',
+        blSteel: 'Aço',
+        blBeach: 'Praia',
+        blHeight: 'Altura',
+        blSpeed: 'Velocidade',
+        blEnergy: 'Energia',
+        blBounces: 'Saltos',
+        blDrops: 'Soltadas',
+        blRings: 'Argolas',
+        blM: 'm',
+        blMs: 'm/s',
+        blGoalFree: 'Jogo livre: pegue a bola, solte e veja quanta energia ela perde a cada salto.',
+        blGoalPeak: 'O salto número {n} precisa subir acima da linha pontilhada.',
+        blGoalUnder: 'Dê {n} saltos seguidos sem subir acima da linha pontilhada.',
+        blGoalRings: 'Faça a bola passar por todas as argolas.',
+        blWon: 'Fase concluída',
+        blAllDone: 'Todas as fases concluídas!',
+        blRetry: 'Tentar de novo',
+        blNext: 'Próxima fase',
+        blHow: 'Pegue a bola em qualquer lugar e solte para ela cair.',
+        blUp: 'Puxar para cima',
+        blDown: 'Puxar para baixo',
+        blLeft: 'Puxar para a esquerda',
+        blRight: 'Puxar para a direita',
+        blTop: 'Soltar do alto',
+        blT1T: 'Pegue e solte',
+        blT1: 'Ponha o dedo na bola e solte em qualquer lugar, ou jogue-a. Ela cai e, a cada salto, perde energia e altura. As barras abaixo mostram a altura de cada salto.',
+        blT2T: 'Mude a gravidade',
+        blT2: 'Segure um botão de direção para puxar a bola para lá; segure para cima e ela gruda no teto. Solte e ela cai de novo.',
+        blT3T: 'As bolas são diferentes',
+        blT3: 'Uma bola de borracha quica bem, uma de aço para logo e uma de praia é leve e cai devagar. Experimente cada uma no jogo livre e cumpra o objetivo nas fases.',
+        blKPull: 'Puxar a bola (segurar)',
+        blKTop: 'Soltar do alto',
+        blKBall: 'Bola'
+      },
+      it: {
+        blField: 'Il cielo del Laboratorio dei Rimbalzi: afferra la palla e lascia',
+        blLevelN: 'Livello {n}',
+        blLevel: 'Livello',
+        blFree: 'Gioco libero',
+        blChoose: 'Scegli un livello',
+        blBall: 'Palla',
+        blRubber: 'Gomma',
+        blSteel: 'Acciaio',
+        blBeach: 'Spiaggia',
+        blHeight: 'Altezza',
+        blSpeed: 'Velocità',
+        blEnergy: 'Energia',
+        blBounces: 'Rimbalzi',
+        blDrops: 'Lanci',
+        blRings: 'Anelli',
+        blM: 'm',
+        blMs: 'm/s',
+        blGoalFree: 'Gioco libero: afferra la palla, lasciala e guarda quanta energia perde a ogni rimbalzo.',
+        blGoalPeak: 'Il rimbalzo numero {n} deve salire sopra la linea tratteggiata.',
+        blGoalUnder: 'Fai {n} rimbalzi di fila senza salire sopra la linea tratteggiata.',
+        blGoalRings: 'Fai passare la palla in tutti gli anelli.',
+        blWon: 'Livello superato',
+        blAllDone: 'Tutti i livelli superati!',
+        blRetry: 'Riprova',
+        blNext: 'Livello successivo',
+        blHow: 'Afferra la palla ovunque e lasciala per farla cadere.',
+        blUp: 'Tira verso l’alto',
+        blDown: 'Tira verso il basso',
+        blLeft: 'Tira a sinistra',
+        blRight: 'Tira a destra',
+        blTop: 'Lascia cadere dall’alto',
+        blT1T: 'Afferra e lascia',
+        blT1: 'Appoggia il dito sulla palla e lascia ovunque, oppure lanciala. Cade e a ogni rimbalzo perde energia e altezza. Le barre in basso mostrano l’altezza di ogni rimbalzo.',
+        blT2T: 'Cambia la gravità',
+        blT2: 'Tieni premuto un pulsante di direzione per tirare la palla da quella parte; tieni su e si attacca al soffitto. Lascia e ricade.',
+        blT3T: 'Le palle sono diverse',
+        blT3: 'Una palla di gomma rimbalza bene, una d’acciaio si ferma presto e un pallone da spiaggia è leggero e cade piano. Provale tutte nel gioco libero e raggiungi l’obiettivo nei livelli.',
+        blKPull: 'Tira la palla (tieni premuto)',
+        blKTop: 'Lascia cadere dall’alto',
+        blKBall: 'Palla'
+      },
+      el: {
+        blField: 'Ο ουρανός του Εργαστηρίου Αναπηδήσεων: πιάσε την μπάλα και άφησέ την',
+        blLevelN: 'Επίπεδο {n}',
+        blLevel: 'Επίπεδο',
+        blFree: 'Ελεύθερο παιχνίδι',
+        blChoose: 'Επιλογή επιπέδου',
+        blBall: 'Μπάλα',
+        blRubber: 'Λάστιχο',
+        blSteel: 'Ατσάλι',
+        blBeach: 'Παραλίας',
+        blHeight: 'Ύψος',
+        blSpeed: 'Ταχύτητα',
+        blEnergy: 'Ενέργεια',
+        blBounces: 'Αναπηδήσεις',
+        blDrops: 'Αφήματα',
+        blRings: 'Δαχτυλίδια',
+        blM: 'μ',
+        blMs: 'μ/δ',
+        blGoalFree: 'Ελεύθερο παιχνίδι: πιάσε την μπάλα, άφησέ την και δες πόση ενέργεια χάνει σε κάθε αναπήδηση.',
+        blGoalPeak: 'Η αναπήδηση νούμερο {n} πρέπει να ανέβει πάνω από τη διακεκομμένη γραμμή.',
+        blGoalUnder: 'Κάνε {n} αναπηδήσεις στη σειρά χωρίς να ανέβεις πάνω από τη διακεκομμένη γραμμή.',
+        blGoalRings: 'Πέρασε τη μπάλα μέσα από όλα τα δαχτυλίδια.',
+        blWon: 'Επίπεδο ολοκληρώθηκε',
+        blAllDone: 'Όλα τα επίπεδα ολοκληρώθηκαν!',
+        blRetry: 'Δοκίμασε ξανά',
+        blNext: 'Επόμενο επίπεδο',
+        blHow: 'Πιάσε την μπάλα οπουδήποτε και άφησέ την να πέσει.',
+        blUp: 'Τράβηξε πάνω',
+        blDown: 'Τράβηξε κάτω',
+        blLeft: 'Τράβηξε αριστερά',
+        blRight: 'Τράβηξε δεξιά',
+        blTop: 'Άφησε από ψηλά',
+        blT1T: 'Πιάσε και άφησε',
+        blT1: 'Βάλε το δάχτυλο στη μπάλα και άφησέ την οπουδήποτε ή πέταξέ την. Πέφτει και σε κάθε αναπήδηση χάνει ενέργεια και ύψος. Οι μπάρες από κάτω δείχνουν το ύψος κάθε αναπήδησης.',
+        blT2T: 'Άλλαξε τη βαρύτητα',
+        blT2: 'Κράτα πατημένο ένα κουμπί κατεύθυνσης για να τραβήξεις τη μπάλα προς τα εκεί· κράτα το πάνω και κολλάει στο ταβάνι. Άφησέ το και πέφτει ξανά.',
+        blT3T: 'Οι μπάλες διαφέρουν',
+        blT3: 'Η μπάλα από λάστιχο αναπηδά καλά, η ατσάλινη σταματά γρήγορα και η μπάλα παραλίας είναι ελαφριά και πέφτει αργά. Δοκίμασε την καθεμία στο ελεύθερο παιχνίδι και πέτυχε τον στόχο στα επίπεδα.',
+        blKPull: 'Τράβηγμα μπάλας (κράτημα)',
+        blKTop: 'Άφησε από ψηλά',
+        blKBall: 'Μπάλα'
+      },
+      ca: {
+        blField: 'El cel del Laboratori de Rebots: agafa la pilota i deixa-la anar',
+        blLevelN: 'Nivell {n}',
+        blLevel: 'Nivell',
+        blFree: 'Joc lliure',
+        blChoose: 'Tria un nivell',
+        blBall: 'Pilota',
+        blRubber: 'Goma',
+        blSteel: 'Acer',
+        blBeach: 'Platja',
+        blHeight: 'Alçada',
+        blSpeed: 'Velocitat',
+        blEnergy: 'Energia',
+        blBounces: 'Rebots',
+        blDrops: 'Deixades',
+        blRings: 'Anelles',
+        blM: 'm',
+        blMs: 'm/s',
+        blGoalFree: 'Joc lliure: agafa la pilota, deixa-la anar i mira quanta energia perd a cada rebot.',
+        blGoalPeak: 'El rebot número {n} ha de pujar per sobre de la línia de punts.',
+        blGoalUnder: 'Fes {n} rebots seguits sense pujar per sobre de la línia de punts.',
+        blGoalRings: 'Fes passar la pilota per totes les anelles.',
+        blWon: 'Nivell superat',
+        blAllDone: 'Tots els nivells superats!',
+        blRetry: 'Torna-hi',
+        blNext: 'Nivell següent',
+        blHow: 'Agafa la pilota en qualsevol punt i deixa-la anar perquè caigui.',
+        blUp: 'Estira cap amunt',
+        blDown: 'Estira cap avall',
+        blLeft: 'Estira cap a l’esquerra',
+        blRight: 'Estira cap a la dreta',
+        blTop: 'Deixa caure des de dalt',
+        blT1T: 'Agafa i deixa anar',
+        blT1: 'Posa el dit sobre la pilota i deixa-la anar on vulguis, o llança-la. Cau i a cada rebot perd energia i alçada. Les barres de sota mostren l’alçada de cada rebot.',
+        blT2T: 'Canvia la gravetat',
+        blT2: 'Mantén premut un botó de direcció per estirar la pilota cap allà; mantén amunt i s’enganxa al sostre. Deixa’l anar i torna a caure.',
+        blT3T: 'Les pilotes són diferents',
+        blT3: 'Una pilota de goma rebota bé, una d’acer s’atura aviat i una de platja és lleugera i cau a poc a poc. Prova-les totes en joc lliure i assoleix l’objectiu als nivells.',
+        blKPull: 'Estirar la pilota (mantenir)',
+        blKTop: 'Deixa caure des de dalt',
+        blKBall: 'Pilota'
+      }
+    }
+  });
+
+  // S: the level being played. The ball is saved only while it lies still, so nobody comes back into a ball in the air.
+  var S = null, raf = 0, last = 0, acc = 0, ended = false, endWait = 0, startedAt = 0;
+  var fx = [], trail = [], squash = { t: 0, id: 0 }, sfxAt = {}, drag = null, cache = {};
+  var padDir = -1, keyDirs = [];
+  var stars = E.cleanStars(ctx.store.get('stars', null));
+  var tried = E.cleanTried(ctx.store.get('tried', null));
+  var freeBall = ctx.store.get('ball', 'rubber');
+  if (!E.BALLS[freeBall]) freeBall = 'rubber';
+
+  /* ---------------------------------------------------------- layout */
+
+  var canvas = el('canvas', { class: 'bl-canvas', role: 'img', 'aria-label': C.t('blField') });
+  var box = el('div', { class: 'bl-box' }, [canvas]);
+  function pill(label) {
+    var v = el('div', { class: 'bl-pill__value' });
+    return { box: el('div', { class: 'bl-pill' }, [el('div', { class: 'bl-pill__label', text: label }), v]), val: v };
+  }
+  var pHeight = pill(C.t('blHeight')), pSpeed = pill(C.t('blSpeed')), pEnergy = pill(C.t('blEnergy')), pBounce = pill(C.t('blBounces')), pDrops = pill(C.t('blDrops'));
+  var lvBtn = el('button', { class: 'ch-btn', type: 'button' });
+  var goal = el('div', { class: 'bl-goal', role: 'status' });
+  var bars = el('div', { class: 'bl-bars', 'aria-hidden': 'true' });
+  function key(txt, label, cls) { return el('button', { class: 'bl-key ' + cls, type: 'button', 'aria-label': label, text: txt }); }
+  var kUp = key('▲', C.t('blUp'), 'bl-up'), kDn = key('▼', C.t('blDown'), 'bl-down'), kLf = key('◀', C.t('blLeft'), 'bl-left'), kRt = key('▶', C.t('blRight'), 'bl-right');
+  var pad = el('div', { class: 'bl-pad' }, [kUp, kLf, kDn, kRt]);
+  var topBtn = el('button', { class: 'bl-key bl-ball', type: 'button', text: C.t('blTop') });
+  var ballRow = el('div', { class: 'bl-row' });
+  var ballBtns = {};
+  E.BALL_IDS.forEach(function (id) {
+    var b = el('button', { class: 'bl-key bl-ball', type: 'button', text: C.t(id === 'rubber' ? 'blRubber' : id === 'steel' ? 'blSteel' : 'blBeach') });
+    b.addEventListener('click', function () { pickBall(id); });
+    ballBtns[id] = b; ballRow.appendChild(b);
+  });
+  var controls = el('div', { class: 'bl-controls' }, [ballRow, el('div', { class: 'bl-row' }, [pad]), el('div', { class: 'bl-row' }, [topBtn])]);
+  var wrap = el('div', { class: 'bl-wrap ch-split' }, [
+    el('div', { class: 'ch-fit' }, [box]),
+    el('div', { class: 'ch-side' }, [lvBtn, goal, el('div', { class: 'bl-hud' }, [pHeight.box, pSpeed.box, pEnergy.box, pBounce.box, pDrops.box]), bars, controls])]);
+
+  ctx.stat('score', C.t('score'));
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () {
+    if (S && S.level > 0 && !ended && S.releases > 1) C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { startLevel(S.level); } });
+    else startLevel(S ? S.level : 0);
+  } });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ---------------------------------------------------------- level control */
+
+  function startLevel(n) {
+    S = E.newLevel(n, freeBall);
+    ended = false; acc = 0; last = 0; fx = []; trail = []; endWait = 0; startedAt = C.now(); drag = null;
+    cache = {};
+    hud(); kick();
+  }
+  function ballName(id) { return C.t(id === 'rubber' ? 'blRubber' : id === 'steel' ? 'blSteel' : 'blBeach'); }
+  function pickBall(id) {
+    if (!S || S.level !== 0 || !E.BALLS[id]) return;
+    freeBall = id; ctx.store.set('ball', id);
+    startLevel(0);
+  }
+  function goalText() {
+    var L = E.level(S.level);
+    if (!L) return C.t('blGoalFree');
+    var g = L.goal;
+    if (g.kind === 'peak') return C.t('blGoalPeak', { n: C.num(g.n) });
+    if (g.kind === 'under') return C.t('blGoalUnder', { n: C.num(g.n) });
+    return C.t('blGoalRings');
+  }
+  function dir() {
+    if (padDir >= 0) return padDir;
+    return keyDirs.length ? keyDirs[keyDirs.length - 1] : 0;
+  }
+  function dropTop() {
+    if (!S || ended || S.won) return;
+    var B = E.BALLS[S.ball];
+    E.grab(S, S.x, B.r + 2);
+    evs(E.release(S, 0, 0, dir()));
+    noteTried(); trail = []; kick();
+  }
+  function noteTried() {
+    if (S.level !== 0 || tried.indexOf(S.ball) >= 0) return;
+    tried.push(S.ball); ctx.store.set('tried', tried);
+    if (tried.length >= E.BALL_IDS.length) C.achievements.unlock('bl-lab');
+  }
+
+  /* ---------------------------------------------------------- the loop */
+
+  function blocked() { return document.hidden || !!document.querySelector('.ch-scrim'); }
+  function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    if (!S) return;
+    if (!ended && !blocked()) {
+      acc += dt;
+      var n = 0;
+      while (acc >= E.DT && n < 8) {
+        var was = S.tick;
+        evs(E.step(S, dir())); acc -= E.DT; n++;
+        if (S.tick !== was && S.tick % 4 === 0) { trail.push({ x: S.x, y: S.y }); if (trail.length > 70) trail.shift(); }
+        if (S.won) break;
+      }
+      if (n >= 8) acc = 0;
+      if (S.won && !ended) { ended = true; endWait = 0.9; }
+      stepFx(dt);
+    } else if (ended) {
+      stepFx(dt);
+      endWait -= dt;
+      if (endWait <= 0 && ended === true) { ended = 'done'; finish(); }
+    } else acc = 0;
+    if (squash.t > 0) squash.t = Math.max(0, squash.t - dt);
+    hud();
+    draw();
+  }
+
+  function sfx(name, gap) {
+    var t = S ? S.time : 0;
+    if (sfxAt[name] !== undefined && t - sfxAt[name] < (gap || 0.06) && t >= sfxAt[name]) return;
+    sfxAt[name] = t;
+    C.audio.sfx(name);
+  }
+  function burst(x, y, col, n) {
+    if (C.ui.reduceMotion()) n = Math.ceil(n / 3);
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 80;
+      fx.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.3 + Math.random() * 0.4, c: col });
+    }
+    if (fx.length > 120) fx.splice(0, fx.length - 120);
+  }
+  function stepFx(dt) {
+    for (var i = fx.length - 1; i >= 0; i--) {
+      var p = fx[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.t >= p.life) fx.splice(i, 1);
+    }
+  }
+
+  function evs(list) {
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      if (e.e === 'hit') {
+        sfx('tap', 0.07); squash = { t: 0.14, id: e.id };
+        burst(S.x, S.y, e.pull ? '#7BC043' : '#FFFFFF', e.pull ? 5 : 3);
+      } else if (e.e === 'ring') { sfx('good', 0.1); C.feedback('good'); burst(S.x, S.y, '#FFD84A', 16); }
+      else if (e.e === 'win') { sfx('good', 0.2); C.feedback('good'); }
+    }
+  }
+
+  /* ---------------------------------------------------------- the end */
+
+  function finish() {
+    var snap = E.clone(S), n = snap.level, st = E.stars(snap), elapsed = C.now() - startedAt;
+    ctx.clearSave();
+    if (!(stars[String(n)] >= st)) { stars[String(n)] = st; ctx.store.set('stars', stars); }
+    C.stats.best('ballpit', 'level', n, false);
+    var gold = 0, done = 0;
+    for (var k in stars) { done++; if (stars[k] === 3) gold++; }
+    if (gold >= 5) C.achievements.unlock('bl-stars');
+    if (done >= E.LEVELS) C.achievements.unlock('bl-win');
+    var last15 = n >= E.LEVELS, next = last15 ? 1 : n + 1;
+    ctx.finish({
+      won: true,
+      title: C.t('blWon'),
+      note: done >= E.LEVELS && last15 ? C.t('blAllDone') : null, stars: st,
+      timeMs: elapsed, coins: 3 + st * 2, points: 10 + st * 10,
+      lines: [
+        { label: C.t('blLevel'), value: C.num(n) + '/' + C.num(E.LEVELS) },
+        { label: C.t('blDrops'), value: C.num(snap.releases) }
+      ],
+      shareText: C.shareHead() + '\n' + C.t('blLevelN', { n: C.num(n) }) + ' · ' + C.t('blDrops') + ' ' + C.num(snap.releases),
+      paint: function (g, w, h) {
+        var k2 = Math.min(w / E.W, h / E.H);
+        g.save(); g.translate((w - E.W * k2) / 2, (h - E.H * k2) / 2); g.scale(k2, k2);
+        g.beginPath(); g.rect(0, 0, E.W, E.H); g.clip();
+        paintField(g, snap, []);
+        g.restore();
+      },
+      againLabel: last15 ? C.t('blRetry') : C.t('blNext'),
+      onAgain: function () { startLevel(next); }
+    });
+  }
+
+  /* ---------------------------------------------------------- saving */
+
+  // Only a ball that lies still is saved, with the rings it has passed and the drops it has used.
+  ctx.autosave(function () {
+    if (!S || S.level < 1 || S.won || ended || S.releases < 1) return { inProgress: false };
+    return { s: { v: 1, level: S.level, releases: S.releases, rings: S.rings.slice() }, elapsed: C.now() - startedAt };
+  });
+
+  /* ---------------------------------------------------------- hud */
+
+  function fmt(v) {
+    return C.num((Math.round(v * 10) / 10).toFixed(1));
+  }
+  function hud() {
+    if (!S) return;
+    var r = E.readout(S);
+    if (cache.level !== S.level) {
+      cache.level = S.level;
+      lvBtn.textContent = S.level ? C.t('blLevelN', { n: C.num(S.level) }) + ' / ' + C.num(E.LEVELS) : C.t('blFree');
+      goal.textContent = goalText();
+      ballRow.style.display = S.level === 0 ? '' : 'none';
+      cache.bars = '';
+    }
+    if (S.level === 0 && cache.ball !== S.ball) {
+      cache.ball = S.ball;
+      E.BALL_IDS.forEach(function (id) { ballBtns[id].classList.toggle('bl-key--pick', id === S.ball); ballBtns[id].setAttribute('aria-pressed', id === S.ball ? 'true' : 'false'); });
+    }
+    var h = fmt(r.h) + ' ' + C.t('blM'), v = fmt(r.v) + ' ' + C.t('blMs'), p = C.num(Math.round(r.pct)) + '%';
+    if (cache.h !== h) { cache.h = h; pHeight.val.textContent = h; }
+    if (cache.v !== v) { cache.v = v; pSpeed.val.textContent = v; }
+    if (cache.p !== p) { cache.p = p; pEnergy.val.textContent = p; }
+    if (cache.b !== S.bounces) { cache.b = S.bounces; pBounce.val.textContent = C.num(S.bounces); }
+    if (cache.d !== S.releases) { cache.d = S.releases; pDrops.val.textContent = C.num(S.releases); ctx.setStat('score', E.score(S)); }
+    var L = E.level(S.level);
+    if (L && L.goal.kind === 'rings') {
+      var got = S.rings.filter(Boolean).length;
+      if (cache.rg !== got) { cache.rg = got; goal.textContent = goalText() + ' ' + C.num(got) + '/' + C.num(S.rings.length); }
+    }
+    var bk = S.releases + ':' + S.peaks.join(',');
+    if (cache.bars !== bk) { cache.bars = bk; paintBars(); }
+    var dd = dir();
+    [[kDn, 0], [kUp, 1], [kLf, 2], [kRt, 3]].forEach(function (a) { a[0].classList.toggle('bl-key--on', dd === a[1] && (padDir >= 0 || keyDirs.length > 0)); });
+    topBtn.disabled = !!ended || S.won;
+  }
+  function paintBars() {
+    while (bars.firstChild) bars.removeChild(bars.firstChild);
+    var list = S.peaks, mx = 1, i;
+    for (i = 0; i < list.length; i++) if (list[i] > mx) mx = list[i];
+    for (i = 0; i < list.length && i < 14; i++) bars.appendChild(el('div', { class: 'bl-bar', style: { height: Math.max(2, Math.round(list[i] / mx * 34)) + 'px' } }));
+  }
+
+  /* ---------------------------------------------------------- drawing */
+
+  function size() {
+    var r = box.getBoundingClientRect(), h = Math.floor(Math.min(r.height, r.width * E.H / E.W));
+    h = Math.max(120, h || 0);
+    return { w: Math.round(h * E.W / E.H), h: h };
+  }
+  function draw() {
+    if (!S) return;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var Wp = Math.round(Z.w * dpr), Hp = Math.round(Z.h * dpr);
+    if (canvas.width !== Wp || canvas.height !== Hp) { canvas.width = Wp; canvas.height = Hp; }
+    canvas.style.width = Z.w + 'px'; canvas.style.height = Z.h + 'px';
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.save(); g.scale(Z.w / E.W, Z.w / E.W);
+    paintField(g, S, trail);
+    g.restore();
+  }
+
+  function dashed(g, y, label) {
+    g.save();
+    g.strokeStyle = '#FFFFFF'; g.lineWidth = 2; g.setLineDash([8, 6]);
+    g.beginPath(); g.moveTo(0, y); g.lineTo(E.W, y); g.stroke();
+    g.setLineDash([]);
+    if (label) text(g, label, E.W - 34, y - 11, 13, '#FFFFFF');
+    g.restore();
+  }
+  function paintField(g, s, path) {
+    var L = E.level(s.level), B = E.BALLS[s.ball], i, k;
+    var sky = g.createLinearGradient(0, 0, 0, E.FLOOR);
+    sky.addColorStop(0, '#5FA8F2'); sky.addColorStop(1, '#BFE0FB');
+    g.fillStyle = sky; g.fillRect(0, 0, E.W, E.H);
+    // a sun and two clouds, only for the look
+    g.fillStyle = 'rgba(255,244,190,.9)'; g.beginPath(); g.arc(46, 52, 22, 0, 6.2832); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.85)';
+    [[250, 70, 1], [330, 120, 0.7]].forEach(function (c) {
+      g.beginPath(); g.arc(c[0], c[1], 16 * c[2], 0, 6.2832); g.arc(c[0] + 18 * c[2], c[1] + 4, 13 * c[2], 0, 6.2832); g.arc(c[0] - 18 * c[2], c[1] + 5, 12 * c[2], 0, 6.2832); g.fill();
+    });
+    // the grass
+    g.fillStyle = '#4C9A3A'; g.fillRect(0, E.FLOOR, E.W, E.H - E.FLOOR);
+    g.fillStyle = '#6DBB4A'; g.fillRect(0, E.FLOOR, E.W, 6);
+    g.strokeStyle = '#3B7F2C'; g.lineWidth = 1.5;
+    for (i = 0; i < 26; i++) { g.beginPath(); g.moveTo(i * 16 + 4, E.H); g.lineTo(i * 16 + 8, E.FLOOR + 12); g.stroke(); }
+    // a ruler of metres on the left edge
+    g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '700 10px Vazirmatn, system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    for (i = 1; i <= 10; i++) { g.fillRect(0, E.FLOOR - i * E.UNIT, i % 5 === 0 ? 12 : 7, 1.5); }
+    // the height of every peak so far, as a thin line that fades (gravity down only)
+    if (s.g === 0 && s.peaks.length) {
+      for (i = 0; i < s.peaks.length; i++) {
+        g.globalAlpha = 0.2 + 0.5 * (i + 1) / s.peaks.length;
+        g.fillStyle = '#FFFFFF'; g.fillRect(0, E.FLOOR - s.peaks[i] - B.r * 2, E.W, 1.5);
+      }
+      g.globalAlpha = 1;
+    }
+    // the goal
+    if (L && L.goal.kind === 'peak') dashed(g, E.FLOOR - L.goal.line - B.r * 2, '↑');
+    else if (L && L.goal.kind === 'under') dashed(g, E.FLOOR - L.goal.line - B.r * 2, '↓');
+    else if (L) {
+      for (i = 0; i < L.goal.rings.length; i++) {
+        var q = L.goal.rings[i], got = s.rings[i];
+        g.globalAlpha = got ? 0.25 : 1;
+        g.strokeStyle = '#FFD84A'; g.lineWidth = 5; g.beginPath(); g.arc(q.x, q.y, E.RING_R, 0, 6.2832); g.stroke();
+        g.strokeStyle = '#B8860B'; g.lineWidth = 1.5; g.beginPath(); g.arc(q.x, q.y, E.RING_R + 2.5, 0, 6.2832); g.stroke();
+        g.globalAlpha = 1;
+      }
+    }
+    // the trail of where the ball has been
+    for (i = 0; i < path.length; i++) {
+      g.globalAlpha = 0.08 + 0.4 * i / path.length; g.fillStyle = '#FFFFFF';
+      g.beginPath(); g.arc(path[i].x, path[i].y, 2.2, 0, 6.2832); g.fill();
+    }
+    g.globalAlpha = 1;
+    for (i = 0; i < fx.length; i++) {
+      k = fx[i];
+      g.globalAlpha = Math.max(0, 1 - k.t / k.life); g.fillStyle = k.c;
+      g.fillRect(Math.round(k.x), Math.round(k.y), 3, 3);
+    }
+    g.globalAlpha = 1;
+    paintBall(g, s, B);
+    // which way gravity points, in the top corner
+    paintArrow(g, E.W - 24, 24, s.g);
+  }
+  function paintArrow(g, x, y, d) {
+    g.save(); g.translate(x, y);
+    g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(0, 0, 14, 0, 6.2832); g.fill();
+    g.rotate([Math.PI / 2, -Math.PI / 2, Math.PI, 0][d]);
+    g.strokeStyle = '#17458F'; g.fillStyle = '#17458F'; g.lineWidth = 2.5; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(-6, 0); g.lineTo(5, 0); g.stroke();
+    g.beginPath(); g.moveTo(8, 0); g.lineTo(2, -5); g.lineTo(2, 5); g.closePath(); g.fill();
+    g.restore();
+  }
+  function paintBall(g, s, B) {
+    var x = s.x, y = s.y, r = B.r, sx = 1, sy = 1;
+    // a shadow on the grass under the ball (when gravity points down)
+    if (s.g === 0) {
+      var hh = Math.max(0, E.FLOOR - y - r), sh = Math.max(3, r * (1 - Math.min(1, hh / 330) * 0.6));
+      g.fillStyle = 'rgba(0,40,0,.25)'; g.beginPath(); g.ellipse(x, E.FLOOR + 3, sh, 3, 0, 0, 6.2832); g.fill();
+    }
+    if (squash.t > 0) {
+      var q = squash.t / 0.14 * 0.18;
+      if (squash.id < 2) { sy = 1 - q; sx = 1 + q; } else { sx = 1 - q; sy = 1 + q; }
+    }
+    g.save(); g.translate(x, y + (squash.t > 0 && squash.id === 0 ? r * (1 - sy) : 0)); g.scale(sx, sy);
+    var gr;
+    if (s.ball === 'rubber') {
+      gr = g.createRadialGradient(-r * 0.35, -r * 0.35, 1, 0, 0, r + 1);
+      gr.addColorStop(0, '#FF9A7A'); gr.addColorStop(1, '#D8392B');
+      g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, 6.2832); g.fill();
+    } else if (s.ball === 'steel') {
+      gr = g.createRadialGradient(-r * 0.4, -r * 0.4, 1, 0, 0, r + 1);
+      gr.addColorStop(0, '#FFFFFF'); gr.addColorStop(0.5, '#AEB7C4'); gr.addColorStop(1, '#4F5968');
+      g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, 6.2832); g.fill();
+    } else {
+      g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(0, 0, r, 0, 6.2832); g.fill();
+      var cols = ['#F2C21B', '#E5483B', '#2E86DE'];
+      for (var i = 0; i < 3; i++) {
+        g.fillStyle = cols[i]; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, i * 2.0944 + 0.3, i * 2.0944 + 1.0472 + 0.3); g.closePath(); g.fill();
+      }
+      g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(0, 0, r * 0.2, 0, 6.2832); g.fill();
+    }
+    g.strokeStyle = 'rgba(20,30,60,.7)'; g.lineWidth = 1.4; g.beginPath(); g.arc(0, 0, r, 0, 6.2832); g.stroke();
+    g.restore();
+  }
+  function text(g, t, x, y, px, col) {
+    g.font = '800 ' + px + 'px Vazirmatn, system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 3; g.strokeStyle = 'rgba(10,40,100,.7)'; g.strokeText(t, x, y);
+    g.fillStyle = col; g.fillText(t, x, y);
+  }
+
+  /* ---------------------------------------------------------- input */
+
+  // Anywhere on the sky takes the ball there and holds it; letting go throws it with the speed the finger had just before.
+  function at(ev) {
+    var r = canvas.getBoundingClientRect(), k = E.W / r.width;
+    return { x: (ev.clientX - r.left) * k, y: (ev.clientY - r.top) * k, t: ev.timeStamp || C.now() };
+  }
+  canvas.addEventListener('pointerdown', function (ev) {
+    if (!S || ended || S.won || drag) return;
+    var p = at(ev);
+    drag = { id: ev.pointerId, pts: [p] };
+    E.grab(S, p.x, p.y); trail = [];
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+    ev.preventDefault();
+  });
+  canvas.addEventListener('pointermove', function (ev) {
+    if (!drag || ev.pointerId !== drag.id) return;
+    var p = at(ev);
+    drag.pts.push(p); if (drag.pts.length > 8) drag.pts.shift();
+    E.grab(S, p.x, p.y);
+    ev.preventDefault();
+  });
+  function letGo(ev) {
+    if (!drag || ev.pointerId !== drag.id) return;
+    var p = at(ev), pts = drag.pts, vx = 0, vy = 0;
+    drag = null;
+    // only the last 90 ms count, so a ball held still and then let go is simply dropped
+    var from = null;
+    for (var i = pts.length - 1; i >= 0; i--) { if (p.t - pts[i].t <= 90) from = pts[i]; else break; }
+    if (from && p.t - from.t > 8) { vx = (p.x - from.x) / (p.t - from.t) * 1000; vy = (p.y - from.y) / (p.t - from.t) * 1000; }
+    evs(E.release(S, vx, vy, dir()));
+    noteTried(); kick();
+    ev.preventDefault();
+  }
+  canvas.addEventListener('pointerup', letGo);
+  canvas.addEventListener('pointercancel', function (ev) { if (drag && ev.pointerId === drag.id) letGo(ev); });
+
+  function bindPad(btn, d) {
+    btn.addEventListener('pointerdown', function (ev) {
+      padDir = d;
+      try { btn.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+      ev.preventDefault();
+    });
+    function end() { if (padDir === d) padDir = -1; }
+    btn.addEventListener('pointerup', end);
+    btn.addEventListener('pointercancel', end);
+    btn.addEventListener('lostpointercapture', end);
+  }
+  bindPad(kDn, 0); bindPad(kUp, 1); bindPad(kLf, 2); bindPad(kRt, 3);
+  topBtn.addEventListener('click', dropTop);
+
+  function typing(e) {
+    var tg = e.target, tag = tg && tg.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable);
+  }
+  var ARROWS = { ArrowDown: 0, ArrowUp: 1, ArrowLeft: 2, ArrowRight: 3 };
+  // the sky is never mirrored, so the arrows are not reversed in a right-to-left language
+  window.addEventListener('keydown', function (e) {
+    if (!S || typing(e) || document.querySelector('.ch-scrim')) return;
+    if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (Object.prototype.hasOwnProperty.call(ARROWS, e.key)) {
+      var d = ARROWS[e.key];
+      if (keyDirs.indexOf(d) < 0) keyDirs.push(d);
+    } else if (e.key === ' ' || e.key === 'Enter') dropTop();
+    else if (e.key === '1') pickBall('rubber');
+    else if (e.key === '2') pickBall('steel');
+    else if (e.key === '3') pickBall('beach');
+    else if (C.keyIs(e, 'l')) showLevels();
+    else return;
+    e.preventDefault();
+  });
+  window.addEventListener('keyup', function (e) {
+    if (Object.prototype.hasOwnProperty.call(ARROWS, e.key)) {
+      var i = keyDirs.indexOf(ARROWS[e.key]);
+      if (i >= 0) keyDirs.splice(i, 1);
+    }
+  });
+  window.addEventListener('blur', function () { keyDirs = []; padDir = -1; });
+
+  /* ---------------------------------------------------------- levels */
+
+  function starRow(st) {
+    var row = el('span', { class: 'bl-lv__stars' });
+    for (var k = 1; k <= 3; k++) {
+      var ic = C.icon('star', 11);
+      if (k <= st) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+      row.appendChild(ic);
+    }
+    return row;
+  }
+  function showLevels() {
+    if (!S) return;
+    var m = null, list = el('div', { class: 'bl-levels' }), on = null;
+    function go(L) {
+      if (m) m.close();
+      if (L === S.level && S.releases === 0) return;
+      if (S.level > 0 && S.releases > 1 && !ended && !S.won) C.ui.confirm({ title: C.t('blChoose'), body: C.t('resetWarn'), onOk: function () { startLevel(L); } });
+      else startLevel(L);
+    }
+    for (var L = 0; L <= E.LEVELS; L++) (function (L) {
+      var st = stars[String(L)] || 0, kids = [el('b', { text: L ? C.num(L) : C.t('blFree') })];
+      if (st) kids.push(starRow(st));
+      var b = el('button', {
+        class: 'bl-lv' + (L === S.level ? ' bl-lv--on' : '') + (st ? ' bl-lv--done' : ''),
+        type: 'button', 'aria-label': L ? C.t('blLevelN', { n: C.num(L) }) : C.t('blFree')
+      }, kids);
+      if (!L) b.style.gridColumn = '1 / -1';
+      if (L === S.level) on = b;
+      b.addEventListener('click', function () { go(L); });
+      list.appendChild(b);
+    })(L);
+    m = C.ui.modal({ title: C.t('blChoose'), body: [list], actions: [{ label: C.t('cancel') }] });
+    if (on && on.scrollIntoView) setTimeout(function () { on.scrollIntoView({ block: 'center' }); }, 60);
+  }
+  lvBtn.addEventListener('click', showLevels);
+
+  /* ---------------------------------------------------------- lifecycle */
+
+  C.onPause(function () { if (S && !ended) ctx.save(); });
+  C.onResume(function () { last = 0; acc = 0; kick(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S && !ended) { last = 0; kick(); } });
+
+  /* ---------------------------------------------------------- help */
+
+  function kbRow(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('blT1') }),
+        el('p', { class: 'ch-dim', text: C.t('blT2') }),
+        el('p', { class: 'ch-dim', text: C.t('blT3') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kbRow('← ↑ → ↓', C.t('blKPull')),
+          kbRow('Space', C.t('blKTop')),
+          kbRow('1 2 3', C.t('blBall')),
+          kbRow('L', C.t('blChoose'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+  function art(inner) {
+    return '<svg viewBox="0 0 200 110" width="100%" direction="ltr" aria-hidden="true"><rect width="200" height="110" rx="10" fill="#8CC4F5"/><path d="M0 92H200V110H0Z" fill="#4C9A3A"/>' + inner + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('blT1T'), text: C.t('blT1'),
+      art: art('<circle cx="40" cy="18" r="9" fill="#D8392B"/><path d="M40 28V80" stroke="#fff" stroke-width="2" stroke-dasharray="3 4"/><circle cx="40" cy="80" r="9" fill="#D8392B"/><rect x="100" y="30" width="10" height="62" fill="#fff"/><rect x="118" y="56" width="10" height="36" fill="#fff"/><rect x="136" y="72" width="10" height="20" fill="#fff"/><rect x="154" y="82" width="10" height="10" fill="#fff"/>') },
+    { title: C.t('blT2T'), text: C.t('blT2'),
+      art: art('<circle cx="100" cy="16" r="9" fill="#D8392B"/><path d="M100 30V86" stroke="#fff" stroke-width="2.5" stroke-dasharray="3 4"/><path d="M86 84L100 74L114 84" fill="none" stroke="#17458F" stroke-width="3"/><path d="M100 90V76" stroke="#17458F" stroke-width="3"/>') },
+    { title: C.t('blT3T'), text: C.t('blT3'),
+      art: art('<circle cx="46" cy="78" r="12" fill="#D8392B"/><circle cx="100" cy="82" r="8" fill="#AEB7C4" stroke="#4F5968" stroke-width="2"/><circle cx="154" cy="72" r="18" fill="#fff" stroke="#2E86DE" stroke-width="3"/><path d="M154 54A18 18 0 0 1 171 66L154 72Z" fill="#E5483B"/>') }
+  ];
+
+  /* ---------------------------------------------------------- start */
+
+  function restore(sv) {
+    var s = sv && sv.s ? E.restore(sv.s) : null;
+    if (!s) return false;
+    S = s; ended = false; acc = 0; last = 0; fx = []; trail = []; cache = {};
+    startedAt = C.now() - (typeof sv.elapsed === 'number' && sv.elapsed > 0 ? sv.elapsed : 0);
+    hud();
+    return true;
+  }
+  function firstOpen() {
+    for (var n = 1; n <= E.LEVELS; n++) if (!stars[String(n)]) return n;
+    return 1;
+  }
+  var saved = ctx.loadSave();
+  if (!restore(saved)) startLevel(Object.keys(stars).length ? firstOpen() : 0); else kick();
+  ctx.tutorialIfNew(TUT);
+
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  else window.addEventListener('resize', draw);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  draw();
+})();
+</script>
+</body>
+</html>
