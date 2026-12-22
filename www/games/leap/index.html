@@ -1,0 +1,1086 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/leap/">
+<meta name="theme-color" content="#FBF6EF">
+<title>خیز — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The big hold button is the player's one control, so it keeps its own colours in each theme and
+     stays readable on the page's cream and on its dark. */
+  :root { --lp-hold: #DCEBD3; --lp-hold-line: #5E8A4C; --lp-hold-ink: #0B2A0B; --lp-bar: #D5E2CC; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --lp-hold: #25372A; --lp-hold-line: #6FA05A; --lp-hold-ink: #CDEBB8; --lp-bar: #2F4332; }
+  }
+  :root[data-theme="dark"] { --lp-hold: #25372A; --lp-hold-line: #6FA05A; --lp-hold-ink: #CDEBB8; --lp-bar: #2F4332; }
+  .lp-wrap > .ch-fit { --fit-ar: calc(480 / 300); }
+  .ch-fit > .lp-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  .lp-canvas { display: block; touch-action: none; border-radius: var(--r-lg); box-shadow: var(--sh-2); direction: ltr; }
+  .lp-hud { display: flex; justify-content: center; align-items: stretch; gap: var(--s-2); width: 100%; max-width: 440px; }
+  .lp-pill { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 8px; border-radius: var(--r-md); background: var(--c-surface-2); min-width: 0; }
+  .lp-pill__label { font-size: var(--fs-xs); color: var(--c-text-dim); white-space: nowrap; }
+  .lp-pill__value { font-size: var(--fs-md); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.4; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+  .lp-bar { width: 100%; max-width: 440px; height: 10px; margin: 7px 0 6px; border-radius: 5px; background: var(--lp-bar); overflow: hidden; direction: ltr; }
+  .lp-bar__fill { height: 100%; width: 0; border-radius: 5px; background: var(--game); }
+  .lp-bar--full .lp-bar__fill { background: #D98A12; }
+  .lp-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  .lp-hold {
+    width: 100%; max-width: 440px; min-height: 96px; border-radius: var(--r-lg); border: 2px solid var(--lp-hold-line); background: var(--lp-hold); color: var(--lp-hold-ink);
+    display: flex; align-items: center; justify-content: center; gap: var(--s-2); cursor: pointer; touch-action: none; font: inherit; font-weight: 800;
+    user-select: none; -webkit-user-select: none;
+  }
+  .lp-hold .ch-icon { pointer-events: none; }
+  .lp-hold--on { background: var(--game); border-color: var(--game); color: #fff; }
+  .lp-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); }
+  .lp-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
+    border: 2px solid transparent; border-radius: var(--r-md); background: var(--c-surface-2); color: var(--c-text); cursor: pointer; font: inherit;
+    touch-action: manipulation; }
+  .lp-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .lp-lv--on { border-color: var(--game); }
+  .lp-lv--done { background: var(--game-soft); }
+  .lp-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function LeapEngineFactory() {
+  'use strict';
+
+  // The world is 480 × 300 units on screen and scrolls sideways, y down. The figure jumps only to the
+  // right, from stone to stone; the longer the button is held, the farther the jump (and the longer it
+  // stays in the air). Fixed steps of 1/60 s, so a frame rate never changes the game, and there is no
+  // chance in it: a level is built from its number alone, and the builder proves every jump can be made
+  // by running the real jump on it before it keeps a stone.
+
+  var W = 480, H = 300, DT = 1 / 60, LEVELS = 15;
+  var GRAV = 1400, CHARGE_T = 0.9;           // gravity; seconds of holding for a full charge
+  var D0 = 40, D1 = 230, TA = 0.38, TB = 0.50; // a jump of power p goes D0..D1 far and stays up TA..TA+TB seconds
+  var R = 7, TOL = 3, TH = 26;               // figure half-width, landing slack at a stone's edge, a stone's thickness
+  var CRUMBLE = 2.2, IDLE = 99, FALL_Y = 292; // a sandy stone's life after the first landing, its idle mark, where the water ends
+  var RUN_NEEDED = 5;                        // powers in a row (of 51) that must land, so a jump is never a pixel-perfect one
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function isInt(x, a, b) { return typeof x === 'number' && Math.floor(x) === x && x >= a && x <= b; }
+  function isNum(x, a, b) { return typeof x === 'number' && x === x && x >= a && x <= b; }
+
+  function rng(seed) {
+    var a = seed | 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // a stone is { x0, w, y (its top), k: 0 plain | 1 wooden, slides | 2 sandy, crumbles, amp, per, ph }
+  function platX(P, t) { return P.k === 1 ? P.x0 + P.amp * Math.sin(6.2831853 * t / P.per + P.ph) : P.x0; }
+
+  function newState(L, n) {
+    var cr = [], i;
+    for (i = 0; i < L.p.length; i++) cr.push(IDLE);
+    var P = L.p[0];
+    return { v: 1, level: n, tick: 0, time: 0, x: P.x0 + P.w / 2, y: P.y, vx: 0, vy: 0, air: false, on: 0, off: P.w / 2, from: 0,
+      charge: 0, charging: false, lock: true, falls: 0, jumps: 0, perfect: 0, run: 0, bestRun: 0, best: 0, won: false, cr: cr };
+  }
+  function clone(S) {
+    var o = {}, k;
+    for (k in S) o[k] = S[k];
+    o.cr = S.cr.slice();
+    return o;
+  }
+
+  function launch(S, p) {
+    var T = TA + TB * p, d = D0 + (D1 - D0) * p;
+    S.vx = d / T; S.vy = -GRAV * T / 2;
+    S.air = true; S.from = S.on; S.jumps++; S.charge = 0; S.charging = false;
+  }
+
+  function land(S, L, j, ev) {
+    var P = L.p[j], xl = platX(P, S.time), first = j !== S.from, mid = Math.abs(clamp(S.x - xl, 0, P.w) - P.w / 2) <= Math.max(5, P.w * 0.14);
+    S.on = j; S.off = clamp(S.x - xl, 0, P.w); S.x = xl + S.off; S.y = P.y;
+    S.vx = 0; S.vy = 0; S.air = false; S.charge = 0; S.charging = false; S.lock = true;
+    if (P.k === 2 && S.cr[j] === IDLE) S.cr[j] = CRUMBLE;
+    var perfect = false;
+    if (first) {
+      if (mid) { perfect = true; S.perfect++; S.run++; if (S.run > S.bestRun) S.bestRun = S.run; } else S.run = 0;
+      if (j > S.best) S.best = j;
+    }
+    ev.push({ e: 'land', i: j, perfect: perfect });
+    if (j === L.p.length - 1) { S.won = true; ev.push({ e: 'win' }); }
+  }
+
+  function respawn(S, L, ev) {
+    var i, P = L.p[S.on];
+    S.falls++; S.run = 0;
+    for (i = 0; i < S.cr.length; i++) S.cr[i] = IDLE;
+    S.air = false; S.vx = 0; S.vy = 0; S.charge = 0; S.charging = false; S.lock = true;
+    S.off = P.w / 2; S.x = platX(P, S.time) + S.off; S.y = P.y;
+    ev.push({ e: 'fall' });
+  }
+
+  // One fixed step. hold: is the button down. Returns what happened, for sound and sparks.
+  function stepL(S, L, hold) {
+    var ev = [], i, P, px, py, j, xl;
+    if (S.won) return ev;
+    S.tick++; S.time = S.tick * DT;
+    for (i = 0; i < S.cr.length; i++) {
+      if (S.cr[i] >= 0 && S.cr[i] < IDLE) { S.cr[i] -= DT; if (S.cr[i] <= 0) { S.cr[i] = -1; ev.push({ e: 'crumble', i: i }); } }
+    }
+    if (!S.air) {
+      if (S.cr[S.on] === -1) { S.air = true; S.vx = 0; S.vy = 0; S.from = S.on; S.charge = 0; S.charging = false; }
+      else {
+        P = L.p[S.on];
+        S.x = platX(P, S.time) + S.off; S.y = P.y;
+        if (!hold) S.lock = false;
+        if (hold && !S.lock) { S.charging = true; S.charge = Math.min(1, S.charge + DT / CHARGE_T); }
+        else if (S.charging) { launch(S, S.charge); ev.push({ e: 'jump' }); }
+        return ev;
+      }
+    }
+    px = S.x; py = S.y;
+    S.vy += GRAV * DT; S.x += S.vx * DT; S.y += S.vy * DT;
+    if (S.vy > 0) {
+      for (j = 0; j < L.p.length; j++) {
+        P = L.p[j];
+        if (S.cr[j] === -1 || !(py <= P.y && S.y >= P.y)) continue;
+        xl = platX(P, S.time);
+        if (S.x >= xl - TOL && S.x <= xl + P.w + TOL) { land(S, L, j, ev); return ev; }
+      }
+    }
+    // below a stone's top the stone is a wall: the figure bounces off its left face
+    for (j = 0; j < L.p.length; j++) {
+      P = L.p[j];
+      if (S.cr[j] === -1 || !(S.y > P.y + 0.5 && S.y - 2 * R < P.y + TH)) continue;
+      xl = platX(P, S.time);
+      if (S.x + R > xl && S.x - R < xl + P.w && S.x < xl + P.w / 2) { S.x = xl - R; if (S.vx > 0) S.vx = 0; ev.push({ e: 'bump' }); }
+    }
+    if (S.y > FALL_Y) respawn(S, L, ev);
+    return ev;
+  }
+
+  // ---------------------------------------------------------------- the levels
+  var CACHE = {};
+
+  // Can the stone after i be reached from stone i? From three places on it (both ends and the middle),
+  // at any of a dozen moments when something slides, some run of powers must land on the next stone.
+  function feasible(L, i) {
+    var A = L.p[i], B = L.p[i + 1], moving = A.k === 1 || B.k === 1, times = moving ? 12 : 1;
+    var offs = [2, Math.round(A.w / 2), A.w - 2], oi, ti, pi, S, steps, run, ok;
+    for (oi = 0; oi < offs.length; oi++) {
+      ok = false;
+      for (ti = 0; ti < times && !ok; ti++) {
+        run = 0;
+        for (pi = 0; pi <= 50; pi++) {
+          S = { level: 0, tick: Math.round(ti * 0.37 / DT), time: 0, x: 0, y: A.y, vx: 0, vy: 0, air: false, on: i, off: offs[oi], from: i,
+            charge: 0, charging: false, lock: false, falls: 0, jumps: 0, perfect: 0, run: 0, bestRun: 0, best: 0, won: false, cr: [] };
+          for (steps = 0; steps < L.p.length; steps++) S.cr.push(IDLE);
+          S.time = S.tick * DT;
+          S.x = platX(A, S.time) + S.off;
+          launch(S, pi / 50);
+          for (steps = 0; steps < 160 && S.air; steps++) stepL(S, L, false);
+          if (!S.air && S.on === i + 1 && S.falls === 0) { run++; if (run >= RUN_NEEDED) { ok = true; break; } } else run = 0;
+        }
+      }
+      if (!ok) return false;
+    }
+    return true;
+  }
+
+  function buildLevel(n) {
+    var r = rng(n * 7919 + 13), total = 6 + ((n + 1) >> 1), P = [], i, att, cand, prev, kind, w, amp, per, ph, gap0, y, gap, left, right;
+    var wBase = clamp(104 - n * 4.4, 40, 104), gapLo = 24 + n * 2, gapHi = Math.min(150, 56 + n * 7), hv = n >= 3 ? Math.min(8 + 3 * n, 46) : 0;
+    P.push({ x0: 24, w: 110, y: 200, k: 0, amp: 0, per: 1, ph: 0 });
+    for (i = 1; i < total; i++) {
+      prev = P[i - 1];
+      var goal = i === total - 1, wantKind = 0, placed = false;
+      if (!goal) {
+        var kr = r();
+        if (n >= 9 && kr < 0.3) wantKind = 2;
+        else if (n >= 6 && kr < 0.6 && prev.k !== 2) wantKind = 1;
+      }
+      w = goal ? 120 : clamp(Math.round(wBase + (r() - 0.5) * 14), 38, 110);
+      amp = 14 + Math.floor(r() * 17); per = 2.6 + r(); ph = r() * 6.2831853;
+      gap0 = gapLo + r() * (gapHi - gapLo);
+      y = clamp(prev.y + (hv ? Math.round((r() * 2 - 1) * hv) : 0), 165, 240);
+      for (kind = wantKind; !placed; kind = 0) {
+        var ww = kind === 1 ? Math.max(w, 52) : w;
+        for (att = 0; att < 40 && !placed; att++) {
+          gap = Math.max(8, gap0 - att * 6);
+          cand = { x0: 0, w: ww, y: att >= 20 ? prev.y : y, k: kind, amp: kind === 1 ? amp : 0, per: per, ph: ph };
+          right = prev.x0 + prev.w + (prev.k === 1 ? prev.amp : 0);
+          cand.x0 = Math.round(right + gap + cand.amp);
+          P.push(cand);
+          if (feasible({ p: P }, i - 1)) placed = true; else P.pop();
+        }
+        if (kind === 0 && !placed) {   // never reached in practice (every level is audited); a plain flat stone close by
+          cand = { x0: Math.round(prev.x0 + prev.w + (prev.k === 1 ? prev.amp : 0) + 30), w: ww, y: prev.y, k: 0, amp: 0, per: 1, ph: 0 };
+          P.push(cand); placed = true;
+        }
+        if (kind === 0) break;
+      }
+    }
+    var last = P[P.length - 1];
+    return { n: n, p: P, w: last.x0 + last.w, total: P.length };
+  }
+  function level(n) { return CACHE[n] || (CACHE[n] = buildLevel(n)); }
+
+  function newLevel(n) { return newState(level(n), n); }
+  function step(S, hold) { return stepL(S, level(S.level), hold); }
+
+  // Where would a jump land if the button were let go now? Plays the real jump on a copy.
+  function aim(S) {
+    var L = level(S.level), c = clone(S), pts = [], k, f0 = S.falls;
+    if (S.air || S.won) return { pts: pts, to: -1 };
+    launch(c, S.charge); c.charging = false;
+    pts.push([c.x, c.y]);
+    for (k = 0; k < 240 && c.air && c.falls === f0; k++) {
+      stepL(c, L, false);
+      if (k % 3 === 2 || !c.air) pts.push([c.x, c.y]);
+    }
+    return { pts: pts, to: !c.air && c.falls === f0 ? c.on : -1 };
+  }
+  function jumpDist(p) { return D0 + (D1 - D0) * p; }
+
+  function stars(S) { return S.falls === 0 ? 3 : S.falls <= 2 ? 2 : 1; }
+  function score(S) { return Math.max(0, S.best * 10 + S.perfect * 5 + (S.won ? 50 : 0) - S.falls * 3); }
+
+  // A saved level is saved standing: a figure in the air is put back on the stone it left.
+  function snapshot(S) {
+    var c = clone(S), L = level(S.level), P = L.p[c.on];
+    if (c.air) { c.air = false; c.off = P.w / 2; c.from = c.on; }
+    c.charge = 0; c.charging = false; c.vx = 0; c.vy = 0;
+    c.x = platX(P, c.time) + c.off; c.y = P.y;
+    return c;
+  }
+  // A save comes from storage, so nothing in it is trusted: every field is checked against this
+  // level before it is used, and a bad one gives null (a fresh level) rather than a half-state.
+  function restore(o) {
+    if (!o || typeof o !== 'object' || o.v !== 1 || !isInt(o.level, 1, LEVELS)) return null;
+    var L = level(o.level), i, P;
+    if (!Array.isArray(o.cr) || o.cr.length !== L.p.length) return null;
+    for (i = 0; i < o.cr.length; i++) if (!(o.cr[i] === -1 || o.cr[i] === IDLE || isNum(o.cr[i], 0, CRUMBLE))) return null;
+    if (!isInt(o.tick, 0, 600000) || !isInt(o.on, 0, L.p.length - 2) || !isInt(o.best, o.on, L.p.length - 2)) return null;
+    P = L.p[o.on];
+    if (!isNum(o.off, 0, P.w) || !isInt(o.falls, 0, 100000) || !isInt(o.jumps, 0, 100000) || !isInt(o.perfect, 0, 100000)) return null;
+    if (!isInt(o.run, 0, 100000) || !isInt(o.bestRun, 0, 100000) || o.run > o.bestRun) return null;
+    if (o.air !== false || o.won !== false || o.cr[o.on] === -1) return null;
+    var S = newState(L, o.level);
+    S.tick = o.tick; S.time = o.tick * DT; S.on = o.on; S.from = o.on; S.off = o.off; S.cr = o.cr.slice();
+    S.falls = o.falls; S.jumps = o.jumps; S.perfect = o.perfect; S.run = o.run; S.bestRun = o.bestRun; S.best = o.best;
+    S.x = platX(P, S.time) + S.off; S.y = P.y;
+    return S;
+  }
+
+  // Progress: levels are open in order. `done` is how many are cleared, so the next one is done + 1.
+  function cleanProgress(p) {
+    var d = p && typeof p === 'object' && isInt(p.done, 0, LEVELS) ? p.done : 0;
+    return { done: d };
+  }
+  function openLevels(p) { var out = [], n = Math.min(LEVELS, cleanProgress(p).done + 1); for (var i = 1; i <= n; i++) out.push(i); return out; }
+  function recordWin(p, n) { var q = cleanProgress(p); if (n > q.done) q.done = n; return q; }
+  function nextLevel(n) { return n >= LEVELS ? LEVELS : n + 1; }
+
+  return { W: W, H: H, DT: DT, LEVELS: LEVELS, R: R, TH: TH, GRAV: GRAV, CHARGE_T: CHARGE_T, CRUMBLE: CRUMBLE, FALL_Y: FALL_Y, TOL: TOL,
+    level: level, newLevel: newLevel, step: step, clone: clone, aim: aim, jumpDist: jumpDist, platX: platX, stars: stars, score: score,
+    snapshot: snapshot, restore: restore, cleanProgress: cleanProgress, openLevels: openLevels, recordWin: recordWin, nextLevel: nextLevel };
+}
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = LeapEngineFactory();
+
+  C.boot({});
+
+  var ACCENT = '#121800';
+  var ctx = C.game({
+    id: 'leap',
+    name: { fa: 'خیز', en: 'Leap', zh: '蓄力跃', de: 'Absprung', es: 'Brinco', pl: 'Skok', fr: 'Bond', ar: 'وثبة', hi: 'छलाँग', ru: 'Прыжок', pt: 'Impulso', it: 'Slancio', el: 'Πήδημα', ca: 'Brinc' },
+    accent: ACCENT,
+    mood: 'menu',
+    strings: {
+      fa: {
+        lpField: 'عبور از رودخانه روی سنگ‌ها',
+        lpLevelN: 'مرحله‌ی {n}',
+        lpLevel: 'مرحله',
+        lpStones: 'سنگ‌ها',
+        lpFalls: 'افتادن',
+        lpChoose: 'انتخاب مرحله',
+        lpHow: 'نگه دار تا نیرو بگیری، رها کن تا بپری.',
+        lpHeld: 'برای ادامه ضربه بزن',
+        lpHold: 'نگه دار و بپر',
+        lpWon: 'مرحله تمام شد',
+        lpAllDone: 'همه‌ی مرحله‌ها تمام شد!',
+        lpRetry: 'دوباره',
+        lpNext: 'مرحله‌ی بعد',
+        lpPerfect: 'فرود وسط',
+        lpT1T: 'نگه دار، رها کن',
+        lpT1: 'انگشتت را روی صفحه نگه دار؛ هرچه بیشتر نگه داری پرش دورتر می‌شود. رها کن تا بپری. خط نقطه‌چین جای فرود را نشان می‌دهد.',
+        lpT2T: 'وسط سنگ فرود بیا',
+        lpT2: 'روی سنگ بعدی فرود بیا تا جلو بروی. فرود نزدیک وسط سنگ «فرود وسط» حساب می‌شود. اگر خطا کنی توی آب می‌افتی و از آخرین سنگ دوباره شروع می‌کنی.',
+        lpT3T: 'سنگ‌های لغزان و فروریزنده',
+        lpT3: 'سنگ‌های چوبی می‌لغزند، پس لحظه‌ی درست را صبر کن. سنگ‌های شنی کمی بعد از فرود فرو می‌ریزند، نمان. به پرچم برس تا مرحله تمام شود. هرچه کمتر بیفتی، ستاره‌ی بیشتر.',
+        lpKJump: 'نگه دار و بپر',
+        lpKPause: 'مکث'
+      },
+      en: {
+        lpField: 'A river crossing on stepping stones',
+        lpLevelN: 'Level {n}',
+        lpLevel: 'Level',
+        lpStones: 'Stones',
+        lpFalls: 'Falls',
+        lpChoose: 'Choose a level',
+        lpHow: 'Hold to charge. Let go to jump.',
+        lpHeld: 'Tap to go on',
+        lpHold: 'Hold to jump',
+        lpWon: 'Level clear',
+        lpAllDone: 'Every level cleared!',
+        lpRetry: 'Play again',
+        lpNext: 'Next level',
+        lpPerfect: 'Centred',
+        lpT1T: 'Hold, then let go',
+        lpT1: 'Press and hold the screen: the longer you hold, the farther the jump. Let go to leap. The dotted line shows where you will land.',
+        lpT2T: 'Land in the middle',
+        lpT2: 'Land on the next stone to go on. Landing near its middle counts as a centred landing. Missing it drops you into the water, and you start again from the last stone.',
+        lpT3T: 'Moving and crumbling stones',
+        lpT3: 'Wooden stones slide to and fro, so wait for the right moment. Sandy stones crumble soon after you land, so do not stay. Reach the flag to finish. Fewer falls, more stars.',
+        lpKJump: 'Hold to jump',
+        lpKPause: 'Pause'
+      },
+      zh: {
+        lpField: '踩着石头过河',
+        lpLevelN: '第 {n} 关',
+        lpLevel: '关卡',
+        lpStones: '石头',
+        lpFalls: '落水',
+        lpChoose: '选择关卡',
+        lpHow: '按住蓄力，松开起跳。',
+        lpHeld: '点按继续',
+        lpHold: '按住起跳',
+        lpWon: '过关',
+        lpAllDone: '全部关卡已通关！',
+        lpRetry: '再玩一次',
+        lpNext: '下一关',
+        lpPerfect: '正中落点',
+        lpT1T: '按住，再松开',
+        lpT1: '按住屏幕：按得越久，跳得越远。松开就起跳。虚线显示落点。',
+        lpT2T: '落在石头中间',
+        lpT2: '落在下一块石头上才能继续。落在靠近中间的位置算“正中落点”。没跳到就会掉进水里，从上一块石头重新开始。',
+        lpT3T: '滑动和碎裂的石头',
+        lpT3: '木板石会来回滑动，等合适的时机再跳。沙石落脚后很快碎裂，别久留。到达旗子就过关。落水越少，星星越多。',
+        lpKJump: '按住起跳',
+        lpKPause: '暂停'
+      },
+      de: {
+        lpField: 'Über Trittsteine den Fluss queren',
+        lpLevelN: 'Level {n}',
+        lpLevel: 'Level',
+        lpStones: 'Steine',
+        lpFalls: 'Stürze',
+        lpChoose: 'Level wählen',
+        lpHow: 'Halten zum Aufladen, loslassen zum Springen.',
+        lpHeld: 'Tippen zum Weitermachen',
+        lpHold: 'Halten zum Springen',
+        lpWon: 'Level geschafft',
+        lpAllDone: 'Alle Level geschafft!',
+        lpRetry: 'Nochmal',
+        lpNext: 'Nächstes Level',
+        lpPerfect: 'Mitte getroffen',
+        lpT1T: 'Halten, dann loslassen',
+        lpT1: 'Halte den Bildschirm gedrückt: Je länger, desto weiter der Sprung. Lass los, um zu springen. Die Punktlinie zeigt die Landung.',
+        lpT2T: 'In der Mitte landen',
+        lpT2: 'Lande auf dem nächsten Stein, um weiterzukommen. Eine Landung nahe der Mitte zählt als Mittetreffer. Wer danebenspringt, fällt ins Wasser und beginnt wieder am letzten Stein.',
+        lpT3T: 'Gleitende und bröckelnde Steine',
+        lpT3: 'Hölzerne Steine gleiten hin und her, warte den richtigen Moment ab. Sandsteine bröckeln kurz nach der Landung, bleib nicht stehen. Erreiche die Fahne, um das Level zu beenden. Weniger Stürze, mehr Sterne.',
+        lpKJump: 'Halten zum Springen',
+        lpKPause: 'Pause'
+      },
+      es: {
+        lpField: 'Cruzar el río por piedras',
+        lpLevelN: 'Nivel {n}',
+        lpLevel: 'Nivel',
+        lpStones: 'Piedras',
+        lpFalls: 'Caídas',
+        lpChoose: 'Elige un nivel',
+        lpHow: 'Mantén para cargar, suelta para saltar.',
+        lpHeld: 'Toca para seguir',
+        lpHold: 'Mantén para saltar',
+        lpWon: 'Nivel superado',
+        lpAllDone: '¡Todos los niveles superados!',
+        lpRetry: 'Otra vez',
+        lpNext: 'Siguiente nivel',
+        lpPerfect: 'Centrado',
+        lpT1T: 'Mantén y suelta',
+        lpT1: 'Mantén pulsada la pantalla: cuanto más tiempo, más lejos saltas. Suelta para saltar. La línea de puntos muestra dónde aterrizarás.',
+        lpT2T: 'Aterriza en el centro',
+        lpT2: 'Aterriza en la siguiente piedra para avanzar. Caer cerca del centro cuenta como aterrizaje centrado. Si fallas, caes al agua y vuelves a empezar desde la última piedra.',
+        lpT3T: 'Piedras que se mueven y se desmoronan',
+        lpT3: 'Las piedras de madera se deslizan de un lado a otro, espera el momento justo. Las de arena se desmoronan poco después de pisarlas, no te quedes. Llega a la bandera para terminar. Menos caídas, más estrellas.',
+        lpKJump: 'Mantén para saltar',
+        lpKPause: 'Pausa'
+      },
+      pl: {
+        lpField: 'Przeprawa przez rzekę po kamieniach',
+        lpLevelN: 'Poziom {n}',
+        lpLevel: 'Poziom',
+        lpStones: 'Kamienie',
+        lpFalls: 'Upadki',
+        lpChoose: 'Wybierz poziom',
+        lpHow: 'Przytrzymaj, by naładować, puść, by skoczyć.',
+        lpHeld: 'Dotknij, by kontynuować',
+        lpHold: 'Przytrzymaj, by skoczyć',
+        lpWon: 'Poziom ukończony',
+        lpAllDone: 'Wszystkie poziomy ukończone!',
+        lpRetry: 'Jeszcze raz',
+        lpNext: 'Następny poziom',
+        lpPerfect: 'Idealnie w środek',
+        lpT1T: 'Przytrzymaj i puść',
+        lpT1: 'Przytrzymaj ekran: im dłużej, tym dalszy skok. Puść, by skoczyć. Kropkowana linia pokazuje miejsce lądowania.',
+        lpT2T: 'Ląduj na środku',
+        lpT2: 'Wyląduj na następnym kamieniu, by iść dalej. Lądowanie blisko środka liczy się jako trafienie w środek. Jeśli chybisz, wpadniesz do wody i zaczniesz od ostatniego kamienia.',
+        lpT3T: 'Ruchome i kruszące się kamienie',
+        lpT3: 'Drewniane kamienie przesuwają się na boki, więc poczekaj na dobry moment. Piaskowe kruszą się wkrótce po lądowaniu, nie zostawaj. Dotrzyj do flagi, by ukończyć poziom. Mniej upadków, więcej gwiazdek.',
+        lpKJump: 'Przytrzymaj, by skoczyć',
+        lpKPause: 'Pauza'
+      },
+      fr: {
+        lpField: 'Traverser la rivière sur des pierres',
+        lpLevelN: 'Niveau {n}',
+        lpLevel: 'Niveau',
+        lpStones: 'Pierres',
+        lpFalls: 'Chutes',
+        lpChoose: 'Choisir un niveau',
+        lpHow: 'Maintiens pour charger, relâche pour sauter.',
+        lpHeld: 'Touche pour continuer',
+        lpHold: 'Maintiens pour sauter',
+        lpWon: 'Niveau réussi',
+        lpAllDone: 'Tous les niveaux réussis !',
+        lpRetry: 'Rejouer',
+        lpNext: 'Niveau suivant',
+        lpPerfect: 'En plein centre',
+        lpT1T: 'Maintiens, puis relâche',
+        lpT1: 'Maintiens l’écran : plus tu tiens, plus le saut est long. Relâche pour sauter. La ligne pointillée montre où tu atterriras.',
+        lpT2T: 'Atterris au milieu',
+        lpT2: 'Atterris sur la pierre suivante pour avancer. Un atterrissage près du milieu compte comme centré. Si tu rates, tu tombes à l’eau et repars de la dernière pierre.',
+        lpT3T: 'Pierres mobiles et friables',
+        lpT3: 'Les pierres en bois glissent d’un côté à l’autre, attends le bon moment. Celles de sable s’effritent peu après ton atterrissage, ne t’attarde pas. Atteins le drapeau pour finir. Moins de chutes, plus d’étoiles.',
+        lpKJump: 'Maintiens pour sauter',
+        lpKPause: 'Pause'
+      },
+      ar: {
+        lpField: 'عبور النهر على الحجارة',
+        lpLevelN: 'المرحلة {n}',
+        lpLevel: 'المرحلة',
+        lpStones: 'الحجارة',
+        lpFalls: 'السقطات',
+        lpChoose: 'اختر مرحلة',
+        lpHow: 'اضغط مطولًا لتشحن، ثم ارفع إصبعك لتقفز.',
+        lpHeld: 'المس للمتابعة',
+        lpHold: 'اضغط مطولًا للقفز',
+        lpWon: 'اكتملت المرحلة',
+        lpAllDone: 'اكتملت كل المراحل!',
+        lpRetry: 'مرة أخرى',
+        lpNext: 'المرحلة التالية',
+        lpPerfect: 'هبوط في المنتصف',
+        lpT1T: 'اضغط ثم ارفع',
+        lpT1: 'اضغط مطولًا على الشاشة: كلما طالت المدة كانت القفزة أبعد. ارفع إصبعك لتقفز. يُظهر الخط المنقّط مكان الهبوط.',
+        lpT2T: 'اهبط في المنتصف',
+        lpT2: 'اهبط على الحجر التالي لتتابع. الهبوط قرب المنتصف يُحسب هبوطًا في المنتصف. إن أخطأت تسقط في الماء وتبدأ من آخر حجر.',
+        lpT3T: 'حجارة متحركة وهشّة',
+        lpT3: 'الحجارة الخشبية تنزلق ذهابًا وإيابًا، فانتظر اللحظة المناسبة. الحجارة الرملية تتفتت بعد الهبوط بقليل فلا تبقَ عليها. اصل إلى العلم لتنهي المرحلة. سقطات أقل تعني نجومًا أكثر.',
+        lpKJump: 'اضغط مطولًا للقفز',
+        lpKPause: 'إيقاف مؤقت'
+      },
+      hi: {
+        lpField: 'पत्थरों पर नदी पार करना',
+        lpLevelN: 'स्तर {n}',
+        lpLevel: 'स्तर',
+        lpStones: 'पत्थर',
+        lpFalls: 'गिरना',
+        lpChoose: 'स्तर चुनें',
+        lpHow: 'दबाए रखो, छोड़ो तो छलाँग।',
+        lpHeld: 'जारी रखने के लिए छुओ',
+        lpHold: 'दबाए रखकर कूदो',
+        lpWon: 'स्तर पूरा',
+        lpAllDone: 'सारे स्तर पूरे हुए!',
+        lpRetry: 'फिर से',
+        lpNext: 'अगला स्तर',
+        lpPerfect: 'ठीक बीच में',
+        lpT1T: 'दबाओ, फिर छोड़ो',
+        lpT1: 'स्क्रीन को दबाए रखो: जितनी देर दबाओगे, छलाँग उतनी दूर जाएगी। छोड़ते ही कूद पड़ोगे। बिंदुओं वाली रेखा उतरने की जगह दिखाती है।',
+        lpT2T: 'बीच में उतरो',
+        lpT2: 'आगे बढ़ने के लिए अगले पत्थर पर उतरो। बीच के पास उतरना “ठीक बीच में” गिना जाता है। चूके तो पानी में गिरोगे और आख़िरी पत्थर से फिर शुरू करोगे।',
+        lpT3T: 'खिसकते और टूटते पत्थर',
+        lpT3: 'लकड़ी के पत्थर इधर-उधर खिसकते हैं, सही पल का इंतज़ार करो। रेत के पत्थर उतरने के कुछ देर बाद टूट जाते हैं, रुको मत। झंडे तक पहुँचो तो स्तर पूरा। कम बार गिरो, ज़्यादा सितारे पाओ।',
+        lpKJump: 'दबाए रखकर कूदो',
+        lpKPause: 'रुकें'
+      },
+      ru: {
+        lpField: 'Переправа через реку по камням',
+        lpLevelN: 'Уровень {n}',
+        lpLevel: 'Уровень',
+        lpStones: 'Камни',
+        lpFalls: 'Падения',
+        lpChoose: 'Выбери уровень',
+        lpHow: 'Удерживай, чтобы набрать силу, отпусти, чтобы прыгнуть.',
+        lpHeld: 'Нажми, чтобы продолжить',
+        lpHold: 'Удерживай для прыжка',
+        lpWon: 'Уровень пройден',
+        lpAllDone: 'Все уровни пройдены!',
+        lpRetry: 'Ещё раз',
+        lpNext: 'Следующий уровень',
+        lpPerfect: 'Точно в центр',
+        lpT1T: 'Удерживай и отпусти',
+        lpT1: 'Удерживай экран: чем дольше, тем дальше прыжок. Отпусти, чтобы прыгнуть. Пунктир показывает, где ты приземлишься.',
+        lpT2T: 'Приземляйся по центру',
+        lpT2: 'Приземлись на следующий камень, чтобы идти дальше. Посадка около середины считается точной. Промахнёшься — упадёшь в воду и начнёшь с последнего камня.',
+        lpT3T: 'Скользящие и крошащиеся камни',
+        lpT3: 'Деревянные камни скользят туда-сюда, дождись нужного момента. Песчаные крошатся вскоре после посадки, не задерживайся. Дойди до флажка, чтобы пройти уровень. Меньше падений — больше звёзд.',
+        lpKJump: 'Удерживай для прыжка',
+        lpKPause: 'Пауза'
+      },
+      pt: {
+        lpField: 'Atravessar o rio pelas pedras',
+        lpLevelN: 'Nível {n}',
+        lpLevel: 'Nível',
+        lpStones: 'Pedras',
+        lpFalls: 'Quedas',
+        lpChoose: 'Escolha um nível',
+        lpHow: 'Segure para carregar, solte para pular.',
+        lpHeld: 'Toque para continuar',
+        lpHold: 'Segure para pular',
+        lpWon: 'Nível concluído',
+        lpAllDone: 'Todos os níveis concluídos!',
+        lpRetry: 'De novo',
+        lpNext: 'Próximo nível',
+        lpPerfect: 'No centro',
+        lpT1T: 'Segure e solte',
+        lpT1: 'Segure a tela: quanto mais tempo, mais longe o pulo. Solte para pular. A linha pontilhada mostra onde você vai cair.',
+        lpT2T: 'Caia no meio',
+        lpT2: 'Caia na próxima pedra para seguir. Cair perto do meio conta como pouso no centro. Se errar, você cai na água e recomeça da última pedra.',
+        lpT3T: 'Pedras que deslizam e desmoronam',
+        lpT3: 'As pedras de madeira deslizam de um lado para o outro, espere a hora certa. As de areia desmoronam logo depois do pouso, não fique parado. Chegue à bandeira para concluir. Menos quedas, mais estrelas.',
+        lpKJump: 'Segure para pular',
+        lpKPause: 'Pausa'
+      },
+      it: {
+        lpField: 'Attraversare il fiume sui sassi',
+        lpLevelN: 'Livello {n}',
+        lpLevel: 'Livello',
+        lpStones: 'Sassi',
+        lpFalls: 'Cadute',
+        lpChoose: 'Scegli un livello',
+        lpHow: 'Tieni premuto per caricare, rilascia per saltare.',
+        lpHeld: 'Tocca per continuare',
+        lpHold: 'Tieni premuto per saltare',
+        lpWon: 'Livello superato',
+        lpAllDone: 'Tutti i livelli superati!',
+        lpRetry: 'Ancora',
+        lpNext: 'Livello successivo',
+        lpPerfect: 'Al centro',
+        lpT1T: 'Tieni premuto, poi rilascia',
+        lpT1: 'Tieni premuto lo schermo: più a lungo premi, più lontano salti. Rilascia per saltare. La linea punteggiata mostra dove atterrerai.',
+        lpT2T: 'Atterra al centro',
+        lpT2: 'Atterra sul sasso successivo per proseguire. Atterrare vicino al centro conta come atterraggio centrato. Se sbagli, cadi in acqua e riparti dall’ultimo sasso.',
+        lpT3T: 'Sassi che scorrono e si sgretolano',
+        lpT3: 'I sassi di legno scorrono avanti e indietro, aspetta il momento giusto. Quelli di sabbia si sgretolano poco dopo l’atterraggio, non fermarti. Raggiungi la bandiera per finire. Meno cadute, più stelle.',
+        lpKJump: 'Tieni premuto per saltare',
+        lpKPause: 'Pausa'
+      },
+      el: {
+        lpField: 'Διάσχιση του ποταμού πάνω σε πέτρες',
+        lpLevelN: 'Επίπεδο {n}',
+        lpLevel: 'Επίπεδο',
+        lpStones: 'Πέτρες',
+        lpFalls: 'Πτώσεις',
+        lpChoose: 'Διάλεξε επίπεδο',
+        lpHow: 'Κράτα πατημένο για φόρτιση, άφησε για να πηδήξεις.',
+        lpHeld: 'Άγγιξε για να συνεχίσεις',
+        lpHold: 'Κράτα για να πηδήξεις',
+        lpWon: 'Το επίπεδο ολοκληρώθηκε',
+        lpAllDone: 'Ολοκληρώθηκαν όλα τα επίπεδα!',
+        lpRetry: 'Ξανά',
+        lpNext: 'Επόμενο επίπεδο',
+        lpPerfect: 'Στο κέντρο',
+        lpT1T: 'Κράτα και άφησε',
+        lpT1: 'Κράτα πατημένη την οθόνη: όσο περισσότερο, τόσο πιο μακριά το άλμα. Άφησε για να πηδήξεις. Η διακεκομμένη γραμμή δείχνει πού θα προσγειωθείς.',
+        lpT2T: 'Προσγειώσου στη μέση',
+        lpT2: 'Προσγειώσου στην επόμενη πέτρα για να προχωρήσεις. Προσγείωση κοντά στη μέση μετράει ως κεντραρισμένη. Αν αστοχήσεις, πέφτεις στο νερό και ξεκινάς από την τελευταία πέτρα.',
+        lpT3T: 'Κινούμενες και θρυμματιζόμενες πέτρες',
+        lpT3: 'Οι ξύλινες πέτρες γλιστρούν πέρα-δώθε, περίμενε τη σωστή στιγμή. Οι αμμώδεις θρυμματίζονται λίγο μετά την προσγείωση, μην μένεις. Φτάσε στη σημαία για να τελειώσεις. Λιγότερες πτώσεις, περισσότερα αστέρια.',
+        lpKJump: 'Κράτα για να πηδήξεις',
+        lpKPause: 'Παύση'
+      },
+      ca: {
+        lpField: 'Creuar el riu sobre pedres',
+        lpLevelN: 'Nivell {n}',
+        lpLevel: 'Nivell',
+        lpStones: 'Pedres',
+        lpFalls: 'Caigudes',
+        lpChoose: 'Tria un nivell',
+        lpHow: 'Mantén per carregar, deixa anar per saltar.',
+        lpHeld: 'Toca per continuar',
+        lpHold: 'Mantén per saltar',
+        lpWon: 'Nivell superat',
+        lpAllDone: 'Tots els nivells superats!',
+        lpRetry: 'Torna-hi',
+        lpNext: 'Nivell següent',
+        lpPerfect: 'Al centre',
+        lpT1T: 'Mantén i deixa anar',
+        lpT1: 'Mantén premuda la pantalla: com més temps, més lluny salta. Deixa anar per saltar. La línia de punts mostra on aterraràs.',
+        lpT2T: 'Aterra al mig',
+        lpT2: 'Aterra a la pedra següent per avançar. Aterrar a prop del mig compta com a aterratge centrat. Si falles, caus a l’aigua i tornes a començar des de l’última pedra.',
+        lpT3T: 'Pedres que es mouen i s’esmicolen',
+        lpT3: 'Les pedres de fusta llisquen d’un costat a l’altre, espera el moment just. Les de sorra s’esmicolen poc després d’aterrar, no t’hi quedis. Arriba a la bandera per acabar. Menys caigudes, més estrelles.',
+        lpKJump: 'Mantén per saltar',
+        lpKPause: 'Pausa'
+      }
+    }
+  });
+
+  // S: the level being played. held: stopped until a tap or a key, after a pause or a restored save,
+  // so nobody is dropped back into a jump they did not start
+  var S = null, raf = 0, last = 0, acc = 0, held = false, ended = false, endWait = 0, startedAt = 0;
+  var fx = [], sfxAt = {}, cam = 0, camSnap = true;
+  var ptrs = {}, keyHold = false, lastCharge = 0;
+  var cache = { level: -1, best: -1, falls: -1, ch: -1, hint: '' };
+  var prog = E.cleanProgress(ctx.store.get('progress', null));
+  var stars = ctx.store.get('stars', null);
+  if (!stars || typeof stars !== 'object' || Array.isArray(stars)) stars = {};
+  var streak = ctx.store.get('streak', 0);
+  if (typeof streak !== 'number' || !(streak >= 0 && streak <= 1000)) streak = 0;
+
+  /* ---------------------------------------------------------- layout */
+
+  var canvas = el('canvas', { class: 'lp-canvas', role: 'img', 'aria-label': C.t('lpField') });
+  var box = el('div', { class: 'lp-box' }, [canvas]);
+  function pill(label) {
+    var v = el('div', { class: 'lp-pill__value' });
+    return { box: el('div', { class: 'lp-pill' }, [el('div', { class: 'lp-pill__label', text: label }), v]), val: v };
+  }
+  var pLevel = pill(C.t('lpLevel')), pStones = pill(C.t('lpStones')), pFalls = pill(C.t('lpFalls'));
+  pLevel.box.style.cursor = 'pointer';
+  var barFill = el('div', { class: 'lp-bar__fill' }), bar = el('div', { class: 'lp-bar', role: 'img', 'aria-label': C.t('lpHold') }, [barFill]);
+  var status = el('div', { class: 'lp-status', role: 'status' });
+  var holdBtn = el('button', { class: 'lp-hold', type: 'button' }, [C.icon('bolt', 36), el('span', { text: C.t('lpHold') })]);
+  var wrap = el('div', { class: 'lp-wrap ch-split' }, [
+    el('div', { class: 'ch-fit' }, [box]),
+    el('div', { class: 'ch-side' }, [el('div', { class: 'lp-hud' }, [pLevel.box, pStones.box, pFalls.box]), bar, status, holdBtn])]);
+
+  ctx.stat('score', C.t('score'));
+  ctx.button({ icon: 'pause', label: C.t('pause'), onClick: function () { if (S && !ended) { held = !held; if (!held) last = 0; paintHint(true); } } });
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () {
+    if (S && !ended && S.tick > 600) C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { startLevel(S.level); } });
+    else startLevel(S ? S.level : 1);
+  } });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ---------------------------------------------------------- level control */
+
+  function startLevel(n) {
+    S = E.newLevel(n);
+    ended = false; held = false; acc = 0; last = 0; fx = []; endWait = 0; startedAt = C.now(); camSnap = true;
+    cache = { level: -1, best: -1, falls: -1, ch: -1, hint: '' };
+    hud(); say(C.t('lpHow'));
+    kick();
+  }
+  function say(t) { status.textContent = t || ''; }
+  function paintHint(force) {
+    var h = held ? C.t('lpHeld') : '';
+    if (force || h !== cache.hint) { cache.hint = h; say(h || (S && S.jumps < 3 ? C.t('lpHow') : '')); }
+  }
+  function holdNow() { return keyHold || Object.keys(ptrs).length > 0; }
+
+  /* ---------------------------------------------------------- the loop */
+
+  function blocked() { return held || document.hidden || !!document.querySelector('.ch-scrim'); }
+  function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    if (!S) return;
+    if (!ended && !blocked()) {
+      acc += dt;
+      var n = 0;
+      while (acc >= E.DT && n < 6 && !S.won) { events(E.step(S, holdNow())); acc -= E.DT; n++; }
+      if (n >= 6) acc = 0;
+      stepFx(dt);
+      if (S.won) { ended = true; endWait = 0.7; }
+    } else if (ended) {
+      stepFx(dt);
+      endWait -= dt;
+      if (endWait <= 0 && ended === true) { ended = 'done'; finish(); }
+    } else acc = 0;
+    hud();
+    paintHint(false);
+    draw();
+  }
+
+  function sfx(name, gap) {
+    var t = S ? S.time : 0;
+    if (sfxAt[name] !== undefined && t - sfxAt[name] < (gap || 0.06) && t >= sfxAt[name]) return;
+    sfxAt[name] = t;
+    C.audio.sfx(name);
+  }
+  function burst(x, y, col, n) {
+    if (C.ui.reduceMotion()) n = Math.ceil(n / 3);
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 90;
+      fx.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.35 + Math.random() * 0.35, c: col });
+    }
+    if (fx.length > 140) fx.splice(0, fx.length - 140);
+  }
+  function stepFx(dt) {
+    for (var i = fx.length - 1; i >= 0; i--) {
+      var p = fx[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.t >= p.life) fx.splice(i, 1);
+    }
+  }
+
+  function events(ev) {
+    for (var i = 0; i < ev.length; i++) {
+      var e = ev[i];
+      if (e.e === 'jump') sfx('pop', 0.1);
+      else if (e.e === 'land') {
+        if (e.perfect) { sfx('good', 0.12); C.feedback('good'); burst(S.x, S.y, '#FFD84A', 12); } else { sfx('tap', 0.1); burst(S.x, S.y, '#FFFFFF', 5); }
+        if (e.perfect && S.run >= 5) C.achievements.unlock('lp-perfect');
+      }
+      else if (e.e === 'crumble') sfx('select', 0.15);
+      else if (e.e === 'bump') sfx('tap', 0.2);
+      else if (e.e === 'fall') { sfx('boom', 0.1); C.feedback('bad'); burst(S.x, E.FALL_Y - 20, '#9ED6F0', 22); }
+      else if (e.e === 'win') { sfx('good', 0.2); burst(S.x, S.y, '#FFD84A', 30); }
+    }
+  }
+
+  /* ---------------------------------------------------------- the end */
+
+  function finish() {
+    var snap = E.clone(S), n = snap.level, L = E.level(n), st = E.stars(snap);
+    var elapsed = C.now() - startedAt, next = E.nextLevel(n), lastLv = n >= E.LEVELS;
+    ctx.clearSave();
+    prog = E.recordWin(prog, n);
+    ctx.store.set('progress', prog);
+    if (!(stars[String(n)] >= st)) { stars[String(n)] = st; ctx.store.set('stars', stars); }
+    streak++; ctx.store.set('streak', streak);
+    C.stats.best('leap', 'level', n, false);
+    if (n >= 10 && snap.falls === 0) C.achievements.unlock('lp-clean');
+    if (prog.done >= E.LEVELS) C.achievements.unlock('lp-win');
+    ctx.finish({
+      won: true,
+      title: C.t('lpWon'),
+      note: lastLv && prog.done >= E.LEVELS ? C.t('lpAllDone') : null, stars: st,
+      timeMs: elapsed, coins: 3 + st * 2, points: 10 + st * 10,
+      lines: [
+        { label: C.t('lpLevel'), value: C.num(n) + '/' + C.num(E.LEVELS) },
+        { label: C.t('lpFalls'), value: C.num(snap.falls) },
+        { label: C.t('lpPerfect'), value: C.num(snap.perfect) + '/' + C.num(L.total - 1) }
+      ],
+      shareText: C.shareHead() + '\n' + C.t('lpLevelN', { n: C.num(n) }) + ' · ' + C.t('lpFalls') + ' ' + C.num(snap.falls),
+      paint: function (g, w, h) {
+        var k = Math.min(w / E.W, h / E.H);
+        g.save(); g.translate((w - E.W * k) / 2, (h - E.H * k) / 2); g.scale(k, k);
+        g.beginPath(); g.rect(0, 0, E.W, E.H); g.clip();
+        paintField(g, snap, camFor(snap), false);
+        g.restore();
+      },
+      againLabel: lastLv ? C.t('lpRetry') : C.t('lpNext'),
+      onAgain: function () { startLevel(lastLv ? 1 : next); }
+    });
+  }
+
+  /* ---------------------------------------------------------- saving */
+
+  // a level is saved when the app goes away or is paused, and comes back held, waiting for a tap
+  ctx.autosave(function () {
+    if (!S || S.won || ended || S.jumps < 1) return { inProgress: false };
+    return { s: E.snapshot(S), elapsed: C.now() - startedAt };
+  });
+
+  /* ---------------------------------------------------------- hud */
+
+  function hud() {
+    if (!S) return;
+    var L = E.level(S.level);
+    if (cache.level !== S.level) { cache.level = S.level; pLevel.val.textContent = C.num(S.level) + '/' + C.num(E.LEVELS); }
+    if (cache.best !== S.best) { cache.best = S.best; pStones.val.textContent = C.num(S.best) + '/' + C.num(L.total - 1); ctx.setStat('score', E.score(S)); }
+    if (cache.falls !== S.falls) { cache.falls = S.falls; pFalls.val.textContent = C.num(S.falls); ctx.setStat('score', E.score(S)); }
+    var ch = Math.round(S.charge * 100);
+    if (cache.ch !== ch) {
+      cache.ch = ch; barFill.style.width = ch + '%'; bar.classList.toggle('lp-bar--full', ch >= 100);
+      bar.setAttribute('aria-valuenow', String(ch));
+    }
+  }
+
+  /* ---------------------------------------------------------- drawing */
+
+  function size() {
+    var r = box.getBoundingClientRect(), h = Math.floor(Math.min(r.height, r.width * E.H / E.W));
+    h = Math.max(120, h || 0);
+    return { w: Math.round(h * E.W / E.H), h: h };
+  }
+  function camFor(s) {
+    var L = E.level(s.level);
+    return Math.max(0, Math.min(s.x - 150, L.w + 40 - E.W));
+  }
+  function draw() {
+    if (!S) return;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var Wp = Math.round(Z.w * dpr), Hp = Math.round(Z.h * dpr);
+    if (canvas.width !== Wp || canvas.height !== Hp) { canvas.width = Wp; canvas.height = Hp; }
+    canvas.style.width = Z.w + 'px'; canvas.style.height = Z.h + 'px';
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.save(); g.scale(Z.w / E.W, Z.w / E.W);
+    var want = camFor(S);
+    if (camSnap) { cam = want; camSnap = false; } else cam += (want - cam) * 0.12;
+    paintField(g, S, cam, true);
+    g.restore();
+  }
+
+  function rrect(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h); g.lineTo(x + r, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - r); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+  }
+  function hills(g, cx, k, base, amp, col) {
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, E.H);
+    for (var x = 0; x <= E.W + 20; x += 20) g.lineTo(x, base - amp * (0.5 + 0.5 * Math.sin((x + cx * k) * 0.013)) - amp * 0.4 * Math.sin((x + cx * k) * 0.031));
+    g.lineTo(E.W, E.H); g.closePath(); g.fill();
+  }
+
+  function paintField(g, s, cx, withAim) {
+    var L = E.level(s.level), i, P, xl, sk = g.createLinearGradient(0, 0, 0, E.H);
+    sk.addColorStop(0, '#BDE6F6'); sk.addColorStop(1, '#F6F1D7');
+    g.fillStyle = sk; g.fillRect(0, 0, E.W, E.H);
+    hills(g, cx, 0.25, 215, 38, '#A9D4B8');
+    hills(g, cx, 0.5, 250, 26, '#7FBF92');
+    // cloud strips drifting with the camera
+    g.fillStyle = 'rgba(255,255,255,.7)';
+    for (i = 0; i < 4; i++) { var cxp = ((i * 170 - cx * 0.15) % 700 + 700) % 700 - 100; g.beginPath(); g.ellipse(cxp, 40 + (i % 2) * 22, 34, 9, 0, 0, 7); g.fill(); }
+    // water
+    var wy = 262, wg = g.createLinearGradient(0, wy, 0, E.H);
+    wg.addColorStop(0, '#4FA7D6'); wg.addColorStop(1, '#2D79B5');
+    g.fillStyle = wg; g.fillRect(0, wy, E.W, E.H - wy);
+    g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 1.5;
+    for (i = 0; i < 5; i++) {
+      var yy = wy + 6 + i * 8, ph = s.time * (1 + i * 0.3);
+      g.beginPath();
+      for (var x = 0; x <= E.W; x += 8) { var yv = yy + Math.sin((x + cx) * 0.04 + ph * 2 + i) * 1.6; if (x === 0) g.moveTo(x, yv); else g.lineTo(x, yv); }
+      g.stroke();
+    }
+    // stones
+    for (i = 0; i < L.p.length; i++) {
+      P = L.p[i]; xl = E.platX(P, s.time) - cx;
+      if (xl > E.W + 20 || xl + P.w < -20) continue;
+      var cr = s.cr[i], gone = cr === -1, shake = cr >= 0 && cr < 0.8 ? Math.sin(s.time * 60) * 1.2 : 0;
+      if (gone) continue;
+      var alpha = cr >= 0 && cr < 0.5 ? 0.45 + cr : 1;
+      g.globalAlpha = alpha;
+      var top = P.y, bodyH = Math.max(14, 276 - top), px = xl + shake;
+      if (P.k === 1) {
+        g.fillStyle = '#A9753E'; rrect(g, px, top, P.w, TH(), 5); g.fill();
+        g.strokeStyle = '#6E4A22'; g.lineWidth = 1.5; g.stroke();
+        g.beginPath();
+        for (var q = 1; q < P.w / 14; q++) { g.moveTo(px + q * 14, top + 2); g.lineTo(px + q * 14, top + TH() - 2); }
+        g.stroke();
+        g.fillStyle = '#C79456'; g.fillRect(px + 2, top + 1, P.w - 4, 4);
+      } else {
+        var sand = P.k === 2;
+        var gr = g.createLinearGradient(0, top, 0, top + bodyH);
+        gr.addColorStop(0, sand ? '#E3CB94' : '#9AA3A0'); gr.addColorStop(1, sand ? '#BFA060' : '#6F7A78');
+        g.fillStyle = gr; rrect(g, px, top, P.w, bodyH, 6); g.fill();
+        g.strokeStyle = sand ? '#8E7438' : '#4B5553'; g.lineWidth = 1.5; g.stroke();
+        if (sand) {
+          g.beginPath(); g.moveTo(px + P.w * 0.3, top + 3); g.lineTo(px + P.w * 0.38, top + 12); g.lineTo(px + P.w * 0.32, top + 20);
+          g.moveTo(px + P.w * 0.7, top + 3); g.lineTo(px + P.w * 0.62, top + 10); g.stroke();
+        } else {
+          g.fillStyle = '#5FA83A'; rrect(g, px - 1, top - 2, P.w + 2, 8, 4); g.fill();
+        }
+      }
+      g.globalAlpha = 1;
+      if (i === L.p.length - 1) {
+        g.strokeStyle = '#4B3A22'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(px + P.w - 26, top); g.lineTo(px + P.w - 26, top - 46); g.stroke();
+        g.fillStyle = '#E3452F'; g.beginPath(); g.moveTo(px + P.w - 26, top - 46); g.lineTo(px + P.w - 4, top - 38); g.lineTo(px + P.w - 26, top - 28); g.closePath(); g.fill();
+      }
+    }
+    // the aim
+    if (withAim && s.charging && !s.air) {
+      var a = E.aim(s);
+      g.fillStyle = 'rgba(255,255,255,.95)'; g.strokeStyle = 'rgba(20,50,20,.55)'; g.lineWidth = 1;
+      for (i = 0; i < a.pts.length; i++) { g.beginPath(); g.arc(a.pts[i][0] - cx, a.pts[i][1] - R() - 4, 2.4, 0, 7); g.fill(); g.stroke(); }
+    }
+    // the figure
+    var ch = s.charging ? s.charge : 0, sy = 1 - 0.32 * ch, sx = 1 + 0.22 * ch;
+    if (s.air) { var st = Math.min(0.25, Math.abs(s.vy) / 2400); sy = 1 + st; sx = 1 - st * 0.6; }
+    var fxp = s.x - cx, fyp = s.y;
+    g.save(); g.translate(fxp, fyp); g.scale(sx, sy);
+    g.fillStyle = '#F2A33A'; g.strokeStyle = '#8A4B0C'; g.lineWidth = 1.8;
+    g.beginPath(); g.ellipse(0, -R() - 1, R() + 1, R() + 3, 0, 0, 7); g.fill(); g.stroke();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(2.2, -R() - 4, 2.2, 0, 7); g.arc(-2.4, -R() - 4, 2, 0, 7); g.fill();
+    g.fillStyle = '#2A1500'; g.beginPath(); g.arc(3, -R() - 4, 1, 0, 7); g.arc(-1.7, -R() - 4, 1, 0, 7); g.fill();
+    g.restore();
+    // sparks
+    for (i = 0; i < fx.length; i++) {
+      var f = fx[i]; g.globalAlpha = Math.max(0, 1 - f.t / f.life); g.fillStyle = f.c;
+      g.beginPath(); g.arc(f.x - cx, f.y, 2.2, 0, 7); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+  function TH() { return E.TH; }
+  function R() { return E.R; }
+
+  /* ---------------------------------------------------------- input */
+
+  function release() { if (held) { held = false; last = 0; acc = 0; paintHint(true); return true; } return false; }
+
+  // A press anywhere on the field or on the big button charges the jump while it stays down. A press
+  // that wakes a paused level only wakes it, so nobody jumps the moment they come back.
+  function bindHold(node) {
+    node.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      if (release()) return;
+      ptrs[ev.pointerId] = 1; holdBtn.classList.add('lp-hold--on');
+      try { node.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+    });
+    function end(ev) {
+      delete ptrs[ev.pointerId];
+      if (!Object.keys(ptrs).length) holdBtn.classList.remove('lp-hold--on');
+    }
+    node.addEventListener('pointerup', end);
+    node.addEventListener('pointercancel', end);
+  }
+  bindHold(holdBtn);
+  bindHold(canvas);
+
+  function typing(e) {
+    var tg = e.target, tag = tg && tg.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable);
+  }
+  function isJumpKey(e) { return e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp' || C.keyIs(e, 'w'); }
+  window.addEventListener('keydown', function (e) {
+    if (!S || typing(e) || document.querySelector('.ch-scrim')) return;
+    if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (C.keyIs(e, 'p')) { held = !held; if (!held) last = 0; paintHint(true); e.preventDefault(); return; }
+    if (C.keyIs(e, 'l')) { showLevels(); e.preventDefault(); return; }
+    if (isJumpKey(e)) { e.preventDefault(); if (release()) return; keyHold = true; holdBtn.classList.add('lp-hold--on'); }
+  });
+  window.addEventListener('keyup', function (e) {
+    if (isJumpKey(e)) { keyHold = false; if (!Object.keys(ptrs).length) holdBtn.classList.remove('lp-hold--on'); e.preventDefault(); }
+  });
+  window.addEventListener('blur', function () { keyHold = false; ptrs = {}; holdBtn.classList.remove('lp-hold--on'); });
+
+  /* ---------------------------------------------------------- levels */
+
+  function showLevels() {
+    if (!S) return;
+    var m = null, list = el('div', { class: 'lp-levels' }), on = null;
+    E.openLevels(prog).forEach(function (Ln) {
+      var st = stars[String(Ln)] || 0, kids = [el('b', { text: C.num(Ln) })];
+      if (st) {
+        var row = el('span', { class: 'lp-lv__stars' });
+        for (var k = 1; k <= 3; k++) {
+          var ic = C.icon('star', 11);
+          if (k <= st) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+          row.appendChild(ic);
+        }
+        kids.push(row);
+      }
+      var b = el('button', {
+        class: 'lp-lv' + (Ln === S.level ? ' lp-lv--on' : '') + (Ln <= prog.done ? ' lp-lv--done' : ''),
+        type: 'button', 'aria-label': C.t('lpLevelN', { n: C.num(Ln) })
+      }, kids);
+      if (Ln === S.level) on = b;
+      b.addEventListener('click', function () {
+        if (m) m.close();
+        if (Ln === S.level && S.tick < 60) return;
+        if (S.tick > 600 && !ended) C.ui.confirm({ title: C.t('lpChoose'), body: C.t('resetWarn'), onOk: function () { startLevel(Ln); } });
+        else startLevel(Ln);
+      });
+      list.appendChild(b);
+    });
+    m = C.ui.modal({ title: C.t('lpChoose'), body: [list], actions: [{ label: C.t('cancel') }] });
+    if (on && on.scrollIntoView) setTimeout(function () { on.scrollIntoView({ block: 'center' }); }, 60);
+  }
+  pLevel.box.addEventListener('click', showLevels);
+
+  /* ---------------------------------------------------------- lifecycle */
+
+  C.onPause(function () { if (S && !ended) { held = true; ctx.save(); } });
+  C.onResume(function () { last = 0; acc = 0; kick(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S && !ended) { held = true; last = 0; kick(); } });
+
+  /* ---------------------------------------------------------- help */
+
+  function kbRow(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('lpT1') }),
+        el('p', { class: 'ch-dim', text: C.t('lpT2') }),
+        el('p', { class: 'ch-dim', text: C.t('lpT3') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kbRow('Space · ↑', C.t('lpKJump')),
+          kbRow('L', C.t('lpChoose')),
+          kbRow('P', C.t('lpKPause'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+  function art(inner) { return '<svg viewBox="0 0 200 110" width="100%" direction="ltr" aria-hidden="true"><rect width="200" height="110" rx="10" fill="#CFE8F7"/><rect y="86" width="200" height="24" fill="#4FA7D6"/>' + inner + '</svg>'; }
+  var stone = function (x, w, col) { return '<rect x="' + x + '" y="62" width="' + w + '" height="30" rx="5" fill="' + (col || '#8F9996') + '" stroke="#4B5553" stroke-width="1.5"/><rect x="' + (x - 1) + '" y="60" width="' + (w + 2) + '" height="6" rx="3" fill="#5FA83A"/>'; };
+  var guy = function (x, y, sq) { return '<ellipse cx="' + x + '" cy="' + (y - 9) + '" rx="' + (9 * (sq || 1)) + '" ry="' + (11 / (sq || 1)) + '" fill="#F2A33A" stroke="#8A4B0C" stroke-width="1.8"/><circle cx="' + (x + 2) + '" cy="' + (y - 12) + '" r="2.2" fill="#fff"/><circle cx="' + (x - 2) + '" cy="' + (y - 12) + '" r="2" fill="#fff"/>'; };
+  var TUT = [
+    { title: C.t('lpT1T'), text: C.t('lpT1'),
+      art: art(stone(14, 56) + stone(124, 60) + '<path d="M44 58Q100 -4 152 56" fill="none" stroke="#0B2A0B" stroke-width="2.5" stroke-dasharray="3 5" stroke-linecap="round"/>' + guy(44, 62, 1.15)) },
+    { title: C.t('lpT2T'), text: C.t('lpT2'),
+      art: art(stone(14, 50) + stone(100, 76) + '<path d="M40 58Q80 4 138 54" fill="none" stroke="#0B2A0B" stroke-width="2.5" stroke-dasharray="3 5" stroke-linecap="round"/><circle cx="138" cy="61" r="9" fill="none" stroke="#E3452F" stroke-width="2.5"/><circle cx="138" cy="61" r="3" fill="#E3452F"/>' + guy(40, 62)) },
+    { title: C.t('lpT3T'), text: C.t('lpT3'),
+      art: art('<rect x="14" y="66" width="46" height="14" rx="4" fill="#A9753E" stroke="#6E4A22" stroke-width="1.5"/><path d="M64 73h14M72 69l6 4-6 4" stroke="#6E4A22" stroke-width="2" fill="none"/>' +
+        '<rect x="88" y="62" width="40" height="30" rx="5" fill="#E3CB94" stroke="#8E7438" stroke-width="1.5"/><path d="M104 64l3 10-2 8" stroke="#8E7438" stroke-width="1.5" fill="none"/>' +
+        stone(150, 40) + '<path d="M180 62V30" stroke="#4B3A22" stroke-width="2.5"/><path d="M180 30l14 5-14 6z" fill="#E3452F"/>')
+    }
+  ];
+
+  /* ---------------------------------------------------------- start */
+
+  function restore(sv) {
+    var s = sv && sv.s ? E.restore(sv.s) : null;
+    if (!s) return false;
+    S = s; ended = false; held = true; acc = 0; last = 0; fx = []; camSnap = true;
+    startedAt = C.now() - (typeof sv.elapsed === 'number' && sv.elapsed > 0 ? sv.elapsed : 0);
+    hud();
+    return true;
+  }
+  var saved = ctx.loadSave();
+  if (!restore(saved)) startLevel(Math.min(E.LEVELS, prog.done + 1)); else kick();
+  ctx.tutorialIfNew(TUT);
+
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  else window.addEventListener('resize', draw);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  draw();
+})();
+</script>
+</body>
+</html>
