@@ -242,9 +242,11 @@ module.exports = function (T) {
       return [116 * fq(Y) - 16, 500 * (fq(X) - fq(Y)), 200 * (fq(Y) - fq(Z))];
     };
     const dE = (a, b) => { const P2 = lab(a), Q2 = lab(b); return Math.hypot(P2[0] - Q2[0], P2[1] - Q2[1], P2[2] - Q2[2]); };
-    const near = gm ? others.map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0] : ['none', 0];
-    ok(!!gm && near[1] >= 15 && 1.05 / (lumC(gm.color) + 0.05) >= 4.5 && html.indexOf("accent: '" + gm.color + "'") > 0,
-      'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + '), keeps white text at 4.5:1 and matches the page');
+    // The catalogue's accent rule (CLAUDE.md): ΔE >= 15 against games of the same category, >= 8 against the rest.
+    const nearOf = (list) => gm && list.length ? list.map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0] : ['none', 0];
+    const nearSame = nearOf(others.filter((g) => g.cat === gm.cat)), nearAny = nearOf(others.filter((g) => g.cat !== gm.cat));
+    ok(!!gm && nearSame[1] >= 15 && nearAny[1] >= 8 && 1.05 / (lumC(gm.color) + 0.05) >= 4.5 && html.indexOf("accent: '" + gm.color + "'") > 0,
+      'the accent differs by ΔE ≥ 15 from games of its category (nearest ' + nearSame[0] + ', ' + nearSame[1].toFixed(1) + ') and ≥ 8 from the rest (nearest ' + nearAny[0] + ', ' + nearAny[1].toFixed(1) + '), keeps white text at 4.5:1 and matches the page');
     ok(Date.now() - t0 < 3000, 'the Dicelands tests finish in under 3 s (' + (Date.now() - t0) + ' ms)');
   }
   return { testDicelands };
