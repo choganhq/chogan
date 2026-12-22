@@ -98,7 +98,7 @@ module.exports = function (T) {
     ok(!/faceToFace:\s*'/.test(ap + hs + lt), 'the three games carry no copy of the string');
   }
   function testFaceToFaceH() {
-    head('Face to face: Aadu Puli and Yut adopt it; Sittuyin has nothing to turn (#1802)');
+    head('Face to face: Aadu Puli and Yut adopt it (#1802)');
     const ad = read('www/games/aadupuli/index.html'), yu = read('www/games/yut/index.html');
     ok(/C\.faceToFace\.apply\(rivalCard, ctx\.store, S\.mode === '2p'\)/.test(ad), 'aadupuli turns the rival card only in two-player mode');
     ok(/o\.mode === '2p'\) body\.appendChild\(C\.faceToFace\.row\(ctx\.store/.test(ad), 'aadupuli shows the switch in its options only for two players');
@@ -197,5 +197,21 @@ module.exports = function (T) {
     ok(/g\.arc\(x, y, r \* 0\.55, 0, Math\.PI \* 2\)[\s\S]{0,160}g\.arc\(x, y, r \* 0\.78, 0, Math\.PI \* 2\)/.test(hn) && !/rotate/.test(hn), 'hnefatafl pieces are concentric circles, so nothing there needs turning');
     ok(/if \(who === 2\) \{[^}]*g\.arc\(x, y, r \* 0\.5, 0, Math\.PI \* 2\)/.test(lt) && !/rotate/.test(lt), 'latrunculi stones are concentric circles, so nothing there needs turning');
   }
-  return { testFaceToFaceM, testFaceToFaceL, testFaceToFaceK, testFaceToFaceJ, testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF, testFaceToFaceI, testFaceToFaceG };
+  // #1855: Apiary's insects and Sittuyin's pieces of the second player turn too
+  function testFaceToFaceN() {
+    head('Face to face: second player\'s pieces turn in Apiary and Sittuyin (#1855)');
+    const ap = read('www/games/apiary/index.html'), st = read('www/games/sittuyin/index.html');
+    ok(/function glyph\(g, type, x, y, s, ink, flip\) \{[\s\S]{0,160}if \(flip\) g\.rotate\(Math\.PI\);/.test(ap), 'apiary turns an insect a half turn about its own centre');
+    ok(/function faceOn\(\) \{ return !!G && G\.mode === 'two' && C\.faceToFace\.get\(ctx\.store\); \}/.test(ap), 'apiary turns insects only in two-player play with the option on');
+    ok(/glyph\(g, E\.typeOf\(code\), x, y, R \* 0\.56, side \? col\.inkK : col\.inkW, facePieces && !!side\)/.test(ap), 'apiary turns the second side\'s insects only');
+    ok(/facePieces = faceOn\(\);\s*paintBoard\([\s\S]{0,260}facePieces = false;/.test(ap), 'apiary sets the turn only around the live board, not the result card');
+    ok(/C\.faceToFace\.row\(ctx\.store, function \(\) \{ if \(G\) \{ renderSide\(\); draw\(\); \} \}\)/.test(ap), 'apiary redraws the board when the switch changes');
+    ok(/\.st-face svg \{ transform: rotate\(180deg\); \}/.test(st), 'sittuyin turns the picture of a marked piece');
+    ok(/function faceOn\(\) \{ return !!S && S\.mode === 'two' && C\.faceToFace\.get\(ctx\.store\); \}/.test(st), 'sittuyin turns pieces only in two-player play with the option on');
+    ok(/n\.classList\.toggle\('st-face', faceOn\(\) && p >= 'a'\)/.test(st), 'sittuyin marks the black pieces only');
+    ok(/S\.placer && faceOn\(\) \? ' st-face' : ''/.test(st), 'sittuyin turns black\'s placing tray too');
+    ok(/if \(S && S\.mode === 'two'\) body\.appendChild\([^\n]*C\.faceToFace\.row\(ctx\.store, function \(\) \{ render\(\); \}\)/.test(st), 'sittuyin offers the switch in its settings for two players only');
+    ok(!/faceToFace:\s*'/.test(ap + st), 'the two games carry no copy of the string');
+  }
+  return { testFaceToFaceN, testFaceToFaceM, testFaceToFaceL, testFaceToFaceK, testFaceToFaceJ, testFaceToFaceCore, testFaceToFaceCheckers, testFaceToFaceThree, testFaceToFaceBatchB, testFaceToFaceBoardGames, testFaceToFaceD, testFaceToFaceE, testFaceToFaceH, testFaceToFaceF, testFaceToFaceI, testFaceToFaceG };
 };
