@@ -222,8 +222,10 @@ module.exports = function (T) {
     const dE = (a, b) => { const A = lab(a), B = lab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
     const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
     ok(gm && gm.cat === 'skill' && gm.people === 1 && gm.daily !== false && html.match(/accent: '([^']+)'/)[1] === gm.color, 'Star Raid is listed as a one-player skill game with a daily run, and the page uses its catalogue colour');
-    const near = games.filter((x) => x.id !== 'starraid').map((x) => [x.id, dE(x.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-    ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'its colour is far from every other game\'s (nearest ' + near[0] + ', ΔE ' + near[1].toFixed(1) + ') and white text reads on it');
+    // The catalogue's accent rule (CLAUDE.md): ΔE >= 15 against games of the same category, >= 8 against the rest.
+    const nearOf = (f) => games.filter((x) => x.id !== 'starraid' && f(x)).map((x) => [x.id, dE(x.color, gm.color)]).sort((x, y) => x[1] - y[1])[0] || ['none', 0];
+    const nearSame = nearOf((x) => x.cat === gm.cat), nearAny = nearOf((x) => x.cat !== gm.cat);
+    ok(nearSame[1] >= 15 && nearAny[1] >= 8 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'its colour is ΔE ≥ 15 from games of its category (nearest ' + nearSame[0] + ', ' + nearSame[1].toFixed(1) + ') and ≥ 8 from the rest (nearest ' + nearAny[0] + ', ' + nearAny[1].toFixed(1) + ') and white text reads on it');
     ok(new RegExp('<rect width="96" height="96" rx="22" fill="' + gm.soft + '"/>').test(icon), 'the icon sits on the catalogue tint');
     ok(['sr-win', 'sr-clean', 'sr-daily'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '[^\\n]*dpl: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three awards exist in every language and the page unlocks them');
     ok(/\{ id: 'sr-win',[^\n]*nine/.test(core) && /\{ id: 'sr-daily',[^\n]*four waves/.test(core), 'the awards speak of the nine stages and the daily\'s four waves');
