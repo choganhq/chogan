@@ -1,0 +1,1157 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/hoops/">
+<meta name="theme-color" content="#FBF6EF">
+<title>توپ تو حلقه — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The nudge buttons sit under the court and are read on the page's own cream and on its dark, so they carry
+     their own colours in each theme. */
+  :root { --hp-key: #F3E0D2; --hp-key-line: #C98F6B; --hp-ink: #381400; --hp-go: #381400; --hp-go-ink: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --hp-key: #3A2A22; --hp-key-line: #8A5A3E; --hp-ink: #F0B48C; --hp-go: #F0B48C; --hp-go-ink: #2A0F00; }
+  }
+  :root[data-theme="dark"] { --hp-key: #3A2A22; --hp-key-line: #8A5A3E; --hp-ink: #F0B48C; --hp-go: #F0B48C; --hp-go-ink: #2A0F00; }
+  .hp-wrap > .ch-fit { --fit-ar: calc(480 / 300); }
+  .ch-fit > .hp-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  .hp-canvas { display: block; touch-action: none; border-radius: var(--r-lg); box-shadow: var(--sh-2); direction: ltr; cursor: crosshair; }
+  .hp-hud { display: flex; justify-content: center; align-items: stretch; gap: var(--s-2); width: 100%; max-width: 440px; }
+  .hp-pill { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 8px; border-radius: var(--r-md); background: var(--c-surface-2); min-width: 0; }
+  .hp-pill__label { font-size: var(--fs-xs); color: var(--c-text-dim); white-space: nowrap; }
+  .hp-pill__value { font-size: var(--fs-md); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.4; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+  .hp-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  .hp-controls { display: flex; flex-direction: column; gap: var(--s-2); width: 100%; max-width: 440px; direction: ltr; user-select: none; -webkit-user-select: none; }
+  .hp-row { display: flex; gap: var(--s-3); }
+  .hp-grp { flex: 1; display: flex; align-items: stretch; gap: 4px; }
+  .hp-key {
+    flex: 0 0 48px; min-height: 48px; border-radius: var(--r-md); border: 2px solid var(--hp-key-line); background: var(--hp-key); color: var(--hp-ink);
+    font: inherit; font-size: var(--fs-lg); font-weight: 800; cursor: pointer; touch-action: none; display: flex; align-items: center; justify-content: center;
+  }
+  .hp-key:active, .hp-key--on { background: var(--game); border-color: var(--game); color: #fff; }
+  .hp-val { flex: 1; display: flex; align-items: center; justify-content: center; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 0; }
+  /* the dark accent #381400 is nearly the dark page colour, so in dark mode the Throw button is light on dark instead */
+  .hp-go { background: var(--hp-go); color: var(--hp-go-ink); width: 100%; min-height: 52px; font-size: var(--fs-lg); }
+  .hp-go:disabled { opacity: .5; }
+  .hp-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); }
+  .hp-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
+    border: 2px solid transparent; border-radius: var(--r-md); background: var(--c-surface-2); color: var(--c-text); cursor: pointer; font: inherit;
+    touch-action: manipulation; }
+  .hp-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .hp-lv--on { border-color: var(--game); }
+  .hp-lv--done { background: var(--game-soft); }
+  .hp-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function HoopsEngineFactory() {
+  'use strict';
+
+  // The court is 480 x 300 units, y down, and nothing in it is random: a level is built from its number and
+  // the ball moves in fixed steps of 1/120 s, so one throw always ends the same way whatever the frame rate.
+  // The ball is thrown from a podium on the left. A basket counts when its centre drops down through the rim
+  // between the front rim and the backboard; the rim, the board and the walls all bounce it. Moving things
+  // (a bobbing hoop, a sliding wall) only move while the ball is in the air, so the court stands still
+  // while you aim and the dotted preview is always the same court you will throw into.
+  var W = 480, H = 300, DT = 1 / 120, LEVELS = 20;
+  var FLOOR = 272, R = 9, GRAV = 720, VMAX = 640, MINPOW = 0.2;   // floor line, ball radius, gravity, top throw speed, weakest throw
+  var RIM_W = 58, RIM_R = 3.5, BOARD_T = 8, BOARD_UP = 66, BOARD_DN = 8;   // opening between rim and board, rim tip radius, board size
+  var E_RIM = 0.6, E_WALL = 0.55, MAX_AGE = 7 * 120, SY = 214;   // bounciness of the rim and of walls, longest flight in steps, ball height on the podium
+  var NET = 40;                                                   // how far the net hangs under the rim
+  var ANG_MIN = 8, ANG_MAX = 87;                                  // throw angle limits in degrees
+
+  function isInt(x, a, b) { return typeof x === 'number' && Math.floor(x) === x && x >= a && x <= b; }
+  function isNum(x, a, b) { return typeof x === 'number' && x === x && x >= a && x <= b; }
+
+  // ---------------------------------------------------------------- the levels
+  // sx: where the ball sits; bx, hy: the backboard's x and the rim's height; need: baskets to win (shots = need + 3);
+  // walls: [x0, y0, x1, y1, slide (+/- units), period (s), phase]; bob: [slide, period] for a moving hoop.
+  var TABLE = [
+    { sx: 70, bx: 400, hy: 150, need: 2 },
+    { sx: 100, bx: 410, hy: 128, need: 2 },
+    { sx: 60, bx: 430, hy: 170, need: 2 },
+    { sx: 120, bx: 415, hy: 108, need: 2 },
+    { sx: 80, bx: 400, hy: 140, need: 2, walls: [[236, 160, 250, 272]] },
+    { sx: 60, bx: 430, hy: 120, need: 2, walls: [[250, 128, 264, 272]] },
+    { sx: 140, bx: 405, hy: 175, need: 3, walls: [[260, 100, 274, 272]] },
+    { sx: 70, bx: 420, hy: 150, need: 3, walls: [[190, 60, 250, 80]] },
+    { sx: 90, bx: 400, hy: 120, need: 3, walls: [[245, 140, 259, 200, 40, 3]] },
+    { sx: 60, bx: 435, hy: 185, need: 3, walls: [[200, 120, 214, 272]] },
+    { sx: 130, bx: 395, hy: 100, need: 3, walls: [[300, 0, 314, 70], [250, 150, 264, 272]] },
+    { sx: 70, bx: 425, hy: 135, need: 3, walls: [[220, 90, 234, 150, 0, 1], [320, 190, 334, 272]] },
+    { sx: 100, bx: 410, hy: 145, need: 3, bob: [26, 4] },
+    { sx: 60, bx: 430, hy: 125, need: 3, bob: [30, 5], walls: [[236, 150, 250, 272]] },
+    { sx: 150, bx: 400, hy: 165, need: 3, bob: [24, 4], walls: [[300, 90, 314, 160, 30, 3.5]] },
+    { sx: 70, bx: 420, hy: 110, need: 3, bob: [28, 5], walls: [[200, 160, 214, 272], [330, 0, 344, 60]] },
+    { sx: 90, bx: 405, hy: 150, need: 3, bob: [34, 4], walls: [[240, 110, 254, 190, 36, 3]] },
+    { sx: 60, bx: 435, hy: 130, need: 3, bob: [30, 6], walls: [[220, 80, 234, 130], [300, 170, 314, 272]] },
+    { sx: 120, bx: 410, hy: 160, need: 3, bob: [34, 5], walls: [[260, 120, 274, 200, 40, 4], [180, 190, 194, 272]] },
+    { sx: 60, bx: 438, hy: 120, need: 3, bob: [36, 4], walls: [[210, 130, 224, 272], [320, 60, 334, 130, 30, 3]] }
+  ];
+  var CACHE = {};
+  function level(n) {
+    if (CACHE[n]) return CACHE[n];
+    var t = TABLE[n - 1], L = { n: n, sx: t.sx, sy: SY, bx: t.bx, fx: t.bx - RIM_W, hy: t.hy, need: t.need, shots: t.need + 3, walls: [], bobAy: 0, bobPer: 1 };
+    (t.walls || []).forEach(function (w) { L.walls.push({ x0: w[0], y0: w[1], x1: w[2], y1: w[3], ay: w[4] || 0, per: w[5] || 1, ph: 0 }); });
+    if (t.bob) { L.bobAy = t.bob[0]; L.bobPer = t.bob[1]; }
+    CACHE[n] = L;
+    return L;
+  }
+  function hoopDy(L, time) { return L.bobAy ? L.bobAy * Math.sin(6.283185307 * time / L.bobPer) : 0; }
+  function wallRect(w, time) {
+    var dy = w.ay ? w.ay * Math.sin(6.283185307 * time / w.per + w.ph) : 0;
+    return { x0: w.x0, y0: w.y0 + dy, x1: w.x1, y1: w.y1 + dy };
+  }
+
+  function newLevel(n) {
+    var L = level(n);
+    return { v: 1, level: n, shots: L.shots, used: 0, made: 0, swish: 0, phase: 0, x: L.sx, y: L.sy, vx: 0, vy: 0,
+      age: 0, tick: 0, time: 0, scored: false, touched: false, dead: null, won: false };
+  }
+  function clone(S) { var o = {}; for (var k in S) o[k] = S[k]; return o; }
+
+  // ---------------------------------------------------------------- collisions
+  function bounce(S, nx, ny, e) {
+    var vn = S.vx * nx + S.vy * ny;
+    if (vn >= 0) return 0;
+    S.vx -= (1 + e) * vn * nx; S.vy -= (1 + e) * vn * ny;
+    return -vn;
+  }
+  function hitCircle(S, cx, cy, r, e, ev) {
+    var dx = S.x - cx, dy = S.y - cy, rr = R + r, d2 = dx * dx + dy * dy;
+    if (d2 >= rr * rr) return;
+    var d = Math.sqrt(d2), nx, ny;
+    if (d < 1e-6) { nx = 0; ny = -1; d = 0; } else { nx = dx / d; ny = dy / d; }
+    S.x = cx + nx * rr; S.y = cy + ny * rr;
+    var s = bounce(S, nx, ny, e);
+    S.touched = true;
+    if (s > 30) ev.push({ e: 'hit', s: s });
+  }
+  function hitBox(S, x0, y0, x1, y1, e, ev) {
+    if (S.x < x0 - R || S.x > x1 + R || S.y < y0 - R || S.y > y1 + R) return;
+    var qx = S.x < x0 ? x0 : S.x > x1 ? x1 : S.x, qy = S.y < y0 ? y0 : S.y > y1 ? y1 : S.y;
+    var dx = S.x - qx, dy = S.y - qy, d2 = dx * dx + dy * dy, nx, ny;
+    if (d2 >= R * R) return;
+    if (d2 > 1e-9) { var d = Math.sqrt(d2); nx = dx / d; ny = dy / d; S.x = qx + nx * R; S.y = qy + ny * R; }
+    else {
+      // the centre is inside the box: leave by the nearest face
+      var l = S.x - x0, r = x1 - S.x, t = S.y - y0, b = y1 - S.y, m = Math.min(l, r, t, b);
+      if (m === l) { nx = -1; ny = 0; S.x = x0 - R; } else if (m === r) { nx = 1; ny = 0; S.x = x1 + R; }
+      else if (m === t) { nx = 0; ny = -1; S.y = y0 - R; } else { nx = 0; ny = 1; S.y = y1 + R; }
+    }
+    var s = bounce(S, nx, ny, e);
+    S.touched = true;
+    if (s > 30) ev.push({ e: 'hit', s: s });
+  }
+
+  // ---------------------------------------------------------------- one step
+  function velocity(ang, pow) {
+    var a = Math.max(ANG_MIN, Math.min(ANG_MAX, ang)) * Math.PI / 180, p = Math.max(MINPOW, Math.min(1, pow)) * VMAX;
+    return { vx: Math.cos(a) * p, vy: -Math.sin(a) * p };
+  }
+  // input: { vx, vy } throws the ball while it rests on the podium; anything else does nothing there
+  function step(S, inp) {
+    var ev = [];
+    if (S.dead || S.won) return ev;
+    var L = level(S.level);
+    if (S.phase === 0) {
+      if (inp && typeof inp.vx === 'number' && typeof inp.vy === 'number' && inp.vx === inp.vx && inp.vy === inp.vy) {
+        var sp = Math.sqrt(inp.vx * inp.vx + inp.vy * inp.vy);
+        if (!(sp >= MINPOW * VMAX - 1e-6)) return ev;
+        var k = sp > VMAX ? VMAX / sp : 1;
+        S.vx = inp.vx * k; S.vy = inp.vy * k;
+        S.phase = 1; S.shots--; S.used++; S.x = L.sx; S.y = L.sy; S.age = 0; S.scored = false; S.touched = false;
+        ev.push({ e: 'throw' });
+      }
+      return ev;
+    }
+    S.tick++; S.age++; S.time = S.tick * DT;
+    var py = S.y, hy = L.hy + hoopDy(L, S.time), i;
+    S.vy += GRAV * DT; S.x += S.vx * DT; S.y += S.vy * DT;
+    hitCircle(S, L.fx, hy, RIM_R, E_RIM, ev);
+    hitBox(S, L.bx, hy - BOARD_UP, L.bx + BOARD_T, hy + BOARD_DN, E_WALL, ev);
+    for (i = 0; i < L.walls.length; i++) { var q = wallRect(L.walls[i], S.time); hitBox(S, q.x0, q.y0, q.x1, q.y1, E_WALL, ev); }
+    if (S.x > L.fx && S.x < L.bx && S.y > hy && S.y < hy + NET) { S.vx *= 0.985; S.vy *= 0.995; }
+    if (!S.scored && S.vy > 0 && py < hy && S.y >= hy && S.x > L.fx && S.x < L.bx) {
+      S.scored = true; ev.push({ e: 'basket', clean: !S.touched });
+    }
+    var over = null;
+    if (S.y + R >= FLOOR && S.vy > 0) over = 'floor';
+    else if (S.x < -2 * R || S.x > W + 40) over = 'out';
+    else if (S.age >= MAX_AGE) over = 'late';
+    if (over) {
+      S.phase = 0; S.x = L.sx; S.y = L.sy; S.vx = 0; S.vy = 0; S.age = 0;
+      if (S.scored) { S.made++; if (!S.touched) S.swish++; }
+      S.scored = false; S.touched = false;
+      ev.push({ e: 'end', why: over });
+      if (S.made >= L.need) { S.won = true; ev.push({ e: 'win' }); }
+      else if (S.shots <= 0) { S.dead = 'out'; ev.push({ e: 'lose' }); }
+    }
+    return ev;
+  }
+  // Flies a throw to its end on a copy and says whether it scored (used by the preview, the tests and the bot)
+  function fly(S, ang, pow, maxSteps) {
+    var C = clone(S), v = velocity(ang, pow), scored = false, touched = false, n = 0;
+    step(C, v);
+    if (C.phase !== 1) return { scored: false, touched: false, steps: 0, S: C };
+    while (C.phase === 1 && n < (maxSteps || 100000)) {
+      var ev = step(C, null);
+      for (var i = 0; i < ev.length; i++) if (ev[i].e === 'basket') scored = true;
+      if (C.touched) touched = true;
+      n++;
+    }
+    return { scored: scored, touched: touched, steps: n, S: C };
+  }
+  // the first `secs` of a throw's path as points, for the dotted preview: the same physics as the throw
+  function preview(S, ang, pow, secs) {
+    var C = clone(S), pts = [], n = 0, lim = Math.round(secs / DT);
+    if (S.phase !== 0) return pts;
+    step(C, velocity(ang, pow));
+    while (C.phase === 1 && n < lim) {
+      step(C, null); n++;
+      if (n % 6 === 0 && C.phase === 1) pts.push({ x: Math.round(C.x * 10) / 10, y: Math.round(C.y * 10) / 10 });
+    }
+    return pts;
+  }
+
+  // ---------------------------------------------------------------- results and saving
+  // 3 stars: at most one miss on the way; 2: two misses; 1: three
+  function stars(S) { var miss = S.used - S.made; return miss <= 1 ? 3 : miss === 2 ? 2 : 1; }
+  function score(S) { return S.made * 10 + S.swish * 5 + (S.won ? 30 : 0); }
+  function snapshot(S) { return clone(S); }
+  // A save comes from storage, so nothing in it is trusted. Only a ball at rest on the podium can be saved.
+  function restore(o) {
+    if (!o || typeof o !== 'object' || o.v !== 1 || !isInt(o.level, 1, LEVELS)) return null;
+    var L = level(o.level);
+    if (!isInt(o.shots, 1, L.shots) || !isInt(o.used, 0, L.shots) || o.used + o.shots !== L.shots) return null;
+    if (!isInt(o.made, 0, L.need - 1) || !isInt(o.swish, 0, o.made) || o.made > o.used) return null;
+    if (!isInt(o.tick, 0, 10000000) || o.phase !== 0 || o.x !== L.sx || o.y !== L.sy || o.vx !== 0 || o.vy !== 0 || o.age !== 0) return null;
+    if (o.scored !== false || o.touched !== false || o.dead !== null || o.won !== false) return null;
+    var S = clone(o);
+    S.time = S.tick * DT;
+    return S;
+  }
+
+  // Progress: levels open in order; `done` is how many are cleared, so the next one is done + 1.
+  function cleanProgress(p) { return { done: p && typeof p === 'object' && isInt(p.done, 0, LEVELS) ? p.done : 0 }; }
+  function openLevels(p) { var out = [], n = Math.min(LEVELS, cleanProgress(p).done + 1); for (var i = 1; i <= n; i++) out.push(i); return out; }
+  function recordWin(p, n) { var q = cleanProgress(p); if (n > q.done) q.done = n; return q; }
+  function nextLevel(n) { return n >= LEVELS ? LEVELS : n + 1; }
+  // how much of a throw's path the dotted line shows: all of it at first, then less
+  function previewSecs(n) { return n <= 6 ? 3 : n <= 13 ? 1.5 : 1; }
+
+  return { W: W, H: H, DT: DT, LEVELS: LEVELS, R: R, FLOOR: FLOOR, VMAX: VMAX, MINPOW: MINPOW, GRAV: GRAV, RIM_W: RIM_W, RIM_R: RIM_R,
+    BOARD_T: BOARD_T, BOARD_UP: BOARD_UP, BOARD_DN: BOARD_DN, NET: NET, ANG_MIN: ANG_MIN, ANG_MAX: ANG_MAX,
+    level: level, newLevel: newLevel, step: step, clone: clone, fly: fly, preview: preview, velocity: velocity, stars: stars, score: score,
+    snapshot: snapshot, restore: restore, cleanProgress: cleanProgress, openLevels: openLevels, recordWin: recordWin, nextLevel: nextLevel,
+    previewSecs: previewSecs, hoopDy: hoopDy, wallRect: wallRect };
+}
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = HoopsEngineFactory();
+
+  C.boot({});
+
+  var ACCENT = '#381400';
+  var ctx = C.game({
+    id: 'hoops',
+    name: { fa: 'توپ تو حلقه', en: 'Hoop Shot', zh: '投篮', de: 'Korbwurf', es: 'Tiro al aro', pl: 'Rzut do kosza', fr: 'Tir au panier', ar: 'رمية الحلقة', hi: 'टोकरी में गेंद', ru: 'Бросок в кольцо', pt: 'Arremesso ao cesto', it: 'Tiro al canestro', el: 'Βολή στο καλάθι', ca: 'Tir a cistella' },
+    accent: ACCENT,
+    mood: 'dots',
+    strings: {
+      fa: {
+        hpField: 'زمین بسکتبال: بکش عقب، رها کن و توپ را بینداز',
+        hpLevelN: 'مرحله‌ی {n}',
+        hpLevel: 'مرحله',
+        hpBaskets: 'سبدها',
+        hpShots: 'پرتاب‌ها',
+        hpChoose: 'انتخاب مرحله',
+        hpHow: 'از هر جای زمین عقب بکش و رها کن.',
+        hpThrow: 'پرتاب',
+        hpWon: 'مرحله تمام شد',
+        hpAllDone: 'همه‌ی مرحله‌ها تمام شد!',
+        hpLost: 'مرحله نشد',
+        hpRetry: 'دوباره',
+        hpNext: 'مرحله‌ی بعد',
+        hpOut: 'پرتاب‌هات تمام شد.',
+        hpAimUp: 'زاویه‌ی بالاتر',
+        hpAimDown: 'زاویه‌ی پایین‌تر',
+        hpMore: 'قوی‌تر',
+        hpLess: 'ضعیف‌تر',
+        hpT1T: 'عقب بکش و رها کن',
+        hpT1: 'انگشتت را روی زمین بگذار و خلاف جهت حلقه بکش. هرچه بیشتر بکشی پرتاب قوی‌تر است و خط نقطه‌چین مسیر را نشان می‌دهد. رها کن تا توپ برود.',
+        hpT2T: 'از حلقه و تخته کمک بگیر',
+        hpT2: 'توپ از لبه‌ی حلقه و تخته جست می‌زند. وقتی از بالا و از وسط حلقه پایین بیفتد سبد حساب می‌شود. سبد بدون خوردن به لبه امتیاز بیشتری دارد.',
+        hpT3T: 'سبد کافی بزن',
+        hpT3: 'در هر مرحله چند پرتاب داری و باید چند سبد بزنی. دیوارها و حلقه‌ی متحرک را دور بزن. فقط وقتی توپ در هواست همه چیز تکان می‌خورد، پس هر قدر خواستی هدف بگیر.',
+        hpKAim: 'زاویه',
+        hpKPower: 'قدرت',
+        hpKThrow: 'پرتاب'
+      },
+      en: {
+        hpField: 'A basketball court: pull back to aim and throw the ball',
+        hpLevelN: 'Level {n}',
+        hpLevel: 'Level',
+        hpBaskets: 'Baskets',
+        hpShots: 'Shots',
+        hpChoose: 'Choose a level',
+        hpHow: 'Pull back anywhere, then let go to throw.',
+        hpThrow: 'Throw',
+        hpWon: 'Level clear',
+        hpAllDone: 'Every level cleared!',
+        hpLost: 'Level failed',
+        hpRetry: 'Try again',
+        hpNext: 'Next level',
+        hpOut: 'Out of shots.',
+        hpAimUp: 'Aim higher',
+        hpAimDown: 'Aim lower',
+        hpMore: 'More power',
+        hpLess: 'Less power',
+        hpT1T: 'Pull back and let go',
+        hpT1: 'Put your finger down and pull away from the hoop. The further you pull, the harder the throw, and the dotted line shows the path. Let go to throw.',
+        hpT2T: 'Use the rim and the board',
+        hpT2: 'The ball bounces off the rim and the backboard. It counts as a basket when it drops down through the hoop. A clean basket that touches nothing scores more.',
+        hpT3T: 'Make enough baskets',
+        hpT3: 'Each level gives you a few shots and asks for a few baskets. Go around the walls and the moving hoop. Things only move while the ball is in the air, so take all the time you like to aim.',
+        hpKAim: 'Angle',
+        hpKPower: 'Power',
+        hpKThrow: 'Throw'
+      },
+      zh: {
+        hpField: '篮球场：向后拉动瞄准并投球',
+        hpLevelN: '第 {n} 关',
+        hpLevel: '关卡',
+        hpBaskets: '进球',
+        hpShots: '投篮',
+        hpChoose: '选择关卡',
+        hpHow: '在场上任意位置向后拉，松手即投。',
+        hpThrow: '投篮',
+        hpWon: '过关',
+        hpAllDone: '全部关卡通关！',
+        hpLost: '未能过关',
+        hpRetry: '再试一次',
+        hpNext: '下一关',
+        hpOut: '投篮次数用完了。',
+        hpAimUp: '角度调高',
+        hpAimDown: '角度调低',
+        hpMore: '更大力',
+        hpLess: '更小力',
+        hpT1T: '向后拉再松手',
+        hpT1: '手指按下，朝远离篮筐的方向拉。拉得越远投得越猛，虚线显示球的路线，松手就投出。',
+        hpT2T: '利用篮圈和篮板',
+        hpT2: '球会从篮圈和篮板上弹开。球从上方落入篮圈就算进球。不碰任何东西的空心球得分更高。',
+        hpT3T: '投进足够多的球',
+        hpT3: '每一关给你几次投篮机会，要求投进几个球。绕开挡墙和移动的篮筐。只有球在空中时场上才会动，所以你可以慢慢瞄准。',
+        hpKAim: '角度',
+        hpKPower: '力度',
+        hpKThrow: '投篮'
+      },
+      de: {
+        hpField: 'Ein Basketballfeld: nach hinten ziehen, zielen und werfen',
+        hpLevelN: 'Level {n}',
+        hpLevel: 'Level',
+        hpBaskets: 'Körbe',
+        hpShots: 'Würfe',
+        hpChoose: 'Level wählen',
+        hpHow: 'Irgendwo nach hinten ziehen, dann loslassen zum Werfen.',
+        hpThrow: 'Werfen',
+        hpWon: 'Level geschafft',
+        hpAllDone: 'Alle Level geschafft!',
+        hpLost: 'Level verpasst',
+        hpRetry: 'Nochmal',
+        hpNext: 'Nächstes Level',
+        hpOut: 'Keine Würfe mehr.',
+        hpAimUp: 'Höher zielen',
+        hpAimDown: 'Tiefer zielen',
+        hpMore: 'Mehr Kraft',
+        hpLess: 'Weniger Kraft',
+        hpT1T: 'Zurückziehen und loslassen',
+        hpT1: 'Setze den Finger auf und ziehe vom Korb weg. Je weiter du ziehst, desto kräftiger der Wurf; die gepunktete Linie zeigt die Bahn. Lass los, um zu werfen.',
+        hpT2T: 'Nutze Ring und Brett',
+        hpT2: 'Der Ball springt vom Ring und vom Brett ab. Ein Korb zählt, wenn er von oben durch den Ring fällt. Ein sauberer Treffer ohne Berührung bringt mehr Punkte.',
+        hpT3T: 'Triff genug Körbe',
+        hpT3: 'Jedes Level gibt dir ein paar Würfe und verlangt ein paar Körbe. Umgehe Wände und den beweglichen Korb. Es bewegt sich nur etwas, solange der Ball fliegt, also zielst du in aller Ruhe.',
+        hpKAim: 'Winkel',
+        hpKPower: 'Kraft',
+        hpKThrow: 'Werfen'
+      },
+      es: {
+        hpField: 'Una cancha de baloncesto: tira hacia atrás para apuntar y lanzar',
+        hpLevelN: 'Nivel {n}',
+        hpLevel: 'Nivel',
+        hpBaskets: 'Canastas',
+        hpShots: 'Tiros',
+        hpChoose: 'Elegir nivel',
+        hpHow: 'Tira hacia atrás desde cualquier punto y suelta para lanzar.',
+        hpThrow: 'Lanzar',
+        hpWon: 'Nivel superado',
+        hpAllDone: '¡Todos los niveles superados!',
+        hpLost: 'Nivel fallido',
+        hpRetry: 'Otra vez',
+        hpNext: 'Siguiente nivel',
+        hpOut: 'Sin tiros.',
+        hpAimUp: 'Apuntar más alto',
+        hpAimDown: 'Apuntar más bajo',
+        hpMore: 'Más fuerza',
+        hpLess: 'Menos fuerza',
+        hpT1T: 'Tira hacia atrás y suelta',
+        hpT1: 'Apoya el dedo y tira en dirección contraria al aro. Cuanto más tires, más fuerte el lanzamiento, y la línea de puntos muestra el camino. Suelta para lanzar.',
+        hpT2T: 'Usa el aro y el tablero',
+        hpT2: 'La pelota rebota en el aro y en el tablero. Cuenta como canasta cuando cae por el aro desde arriba. Una canasta limpia, sin tocar nada, da más puntos.',
+        hpT3T: 'Anota las canastas necesarias',
+        hpT3: 'Cada nivel te da unos tiros y pide unas canastas. Rodea las paredes y el aro móvil. Todo se mueve solo mientras la pelota está en el aire, así que apunta con calma.',
+        hpKAim: 'Ángulo',
+        hpKPower: 'Fuerza',
+        hpKThrow: 'Lanzar'
+      },
+      pl: {
+        hpField: 'Boisko do koszykówki: pociągnij do tyłu, by wycelować i rzucić',
+        hpLevelN: 'Poziom {n}',
+        hpLevel: 'Poziom',
+        hpBaskets: 'Kosze',
+        hpShots: 'Rzuty',
+        hpChoose: 'Wybierz poziom',
+        hpHow: 'Pociągnij do tyłu w dowolnym miejscu i puść, by rzucić.',
+        hpThrow: 'Rzuć',
+        hpWon: 'Poziom ukończony',
+        hpAllDone: 'Wszystkie poziomy ukończone!',
+        hpLost: 'Poziom nieudany',
+        hpRetry: 'Jeszcze raz',
+        hpNext: 'Następny poziom',
+        hpOut: 'Brak rzutów.',
+        hpAimUp: 'Celuj wyżej',
+        hpAimDown: 'Celuj niżej',
+        hpMore: 'Mocniej',
+        hpLess: 'Słabiej',
+        hpT1T: 'Pociągnij i puść',
+        hpT1: 'Przyłóż palec i pociągnij w stronę od kosza. Im dalej, tym mocniejszy rzut, a kropkowana linia pokazuje tor. Puść, by rzucić.',
+        hpT2T: 'Wykorzystaj obręcz i tablicę',
+        hpT2: 'Piłka odbija się od obręczy i tablicy. Kosz liczy się, gdy piłka spadnie przez obręcz z góry. Czysty kosz bez dotknięcia czegokolwiek daje więcej punktów.',
+        hpT3T: 'Trafiaj wymaganą liczbę koszy',
+        hpT3: 'Każdy poziom daje kilka rzutów i wymaga kilku koszy. Omijaj ściany i ruchomy kosz. Wszystko rusza się tylko, gdy piłka jest w powietrzu, więc możesz celować bez pośpiechu.',
+        hpKAim: 'Kąt',
+        hpKPower: 'Siła',
+        hpKThrow: 'Rzut'
+      },
+      fr: {
+        hpField: 'Un terrain de basket : tire en arrière pour viser et lancer',
+        hpLevelN: 'Niveau {n}',
+        hpLevel: 'Niveau',
+        hpBaskets: 'Paniers',
+        hpShots: 'Tirs',
+        hpChoose: 'Choisir un niveau',
+        hpHow: 'Tire en arrière n’importe où, puis relâche pour lancer.',
+        hpThrow: 'Lancer',
+        hpWon: 'Niveau réussi',
+        hpAllDone: 'Tous les niveaux sont réussis !',
+        hpLost: 'Niveau raté',
+        hpRetry: 'Réessayer',
+        hpNext: 'Niveau suivant',
+        hpOut: 'Plus de tirs.',
+        hpAimUp: 'Viser plus haut',
+        hpAimDown: 'Viser plus bas',
+        hpMore: 'Plus de force',
+        hpLess: 'Moins de force',
+        hpT1T: 'Tire et relâche',
+        hpT1: 'Pose le doigt et tire à l’opposé du panier. Plus tu tires, plus le tir est fort, et la ligne pointillée montre la trajectoire. Relâche pour lancer.',
+        hpT2T: 'Sers-toi de l’anneau et du panneau',
+        hpT2: 'La balle rebondit sur l’anneau et sur le panneau. Le panier compte quand elle tombe dans l’anneau par le haut. Un panier propre, sans rien toucher, rapporte plus.',
+        hpT3T: 'Marque assez de paniers',
+        hpT3: 'Chaque niveau donne quelques tirs et demande quelques paniers. Contourne les murs et le panier mobile. Tout ne bouge que lorsque la balle est en l’air : vise tout ton temps.',
+        hpKAim: 'Angle',
+        hpKPower: 'Force',
+        hpKThrow: 'Lancer'
+      },
+      ar: {
+        hpField: 'ملعب كرة سلة: اسحب للخلف لتصوّب وترمي الكرة',
+        hpLevelN: 'المستوى {n}',
+        hpLevel: 'المستوى',
+        hpBaskets: 'السلال',
+        hpShots: 'الرميات',
+        hpChoose: 'اختر مستوى',
+        hpHow: 'اسحب للخلف من أي مكان ثم اترك لترمي.',
+        hpThrow: 'ارمِ',
+        hpWon: 'اكتمل المستوى',
+        hpAllDone: 'تم اجتياز كل المستويات!',
+        hpLost: 'فشل المستوى',
+        hpRetry: 'حاول مجددًا',
+        hpNext: 'المستوى التالي',
+        hpOut: 'انتهت الرميات.',
+        hpAimUp: 'تصويب أعلى',
+        hpAimDown: 'تصويب أخفض',
+        hpMore: 'قوة أكبر',
+        hpLess: 'قوة أقل',
+        hpT1T: 'اسحب ثم اترك',
+        hpT1: 'ضع إصبعك واسحب بعيدًا عن الحلقة. كلما سحبت أكثر كانت الرمية أقوى، ويُظهر الخط المنقّط المسار. اترك لترمي.',
+        hpT2T: 'استفد من الحلقة واللوح',
+        hpT2: 'ترتد الكرة عن الحلقة واللوح. تُحسب سلة حين تسقط من أعلى عبر الحلقة. السلة النظيفة التي لا تلمس شيئًا تمنح نقاطًا أكثر.',
+        hpT3T: 'سجّل سلالًا كافية',
+        hpT3: 'يمنحك كل مستوى بضع رميات ويطلب بضع سلال. تجنّب الجدران والحلقة المتحركة. لا يتحرك شيء إلا والكرة في الهواء، فصوّب على مهلك.',
+        hpKAim: 'الزاوية',
+        hpKPower: 'القوة',
+        hpKThrow: 'رمي'
+      },
+      hi: {
+        hpField: 'बास्केटबॉल कोर्ट: पीछे खींचकर निशाना लगाएँ और गेंद फेंकें',
+        hpLevelN: 'स्तर {n}',
+        hpLevel: 'स्तर',
+        hpBaskets: 'टोकरियाँ',
+        hpShots: 'थ्रो',
+        hpChoose: 'स्तर चुनें',
+        hpHow: 'कहीं भी पीछे खींचें, फिर छोड़कर फेंकें।',
+        hpThrow: 'फेंकें',
+        hpWon: 'स्तर पूरा',
+        hpAllDone: 'सारे स्तर पूरे!',
+        hpLost: 'स्तर असफल',
+        hpRetry: 'फिर कोशिश करें',
+        hpNext: 'अगला स्तर',
+        hpOut: 'थ्रो खत्म हो गए।',
+        hpAimUp: 'ऊँचा निशाना',
+        hpAimDown: 'नीचा निशाना',
+        hpMore: 'ज़्यादा ताकत',
+        hpLess: 'कम ताकत',
+        hpT1T: 'पीछे खींचें और छोड़ें',
+        hpT1: 'उँगली रखें और छल्ले से दूर खींचें। जितना ज़्यादा खींचेंगे, थ्रो उतना ज़ोरदार होगा, और बिंदीदार रेखा रास्ता दिखाती है। फेंकने के लिए छोड़ दें।',
+        hpT2T: 'छल्ले और बोर्ड का सहारा लें',
+        hpT2: 'गेंद छल्ले और बोर्ड से टकराकर उछलती है। जब वह ऊपर से छल्ले के आर-पार गिरे तो टोकरी गिनी जाती है। बिना कुछ छुए साफ़ टोकरी के ज़्यादा अंक मिलते हैं।',
+        hpT3T: 'काफ़ी टोकरियाँ बनाएँ',
+        hpT3: 'हर स्तर में कुछ थ्रो मिलते हैं और कुछ टोकरियाँ चाहिए। दीवारों और चलते छल्ले से बचें। चीज़ें तभी हिलती हैं जब गेंद हवा में हो, इसलिए आराम से निशाना लगाएँ।',
+        hpKAim: 'कोण',
+        hpKPower: 'ताकत',
+        hpKThrow: 'फेंकें'
+      },
+      ru: {
+        hpField: 'Баскетбольная площадка: оттяните назад, прицельтесь и бросьте мяч',
+        hpLevelN: 'Уровень {n}',
+        hpLevel: 'Уровень',
+        hpBaskets: 'Корзины',
+        hpShots: 'Броски',
+        hpChoose: 'Выбор уровня',
+        hpHow: 'Оттяните назад в любом месте и отпустите, чтобы бросить.',
+        hpThrow: 'Бросок',
+        hpWon: 'Уровень пройден',
+        hpAllDone: 'Все уровни пройдены!',
+        hpLost: 'Уровень не пройден',
+        hpRetry: 'Ещё раз',
+        hpNext: 'Следующий уровень',
+        hpOut: 'Броски закончились.',
+        hpAimUp: 'Целиться выше',
+        hpAimDown: 'Целиться ниже',
+        hpMore: 'Сильнее',
+        hpLess: 'Слабее',
+        hpT1T: 'Оттяните и отпустите',
+        hpT1: 'Приложите палец и тяните от кольца. Чем дальше, тем сильнее бросок, а пунктир показывает путь. Отпустите, чтобы бросить.',
+        hpT2T: 'Используйте кольцо и щит',
+        hpT2: 'Мяч отскакивает от кольца и щита. Корзина засчитывается, когда мяч падает в кольцо сверху. Чистое попадание без касаний даёт больше очков.',
+        hpT3T: 'Забейте нужное число корзин',
+        hpT3: 'На каждом уровне есть несколько бросков и нужно забить несколько корзин. Обходите стены и движущееся кольцо. Всё движется только пока мяч в воздухе, так что целиться можно не спеша.',
+        hpKAim: 'Угол',
+        hpKPower: 'Сила',
+        hpKThrow: 'Бросок'
+      },
+      pt: {
+        hpField: 'Uma quadra de basquete: puxe para trás para mirar e lançar',
+        hpLevelN: 'Fase {n}',
+        hpLevel: 'Fase',
+        hpBaskets: 'Cestas',
+        hpShots: 'Arremessos',
+        hpChoose: 'Escolher fase',
+        hpHow: 'Puxe para trás em qualquer ponto e solte para lançar.',
+        hpThrow: 'Lançar',
+        hpWon: 'Fase concluída',
+        hpAllDone: 'Todas as fases concluídas!',
+        hpLost: 'Fase perdida',
+        hpRetry: 'Tentar de novo',
+        hpNext: 'Próxima fase',
+        hpOut: 'Acabaram os arremessos.',
+        hpAimUp: 'Mirar mais alto',
+        hpAimDown: 'Mirar mais baixo',
+        hpMore: 'Mais força',
+        hpLess: 'Menos força',
+        hpT1T: 'Puxe e solte',
+        hpT1: 'Apoie o dedo e puxe para longe da cesta. Quanto mais puxar, mais forte o arremesso, e a linha pontilhada mostra o caminho. Solte para lançar.',
+        hpT2T: 'Use o aro e a tabela',
+        hpT2: 'A bola quica no aro e na tabela. Conta como cesta quando cai pelo aro vinda de cima. Uma cesta limpa, sem tocar em nada, vale mais pontos.',
+        hpT3T: 'Faça cestas suficientes',
+        hpT3: 'Cada fase dá alguns arremessos e pede algumas cestas. Contorne as paredes e a cesta móvel. Tudo só se move enquanto a bola está no ar, então mire com calma.',
+        hpKAim: 'Ângulo',
+        hpKPower: 'Força',
+        hpKThrow: 'Lançar'
+      },
+      it: {
+        hpField: 'Un campo da basket: tira indietro per mirare e lanciare',
+        hpLevelN: 'Livello {n}',
+        hpLevel: 'Livello',
+        hpBaskets: 'Canestri',
+        hpShots: 'Tiri',
+        hpChoose: 'Scegli un livello',
+        hpHow: 'Tira indietro ovunque, poi lascia per lanciare.',
+        hpThrow: 'Lancia',
+        hpWon: 'Livello superato',
+        hpAllDone: 'Tutti i livelli superati!',
+        hpLost: 'Livello fallito',
+        hpRetry: 'Riprova',
+        hpNext: 'Livello successivo',
+        hpOut: 'Tiri finiti.',
+        hpAimUp: 'Mira più in alto',
+        hpAimDown: 'Mira più in basso',
+        hpMore: 'Più forza',
+        hpLess: 'Meno forza',
+        hpT1T: 'Tira indietro e lascia',
+        hpT1: 'Appoggia il dito e tira lontano dal canestro. Più tiri, più forte è il lancio, e la linea tratteggiata mostra il percorso. Lascia per lanciare.',
+        hpT2T: 'Sfrutta il ferro e il tabellone',
+        hpT2: 'La palla rimbalza sul ferro e sul tabellone. Conta come canestro quando cade attraverso il cerchio dall’alto. Un canestro pulito, senza toccare nulla, vale più punti.',
+        hpT3T: 'Segna abbastanza canestri',
+        hpT3: 'Ogni livello offre qualche tiro e chiede qualche canestro. Aggira i muri e il canestro mobile. Tutto si muove solo mentre la palla è in aria, quindi mira con calma.',
+        hpKAim: 'Angolo',
+        hpKPower: 'Forza',
+        hpKThrow: 'Lancia'
+      },
+      el: {
+        hpField: 'Γήπεδο μπάσκετ: τράβηξε πίσω για να σημαδέψεις και να ρίξεις',
+        hpLevelN: 'Επίπεδο {n}',
+        hpLevel: 'Επίπεδο',
+        hpBaskets: 'Καλάθια',
+        hpShots: 'Βολές',
+        hpChoose: 'Επιλογή επιπέδου',
+        hpHow: 'Τράβηξε πίσω οπουδήποτε και άφησε για να ρίξεις.',
+        hpThrow: 'Ρίξε',
+        hpWon: 'Επίπεδο ολοκληρώθηκε',
+        hpAllDone: 'Όλα τα επίπεδα ολοκληρώθηκαν!',
+        hpLost: 'Το επίπεδο απέτυχε',
+        hpRetry: 'Δοκιμάστε ξανά',
+        hpNext: 'Επόμενο επίπεδο',
+        hpOut: 'Τελείωσαν οι βολές.',
+        hpAimUp: 'Σημάδεψε ψηλότερα',
+        hpAimDown: 'Σημάδεψε χαμηλότερα',
+        hpMore: 'Περισσότερη δύναμη',
+        hpLess: 'Λιγότερη δύναμη',
+        hpT1T: 'Τράβηξε και άφησε',
+        hpT1: 'Άγγιξε με το δάχτυλο και τράβηξε μακριά από το καλάθι. Όσο πιο πολύ τραβάς, τόσο πιο δυνατή η βολή, και η διακεκομμένη γραμμή δείχνει τη διαδρομή. Άφησε για να ρίξεις.',
+        hpT2T: 'Χρησιμοποίησε τον κύκλο και το ταμπλό',
+        hpT2: 'Η μπάλα αναπηδά στον κύκλο και στο ταμπλό. Μετρά ως καλάθι όταν πέφτει μέσα από τον κύκλο από ψηλά. Ένα καθαρό καλάθι χωρίς να ακουμπήσει τίποτα δίνει περισσότερους πόντους.',
+        hpT3T: 'Βάλε αρκετά καλάθια',
+        hpT3: 'Κάθε επίπεδο δίνει λίγες βολές και ζητά λίγα καλάθια. Απόφυγε τους τοίχους και το κινούμενο καλάθι. Όλα κινούνται μόνο όσο η μπάλα είναι στον αέρα, οπότε σημάδεψε με την ησυχία σου.',
+        hpKAim: 'Γωνία',
+        hpKPower: 'Δύναμη',
+        hpKThrow: 'Βολή'
+      },
+      ca: {
+        hpField: 'Una pista de bàsquet: estira cap enrere per apuntar i llançar',
+        hpLevelN: 'Nivell {n}',
+        hpLevel: 'Nivell',
+        hpBaskets: 'Cistelles',
+        hpShots: 'Tirs',
+        hpChoose: 'Tria un nivell',
+        hpHow: 'Estira cap enrere des de qualsevol punt i deixa anar per llançar.',
+        hpThrow: 'Llança',
+        hpWon: 'Nivell superat',
+        hpAllDone: 'Tots els nivells superats!',
+        hpLost: 'Nivell fallit',
+        hpRetry: 'Torna-hi',
+        hpNext: 'Nivell següent',
+        hpOut: 'Sense tirs.',
+        hpAimUp: 'Apunta més alt',
+        hpAimDown: 'Apunta més baix',
+        hpMore: 'Més força',
+        hpLess: 'Menys força',
+        hpT1T: 'Estira i deixa anar',
+        hpT1: 'Posa el dit i estira lluny de la cistella. Com més estires, més fort és el llançament, i la línia de punts mostra el camí. Deixa anar per llançar.',
+        hpT2T: 'Aprofita l’anella i el tauler',
+        hpT2: 'La pilota rebota a l’anella i al tauler. Compta com a cistella quan cau per l’anella des de dalt. Una cistella neta, sense tocar res, dóna més punts.',
+        hpT3T: 'Encistella prou vegades',
+        hpT3: 'Cada nivell dóna uns quants tirs i demana unes quantes cistelles. Rodeja les parets i la cistella mòbil. Tot es mou només mentre la pilota és a l’aire, així que apunta amb calma.',
+        hpKAim: 'Angle',
+        hpKPower: 'Força',
+        hpKThrow: 'Llança'
+      }
+    }
+  });
+
+  // S: the level being played. rest: a copy of it from before the throw in the air, which is what a save keeps,
+  // so nobody comes back into a ball already halfway to the hoop.
+  var S = null, rest = null, raf = 0, last = 0, acc = 0, ended = false, endWait = 0, startedAt = 0;
+  var ang = 52, pow = 0.85, fx = [], trail = [], cur = [], sfxAt = {}, pv = { key: '', pts: [] };
+  var drag = null, hold = null, holdT = 0, cache = { level: -1, made: -1, shots: -1, ang: -1, pow: -1 };
+  var DRAGMAX = 160;                                   // pull, in court units, that is a full-power throw
+  var prog = E.cleanProgress(ctx.store.get('progress', null));
+  var stars = ctx.store.get('stars', null);
+  if (!stars || typeof stars !== 'object' || Array.isArray(stars)) stars = {};
+  var swishTotal = ctx.store.get('swish', 0);
+  if (typeof swishTotal !== 'number' || !(swishTotal >= 0 && swishTotal <= 100000)) swishTotal = 0;
+
+  /* ---------------------------------------------------------- layout */
+
+  var canvas = el('canvas', { class: 'hp-canvas', role: 'img', 'aria-label': C.t('hpField') });
+  var box = el('div', { class: 'hp-box' }, [canvas]);
+  function pill(label) {
+    var v = el('div', { class: 'hp-pill__value' });
+    return { box: el('div', { class: 'hp-pill' }, [el('div', { class: 'hp-pill__label', text: label }), v]), val: v };
+  }
+  var pLevel = pill(C.t('hpLevel')), pBask = pill(C.t('hpBaskets')), pShots = pill(C.t('hpShots'));
+  pLevel.box.style.cursor = 'pointer';
+  var status = el('div', { class: 'hp-status', role: 'status' });
+  function key(txt, label) { return el('button', { class: 'hp-key', type: 'button', 'aria-label': label, text: txt }); }
+  var aDn = key('▼', C.t('hpAimDown')), aUp = key('▲', C.t('hpAimUp')), pDn = key('−', C.t('hpLess')), pUp = key('+', C.t('hpMore'));
+  var aVal = el('div', { class: 'hp-val' }), pVal = el('div', { class: 'hp-val' });
+  var go = el('button', { class: 'ch-btn ch-btn--primary hp-go', type: 'button', text: C.t('hpThrow') });
+  var controls = el('div', { class: 'hp-controls' }, [
+    el('div', { class: 'hp-row' }, [el('div', { class: 'hp-grp' }, [aDn, aVal, aUp]), el('div', { class: 'hp-grp' }, [pDn, pVal, pUp])]),
+    go]);
+  var wrap = el('div', { class: 'hp-wrap ch-split' }, [
+    el('div', { class: 'ch-fit' }, [box]),
+    el('div', { class: 'ch-side' }, [el('div', { class: 'hp-hud' }, [pLevel.box, pBask.box, pShots.box]), status, controls])]);
+
+  ctx.stat('score', C.t('score'));
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () {
+    if (S && !ended && S.used > 1) C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { startLevel(S.level); } });
+    else startLevel(S ? S.level : 1);
+  } });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ---------------------------------------------------------- level control */
+
+  function startLevel(n) {
+    S = E.newLevel(n); rest = null;
+    ended = false; acc = 0; last = 0; fx = []; trail = []; cur = []; endWait = 0; startedAt = C.now(); drag = null;
+    cache = { level: -1, made: -1, shots: -1, ang: -1, pow: -1 };
+    pv.key = '';
+    hud(); say(C.t('hpHow'));
+    kick();
+  }
+  function say(t) { status.textContent = t || ''; }
+  function aiming() { return S && S.phase === 0 && !ended && !S.won && !S.dead; }
+
+  function setAim(a, p) {
+    ang = Math.max(E.ANG_MIN, Math.min(E.ANG_MAX, a));
+    pow = Math.max(E.MINPOW, Math.min(1, p));
+  }
+  function nudge(da, dp) { if (aiming()) { setAim(ang + da, pow + dp); if (S.used === 0) say(''); } }
+
+  function doThrow() {
+    if (!aiming()) return;
+    rest = E.snapshot(S);
+    cur = [];
+    var v = E.velocity(ang, pow);
+    events(E.step(S, v));
+    acc = 0; last = 0; drag = null;
+    kick();
+  }
+
+  /* ---------------------------------------------------------- the loop */
+
+  function blocked() { return document.hidden || !!document.querySelector('.ch-scrim'); }
+  function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    if (!S) return;
+    if (hold && aiming()) {
+      holdT -= dt;
+      while (holdT <= 0) { nudge(hold[0], hold[1]); holdT += 0.06; }
+    }
+    if (!ended && !blocked()) {
+      if (S.phase === 1) {
+        acc += dt;
+        var n = 0;
+        while (acc >= E.DT && n < 8 && S.phase === 1) {
+          events(E.step(S, null)); acc -= E.DT; n++;
+          if (S.tick % 4 === 0 && S.phase === 1) cur.push({ x: S.x, y: S.y });
+        }
+        if (n >= 8) acc = 0;
+        if (S.phase === 0) {
+          trail = cur; cur = [];
+          if (S.won || S.dead) { ended = true; endWait = S.won ? 0.6 : 0.9; }
+        }
+      }
+      stepFx(dt);
+    } else if (ended) {
+      stepFx(dt);
+      endWait -= dt;
+      if (endWait <= 0 && ended === true) { ended = 'done'; finish(); }
+    } else acc = 0;
+    hud();
+    draw();
+  }
+
+  function sfx(name, gap) {
+    var t = S ? S.time : 0;
+    if (sfxAt[name] !== undefined && t - sfxAt[name] < (gap || 0.06) && t >= sfxAt[name]) return;
+    sfxAt[name] = t;
+    C.audio.sfx(name);
+  }
+  function burst(x, y, col, n) {
+    if (C.ui.reduceMotion()) n = Math.ceil(n / 3);
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 90;
+      fx.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.35 + Math.random() * 0.35, c: col });
+    }
+    if (fx.length > 140) fx.splice(0, fx.length - 140);
+  }
+  function stepFx(dt) {
+    for (var i = fx.length - 1; i >= 0; i--) {
+      var p = fx[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.t >= p.life) fx.splice(i, 1);
+    }
+  }
+
+  function events(ev) {
+    for (var i = 0; i < ev.length; i++) {
+      var e = ev[i], L = E.level(S.level);
+      if (e.e === 'throw') sfx('tap', 0.05);
+      else if (e.e === 'hit') sfx('tap', 0.08);
+      else if (e.e === 'basket') { sfx('good', 0.2); C.feedback('good'); burst(S.x, L.hy + E.hoopDy(L, S.time) + 6, e.clean ? '#FFD84A' : '#FFFFFF', e.clean ? 22 : 12); }
+      else if (e.e === 'end' && e.why !== 'floor') sfx('select', 0.2);
+      else if (e.e === 'win') sfx('good', 0.2);
+      else if (e.e === 'lose') { sfx('boom', 0.2); C.feedback('bad'); }
+    }
+  }
+
+  /* ---------------------------------------------------------- the end */
+
+  function finish() {
+    var snap = E.clone(S), n = snap.level, won = snap.won, st = won ? E.stars(snap) : 0;
+    var elapsed = C.now() - startedAt, next = E.nextLevel(n), last20 = n >= E.LEVELS;
+    ctx.clearSave();
+    if (snap.swish > 0) { swishTotal += snap.swish; ctx.store.set('swish', swishTotal); }
+    if (swishTotal >= 10) C.achievements.unlock('hp-swish');
+    if (won) {
+      prog = E.recordWin(prog, n);
+      ctx.store.set('progress', prog);
+      if (!(stars[String(n)] >= st)) { stars[String(n)] = st; ctx.store.set('stars', stars); }
+      C.stats.best('hoops', 'level', n, false);
+      var gold = 0;
+      for (var k in stars) if (stars[k] === 3) gold++;
+      if (gold >= 10) C.achievements.unlock('hp-stars');
+      if (prog.done >= E.LEVELS) C.achievements.unlock('hp-win');
+    }
+    var note = won ? (last20 && prog.done >= E.LEVELS ? C.t('hpAllDone') : null) : C.t('hpOut');
+    ctx.finish({
+      won: won,
+      title: won ? C.t('hpWon') : C.t('hpLost'),
+      note: note, stars: won ? st : undefined,
+      timeMs: elapsed, coins: won ? 3 + st * 2 : 0, points: won ? 10 + st * 10 : 1,
+      lines: [
+        { label: C.t('hpLevel'), value: C.num(n) + '/' + C.num(E.LEVELS) },
+        { label: C.t('hpBaskets'), value: C.num(snap.made) + '/' + C.num(snap.used) }
+      ],
+      shareText: C.shareHead() + '\n' + C.t('hpLevelN', { n: C.num(n) }) + ' · ' + C.t('hpBaskets') + ' ' + C.num(snap.made) + '/' + C.num(snap.used),
+      paint: function (g, w, h) {
+        var k = Math.min(w / E.W, h / E.H);
+        g.save(); g.translate((w - E.W * k) / 2, (h - E.H * k) / 2); g.scale(k, k);
+        g.beginPath(); g.rect(0, 0, E.W, E.H); g.clip();
+        paintField(g, snap, [], []);
+        g.restore();
+      },
+      againLabel: won ? (last20 ? C.t('hpRetry') : C.t('hpNext')) : C.t('hpRetry'),
+      onAgain: function () { startLevel(won ? (last20 ? 1 : next) : n); }
+    });
+  }
+
+  /* ---------------------------------------------------------- saving */
+
+  // Only a ball at rest can be saved; one in the air is saved as it was before it was thrown.
+  ctx.autosave(function () {
+    if (!S || S.dead || S.won || ended) return { inProgress: false };
+    var s = S.phase === 1 ? rest : S;
+    if (!s || s.used === 0) return { inProgress: false };
+    return { s: E.snapshot(s), elapsed: C.now() - startedAt };
+  });
+
+  /* ---------------------------------------------------------- hud */
+
+  function hud() {
+    if (!S) return;
+    var L = E.level(S.level);
+    if (cache.level !== S.level) { cache.level = S.level; pLevel.val.textContent = C.num(S.level) + '/' + C.num(E.LEVELS); }
+    if (cache.made !== S.made) { cache.made = S.made; pBask.val.textContent = C.num(S.made) + '/' + C.num(L.need); ctx.setStat('score', E.score(S)); }
+    if (cache.shots !== S.shots) { cache.shots = S.shots; pShots.val.textContent = C.num(S.shots); }
+    var a = Math.round(ang), p = Math.round(pow * 100);
+    if (cache.ang !== a) { cache.ang = a; aVal.textContent = C.num(a) + '°'; }
+    if (cache.pow !== p) { cache.pow = p; pVal.textContent = C.num(p) + '%'; }
+    go.disabled = !aiming();
+  }
+
+  /* ---------------------------------------------------------- drawing */
+
+  function size() {
+    var r = box.getBoundingClientRect(), h = Math.floor(Math.min(r.height, r.width * E.H / E.W));
+    h = Math.max(120, h || 0);
+    return { w: Math.round(h * E.W / E.H), h: h };
+  }
+  function draw() {
+    if (!S) return;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var Wp = Math.round(Z.w * dpr), Hp = Math.round(Z.h * dpr);
+    if (canvas.width !== Wp || canvas.height !== Hp) { canvas.width = Wp; canvas.height = Hp; }
+    canvas.style.width = Z.w + 'px'; canvas.style.height = Z.h + 'px';
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.save(); g.scale(Z.w / E.W, Z.w / E.W);
+    var pts = null;
+    if (aiming()) {
+      var k = S.level + '|' + S.used + '|' + ang.toFixed(1) + '|' + pow.toFixed(3);
+      if (pv.key !== k) { pv.key = k; pv.pts = E.preview(S, ang, pow, E.previewSecs(S.level)); }
+      pts = pv.pts;
+    }
+    paintField(g, S, pts || [], S.phase === 1 ? cur : trail);
+    g.restore();
+  }
+
+  function paintField(g, s, dots, path) {
+    var L = E.level(s.level), t = s.time, i, k;
+    var wall = g.createLinearGradient(0, 0, 0, E.FLOOR);
+    wall.addColorStop(0, '#F4E4D0'); wall.addColorStop(1, '#E9CFB0');
+    g.fillStyle = wall; g.fillRect(0, 0, E.W, E.H);
+    // the floor, with its boards
+    g.fillStyle = '#C98F5B'; g.fillRect(0, E.FLOOR, E.W, E.H - E.FLOOR);
+    g.fillStyle = '#A87140'; g.fillRect(0, E.FLOOR, E.W, 3);
+    g.strokeStyle = 'rgba(80,40,10,.22)'; g.lineWidth = 1;
+    for (i = 0; i < 12; i++) { g.beginPath(); g.moveTo(i * 44 + 10, E.FLOOR + 3); g.lineTo(i * 44 - 6, E.H); g.stroke(); }
+    // the podium the ball sits on
+    g.fillStyle = '#7A5A44'; g.fillRect(L.sx - 16, L.sy + E.R + 2, 32, E.FLOOR - (L.sy + E.R + 2));
+    g.fillStyle = '#9A7459'; g.fillRect(L.sx - 18, L.sy + E.R, 36, 4);
+    // walls, some of them moving
+    for (i = 0; i < L.walls.length; i++) {
+      var q = E.wallRect(L.walls[i], t);
+      g.fillStyle = '#4B5563'; g.fillRect(q.x0, q.y0, q.x1 - q.x0, q.y1 - q.y0);
+      g.fillStyle = '#9CA3AF'; g.fillRect(q.x0, q.y0, 3, q.y1 - q.y0);
+    }
+    // the hoop: board, rim and net
+    var hy = L.hy + E.hoopDy(L, t);
+    g.fillStyle = '#FFFFFF'; g.strokeStyle = '#6B6B73'; g.lineWidth = 2;
+    g.fillRect(L.bx, hy - E.BOARD_UP, E.BOARD_T, E.BOARD_UP + E.BOARD_DN); g.strokeRect(L.bx, hy - E.BOARD_UP, E.BOARD_T, E.BOARD_UP + E.BOARD_DN);
+    g.strokeStyle = 'rgba(60,40,30,.55)'; g.lineWidth = 1.2;
+    for (i = 0; i <= 4; i++) {
+      var nx0 = L.fx + (L.bx - L.fx) * i / 4, nx1 = L.fx + 8 + (L.bx - L.fx - 16) * i / 4;
+      g.beginPath(); g.moveTo(nx0, hy); g.lineTo(nx1, hy + E.NET); g.stroke();
+    }
+    g.beginPath(); g.moveTo(L.fx + 4, hy + E.NET * 0.5); g.lineTo(L.bx - 4, hy + E.NET * 0.5); g.moveTo(L.fx + 8, hy + E.NET); g.lineTo(L.bx - 8, hy + E.NET); g.stroke();
+    g.strokeStyle = '#D9481E'; g.lineWidth = 3.4; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(L.fx, hy); g.lineTo(L.bx, hy); g.stroke();
+    g.fillStyle = '#B83A12'; g.beginPath(); g.arc(L.fx, hy, E.RIM_R, 0, 6.2832); g.fill();
+    // the last shot's path, faintly
+    if (path.length > 1) {
+      g.strokeStyle = 'rgba(56,24,0,.28)'; g.lineWidth = 2; g.beginPath(); g.moveTo(path[0].x, path[0].y);
+      for (i = 1; i < path.length; i++) g.lineTo(path[i].x, path[i].y);
+      g.stroke();
+    }
+    // the preview of the throw being aimed
+    for (i = 0; i < dots.length; i++) {
+      g.globalAlpha = Math.max(0.2, 1 - i / Math.max(8, dots.length));
+      g.fillStyle = '#381400'; g.beginPath(); g.arc(dots[i].x, dots[i].y, 2.2, 0, 6.2832); g.fill();
+    }
+    g.globalAlpha = 1;
+    // particles
+    for (i = 0; i < fx.length; i++) {
+      k = fx[i];
+      g.globalAlpha = Math.max(0, 1 - k.t / k.life); g.fillStyle = k.c;
+      g.fillRect(Math.round(k.x), Math.round(k.y), 3, 3);
+    }
+    g.globalAlpha = 1;
+    // the ball
+    if (!s.dead || s.phase === 1) {
+      g.fillStyle = 'rgba(0,0,0,.16)';
+      var by = E.FLOOR, sh = Math.max(2, E.R - (by - s.y) / 30);
+      g.beginPath(); g.ellipse(s.x, by + 2, sh, 2, 0, 0, 6.2832); g.fill();
+      var gr = g.createRadialGradient(s.x - 3, s.y - 3, 1, s.x, s.y, E.R + 1);
+      gr.addColorStop(0, '#FFB27A'); gr.addColorStop(1, '#D9561E');
+      g.fillStyle = gr; g.beginPath(); g.arc(s.x, s.y, E.R, 0, 6.2832); g.fill();
+      g.strokeStyle = '#3E1700'; g.lineWidth = 1.2; g.stroke();
+      g.beginPath(); g.moveTo(s.x - E.R, s.y); g.lineTo(s.x + E.R, s.y); g.moveTo(s.x, s.y - E.R); g.lineTo(s.x, s.y + E.R); g.stroke();
+    }
+    if (s.used === 0 && s.phase === 0 && !s.dead) text(g, C.t('hpLevelN', { n: C.num(s.level) }), E.W / 2, 30, 20, '#FFFFFF');
+  }
+  function text(g, t, x, y, px, col) {
+    g.font = '800 ' + px + 'px Vazirmatn, system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    var w = g.measureText(t).width, k = Math.min(1, (E.W - 30) / w);
+    g.save(); g.translate(x, y); g.scale(k, k);
+    g.lineWidth = 4; g.strokeStyle = 'rgba(40,16,4,.85)'; g.strokeText(t, 0, 0);
+    g.fillStyle = col; g.fillText(t, 0, 0);
+    g.restore();
+  }
+
+  /* ---------------------------------------------------------- input */
+
+  // Pulling back from the ball, like a slingshot: the throw goes the opposite way, as hard as the pull is long.
+  // A pull too short to be a throw is a cancel, so a stray touch never costs a shot.
+  function pullFrom(ev) {
+    var r = canvas.getBoundingClientRect(), k = E.W / r.width;
+    var px = (ev.clientX - drag.x) * k, py = (ev.clientY - drag.y) * k;
+    var len = Math.sqrt(px * px + py * py);
+    return { len: len, a: Math.atan2(py, -px) * 180 / Math.PI, p: len / DRAGMAX };
+  }
+  canvas.addEventListener('pointerdown', function (ev) {
+    if (!aiming() || drag) return;
+    drag = { x: ev.clientX, y: ev.clientY, id: ev.pointerId, live: false };
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+    ev.preventDefault();
+  });
+  canvas.addEventListener('pointermove', function (ev) {
+    if (!drag || ev.pointerId !== drag.id) return;
+    var d = pullFrom(ev);
+    drag.live = d.p >= E.MINPOW;
+    if (drag.live) { setAim(d.a, d.p); say(''); }
+    ev.preventDefault();
+  });
+  canvas.addEventListener('pointerup', function (ev) {
+    if (!drag || ev.pointerId !== drag.id) return;
+    var d = pullFrom(ev), live = d.p >= E.MINPOW;
+    if (live) setAim(d.a, d.p);
+    drag = null;
+    if (live) doThrow();
+    ev.preventDefault();
+  });
+  canvas.addEventListener('pointercancel', function (ev) { if (drag && ev.pointerId === drag.id) drag = null; });
+
+  function bindKey(btn, da, dp) {
+    btn.addEventListener('pointerdown', function (ev) {
+      hold = [da, dp]; holdT = 0.35; nudge(da, dp); btn.classList.add('hp-key--on');
+      try { btn.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+      ev.preventDefault();
+    });
+    function end() { hold = null; btn.classList.remove('hp-key--on'); }
+    btn.addEventListener('pointerup', end);
+    btn.addEventListener('pointercancel', end);
+  }
+  bindKey(aUp, 1, 0); bindKey(aDn, -1, 0); bindKey(pUp, 0, 0.01); bindKey(pDn, 0, -0.01);
+  go.addEventListener('click', doThrow);
+
+  function typing(e) {
+    var tg = e.target, tag = tg && tg.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable);
+  }
+  // the court is never mirrored, so the arrows are not reversed in a right-to-left language
+  window.addEventListener('keydown', function (e) {
+    if (!S || typing(e) || document.querySelector('.ch-scrim')) return;
+    if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    var big = e.shiftKey ? 4 : 1;
+    if (e.key === 'ArrowUp') nudge(big, 0);
+    else if (e.key === 'ArrowDown') nudge(-big, 0);
+    else if (e.key === 'ArrowRight') nudge(0, 0.01 * big);
+    else if (e.key === 'ArrowLeft') nudge(0, -0.01 * big);
+    else if (e.key === ' ' || e.key === 'Enter') doThrow();
+    else if (C.keyIs(e, 'l')) showLevels();
+    else return;
+    e.preventDefault();
+  });
+  window.addEventListener('blur', function () { hold = null; drag = null; });
+
+  /* ---------------------------------------------------------- levels */
+
+  function showLevels() {
+    if (!S) return;
+    var m = null, list = el('div', { class: 'hp-levels' }), on = null;
+    E.openLevels(prog).forEach(function (L) {
+      var st = stars[String(L)] || 0, kids = [el('b', { text: C.num(L) })];
+      if (st) {
+        var row = el('span', { class: 'hp-lv__stars' });
+        for (var k = 1; k <= 3; k++) {
+          var ic = C.icon('star', 11);
+          if (k <= st) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+          row.appendChild(ic);
+        }
+        kids.push(row);
+      }
+      var b = el('button', {
+        class: 'hp-lv' + (L === S.level ? ' hp-lv--on' : '') + (L <= prog.done ? ' hp-lv--done' : ''),
+        type: 'button', 'aria-label': C.t('hpLevelN', { n: C.num(L) })
+      }, kids);
+      if (L === S.level) on = b;
+      b.addEventListener('click', function () {
+        if (m) m.close();
+        if (L === S.level && S.used === 0) return;
+        if (S.used > 1 && !ended) C.ui.confirm({ title: C.t('hpChoose'), body: C.t('resetWarn'), onOk: function () { startLevel(L); } });
+        else startLevel(L);
+      });
+      list.appendChild(b);
+    });
+    m = C.ui.modal({ title: C.t('hpChoose'), body: [list], actions: [{ label: C.t('cancel') }] });
+    if (on && on.scrollIntoView) setTimeout(function () { on.scrollIntoView({ block: 'center' }); }, 60);
+  }
+  pLevel.box.addEventListener('click', showLevels);
+
+  /* ---------------------------------------------------------- lifecycle */
+
+  C.onPause(function () { if (S && !ended) ctx.save(); });
+  C.onResume(function () { last = 0; acc = 0; kick(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S && !ended) { last = 0; kick(); } });
+
+  /* ---------------------------------------------------------- help */
+
+  function kbRow(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('hpT1') }),
+        el('p', { class: 'ch-dim', text: C.t('hpT2') }),
+        el('p', { class: 'ch-dim', text: C.t('hpT3') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kbRow('↑ ↓', C.t('hpKAim')),
+          kbRow('← →', C.t('hpKPower')),
+          kbRow('Space', C.t('hpKThrow')),
+          kbRow('L', C.t('hpChoose'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+  function art(inner) {
+    return '<svg viewBox="0 0 200 110" width="100%" direction="ltr" aria-hidden="true"><rect width="200" height="110" rx="10" fill="#F4E4D0"/><path d="M0 94H200V110H0Z" fill="#C98F5B"/>' + inner + '</svg>';
+  }
+  var ball = function (x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="7" fill="#D9561E" stroke="#3E1700" stroke-width="1.6"/>'; };
+  var hoop = function (x, y) { return '<rect x="' + (x + 30) + '" y="' + (y - 26) + '" width="5" height="32" fill="#fff" stroke="#6B6B73" stroke-width="1.5"/><path d="M' + x + ' ' + y + 'H' + (x + 30) + '" stroke="#D9481E" stroke-width="3" stroke-linecap="round"/><path d="M' + x + ' ' + y + 'L' + (x + 6) + ' ' + (y + 20) + 'H' + (x + 24) + 'L' + (x + 30) + ' ' + y + '" fill="none" stroke="#6B5A4E" stroke-width="1"/>'; };
+  var TUT = [
+    { title: C.t('hpT1T'), text: C.t('hpT1'),
+      art: art('<path d="M28 74Q80 -6 138 40" fill="none" stroke="#381400" stroke-width="2.5" stroke-dasharray="4 4"/>' + ball(28, 74) + '<rect x="20" y="82" width="16" height="12" fill="#7A5A44"/>' + hoop(138, 44) + '<path d="M28 74L8 90" stroke="#2F7FC4" stroke-width="3" stroke-linecap="round"/><circle cx="8" cy="90" r="5" fill="#2F7FC4" opacity=".5"/>') },
+    { title: C.t('hpT2T'), text: C.t('hpT2'),
+      art: art('<path d="M40 70Q92 -14 128 40L118 52Q104 30 100 44" fill="none" stroke="#381400" stroke-width="2.5" stroke-dasharray="4 4"/>' + ball(40, 70) + hoop(108, 54)) },
+    { title: C.t('hpT3T'), text: C.t('hpT3'),
+      art: art('<path d="M26 72Q60 6 150 50" fill="none" stroke="#381400" stroke-width="2.5" stroke-dasharray="4 4"/>' + ball(26, 72) + '<rect x="78" y="34" width="9" height="60" fill="#4B5563"/>' + hoop(150, 56) + '<path d="M170 30V52" stroke="#2F7FC4" stroke-width="2.5"/><path d="M170 28l-4 6h8z" fill="#2F7FC4"/><path d="M170 56l-4-6h8z" fill="#2F7FC4"/>') }
+  ];
+
+  /* ---------------------------------------------------------- start */
+
+  function restore(sv) {
+    var s = sv && sv.s ? E.restore(sv.s) : null;
+    if (!s) return false;
+    S = s; rest = null; ended = false; acc = 0; last = 0; fx = []; trail = []; cur = []; pv.key = '';
+    startedAt = C.now() - (typeof sv.elapsed === 'number' && sv.elapsed > 0 ? sv.elapsed : 0);
+    hud();
+    return true;
+  }
+  var saved = ctx.loadSave();
+  if (!restore(saved)) startLevel(Math.min(E.LEVELS, prog.done + 1)); else kick();
+  ctx.tutorialIfNew(TUT);
+
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  else window.addEventListener('resize', draw);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  draw();
+})();
+</script>
+</body>
+</html>
