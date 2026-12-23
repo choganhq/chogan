@@ -2209,7 +2209,58 @@
     g.exponentialRampToValueAtTime(0.0001, t0 + life + 0.8);
   }
   var PIANO_NAMES = ['acoustic', 'bright', 'rhodes', 'synth', 'musicbox', 'organ'];
-  var pianoClickBuf = null;
+  // One note of a struck string as samples. A real string is not a perfect harmonic series: stiffness
+  // pushes the partials sharp (inharmonicity B, larger for short thick treble strings); high partials
+  // die faster than low ones; most notes have two or three strings a hair apart, whose beating gives
+  // the slow shimmer; the hammer adds a short thump. Each partial is a rotating phasor (one complex
+  // multiply per sample, no sin() in the loop) so a note costs a few ms to render. Cached per pitch.
+  var pianoSamples = {};
+  function pianoSample(freq) {
+    if (!AC || !AC.createBuffer || !AC.createBufferSource) return null;
+    var key = Math.round(freq * 100) + '@' + (AC.sampleRate || 44100);
+    if (pianoSamples[key]) return pianoSamples[key];
+    var rate = AC.sampleRate || 44100;
+    var secs = Math.max(1.6, Math.min(4.2, 4.5 - Math.log(freq / 130) * 1.4) + 0.4);
+    var n = Math.floor(rate * secs), buf, d, i, p, s, k;
+    try { buf = AC.createBuffer(1, n, rate); d = buf.getChannelData(0); } catch (e) { return null; }
+    var B = Math.min(0.004, 0.00012 * Math.pow(freq / 130.8, 1.8));
+    var top = Math.min(12, Math.floor(rate * 0.42 / freq));
+    var tau0 = secs * 0.55;
+    for (p = 1; p <= top; p++) {
+      var f = freq * p * Math.sqrt(1 + B * p * p);
+      if (f > rate * 0.45) break;
+      // the hammer strikes about an eighth along the string, which mutes every eighth partial
+      var amp = Math.abs(Math.sin(Math.PI * p * 0.125)) + 0.12;
+      amp /= Math.pow(p, 1.05);
+      var tau = tau0 / (1 + 0.85 * (p - 1));
+      var decay = Math.exp(-1 / (tau * rate));
+      // the pair of strings only matters in the lower partials; the rest are a single string, which halves the cost
+      for (s = 0; s < (p <= 5 ? 2 : 1); s++) {
+        var w = 2 * Math.PI * f * (1 + (s ? 0.0007 : -0.0005)) / rate;
+        var c = Math.cos(w), sn = Math.sin(w), re = 1, im = 0, a = amp * (p <= 5 ? 0.5 : 1), nr;
+        // a fixed phase per partial keeps the render the same on every device
+        var ph = p * 1.7 + s;
+        re = Math.cos(ph); im = Math.sin(ph);
+        for (i = 0; i < n; i++) {
+          d[i] += a * im;
+          nr = (re * c - im * sn) * decay; im = (re * sn + im * c) * decay; re = nr;
+        }
+      }
+    }
+    // hammer thump: 25 ms of low noise under the strike, from a fixed seed
+    var seed = Math.round(freq * 7) | 1, th = Math.floor(rate * 0.025);
+    for (i = 0; i < th; i++) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      d[i] += ((seed / 4294967296) * 2 - 1) * 0.35 * (1 - i / th) * (1 - i / th);
+    }
+    var peak = 0.0001;
+    for (i = 0; i < n; i++) { k = Math.abs(d[i]); if (k > peak) peak = k; }
+    // a short fade-in (2 ms) avoids a click, the peak matches what the oscillator voice struck at
+    var g = 1.6 / peak, fi = Math.floor(rate * 0.002);
+    for (i = 0; i < n; i++) d[i] *= g * (i < fi ? i / fi : 1);
+    pianoSamples[key] = buf;
+    return buf;
+  }
   audioApi.piano = function (freq, instrument) {
     if (!state.settings.sfx || !(freq > 0)) return null;
     var name = PIANO_NAMES.indexOf(instrument) >= 0 ? instrument : 'acoustic';
@@ -2230,9 +2281,20 @@
     // the release lives on its own gain so lifting a key never has to read back where the
     // decay had got to, which an AudioParam cannot report reliably
     rel.gain.setValueAtTime(1, t0);
-    var osc = AC.createOscillator();
-    osc.setPeriodicWave(pianoTimbre(name));
-    osc.frequency.setValueAtTime(freq, t0);
+    // #1891: the owner heard the filtered oscillator as still artificial. The acoustic voice is now
+    // rendered once per pitch from a model of a real string (stretched partials, each with its own
+    // decay, two slightly apart strings, a hammer thump) and played as a buffer. No recorded
+    // asset: the buffer is computed on the device. An engine without buffers keeps the oscillator.
+    var smp = name === 'acoustic' ? pianoSample(freq) : null;
+    var osc;
+    if (smp) {
+      osc = AC.createBufferSource();
+      osc.buffer = smp;
+    } else {
+      osc = AC.createOscillator();
+      osc.setPeriodicWave(pianoTimbre(name));
+      osc.frequency.setValueAtTime(freq, t0);
+    }
     osc.start(t0);
     osc.stop(t0 + life + 0.85);
     // #1891: a struck string is bright for the first moment and then loses its upper partials
@@ -2240,7 +2302,7 @@
     // synthetic next to a recorded piano. A low-pass whose cutoff falls over the note does it
     // with one extra node. An engine without BiquadFilter plays the note as before.
     var tone = null;
-    if (name === 'acoustic' && AC.createBiquadFilter) {
+    if (!smp && name === 'acoustic' && AC.createBiquadFilter) {
       tone = AC.createBiquadFilter();
       tone.type = 'lowpass';
       tone.frequency.setValueAtTime(Math.min(freq * 14, 9000), t0);
@@ -2251,7 +2313,7 @@
     // first; above it the strings are single or too close to hear. A mixer halves the pair so the
     // note is not louder than before.
     var osc2 = null, mix = null;
-    if (tone && freq < 500 && AC.createGain) {
+    if (!smp && tone && freq < 500 && AC.createGain) {
       osc2 = AC.createOscillator();
       osc2.setPeriodicWave(pianoTimbre(name));
       osc2.frequency.setValueAtTime(freq * (1 + 0.0009 + 0.0011 * (1 - freq / 500)), t0);
@@ -2261,27 +2323,7 @@
       mix.gain.setValueAtTime(0.55, t0);
       osc.connect(mix); osc2.connect(mix); mix.connect(tone);
     } else if (tone) osc.connect(tone);
-    if (tone) tone.connect(env); else osc.connect(env);
-    // The hammer: a 40 ms burst of band-passed noise at the strike, the only part of a real
-    // piano that is not a tone. One shared buffer; an engine without buffers skips it.
-    var click = null;
-    if (tone && AC.createBuffer && AC.createBufferSource) {
-      if (!pianoClickBuf) {
-        var rate = AC.sampleRate || 44100, n = Math.floor(rate * 0.04), d, k;
-        pianoClickBuf = AC.createBuffer(1, n, rate);
-        d = pianoClickBuf.getChannelData(0);
-        for (k = 0; k < n; k++) d[k] = (Math.random() * 2 - 1) * (1 - k / n);
-      }
-      click = AC.createBufferSource();
-      click.buffer = pianoClickBuf;
-      var cf = AC.createBiquadFilter(), cg = AC.createGain();
-      cf.type = 'bandpass';
-      cf.frequency.setValueAtTime(Math.min(Math.max(freq * 4, 1200), 5000), t0);
-      cg.gain.setValueAtTime(0.18, t0);
-      cg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.04);
-      click.connect(cf); cf.connect(cg); cg.connect(rel);
-      click.start(t0);
-    }
+    if (tone) tone.connect(env); else if (!osc2) osc.connect(env);
     env.connect(rel); rel.connect(pianoOut());
     var ends = t0 + life + 0.85;
     var voice = {
