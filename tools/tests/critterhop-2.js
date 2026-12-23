@@ -38,12 +38,15 @@ module.exports = function (T) {
     ok(all, 'each vehicle is a spring pad at one end and a flat deck for the rest');
 
     const v = veh(E, 2, 'cliffs'), top = v.y - v.h, deckX = (v.x0 + E.SPW + v.x1) / 2, sprX = v.x0 + E.SPW / 2;
-    // the flat deck can be stood on
-    const D = quiet(E, 2); drop(D, D, deckX, top - 1);
-    const de = E.step(D, 0);
-    ok(D.stand && D.y === top && D.hp === E.MAXHP && !de.some((e) => e.e === 'hurt' || e.e === 'spiked'), 'a hero coming down on the deck lands on it unhurt');
-    for (let i = 0; i < 120; i++) E.step(D, 0);
-    ok(D.stand && D.y === top && D.hp === E.MAXHP, 'and stays there');
+    // the deck bounces like the spring end: no points, the chain kept, no heart lost
+    const D = quiet(E, 2); drop(D, D, deckX, top - 1); D.chain = 4; D.score = 40;
+    const de = E.step(D, 0), dEv = de.find((e) => e.e === 'spring');
+    ok(!!dEv && !D.stand && D.vy < 0 && D.chain === 4 && D.score === 40 && D.pops === 0 && D.hp === E.MAXHP && !de.some((e) => e.e === 'land' || e.e === 'chainend' || e.e === 'hurt'), 'a hero coming down on the deck is bounced, earns nothing and keeps the chain');
+    let dApex = D.y; for (let i = 0; i < 300 && D.vy < 0; i++) { E.step(D, 0); dApex = Math.min(dApex, D.y); }
+    ok(Math.abs(dApex - (top - 140)) < 8 && D.chain === 4 && D.hp === E.MAXHP, 'as high as the spring end throws (apex ' + dApex.toFixed(0) + ')');
+    const flat = broken("} else if (best.kind === 'l' && Lv.ledges[best.i].veh !== undefined) {", '} else if (false) {');
+    const F = quiet(flat, 2); drop(F, F, deckX, top - 1); F.chain = 4; flat.step(F, 0);
+    ok(F.chain === 0 && F.stand, 'a deck that did not bounce would end the chain (so the deck check can fail)');
     // the spring end throws high and keeps the chain
     const Sp = quiet(E, 2); drop(Sp, Sp, sprX, top - 1); Sp.chain = 4;
     const se = E.step(Sp, 0); let apex = Sp.y; for (let i = 0; i < 300 && Sp.vy < 0; i++) { E.step(Sp, 0); apex = Math.min(apex, Sp.y); }
@@ -61,7 +64,7 @@ module.exports = function (T) {
     // the hazard does not exist above the deck
     const Jm = quiet(E, 2); drop(Jm, Jm, deckX, top - 60); let h = false;
     for (let i = 0; i < 100; i++) if (E.step(Jm, 0).some((e) => e.e === 'hurt')) h = true;
-    ok(!h && Jm.y === top, 'a hero dropping from above is never hurt by the sides');
+    ok(!h && Jm.hp === E.MAXHP, 'a hero dropping from above is never hurt by the sides');
 
     // the checks above fail on a broken engine
     const nospike = broken("ev.push({ e: 'spiked', i: i }); hurt(S, P, ev); return;", '');
@@ -73,6 +76,34 @@ module.exports = function (T) {
     const nospring = broken('o.pads.push({ x: v.x0 + SPW / 2, y: top + SPRING_H, k: 0, hw: SPW / 2, veh: i });', '');
     const N3 = quiet(nospring, 2); drop(N3, N3, sprX, top - 1);
     ok(!nospring.step(N3, 0).some((e) => e.e === 'spring'), 'without the spring end the pad would not throw (so the spring check can fail)');
+  }
+
+  function testCritterHopProgressMigration() {
+    head('Critter Hop: progress saved before the wave reorder is remapped once');
+    const eq2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const M = (p, st) => E.migrateProgress(p, st);
+    // old order: 1 hills, 2 pond, 3 everything. New: 1 hills, 3 pond, 5 everything, 2 and 4 are new.
+    let r = M({ done: 0 }, {});
+    ok(eq2(r.progress, { done: 0, v: 2 }) && eq2(r.stars, {}) && r.changed, 'nothing cleared stays nothing cleared');
+    r = M({ done: 1 }, { 1: 3 });
+    ok(r.progress.done === 1 && eq2(r.stars, { 1: 3 }), 'hills cleared: wave 1 stays cleared with its stars');
+    r = M({ done: 2 }, { 1: 3, 2: 2 });
+    ok(r.progress.done === 1 && eq2(r.stars, { 1: 3, 3: 2 }), 'hills and pool cleared: done is 1 (the new wave 2 is open) and the pool stars move to wave 3');
+    r = M({ done: 3 }, { 1: 1, 2: 2, 3: 3 });
+    ok(r.progress.done === 1 && eq2(r.stars, { 1: 1, 3: 2, 5: 3 }) && E.openLevels(r.progress).length === 2, 'all three cleared: stars move to waves 1, 3 and 5, the new waves stay to be played');
+    r = M(null, null);
+    ok(r.progress.done === 0 && eq2(r.stars, {}), 'no saved progress is fine');
+    r = M({ done: 2 }, { 1: 3, 2: 9, 4: 3, x: 1 });
+    ok(eq2(r.stars, { 1: 3 }), 'junk stars are dropped');
+    // once only
+    const once = M({ done: 2 }, { 1: 3, 2: 2 }), twice = M(once.progress, once.stars);
+    ok(!twice.changed && eq2(twice.progress, once.progress) && eq2(twice.stars, once.stars), 'a second load changes nothing');
+    const later = M({ done: 4, v: 2 }, { 1: 3, 4: 2 });
+    ok(!later.changed && later.progress.done === 4 && eq2(later.stars, { 1: 3, 4: 2 }), 'progress already in the new order is left alone');
+    ok(E.PROG_V === 2 && E.recordWin(once.progress, 2).done === 2, 'the next win is recorded on top');
+    // the page does it on load and saves it
+    const m2 = broken('var PROG_V = 2,', 'var PROG_V = 1,');
+    ok(m2.migrateProgress({ done: 2, v: 2 }, {}).changed === true, 'a wrong version flag would remap again (so the once-only check can fail)');
   }
 
   function testCritterHopItems() {
@@ -335,5 +366,5 @@ location.replace('/games/critterhop/index.html');
     ok(out.errors.length === 0, 'playing two players raised no page error (' + out.errors.join(' | ') + ')');
   }
 
-  return { testCritterHopVehicles, testCritterHopItems, testCritterHopTwoPlayers, testCritterHopTwoPage };
+  return { testCritterHopVehicles, testCritterHopProgressMigration, testCritterHopItems, testCritterHopTwoPlayers, testCritterHopTwoPage };
 };
