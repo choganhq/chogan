@@ -109,7 +109,7 @@ module.exports = function (T) {
     const h = sb.audioApi.piano(E.freq(57));
     const oscs = log.filter((n) => n.kind === 'osc');
     const w = oscs.length && oscs[0].wave ? Array.from(oscs[0].wave.imag) : [];
-    ok(!!h && oscs.length === 1 && Math.abs(oscs[0].frequency.sets[0][1] - 220) < 1e-9 && w[1] > 0 && w[2] > 0.5 && w[3] > 0.1 && oscs[0].started === 3, 'A3 is one oscillator at 220 Hz carrying the upper partials, started at once');
+    ok(!!h && oscs.length === 2 && Math.abs(oscs[0].frequency.sets[0][1] - 220) < 1e-9 && oscs[1].frequency.sets[0][1] > 220 && oscs[1].frequency.sets[0][1] < 220 * 1.004 && w[1] > 0 && w[2] > 0.5 && w[3] > 0.1 && oscs[0].started === 3, 'A3 is two strings, 220 Hz and a few cents sharp, carrying the upper partials, started at once (#1891)');
     const toBus = (n) => n.out.includes(sb.sfxBus) || n.out.some((x) => x.kind === 'comp' && x.out.includes(sb.sfxBus));
     const rel = log.filter((n) => n.kind === 'gain' && toBus(n));
     ok(rel.length === 1, 'the note goes out through the sound-effects bus, so the sound setting governs it');
@@ -130,7 +130,7 @@ module.exports = function (T) {
       AC.currentTime = 10;
       sb.audioApi.piano(freq);
       const mine = log.slice(start);
-      const osc = mine.find((n) => n.kind === 'osc'), env = osc && osc.out[0];
+      const osc = mine.find((n) => n.kind === 'osc'), env = osc && mine.find((n) => n.kind === 'gain' && n.out[0] && n.out[0].kind === 'gain');
       // the wave's amplitudes are the partials' gains (unnormalised)
       const sum = osc && osc.wave ? osc.wave.imag.reduce((s, x) => s + x, 0) : 0;
       if (!env || !env.gain) return 0;
@@ -154,7 +154,7 @@ module.exports = function (T) {
       const start = log.length;
       AC.currentTime = 20;
       sb.audioApi.piano(220);
-      const mine = log.slice(start), env = mine.find((n) => n.kind === 'osc').out[0];
+      const mine = log.slice(start); const env = mine.find((n) => n.kind === 'gain' && n.out[0] && n.out[0].kind === 'gain');
       const pts = env.gain.sets.filter((s) => s[0] === 'set' || s[0] === 'exp');
       const seg = [];
       for (let i = 2; i < pts.length; i++) seg.push({ db: 20 * Math.log10(pts[i - 1][1] / pts[i][1]), dt: pts[i][2] - pts[i - 1][2] });
@@ -191,7 +191,8 @@ module.exports = function (T) {
       const start = log.length;
       for (let i = 0; i < 30; i++) { AC.currentTime = 100 + i * 0.06; sb.audioApi.piano(220 + i); }
       const ringing = log.slice(start).filter((n) => n.kind === 'osc' && n.stops[n.stops.length - 1] > 100 + 30 * 0.06 + 0.05);
-      ok(ringing.length === 10, 'thirty fast held notes leave only the newest ten ringing (' + ringing.length + ')');
+      // every note here is below 500 Hz, so it is two strings (#1891): ten notes are twenty oscillators
+      ok(ringing.length === 20, 'thirty fast held notes leave only the newest ten ringing (' + ringing.length / 2 + ')');
     }
     ok(/C\.audio\.piano\(E\.freq\(m\), prefs\.inst\)/.test(html) && !/\.(mp3|ogg|wav)\b/.test(html) && !/^\s*mood:/m.test(html), 'the page plays the synthesized voice, no audio files and no background music');
 
