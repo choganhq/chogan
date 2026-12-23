@@ -109,7 +109,7 @@ module.exports = function (T) {
     const h = sb.audioApi.piano(E.freq(57));
     const oscs = log.filter((n) => n.kind === 'osc');
     const w = oscs.length && oscs[0].wave ? Array.from(oscs[0].wave.imag) : [];
-    ok(!!h && oscs.length === 1 && Math.abs(oscs[0].frequency.sets[0][1] - 220) < 1e-9 && w[1] > 0 && w[2] > 0.5 && w[3] > 0.1 && oscs[0].started === 3, 'A3 is one oscillator at 220 Hz carrying the upper partials, started at once');
+    ok(!!h && oscs.length === 2 && Math.abs(oscs[0].frequency.sets[0][1] - 220) < 1e-9 && oscs[1].frequency.sets[0][1] > 220 && oscs[1].frequency.sets[0][1] < 220 * 1.004 && w[1] > 0 && w[2] > 0.5 && w[3] > 0.1 && oscs[0].started === 3, 'A3 is two strings, 220 Hz and a few cents sharp, carrying the upper partials, started at once (#1891)');
     const toBus = (n) => n.out.includes(sb.sfxBus) || n.out.some((x) => x.kind === 'comp' && x.out.includes(sb.sfxBus));
     const rel = log.filter((n) => n.kind === 'gain' && toBus(n));
     ok(rel.length === 1, 'the note goes out through the sound-effects bus, so the sound setting governs it');

@@ -2209,6 +2209,7 @@
     g.exponentialRampToValueAtTime(0.0001, t0 + life + 0.8);
   }
   var PIANO_NAMES = ['acoustic', 'bright', 'rhodes', 'synth', 'musicbox', 'organ'];
+  var pianoClickBuf = null;
   audioApi.piano = function (freq, instrument) {
     if (!state.settings.sfx || !(freq > 0)) return null;
     var name = PIANO_NAMES.indexOf(instrument) >= 0 ? instrument : 'acoustic';
@@ -2245,7 +2246,42 @@
       tone.frequency.setValueAtTime(Math.min(freq * 14, 9000), t0);
       tone.frequency.exponentialRampToValueAtTime(Math.max(freq * 2.5, 600), t0 + life * 0.5);
     }
-    if (tone) { osc.connect(tone); tone.connect(env); } else osc.connect(env);
+    // Two strings of one note are never exactly in tune, and the slow beat between them is much of
+    // what makes a piano alive. Below about 500 Hz a second oscillator a few cents sharp joins the
+    // first; above it the strings are single or too close to hear. A mixer halves the pair so the
+    // note is not louder than before.
+    var osc2 = null, mix = null;
+    if (tone && freq < 500 && AC.createGain) {
+      osc2 = AC.createOscillator();
+      osc2.setPeriodicWave(pianoTimbre(name));
+      osc2.frequency.setValueAtTime(freq * (1 + 0.0009 + 0.0011 * (1 - freq / 500)), t0);
+      osc2.start(t0);
+      osc2.stop(t0 + life + 0.85);
+      mix = AC.createGain();
+      mix.gain.setValueAtTime(0.55, t0);
+      osc.connect(mix); osc2.connect(mix); mix.connect(tone);
+    } else if (tone) osc.connect(tone);
+    if (tone) tone.connect(env); else osc.connect(env);
+    // The hammer: a 40 ms burst of band-passed noise at the strike, the only part of a real
+    // piano that is not a tone. One shared buffer; an engine without buffers skips it.
+    var click = null;
+    if (tone && AC.createBuffer && AC.createBufferSource) {
+      if (!pianoClickBuf) {
+        var rate = AC.sampleRate || 44100, n = Math.floor(rate * 0.04), d, k;
+        pianoClickBuf = AC.createBuffer(1, n, rate);
+        d = pianoClickBuf.getChannelData(0);
+        for (k = 0; k < n; k++) d[k] = (Math.random() * 2 - 1) * (1 - k / n);
+      }
+      click = AC.createBufferSource();
+      click.buffer = pianoClickBuf;
+      var cf = AC.createBiquadFilter(), cg = AC.createGain();
+      cf.type = 'bandpass';
+      cf.frequency.setValueAtTime(Math.min(Math.max(freq * 4, 1200), 5000), t0);
+      cg.gain.setValueAtTime(0.18, t0);
+      cg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.04);
+      click.connect(cf); cf.connect(cg); cg.connect(rel);
+      click.start(t0);
+    }
     env.connect(rel); rel.connect(pianoOut());
     var ends = t0 + life + 0.85;
     var voice = {
@@ -2258,6 +2294,7 @@
           rel.gain.cancelScheduledValues(t);
           rel.gain.setTargetAtTime(0.0001, t, tau);
           osc.stop(ends);
+          if (osc2) osc2.stop(ends);
         } catch (e) { /* a note that already ended has nothing to release */ }
       },
       // #1745: lifted under the pedal, the note sinks over a few seconds instead of ringing on at full strength
