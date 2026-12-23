@@ -14,7 +14,7 @@
 // tools/tests/petals.js and quilt.js read this table (ACCENT_GUARDS) to learn which games
 // ask ΔE 15 of every accent, so a game listed here counts as one guard line for them.
 const ACCENT_EXCLUDE = {
-  snakes: ['minigolf', 'cricket', 'snakes'], sliding: ['sliding'], checkers: ['checkers'], jigsaw: ['jigsaw'],
+  snakes: ['minigolf', 'cricket', 'snakes'], sliding: ['sliding'], checkers: ['checkers'],
   darts: ['basra', 'darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['tictactoe', 'ginrummy'], spider: ['archery', 'spider'],
   pairs: ['pairs'], gorillas: ['lantern', 'gorillas'], hop: ['hop'], football: ['slitherlink', 'football'],
   fourrow: ['fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['xiangqi'],

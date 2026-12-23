@@ -1,0 +1,1170 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/snowrun/">
+<meta name="theme-color" content="#FBF6EF">
+<title>برف‌تاز — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The two big pads are the player's only controls, so they keep their own colours in each theme and
+     stay readable on the page's cream and on its dark. */
+  :root { --sw-pad: #D6EEF2; --sw-pad-line: #3F8FA3; --sw-pad-ink: #06323D; --sw-bar: #CBE3EA; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --sw-pad: #1E3840; --sw-pad-line: #5BAEC2; --sw-pad-ink: #D2F1F8; --sw-bar: #28434C; }
+  }
+  :root[data-theme="dark"] { --sw-pad: #1E3840; --sw-pad-line: #5BAEC2; --sw-pad-ink: #D2F1F8; --sw-bar: #28434C; }
+  .sw-wrap > .ch-fit { --fit-ar: calc(480 / 300); }
+  .ch-fit > .sw-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  .sw-canvas { display: block; touch-action: none; border-radius: var(--r-lg); box-shadow: var(--sh-2); direction: ltr; }
+  .sw-hud { display: flex; justify-content: center; align-items: stretch; gap: var(--s-2); width: 100%; max-width: 440px; }
+  .sw-pill { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 8px; border-radius: var(--r-md); background: var(--c-surface-2); min-width: 0; }
+  .sw-pill__label { font-size: var(--fs-xs); color: var(--c-text-dim); white-space: nowrap; }
+  .sw-pill__value { font-size: var(--fs-md); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.4; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+  .sw-bar { width: 100%; max-width: 440px; height: 10px; margin: 7px 0 6px; border-radius: 5px; background: var(--sw-bar); overflow: hidden; direction: ltr; }
+  .sw-bar__fill { height: 100%; width: 0; border-radius: 5px; background: var(--game); }
+  .sw-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  .sw-pads { display: flex; gap: var(--s-2); width: 100%; max-width: 440px; direction: ltr; }
+  .sw-pad {
+    flex: 1; min-width: 0; min-height: 96px; border-radius: var(--r-lg); border: 2px solid var(--sw-pad-line); background: var(--sw-pad); color: var(--sw-pad-ink);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; touch-action: none; font: inherit; font-weight: 800;
+    user-select: none; -webkit-user-select: none; padding: var(--s-2);
+  }
+  .sw-pad .ch-icon { pointer-events: none; }
+  .sw-pad span { pointer-events: none; }
+  .sw-pad--on { background: var(--game); border-color: var(--game); color: #fff; }
+  .sw-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
+  .sw-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px;
+    border: 2px solid transparent; border-radius: var(--r-md); background: var(--c-surface-2); color: var(--c-text); cursor: pointer; font: inherit;
+    touch-action: manipulation; }
+  .sw-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .sw-lv--on { border-color: var(--game); }
+  .sw-lv--done { background: var(--game-soft); }
+  .sw-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+
+/* ==== ENGINE START ==== */
+function SnowrunEngineFactory() {
+  'use strict';
+
+  // A side view, fixed steps of 1/60 s. The rider's place along the track depends on the clock alone
+  // (speed rises with it, then holds at a cap), so the track is the same every run and the only things a
+  // player decides are when to jump and for how long to spin. There is no chance in it: a level is built
+  // from its number, and the builder proves each stretch can be ridden by playing it with the real step
+  // function before it keeps it. That play-through (the plan) is also what sets the combo targets.
+
+  var W = 480, H = 300, DT = 1 / 60, LEVELS = 12;
+  var CAP = 300, ACC = 14;              // top speed (units/s) and how fast it is reached
+  var ROT = 600;                        // degrees per second while the spin is held: 10 degrees a step
+  var TN = 0.75, HN = 70;               // a plain jump: seconds in the air, height
+  var TK = 1.4, HK = 150;               // a jump off a kicker
+  var LOCKT = 36;                       // steps (0.6 s) in which a stumble blocks jumping
+  var CLEAN = 45;                       // a landing is clean within this many degrees of a whole turn
+  var FORG = 8, RR = 7, ROCK_H = 22, KICK_W = 56, KICK_GAP = 20, CELL = 64, START_X = 260;
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function isInt(x, a, b) { return typeof x === 'number' && Math.floor(x) === x && x >= a && x <= b; }
+
+  function rng(seed) {
+    var a = seed | 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function duration(n) { return 30 + Math.round(30 * (clamp(n, 1, LEVELS) - 1) / (LEVELS - 1)); }
+  function speedAt(n, tick) { return Math.min(CAP, 165 + 6 * (n - 1) + ACC * tick * DT); }
+
+  // The landing rule, alone: a spin of `ang` degrees is clean when it ends within 45 degrees of a whole
+  // turn (a plain jump, 0, counts); `turns` is how many whole turns it was.
+  function landing(ang) {
+    var d = ang % 360, dist = Math.min(d, 360 - d);
+    return { clean: dist <= CLEAN, turns: Math.round(ang / 360) };
+  }
+
+  function newState(L, n) {
+    return { v: 1, level: n, tick: 0, x: 0, y: 0, vy: 0, g: 0, air: false, kick: false, ang: 0, lock: 0,
+      combo: 0, peak: 0, jumps: 0, clean: 0, best2: 0, stumbles: 0, clips: 0, dead: '', won: false, hits: [] };
+  }
+  // A saved run is the state itself (plain numbers and a list of rock marks). It is trusted only when it still
+  // fits its level: the rider's place is a function of the clock, so a saved x that disagrees means the data
+  // was damaged or belongs to another build, and the run starts again instead of resuming in a wall.
+  function restoreState(o) {
+    var L, S, k, i;
+    if (!o || typeof o !== 'object' || !isInt(o.level, 1, LEVELS) || !Array.isArray(o.hits)) return null;
+    L = level(o.level);
+    if (!isInt(o.tick, 0, L.endTick - 1) || o.won || o.dead || o.hits.length > L.F.length) return null;
+    for (k in o) if (k !== 'hits' && o.hasOwnProperty(k) && k !== 'dead' && k !== 'won' && typeof o[k] !== 'number' && typeof o[k] !== 'boolean') return null;
+    S = clone(newState(L, o.level));
+    for (k in S) if (k !== 'hits' && k !== 'dead' && k !== 'won') { if (typeof o[k] !== typeof S[k] || (typeof o[k] === 'number' && !isFinite(o[k]))) return null; S[k] = o[k]; }
+    for (i = 0; i < o.hits.length; i++) S.hits.push(o.hits[i] ? 1 : 0);
+    S.hits = S.hits.slice(0, L.F.length);
+    if (Math.abs(S.x - L.X[S.tick]) > 0.01 || S.combo < 0 || S.peak < S.combo || S.lock < 0 || S.lock > LOCKT || S.ang < 0 || S.ang > 360 * 12) return null;
+    return S;
+  }
+  function clone(S) {
+    var o = {}, k;
+    for (k in S) o[k] = S[k];
+    o.hits = S.hits.slice();
+    return o;
+  }
+
+  // The features sit in cells of CELL units, so asking what is under the rider costs one small list.
+  function reindex(L) {
+    var i, f, c, a, b;
+    L.cells = [];
+    for (i = 0; i < L.F.length; i++) {
+      f = L.F[i]; a = Math.max(0, Math.floor((f.a - 20) / CELL)); b = Math.floor((f.b + 20) / CELL);
+      for (c = a; c <= b; c++) (L.cells[c] || (L.cells[c] = [])).push(f);
+    }
+  }
+  var NONE = [];
+  function near(L, x) { return (L.cells && L.cells[Math.floor(x / CELL)]) || NONE; }
+
+  // One step. jump: a tap this step. spin: the right thumb is down. Returns what happened.
+  function stepL(S, L, jump, spin) {
+    var ev = [], i, f, list, T, g, H0, c;
+    if (S.won || S.dead) return ev;
+    if (S.lock > 0) S.lock--;
+    if (jump && !S.air && S.lock === 0) {
+      list = near(L, S.x); S.kick = false;
+      for (i = 0; i < list.length; i++) if (list[i].k === 2 && S.x >= list[i].a - 4 && S.x <= list[i].b + 4) S.kick = true;
+      T = S.kick ? TK : TN; H0 = S.kick ? HK : HN; g = 8 * H0 / (T * T);
+      S.g = g; S.vy = g * T / 2; S.y = 0; S.air = true; S.ang = 0; S.jumps++;
+      ev.push({ e: 'jump', big: S.kick });
+    }
+    if (S.air && spin) S.ang += ROT * DT;
+    S.tick++; S.x = L.X[S.tick];
+    if (S.air) {
+      S.vy -= S.g * DT; S.y += S.vy * DT;
+      if (S.y <= 0 && S.vy < 0) {
+        S.y = 0; S.vy = 0; S.air = false;
+        c = landing(S.ang);
+        if (!holeAt(L, S.x)) {
+          if (c.clean) {
+            if (c.turns >= 1) {
+              S.combo += c.turns; S.clean++; if (S.combo > S.peak) S.peak = S.combo;
+              if (c.turns >= 2) S.best2++;
+            }
+          } else { S.combo = 0; S.lock = LOCKT; S.stumbles++; }
+          ev.push({ e: 'land', clean: c.clean, turns: c.clean ? c.turns : 0, ang: S.ang });
+        }
+        S.ang = 0;
+      }
+    }
+    if (!S.air && holeAt(L, S.x)) { S.dead = 'fall'; ev.push({ e: 'fall' }); return ev; }
+    list = near(L, S.x);
+    for (i = 0; i < list.length; i++) {
+      f = list[i];
+      if (f.k === 1 && S.y < ROCK_H && S.x + RR > f.a && S.x - RR < f.b && S.hits[f.r] !== 1) {
+        S.hits[f.r] = 1; S.combo = 0; S.clips++; ev.push({ e: 'clip' });
+      }
+    }
+    if (S.x >= L.endX && !S.air) { S.won = true; ev.push({ e: 'win' }); }
+    return ev;
+  }
+  function holeAt(L, x) {
+    var list = near(L, x), i, f;
+    for (i = 0; i < list.length; i++) { f = list[i]; if (f.k === 0 && x > f.a + FORG && x < f.b - FORG) return true; }
+    return false;
+  }
+
+  // ---------------------------------------------------------------- the levels
+  var CACHE = {};
+
+  function tickAt(L, x) {
+    var lo = 0, hi = L.X.length - 1;
+    while (lo < hi) { var m = (lo + hi) >> 1; if (L.X[m] >= x) hi = m; else lo = m + 1; }
+    return lo;
+  }
+
+  // Plays a plan on a state: the inputs it asks for at the state's current step.
+  function inputsAt(plan, tick) {
+    var i, p;
+    for (i = 0; i < plan.length; i++) {
+      p = plan[i];
+      if (tick === p.tick) return { jump: true, spin: p.spin > 0 };
+      if (tick > p.tick && tick < p.tick + p.spin) return { jump: false, spin: true };
+    }
+    return { jump: false, spin: false };
+  }
+
+  // Tries every moment to take off in a stretch of track. A moment works when the real step carries the
+  // rider through to the end of the stretch alive, landed clean, with `turns` more on the combo. The middle
+  // of the longest run of working moments is the plan, and a run shorter than MINRUN steps is no plan at all.
+  var MINRUN = 4;
+  function solveBeat(L, base, endTick, turns) {
+    var c0 = clone(base), runs = [], cur = null, d = 0, c, h = 36 * turns, t0, k, a0 = base.combo, bad;
+    while (c0.tick < endTick - 20 && !c0.dead && !c0.air && c0.clips === base.clips) {
+      c = clone(c0); t0 = c.tick; bad = false;
+      stepL(c, L, true, true);
+      for (k = 0; c.tick < endTick && !c.dead; k++) {
+        stepL(c, L, false, c.tick - t0 < h);
+        if (k > 400) { bad = true; break; }
+      }
+      if (!bad && !c.dead && !c.air && c.lock === 0 && c.clips === base.clips && c.stumbles === base.stumbles && c.combo === a0 + turns) {
+        if (cur && cur.last === d - 1) { cur.last = d; cur.n++; } else { cur = { first: d, last: d, n: 1 }; runs.push(cur); }
+      }
+      stepL(c0, L, false, false); d++;
+    }
+    var best = null, i;
+    for (i = 0; i < runs.length; i++) if (!best || runs[i].n > best.n) best = runs[i];
+    if (!best || best.n < MINRUN) return null;
+    return { tick: base.tick + best.first + Math.floor((best.n - 1) / 2), spin: h, turns: turns, window: best.n };
+  }
+
+  function addPlan(L, base, plan, endTick) {
+    var inp;
+    while (base.tick < endTick && !base.dead) { inp = inputsAt(plan, base.tick); stepL(base, L, inp.jump, inp.spin); }
+  }
+
+  function buildLevel(n) {
+    var r = rng(n * 104729 + 7), L = { n: n, F: [], cells: [], X: [], rocks: 0, plan: [], max: 0, beats: [] };
+    var endTick = duration(n) * 60, k, xs = START_X, base, t, F0, tries, turns, sol, len, plan, endB, kind, w, v, DN, DK, lead, rr;
+    L.X = new Array(endTick + 400); L.X[0] = 0;
+    for (k = 0; k < L.X.length - 1; k++) L.X[k + 1] = L.X[k] + speedAt(n, k) * DT;
+    L.endTick = endTick; L.endX = L.X[endTick];
+    base = newState(L, n);
+    var gapFrac = Math.min(0.66, 0.40 + 0.022 * n), kgapFrac = Math.min(0.66, 0.5 + 0.02 * n);
+    var baseLen = 470 - 6 * n, rw0 = 18 + 3 * n;
+    var weights = n <= 2 ? [['free', 4], ['rock', 3], ['gap', 3]]
+      : n <= 4 ? [['free', 25], ['rock', 25], ['gap', 25], ['kfree', 10], ['kgap', 15]]
+      : n <= 8 ? [['free', 15], ['rock', 25], ['gap', 25], ['kfree', 10], ['kgap', 25]]
+      : [['free', 8], ['rock', 25], ['gap', 25], ['kfree', 12], ['kgap', 30]];
+    var tot = 0, i; for (i = 0; i < weights.length; i++) tot += weights[i][1];
+    while (true) {
+      kind = 'free';
+      if (L.beats.length > 0 || n > 1) {
+        var q = r() * tot; for (i = 0; i < weights.length; q -= weights[i][1], i++) if (q < weights[i][1]) { kind = weights[i][0]; break; }
+      }
+      v = speedAt(n, tickAt(L, xs)); DN = v * TN; DK = v * TK;
+      lead = 190 + Math.floor(r() * 40);
+      w = 1; sol = null; F0 = L.F.length; len = baseLen;
+      for (tries = 0; tries < 8 && !sol; tries++) {
+        L.F.length = F0; L.rocks = L.F.filter(function (f) { return f.k === 1; }).length;
+        len = baseLen + Math.floor(r() * 24);
+        if (kind === 'rock') {
+          rr = Math.round(rw0 * w);
+          L.F.push({ k: 1, a: xs + lead, b: xs + lead + rr, r: L.rocks++ });
+        } else if (kind === 'gap') {
+          rr = Math.round(DN * gapFrac * w);
+          L.F.push({ k: 0, a: xs + lead, b: xs + lead + rr }); len = lead + rr + 210;
+        } else if (kind === 'kgap') {
+          rr = Math.round(DK * kgapFrac * w);
+          L.F.push({ k: 2, a: xs + lead, b: xs + lead + KICK_W });
+          L.F.push({ k: 0, a: xs + lead + KICK_W + KICK_GAP, b: xs + lead + KICK_W + KICK_GAP + rr }); len = lead + KICK_W + KICK_GAP + rr + 220;
+        } else if (kind === 'kfree') {
+          L.F.push({ k: 2, a: xs + lead, b: xs + lead + KICK_W }); len = lead + KICK_W + Math.round(DK) + 120;
+        }
+        if (xs + len > L.endX - 140) break;
+        reindex(L);
+        endB = tickAt(L, xs + len);
+        for (turns = (kind === 'kgap' || kind === 'kfree') ? 2 : 1; turns >= 1 && !sol; turns--) sol = solveBeat(L, base, endB, turns);
+        if (!sol) w *= 0.88;
+      }
+      if (xs + len > L.endX - 140) { L.F.length = F0; reindex(L); break; }
+      if (!sol) {
+        // nothing can be ridden here: the stretch is left bare (and still has a free trick)
+        L.F.length = F0; L.rocks = L.F.filter(function (f) { return f.k === 1; }).length; kind = 'free'; len = baseLen; reindex(L);
+        endB = tickAt(L, xs + len);
+        if (xs + len > L.endX - 140) break;
+        sol = solveBeat(L, base, endB, 1);
+      }
+      if (sol) { L.plan.push({ tick: sol.tick, spin: sol.spin, turns: sol.turns }); L.max += sol.turns; }
+      L.beats.push({ kind: kind, x: xs, len: len, turns: sol ? sol.turns : 0, window: sol ? sol.window : 0 });
+      addPlan(L, base, L.plan, endB);
+      xs += len;
+      if (base.dead) throw new Error('snowrun: plan died in level ' + n);
+      while (base.tick < endB) stepL(base, L, false, false);
+    }
+    reindex(L);
+    var fr = 0.35 + 0.03 * (n - 1), fr3 = 0.62 + 0.03 * (n - 1);
+    L.target = Math.max(2, Math.round(L.max * fr));
+    L.target3 = Math.min(L.max, Math.max(L.target + 1, Math.round(L.max * fr3)));
+    return L;
+  }
+  function level(n) { n = clamp(n | 0, 1, LEVELS); return CACHE[n] || (CACHE[n] = buildLevel(n)); }
+
+  function newLevel(n) { return newState(level(n), clamp(n | 0, 1, LEVELS)); }
+  function step(S, jump, spin) { return stepL(S, level(S.level), !!jump, !!spin); }
+
+  function stars(S) {
+    var L = level(S.level);
+    return S.won ? 1 + (S.peak >= L.target ? 1 : 0) + (S.peak >= L.target3 ? 1 : 0) : 0;
+  }
+  function score(S) { return S.peak; }
+
+  // Progress: levels open in order. `done` is how many are cleared, so the next one is done + 1.
+  function cleanProgress(p) {
+    var d = p && typeof p === 'object' && isInt(p.done, 0, LEVELS) ? p.done : 0;
+    return { done: d };
+  }
+  function openLevels(p) { var out = [], n = Math.min(LEVELS, cleanProgress(p).done + 1); for (var i = 1; i <= n; i++) out.push(i); return out; }
+  function recordWin(p, n) { var q = cleanProgress(p); if (n > q.done) q.done = n; return q; }
+  function nextLevel(n) { return n >= LEVELS ? LEVELS : n + 1; }
+
+  return { W: W, H: H, DT: DT, LEVELS: LEVELS, CAP: CAP, ROT: ROT, TN: TN, TK: TK, HN: HN, HK: HK, ROCK_H: ROCK_H, FORG: FORG, KICK_W: KICK_W, LOCKT: LOCKT, CLEAN: CLEAN,
+    level: level, newLevel: newLevel, step: step, clone: clone, landing: landing, duration: duration, speedAt: speedAt, inputsAt: inputsAt, restoreState: restoreState,
+    stars: stars, score: score, cleanProgress: cleanProgress, openLevels: openLevels, recordWin: recordWin, nextLevel: nextLevel };
+}
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = SnowrunEngineFactory();
+
+  C.boot({});
+
+  var ACCENT = '#004675';
+  var ctx = C.game({
+    id: 'snowrun',
+    name: { fa: 'برف‌تاز', en: 'Snow Dash', zh: '雪地飞驰', de: 'Schneesprint', es: 'Carrera Nevada', pl: 'Śnieżny Zjazd', fr: 'Ruée des neiges', ar: 'اندفاع الثلج', hi: 'बर्फ़ दौड़', ru: 'Снежный рывок', pt: 'Corrida na Neve', it: 'Scia di Neve', el: 'Χιονοδρόμος', ca: 'Esprint Nevat' },
+    accent: ACCENT,
+    mood: 'menu',
+    strings: {
+      fa: {
+        swField: 'یک دامنه‌ی برفی و سوارکاری روی تخته',
+        swLevelN: 'مرحله‌ی {n}',
+        swLevel: 'مرحله',
+        swCombo: 'کمبو',
+        swTarget: 'هدف',
+        swChoose: 'انتخاب مرحله',
+        swGo: 'برای شروع ضربه بزن',
+        swJump: 'پرش',
+        swSpin: 'چرخش',
+        swWon: 'خط پایان',
+        swLost: 'مسیر تمام شد',
+        swAllDone: 'همه‌ی مرحله‌ها تمام شد!',
+        swRetry: 'دوباره',
+        swNext: 'مرحله‌ی بعد',
+        swPeak: 'بهترین کمبو',
+        swStumble: 'لیز خوردی!',
+        swClip: 'خوردی به سنگ!',
+        swClean: 'تمیز!',
+        swFell: 'از لبه‌ی شکاف افتادی',
+        swT1T: 'شست چپ: پرش',
+        swT1: 'روی دکمه‌ی چپ ضربه بزن تا بپری. از روی سنگ‌ها و شکاف‌ها بپر؛ اگر بدون پرش از شکاف رد شوی مسیر تمام می‌شود. سکو پرش بلندتر و طولانی‌تر می‌دهد.',
+        swT2T: 'شست راست: چرخش',
+        swT2: 'وسط هوا دکمه‌ی راست را نگه دار تا بچرخی و رها کن تا بایستد. اگر زاویه‌ی فرودت تا یک‌چهارم دور با یک دور کامل فاصله داشته باشد، فرود تمیز است و کمبو به اندازه‌ی دورها بالا می‌رود. هر زاویه‌ی دیگر لیز خوردن است: کمبو می‌سوزد و لحظه‌ای نمی‌توانی بپری.',
+        swT3T: 'دنبال کمبو',
+        swT3: 'کمبو همان امتیاز است. خوردن به سنگ کمبو را صفر می‌کند ولی می‌توانی ادامه بدهی. مسیر و سرعت هر بار یکی است، پس حفظش کن و دوباره بزن. با رسیدن به هدف کمبو ستاره‌ی بیشتری می‌گیری.'
+      },
+      en: {
+        swField: 'A snowy slope with a rider on a board',
+        swLevelN: 'Level {n}',
+        swLevel: 'Level',
+        swCombo: 'Combo',
+        swTarget: 'Target',
+        swChoose: 'Choose a level',
+        swGo: 'Tap to go',
+        swJump: 'Jump',
+        swSpin: 'Spin',
+        swWon: 'Finish line',
+        swLost: 'Run over',
+        swAllDone: 'Every level cleared!',
+        swRetry: 'Try again',
+        swNext: 'Next level',
+        swPeak: 'Best combo',
+        swStumble: 'Stumble!',
+        swClip: 'Rock clip!',
+        swClean: 'Clean!',
+        swFell: 'You ran off the edge',
+        swT1T: 'Left thumb: jump',
+        swT1: 'Tap the left pad to jump. Jump over rocks and across gaps; running off a gap ends the run. A ramp gives a higher, longer jump.',
+        swT2T: 'Right thumb: spin',
+        swT2: 'In the air, hold the right pad to spin and let go to stop. Land within a quarter turn of a full turn for a clean landing: the combo grows by the turns. Any other angle is a stumble: the combo is lost and you cannot jump for a moment.',
+        swT3T: 'Chase the combo',
+        swT3: 'The combo is the score. A rock clip wipes it but you keep riding. The track and the speed are the same every run, so learn it and replay. Reach the combo target for more stars.'
+      },
+      zh: {
+        swField: '雪坡上的滑雪者',
+        swLevelN: '第 {n} 关',
+        swLevel: '关卡',
+        swCombo: '连击',
+        swTarget: '目标',
+        swChoose: '选择关卡',
+        swGo: '点按开始',
+        swJump: '跳跃',
+        swSpin: '旋转',
+        swWon: '冲过终点',
+        swLost: '本局结束',
+        swAllDone: '全部关卡已通关！',
+        swRetry: '再来一次',
+        swNext: '下一关',
+        swPeak: '最高连击',
+        swStumble: '摔了！',
+        swClip: '撞到石头！',
+        swClean: '漂亮！',
+        swFell: '冲出了断崖',
+        swT1T: '左手拇指：跳',
+        swT1: '点按左侧按钮起跳。跳过石头和断口；没跳就冲出断口，本局结束。跳台能让你跳得更高更远。',
+        swT2T: '右手拇指：旋转',
+        swT2: '在空中按住右侧按钮旋转，松开即停。落地时角度与整圈相差不超过四分之一圈就是漂亮落地，连击按圈数增加；其他角度会摔倒：连击清零，并且短时间内无法起跳。',
+        swT3T: '追逐连击',
+        swT3: '连击就是得分。撞到石头会清空连击，但你可以继续滑。赛道和速度每次都一样，记住它再来一次。达到连击目标可得更多星。'
+      },
+      de: {
+        swField: 'Ein verschneiter Hang mit einem Fahrer auf dem Brett',
+        swLevelN: 'Level {n}',
+        swLevel: 'Level',
+        swCombo: 'Combo',
+        swTarget: 'Ziel',
+        swChoose: 'Level wählen',
+        swGo: 'Tippen zum Start',
+        swJump: 'Sprung',
+        swSpin: 'Drehung',
+        swWon: 'Ziellinie',
+        swLost: 'Fahrt vorbei',
+        swAllDone: 'Alle Level geschafft!',
+        swRetry: 'Nochmal',
+        swNext: 'Nächstes Level',
+        swPeak: 'Beste Combo',
+        swStumble: 'Gestolpert!',
+        swClip: 'Felsen gestreift!',
+        swClean: 'Sauber!',
+        swFell: 'Du bist in die Lücke gefahren',
+        swT1T: 'Linker Daumen: springen',
+        swT1: 'Tippe auf das linke Feld, um zu springen. Spring über Felsen und Lücken; wer ohne Sprung in eine Lücke fährt, beendet die Fahrt. Eine Rampe gibt einen höheren, längeren Sprung.',
+        swT2T: 'Rechter Daumen: drehen',
+        swT2: 'Halte in der Luft das rechte Feld, um dich zu drehen, und lass los, um zu stoppen. Landest du höchstens eine Viertelumdrehung neben einer vollen Drehung, ist die Landung sauber und die Combo wächst um die Drehungen. Jeder andere Winkel ist ein Stolpern: Die Combo ist weg, und du kannst kurz nicht springen.',
+        swT3T: 'Jage die Combo',
+        swT3: 'Die Combo ist die Punktzahl. Ein Felsen löscht sie, aber du fährst weiter. Strecke und Tempo sind jedes Mal gleich: Lerne sie und fahre noch einmal. Erreiche das Combo-Ziel für mehr Sterne.'
+      },
+      es: {
+        swField: 'Una ladera nevada con un rider en su tabla',
+        swLevelN: 'Nivel {n}',
+        swLevel: 'Nivel',
+        swCombo: 'Combo',
+        swTarget: 'Objetivo',
+        swChoose: 'Elige un nivel',
+        swGo: 'Toca para empezar',
+        swJump: 'Salto',
+        swSpin: 'Giro',
+        swWon: 'Línea de meta',
+        swLost: 'Fin de la bajada',
+        swAllDone: '¡Todos los niveles superados!',
+        swRetry: 'Otra vez',
+        swNext: 'Siguiente nivel',
+        swPeak: 'Mejor combo',
+        swStumble: '¡Tropiezo!',
+        swClip: '¡Roce con la roca!',
+        swClean: '¡Limpio!',
+        swFell: 'Te caíste por el borde',
+        swT1T: 'Pulgar izquierdo: salto',
+        swT1: 'Toca el botón izquierdo para saltar. Salta rocas y huecos; si cruzas un hueco sin saltar, la bajada termina. Una rampa da un salto más alto y largo.',
+        swT2T: 'Pulgar derecho: giro',
+        swT2: 'En el aire, mantén el botón derecho para girar y suéltalo para parar. Si aterrizas a menos de un cuarto de vuelta de una vuelta completa, el aterrizaje es limpio y el combo sube según las vueltas. Cualquier otro ángulo es un tropiezo: pierdes el combo y no puedes saltar un momento.',
+        swT3T: 'Persigue el combo',
+        swT3: 'El combo es la puntuación. Rozar una roca lo borra, pero sigues bajando. La pista y la velocidad son iguales cada vez: apréndela y repite. Alcanza el objetivo del combo para ganar más estrellas.'
+      },
+      pl: {
+        swField: 'Ośnieżony stok i zawodnik na desce',
+        swLevelN: 'Poziom {n}',
+        swLevel: 'Poziom',
+        swCombo: 'Kombo',
+        swTarget: 'Cel',
+        swChoose: 'Wybierz poziom',
+        swGo: 'Dotknij, by ruszyć',
+        swJump: 'Skok',
+        swSpin: 'Obrót',
+        swWon: 'Meta',
+        swLost: 'Koniec zjazdu',
+        swAllDone: 'Wszystkie poziomy ukończone!',
+        swRetry: 'Jeszcze raz',
+        swNext: 'Następny poziom',
+        swPeak: 'Najlepsze kombo',
+        swStumble: 'Potknięcie!',
+        swClip: 'Zahaczyłeś o skałę!',
+        swClean: 'Czysto!',
+        swFell: 'Wjechałeś w przepaść',
+        swT1T: 'Lewy kciuk: skok',
+        swT1: 'Dotknij lewego pola, aby skoczyć. Przeskakuj skały i szczeliny; wjazd w szczelinę bez skoku kończy zjazd. Rampa daje wyższy i dłuższy skok.',
+        swT2T: 'Prawy kciuk: obrót',
+        swT2: 'W powietrzu przytrzymaj prawe pole, aby się obracać, i puść, aby przestać. Lądowanie w granicach ćwierć obrotu od pełnego obrotu jest czyste, a kombo rośnie o liczbę obrotów. Każdy inny kąt to potknięcie: tracisz kombo i na chwilę nie możesz skakać.',
+        swT3T: 'Goń za kombo',
+        swT3: 'Kombo to wynik. Zahaczenie o skałę je kasuje, ale jedziesz dalej. Trasa i prędkość są za każdym razem takie same, więc ucz się jej i próbuj znowu. Osiągnij cel kombo, by zdobyć więcej gwiazdek.'
+      },
+      fr: {
+        swField: 'Une pente enneigée avec un rider sur sa planche',
+        swLevelN: 'Niveau {n}',
+        swLevel: 'Niveau',
+        swCombo: 'Combo',
+        swTarget: 'Objectif',
+        swChoose: 'Choisir un niveau',
+        swGo: 'Touche pour partir',
+        swJump: 'Saut',
+        swSpin: 'Rotation',
+        swWon: 'Ligne d’arrivée',
+        swLost: 'Descente terminée',
+        swAllDone: 'Tous les niveaux sont terminés !',
+        swRetry: 'Réessayer',
+        swNext: 'Niveau suivant',
+        swPeak: 'Meilleur combo',
+        swStumble: 'Faux pas !',
+        swClip: 'Rocher effleuré !',
+        swClean: 'Propre !',
+        swFell: 'Tu es tombé dans le vide',
+        swT1T: 'Pouce gauche : sauter',
+        swT1: 'Touche le bouton gauche pour sauter. Saute par-dessus les rochers et les trous ; passer un trou sans sauter met fin à la descente. Un tremplin donne un saut plus haut et plus long.',
+        swT2T: 'Pouce droit : tourner',
+        swT2: 'En l’air, maintiens le bouton droit pour tourner et relâche pour arrêter. Si tu atterris à moins d’un quart de tour d’un tour complet, l’atterrissage est propre et le combo monte du nombre de tours. Tout autre angle est un faux pas : le combo est perdu et tu ne peux plus sauter un instant.',
+        swT3T: 'Chasse le combo',
+        swT3: 'Le combo est le score. Un rocher l’efface, mais tu continues. La piste et la vitesse sont les mêmes à chaque fois : apprends-les et rejoue. Atteins l’objectif de combo pour gagner plus d’étoiles.'
+      },
+      ar: {
+        swField: 'منحدر ثلجي ومتزلج على لوحه',
+        swLevelN: 'المرحلة {n}',
+        swLevel: 'المرحلة',
+        swCombo: 'الكومبو',
+        swTarget: 'الهدف',
+        swChoose: 'اختر مرحلة',
+        swGo: 'المس للانطلاق',
+        swJump: 'قفز',
+        swSpin: 'دوران',
+        swWon: 'خط النهاية',
+        swLost: 'انتهت الجولة',
+        swAllDone: 'أنهيت كل المراحل!',
+        swRetry: 'حاول مجددًا',
+        swNext: 'المرحلة التالية',
+        swPeak: 'أفضل كومبو',
+        swStumble: 'تعثرت!',
+        swClip: 'اصطدمت بصخرة!',
+        swClean: 'نظيف!',
+        swFell: 'سقطت في الفجوة',
+        swT1T: 'الإبهام الأيسر: قفز',
+        swT1: 'المس الزر الأيسر لتقفز. اقفز فوق الصخور وعبر الفجوات؛ ومن يدخل فجوة دون قفز تنتهِ جولته. المنحدر القافز يعطي قفزة أعلى وأطول.',
+        swT2T: 'الإبهام الأيمن: دوران',
+        swT2: 'في الهواء أبقِ الزر الأيمن مضغوطًا لتدور وارفعه لتتوقف. إن هبطت ضمن ربع دورة من دورة كاملة فالهبوط نظيف ويزيد الكومبو بعدد الدورات. أي زاوية أخرى تعثّر: يضيع الكومبو ولا تستطيع القفز للحظة.',
+        swT3T: 'طارد الكومبو',
+        swT3: 'الكومبو هو النتيجة. الاصطدام بصخرة يمحوه لكنك تواصل. المسار والسرعة متماثلان في كل مرة، فاحفظه وأعد المحاولة. حقق هدف الكومبو لتنال نجومًا أكثر.'
+      },
+      hi: {
+        swField: 'बर्फ़ीली ढलान पर बोर्ड पर सवार खिलाड़ी',
+        swLevelN: 'स्तर {n}',
+        swLevel: 'स्तर',
+        swCombo: 'कॉम्बो',
+        swTarget: 'लक्ष्य',
+        swChoose: 'स्तर चुनें',
+        swGo: 'शुरू करने के लिए टैप करें',
+        swJump: 'कूद',
+        swSpin: 'घुमाव',
+        swWon: 'फ़िनिश लाइन',
+        swLost: 'दौड़ ख़त्म',
+        swAllDone: 'सभी स्तर पूरे हुए!',
+        swRetry: 'फिर से',
+        swNext: 'अगला स्तर',
+        swPeak: 'सर्वश्रेष्ठ कॉम्बो',
+        swStumble: 'लड़खड़ाए!',
+        swClip: 'चट्टान से टकराए!',
+        swClean: 'सफ़ाई से!',
+        swFell: 'दरार में गिर गए',
+        swT1T: 'बायाँ अँगूठा: कूद',
+        swT1: 'कूदने के लिए बाएँ बटन पर टैप करें। चट्टानों और दरारों के ऊपर से कूदें; बिना कूदे दरार पार करने पर दौड़ ख़त्म हो जाती है। रैंप से ऊँची और लंबी छलाँग मिलती है।',
+        swT2T: 'दायाँ अँगूठा: घुमाव',
+        swT2: 'हवा में घूमने के लिए दायाँ बटन दबाए रखें और रुकने के लिए छोड़ दें। पूरे चक्कर से चौथाई चक्कर के भीतर उतरें तो लैंडिंग साफ़ है और कॉम्बो चक्करों की गिनती से बढ़ता है। कोई और कोण लड़खड़ाना है: कॉम्बो ख़त्म और कुछ पल कूद नहीं सकते।',
+        swT3T: 'कॉम्बो का पीछा करें',
+        swT3: 'कॉम्बो ही स्कोर है। चट्टान से टकराने पर वह मिट जाता है, पर आप चलते रहते हैं। रास्ता और रफ़्तार हर बार एक जैसे हैं, इसलिए उन्हें याद करें और दोबारा खेलें। कॉम्बो का लक्ष्य पाने पर ज़्यादा सितारे मिलते हैं।'
+      },
+      ru: {
+        swField: 'Заснеженный склон и райдер на доске',
+        swLevelN: 'Уровень {n}',
+        swLevel: 'Уровень',
+        swCombo: 'Комбо',
+        swTarget: 'Цель',
+        swChoose: 'Выбор уровня',
+        swGo: 'Коснись, чтобы начать',
+        swJump: 'Прыжок',
+        swSpin: 'Вращение',
+        swWon: 'Финиш',
+        swLost: 'Спуск окончен',
+        swAllDone: 'Все уровни пройдены!',
+        swRetry: 'Ещё раз',
+        swNext: 'Следующий уровень',
+        swPeak: 'Лучшее комбо',
+        swStumble: 'Оступился!',
+        swClip: 'Задел камень!',
+        swClean: 'Чисто!',
+        swFell: 'Ты сорвался в провал',
+        swT1T: 'Левый большой палец: прыжок',
+        swT1: 'Коснись левой кнопки, чтобы прыгнуть. Перепрыгивай камни и провалы; въехать в провал без прыжка значит закончить спуск. Трамплин даёт прыжок выше и дальше.',
+        swT2T: 'Правый большой палец: вращение',
+        swT2: 'В воздухе держи правую кнопку, чтобы вращаться, и отпусти, чтобы остановиться. Если угол приземления отличается от целого оборота не больше чем на четверть оборота, посадка чистая и комбо растёт на число оборотов. Любой другой угол — это спотыкание: комбо сгорает, и на миг прыгать нельзя.',
+        swT3T: 'Гонись за комбо',
+        swT3: 'Комбо — это счёт. Задетый камень обнуляет его, но ты едешь дальше. Трасса и скорость каждый раз одни и те же: выучи их и пробуй снова. Достигни цели по комбо, чтобы получить больше звёзд.'
+      },
+      pt: {
+        swField: 'Uma encosta nevada com um rider na prancha',
+        swLevelN: 'Nível {n}',
+        swLevel: 'Nível',
+        swCombo: 'Combo',
+        swTarget: 'Meta',
+        swChoose: 'Escolha um nível',
+        swGo: 'Toque para começar',
+        swJump: 'Salto',
+        swSpin: 'Giro',
+        swWon: 'Linha de chegada',
+        swLost: 'Descida encerrada',
+        swAllDone: 'Todos os níveis concluídos!',
+        swRetry: 'Tentar de novo',
+        swNext: 'Próximo nível',
+        swPeak: 'Melhor combo',
+        swStumble: 'Tropeçou!',
+        swClip: 'Bateu na pedra!',
+        swClean: 'Limpo!',
+        swFell: 'Você caiu no buraco',
+        swT1T: 'Polegar esquerdo: saltar',
+        swT1: 'Toque no botão esquerdo para saltar. Salte pedras e buracos; passar por um buraco sem saltar encerra a descida. Uma rampa dá um salto mais alto e mais longo.',
+        swT2T: 'Polegar direito: girar',
+        swT2: 'No ar, segure o botão direito para girar e solte para parar. Se você pousar a menos de um quarto de volta de uma volta completa, o pouso é limpo e o combo sobe conforme as voltas. Qualquer outro ângulo é um tropeço: o combo se perde e você não pode saltar por um momento.',
+        swT3T: 'Persiga o combo',
+        swT3: 'O combo é a pontuação. Bater numa pedra o zera, mas você continua. A pista e a velocidade são iguais toda vez: decore-a e jogue de novo. Alcance a meta do combo para ganhar mais estrelas.'
+      },
+      it: {
+        swField: 'Un pendio innevato con un rider sulla tavola',
+        swLevelN: 'Livello {n}',
+        swLevel: 'Livello',
+        swCombo: 'Combo',
+        swTarget: 'Obiettivo',
+        swChoose: 'Scegli un livello',
+        swGo: 'Tocca per partire',
+        swJump: 'Salto',
+        swSpin: 'Rotazione',
+        swWon: 'Traguardo',
+        swLost: 'Discesa finita',
+        swAllDone: 'Tutti i livelli completati!',
+        swRetry: 'Riprova',
+        swNext: 'Livello successivo',
+        swPeak: 'Miglior combo',
+        swStumble: 'Inciampo!',
+        swClip: 'Roccia colpita!',
+        swClean: 'Pulito!',
+        swFell: 'Sei caduto nel vuoto',
+        swT1T: 'Pollice sinistro: salto',
+        swT1: 'Tocca il pulsante sinistro per saltare. Salta rocce e buchi; attraversare un buco senza saltare chiude la discesa. Un trampolino dà un salto più alto e più lungo.',
+        swT2T: 'Pollice destro: rotazione',
+        swT2: 'In aria tieni premuto il pulsante destro per ruotare e rilascia per fermarti. Se atterri entro un quarto di giro da un giro completo, l’atterraggio è pulito e la combo cresce del numero di giri. Ogni altro angolo è un inciampo: la combo si perde e per un attimo non puoi saltare.',
+        swT3T: 'Insegui la combo',
+        swT3: 'La combo è il punteggio. Colpire una roccia la azzera, ma continui a scendere. Pista e velocità sono uguali ogni volta: impara il tracciato e riprova. Raggiungi l’obiettivo di combo per ottenere più stelle.'
+      },
+      el: {
+        swField: 'Μια χιονισμένη πλαγιά με έναν αναβάτη σε σανίδα',
+        swLevelN: 'Επίπεδο {n}',
+        swLevel: 'Επίπεδο',
+        swCombo: 'Κόμπο',
+        swTarget: 'Στόχος',
+        swChoose: 'Διάλεξε επίπεδο',
+        swGo: 'Πάτα για να ξεκινήσεις',
+        swJump: 'Άλμα',
+        swSpin: 'Περιστροφή',
+        swWon: 'Γραμμή τερματισμού',
+        swLost: 'Τέλος κατάβασης',
+        swAllDone: 'Ολοκληρώθηκαν όλα τα επίπεδα!',
+        swRetry: 'Ξανά',
+        swNext: 'Επόμενο επίπεδο',
+        swPeak: 'Καλύτερο κόμπο',
+        swStumble: 'Σκόνταψες!',
+        swClip: 'Χτύπησες βράχο!',
+        swClean: 'Καθαρά!',
+        swFell: 'Έπεσες στο κενό',
+        swT1T: 'Αριστερός αντίχειρας: άλμα',
+        swT1: 'Πάτα το αριστερό κουμπί για να πηδήξεις. Πήδα βράχους και κενά· αν περάσεις κενό χωρίς άλμα, η κατάβαση τελειώνει. Μια ράμπα δίνει ψηλότερο και μακρύτερο άλμα.',
+        swT2T: 'Δεξιός αντίχειρας: περιστροφή',
+        swT2: 'Στον αέρα κράτα πατημένο το δεξί κουμπί για να γυρίσεις και άφησέ το για να σταματήσεις. Αν προσγειωθείς μέσα σε ένα τέταρτο στροφής από μια ολόκληρη στροφή, η προσγείωση είναι καθαρή και το κόμπο αυξάνεται κατά τις στροφές. Κάθε άλλη γωνία είναι σκόνταμμα: χάνεται το κόμπο και για λίγο δεν μπορείς να πηδήξεις.',
+        swT3T: 'Κυνήγα το κόμπο',
+        swT3: 'Το κόμπο είναι το σκορ. Ένας βράχος το μηδενίζει, αλλά συνεχίζεις. Η πίστα και η ταχύτητα είναι ίδιες κάθε φορά· μάθε τη και ξαναπροσπάθησε. Φτάσε τον στόχο του κόμπο για περισσότερα αστέρια.'
+      },
+      ca: {
+        swField: 'Un pendent nevat amb un rider sobre la taula',
+        swLevelN: 'Nivell {n}',
+        swLevel: 'Nivell',
+        swCombo: 'Combo',
+        swTarget: 'Objectiu',
+        swChoose: 'Tria un nivell',
+        swGo: 'Toca per començar',
+        swJump: 'Salt',
+        swSpin: 'Gir',
+        swWon: 'Línia de meta',
+        swLost: 'Baixada acabada',
+        swAllDone: 'Tots els nivells superats!',
+        swRetry: 'Torna-ho a provar',
+        swNext: 'Nivell següent',
+        swPeak: 'Millor combo',
+        swStumble: 'Ensopegada!',
+        swClip: 'Has tocat la roca!',
+        swClean: 'Net!',
+        swFell: 'Has caigut al buit',
+        swT1T: 'Dit gros esquerre: salt',
+        swT1: 'Toca el botó esquerre per saltar. Salta roques i buits; creuar un buit sense saltar acaba la baixada. Una rampa dona un salt més alt i més llarg.',
+        swT2T: 'Dit gros dret: gir',
+        swT2: 'A l’aire, mantén el botó dret per girar i deixa’l anar per parar. Si aterres a menys d’un quart de volta d’una volta completa, l’aterratge és net i el combo puja segons les voltes. Qualsevol altre angle és una ensopegada: perds el combo i un moment no pots saltar.',
+        swT3T: 'Persegueix el combo',
+        swT3: 'El combo és la puntuació. Tocar una roca l’esborra, però segueixes baixant. La pista i la velocitat són iguals cada cop: aprèn-les i torna a provar. Assoleix l’objectiu del combo per guanyar més estrelles.'
+      }
+    }
+  });
+
+  /* ---------------------------------------------------------- state */
+
+  // S: the level being played. held: stopped until a tap or a key, so nobody is dropped into a jump
+  // they did not start (a new level, a pause, coming back to the app).
+  var S = null, raf = 0, last = 0, acc = 0, held = true, ended = false, endWait = 0, startedAt = 0;
+  var fx = [], sfxAt = {}, snowT = 0;
+  var ptrs = {}, keyJump = false, keySpin = false, jumpBuf = 0;
+  var cache = { level: -1, combo: -1, bar: -1, hint: '' };
+  var prog = E.cleanProgress(ctx.store.get('progress', null));
+  var stars = ctx.store.get('stars', null);
+  if (!stars || typeof stars !== 'object' || Array.isArray(stars)) stars = {};
+  var JUMP_BUF = 6; // steps a tap waits for the ground, so a tap just before a landing still jumps
+
+  /* ---------------------------------------------------------- layout */
+
+  var canvas = el('canvas', { class: 'sw-canvas', role: 'img', 'aria-label': C.t('swField') });
+  var box = el('div', { class: 'sw-box' }, [canvas]);
+  function pill(label) {
+    var v = el('div', { class: 'sw-pill__value' });
+    return { box: el('div', { class: 'sw-pill' }, [el('div', { class: 'sw-pill__label', text: label }), v]), val: v };
+  }
+  var pLevel = pill(C.t('swLevel')), pCombo = pill(C.t('swCombo')), pTarget = pill(C.t('swTarget'));
+  pLevel.box.style.cursor = 'pointer';
+  var barFill = el('div', { class: 'sw-bar__fill' }), bar = el('div', { class: 'sw-bar', role: 'img', 'aria-label': C.t('swLevel') }, [barFill]);
+  var status = el('div', { class: 'sw-status', role: 'status' });
+  var jumpBtn = el('button', { class: 'sw-pad', type: 'button' }, [C.icon('bolt', 34), el('span', { text: C.t('swJump') })]);
+  var spinBtn = el('button', { class: 'sw-pad', type: 'button' }, [C.icon('refresh', 34), el('span', { text: C.t('swSpin') })]);
+  var pads = el('div', { class: 'sw-pads' }, [jumpBtn, spinBtn]);
+  var wrap = el('div', { class: 'sw-wrap ch-split' }, [
+    el('div', { class: 'ch-fit' }, [box]),
+    el('div', { class: 'ch-side' }, [el('div', { class: 'sw-hud' }, [pLevel.box, pCombo.box, pTarget.box]), bar, status, pads])]);
+
+  ctx.stat('score', C.t('score'));
+  ctx.button({ icon: 'pause', label: C.t('pause'), onClick: togglePause });
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () {
+    if (S && !ended && S.tick > 600) C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { startLevel(S.level); } });
+    else startLevel(S ? S.level : 1);
+  } });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ---------------------------------------------------------- level control */
+
+  function startLevel(n) {
+    S = E.newLevel(n);
+    ended = false; held = true; acc = 0; last = 0; fx = []; endWait = 0; jumpBuf = 0; startedAt = C.now();
+    cache = { level: -1, combo: -1, bar: -1, hint: '' };
+    var L = E.level(n);
+    pTarget.val.textContent = C.num(L.target);
+    hud(); say(C.t('swGo'));
+    kick();
+  }
+  function say(t) { status.textContent = t || ''; }
+  function togglePause() {
+    if (!S || ended) return;
+    held = !held; if (!held) last = 0;
+    say(held ? C.t('swGo') : '');
+  }
+  function spinNow() {
+    if (keySpin) return true;
+    for (var k in ptrs) if (ptrs[k] === 's') return true;
+    return false;
+  }
+
+  /* ---------------------------------------------------------- the loop */
+
+  function blocked() { return held || document.hidden || !!document.querySelector('.ch-scrim'); }
+  function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    if (!S) return;
+    snowT += dt;
+    if (!ended && !blocked()) {
+      acc += dt;
+      var n = 0, ev, j, spin;
+      while (acc >= E.DT && n < 6 && !S.won && !S.dead) {
+        spin = spinNow();
+        ev = E.step(S, jumpBuf > 0, spin);
+        if (jumpBuf > 0) { jumpBuf--; for (j = 0; j < ev.length; j++) if (ev[j].e === 'jump') jumpBuf = 0; }
+        events(ev); acc -= E.DT; n++;
+      }
+      if (n >= 6) acc = 0;
+      stepFx(dt);
+      if (S.won || S.dead) { ended = true; endWait = 0.7; }
+    } else if (ended) {
+      stepFx(dt);
+      endWait -= dt;
+      if (endWait <= 0 && ended === true) { ended = 'done'; finish(); }
+    } else acc = 0;
+    hud();
+    draw();
+  }
+
+  function sfx(name, gap) {
+    var t = S ? S.tick / 60 : 0;
+    if (sfxAt[name] !== undefined && t - sfxAt[name] < (gap || 0.06) && t >= sfxAt[name]) return;
+    sfxAt[name] = t;
+    C.audio.sfx(name);
+  }
+  function burst(x, y, col, n) {
+    if (C.ui.reduceMotion()) n = Math.ceil(n / 3);
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 90;
+      fx.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, t: 0, life: 0.35 + Math.random() * 0.35, c: col });
+    }
+    if (fx.length > 140) fx.splice(0, fx.length - 140);
+  }
+  function stepFx(dt) {
+    for (var i = fx.length - 1; i >= 0; i--) {
+      var p = fx[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 120 * dt;
+      if (p.t >= p.life) fx.splice(i, 1);
+    }
+  }
+
+  function events(ev) {
+    for (var i = 0; i < ev.length; i++) {
+      var e = ev[i];
+      if (e.e === 'jump') sfx('pop', 0.1);
+      else if (e.e === 'land') {
+        if (e.clean && e.turns >= 1) {
+          sfx('good', 0.1); C.feedback('good'); burst(120, 0, '#FFFFFF', 10 + 4 * e.turns);
+          say(C.t('swClean') + ' +' + C.num(e.turns));
+          if (e.turns >= 2) C.achievements.unlock('sw-double');
+          if (S.combo >= 10) C.achievements.unlock('sw-combo');
+        } else if (!e.clean) {
+          sfx('boom', 0.15); C.feedback('bad'); burst(120, 0, '#9ED6F0', 14); say(C.t('swStumble'));
+        } else sfx('tap', 0.1);
+      }
+      else if (e.e === 'clip') { sfx('tap', 0.1); C.feedback('bad'); burst(120, 12, '#B9C4CA', 10); say(C.t('swClip')); }
+      else if (e.e === 'fall') { sfx('boom', 0.1); C.feedback('bad'); say(C.t('swFell')); }
+      else if (e.e === 'win') { sfx('good', 0.2); burst(120, 10, '#FFD84A', 26); }
+    }
+  }
+
+  /* ---------------------------------------------------------- the end */
+
+  function finish() {
+    var snap = E.clone(S), n = snap.level, L = E.level(n), elapsed = C.now() - startedAt;
+    var paint = function (g, w, h) {
+      var k = Math.min(w / E.W, h / E.H);
+      g.save(); g.translate((w - E.W * k) / 2, (h - E.H * k) / 2); g.scale(k, k);
+      g.beginPath(); g.rect(0, 0, E.W, E.H); g.clip();
+      paintField(g, snap, 0);
+      g.restore();
+    };
+    var lines = [
+      { label: C.t('swLevel'), value: C.num(n) + '/' + C.num(E.LEVELS) },
+      { label: C.t('swPeak'), value: C.num(snap.peak) + '/' + C.num(L.target) }
+    ];
+    if (!snap.won) {
+      ctx.finish({
+        won: false, title: C.t('swLost'), note: snap.dead === 'fall' ? C.t('swFell') : null,
+        timeMs: elapsed, lines: lines, paint: paint,
+        shareText: C.shareHead() + '\n' + C.t('swLevelN', { n: C.num(n) }) + ' · ' + C.t('swCombo') + ' ' + C.num(snap.peak),
+        againLabel: C.t('swRetry'), onAgain: function () { startLevel(n); }
+      });
+      return;
+    }
+    var st = E.stars(snap), next = E.nextLevel(n), lastLv = n >= E.LEVELS;
+    prog = E.recordWin(prog, n);
+    ctx.store.set('progress', prog);
+    if (!(stars[String(n)] >= st)) { stars[String(n)] = st; ctx.store.set('stars', stars); }
+    C.stats.best('snowrun', 'combo', snap.peak, false);
+    if (prog.done >= E.LEVELS) C.achievements.unlock('sw-win');
+    ctx.finish({
+      won: true, title: C.t('swWon'),
+      note: lastLv && prog.done >= E.LEVELS ? C.t('swAllDone') : null, stars: st,
+      timeMs: elapsed, coins: 3 + st * 2, points: 10 + st * 10, lines: lines, paint: paint,
+      shareText: C.shareHead() + '\n' + C.t('swLevelN', { n: C.num(n) }) + ' · ' + C.t('swCombo') + ' ' + C.num(snap.peak),
+      againLabel: lastLv ? C.t('swRetry') : C.t('swNext'),
+      onAgain: function () { startLevel(lastLv ? 1 : next); }
+    });
+  }
+
+  // a level is saved when the app goes away or is paused, and comes back held, waiting for a tap
+  ctx.autosave(function () {
+    if (!S || S.won || S.dead || ended || S.tick < 60) return { inProgress: false };
+    return { s: E.clone(S), elapsed: C.now() - startedAt };
+  });
+  function restore(sv) {
+    var s = sv && sv.inProgress ? E.restoreState(sv.s) : null;
+    if (!s) { ctx.clearSave(); return false; }
+    S = s; ended = false; held = true; acc = 0; last = 0; fx = []; endWait = 0; jumpBuf = 0;
+    startedAt = C.now() - (typeof sv.elapsed === 'number' && sv.elapsed > 0 ? sv.elapsed : 0);
+    cache = { level: -1, combo: -1, bar: -1, hint: '' };
+    pTarget.val.textContent = C.num(E.level(S.level).target);
+    hud(); say(C.t('swGo'));
+    return true;
+  }
+
+  /* ---------------------------------------------------------- hud */
+
+  function hud() {
+    if (!S) return;
+    if (cache.level !== S.level) { cache.level = S.level; pLevel.val.textContent = C.num(S.level) + '/' + C.num(E.LEVELS); }
+    if (cache.combo !== S.combo) { cache.combo = S.combo; pCombo.val.textContent = C.num(S.combo); ctx.setStat('score', E.score(S)); }
+    var L = E.level(S.level), b = Math.min(100, Math.round(100 * S.tick / L.endTick));
+    if (cache.bar !== b) { cache.bar = b; barFill.style.width = b + '%'; bar.setAttribute('aria-valuenow', String(b)); }
+  }
+
+  /* ---------------------------------------------------------- drawing */
+
+  function size() {
+    var r = box.getBoundingClientRect(), h = Math.floor(Math.min(r.height, r.width * E.H / E.W));
+    h = Math.max(120, h || 0);
+    return { w: Math.round(h * E.W / E.H), h: h };
+  }
+  function draw() {
+    if (!S) return;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var Wp = Math.round(Z.w * dpr), Hp = Math.round(Z.h * dpr);
+    if (canvas.width !== Wp || canvas.height !== Hp) { canvas.width = Wp; canvas.height = Hp; }
+    canvas.style.width = Z.w + 'px'; canvas.style.height = Z.h + 'px';
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.save(); g.scale(Z.w / E.W, Z.w / E.W);
+    paintField(g, S, snowT);
+    g.restore();
+  }
+
+  var GY = 218, RX = 120; // ground line and the rider's place on the screen
+  function mountains(g, cx, k, base, amp, col, per) {
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, GY);
+    for (var x = 0; x <= E.W + 20; x += 20) {
+      var u = ((x + cx * k) % per) / per, tri = 1 - Math.abs(2 * u - 1);
+      g.lineTo(x, base - amp * tri);
+    }
+    g.lineTo(E.W, GY); g.closePath(); g.fill();
+  }
+  function paintField(g, s, t) {
+    var L = E.level(s.level), cx = s.x - RX, i, f, p, x0, x1;
+    var sky = g.createLinearGradient(0, 0, 0, GY);
+    sky.addColorStop(0, '#9FD6E8'); sky.addColorStop(1, '#E6F5FA');
+    g.fillStyle = sky; g.fillRect(0, 0, E.W, E.H);
+    mountains(g, cx, 0.15, 150, 70, '#B4D4E0', 340);
+    mountains(g, cx, 0.35, 175, 50, '#8FBBCB', 230);
+    // pines
+    for (i = 0; i < 9; i++) {
+      var px = ((i * 211 - cx * 0.6) % 1900 + 1900) % 1900 - 120;
+      if (px < -30 || px > E.W + 30) continue;
+      g.fillStyle = '#2E6B6F';
+      g.beginPath(); g.moveTo(px, GY - 8); g.lineTo(px + 14, GY - 8); g.lineTo(px + 7, GY - 44); g.closePath(); g.fill();
+      g.fillStyle = '#F2FAFC'; g.beginPath(); g.moveTo(px + 3, GY - 30); g.lineTo(px + 11, GY - 30); g.lineTo(px + 7, GY - 44); g.closePath(); g.fill();
+    }
+    // the snow underfoot, with holes cut out as chasms
+    g.fillStyle = '#F6FBFD'; g.fillRect(0, GY, E.W, E.H - GY);
+    g.fillStyle = '#DCEEF4'; g.fillRect(0, GY + 22, E.W, E.H - GY - 22);
+    for (i = 0; i < L.F.length; i++) {
+      f = L.F[i]; x0 = f.a - cx; x1 = f.b - cx;
+      if (x1 < -20 || x0 > E.W + 20) continue;
+      if (f.k === 0) {
+        g.fillStyle = '#0F3B49'; g.fillRect(x0, GY, x1 - x0, E.H - GY);
+        g.fillStyle = '#1D6577'; g.fillRect(x0, GY, x1 - x0, 5);
+      } else if (f.k === 1) {
+        var hit = s.hits[f.r] === 1;
+        g.fillStyle = hit ? '#9AA7AD' : '#6B7A82';
+        g.beginPath(); g.moveTo(x0 - 3, GY); g.lineTo(x0 + (x1 - x0) * 0.35, GY - E.ROCK_H); g.lineTo(x1 - 2, GY - E.ROCK_H + 6); g.lineTo(x1 + 3, GY); g.closePath(); g.fill();
+        g.fillStyle = '#F6FBFD'; g.beginPath(); g.moveTo(x0 + (x1 - x0) * 0.2, GY - E.ROCK_H * 0.7); g.lineTo(x0 + (x1 - x0) * 0.35, GY - E.ROCK_H); g.lineTo(x1 - 6, GY - E.ROCK_H + 5); g.closePath(); g.fill();
+      } else {
+        g.fillStyle = '#D07A32';
+        g.beginPath(); g.moveTo(x0, GY); g.lineTo(x1, GY - 16); g.lineTo(x1, GY); g.closePath(); g.fill();
+        g.strokeStyle = '#8A4B14'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, GY); g.lineTo(x1, GY - 16); g.stroke();
+      }
+    }
+    // the rider
+    var ry = GY - s.y, a = (s.ang || 0) * Math.PI / 180, lockT = s.lock > 0 && ((s.tick >> 2) & 1);
+    g.save(); g.translate(RX, ry - 12); g.rotate(a);
+    g.fillStyle = lockT ? '#E3452F' : '#12394A'; rrect(g, -17, 8, 34, 6, 3); g.fill();
+    g.fillStyle = lockT ? '#F08A7C' : '#E8663A'; rrect(g, -6, -9, 12, 18, 5); g.fill();
+    g.fillStyle = '#F2C6A0'; g.beginPath(); g.arc(0, -15, 6, 0, 6.2832); g.fill();
+    g.fillStyle = '#1E5F73'; g.beginPath(); g.arc(0, -17, 6.4, Math.PI, 0); g.fill();
+    g.restore();
+    // particles and falling snow
+    for (i = 0; i < fx.length; i++) {
+      p = fx[i]; g.globalAlpha = Math.max(0, 1 - p.t / p.life); g.fillStyle = p.c;
+      g.fillRect(p.x - 1.5, GY - 10 + p.y - 1.5, 3, 3);
+    }
+    g.globalAlpha = 1;
+    g.fillStyle = 'rgba(255,255,255,.85)';
+    var still = C.ui.reduceMotion();
+    for (i = 0; i < 26; i++) {
+      var sx = ((i * 97 + (still ? 0 : t * 30 * (0.6 + (i % 4) * 0.25))) % E.W), sy = ((i * 53 + (still ? 0 : t * 40 * (0.5 + (i % 3) * 0.3))) % GY);
+      g.fillRect(sx, sy, 2, 2);
+    }
+    // finish flag
+    x0 = L.endX - cx;
+    if (x0 > -10 && x0 < E.W + 10) {
+      g.fillStyle = '#4B3A22'; g.fillRect(x0, GY - 44, 3, 44);
+      g.fillStyle = '#E3452F'; g.beginPath(); g.moveTo(x0 + 3, GY - 44); g.lineTo(x0 + 24, GY - 37); g.lineTo(x0 + 3, GY - 30); g.closePath(); g.fill();
+    }
+  }
+  function rrect(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h); g.lineTo(x + r, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - r); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+  }
+
+  /* ---------------------------------------------------------- input */
+
+  // The first press after a pause or a new level only wakes the run. After that the left half of the
+  // field (or the left pad) is a tap to jump and the right half (or the right pad) is held to spin.
+  function wake() {
+    if (held && S && !ended) { held = false; last = 0; acc = 0; say(''); return true; }
+    return false;
+  }
+  function padDown(btn, role) {
+    btn.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      if (wake()) return;
+      ptrs[ev.pointerId] = role; btn.classList.add('sw-pad--on');
+      if (role === 'j') jumpBuf = JUMP_BUF;
+      try { btn.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+    });
+    function end(ev) { delete ptrs[ev.pointerId]; btn.classList.remove('sw-pad--on'); }
+    btn.addEventListener('pointerup', end);
+    btn.addEventListener('pointercancel', end);
+  }
+  padDown(jumpBtn, 'j');
+  padDown(spinBtn, 's');
+  canvas.addEventListener('pointerdown', function (ev) {
+    ev.preventDefault();
+    if (wake()) return;
+    var r = canvas.getBoundingClientRect(), role = (ev.clientX - r.left) < r.width / 2 ? 'j' : 's';
+    ptrs[ev.pointerId] = role;
+    if (role === 'j') jumpBuf = JUMP_BUF; else spinBtn.classList.add('sw-pad--on');
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+  });
+  function canvasEnd(ev) { delete ptrs[ev.pointerId]; if (!spinNow()) spinBtn.classList.remove('sw-pad--on'); }
+  canvas.addEventListener('pointerup', canvasEnd);
+  canvas.addEventListener('pointercancel', canvasEnd);
+
+  function typing(e) {
+    var tg = e.target, tag = tg && tg.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable);
+  }
+  function isJumpKey(e) { return e.key === ' ' || e.key === 'ArrowLeft' || e.key === 'ArrowUp' || C.keyIs(e, 'a') || C.keyIs(e, 'z') || C.keyIs(e, 'w'); }
+  function isSpinKey(e) { return e.key === 'ArrowRight' || e.key === 'ArrowDown' || C.keyIs(e, 'd') || C.keyIs(e, 'x') || C.keyIs(e, 's'); }
+  window.addEventListener('keydown', function (e) {
+    if (!S || typing(e) || document.querySelector('.ch-scrim')) return;
+    if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (C.keyIs(e, 'p')) { togglePause(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'l')) { showLevels(); e.preventDefault(); return; }
+    if (isJumpKey(e)) { e.preventDefault(); if (wake()) return; if (!e.repeat) { jumpBuf = JUMP_BUF; keyJump = true; jumpBtn.classList.add('sw-pad--on'); } }
+    else if (isSpinKey(e)) { e.preventDefault(); if (wake()) return; keySpin = true; spinBtn.classList.add('sw-pad--on'); }
+  });
+  window.addEventListener('keyup', function (e) {
+    if (isJumpKey(e)) { keyJump = false; jumpBtn.classList.remove('sw-pad--on'); e.preventDefault(); }
+    else if (isSpinKey(e)) { keySpin = false; if (!spinNow()) spinBtn.classList.remove('sw-pad--on'); e.preventDefault(); }
+  });
+  window.addEventListener('blur', function () {
+    keyJump = false; keySpin = false; ptrs = {}; jumpBtn.classList.remove('sw-pad--on'); spinBtn.classList.remove('sw-pad--on');
+  });
+
+  /* ---------------------------------------------------------- levels */
+
+  function showLevels() {
+    if (!S) return;
+    var m = null, list = el('div', { class: 'sw-levels' }), on = null;
+    E.openLevels(prog).forEach(function (Ln) {
+      var st = stars[String(Ln)] || 0, kids = [el('b', { text: C.num(Ln) })];
+      if (st) {
+        var row = el('span', { class: 'sw-lv__stars' });
+        for (var k = 1; k <= 3; k++) {
+          var ic = C.icon('star', 11);
+          if (k <= st) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+          row.appendChild(ic);
+        }
+        kids.push(row);
+      }
+      var b = el('button', {
+        class: 'sw-lv' + (Ln === S.level ? ' sw-lv--on' : '') + (Ln <= prog.done ? ' sw-lv--done' : ''),
+        type: 'button', 'aria-label': C.t('swLevelN', { n: C.num(Ln) })
+      }, kids);
+      if (Ln === S.level) on = b;
+      b.addEventListener('click', function () {
+        if (m) m.close();
+        if (Ln === S.level && S.tick < 60) return;
+        if (S.tick > 600 && !ended) C.ui.confirm({ title: C.t('swChoose'), body: C.t('resetWarn'), onOk: function () { startLevel(Ln); } });
+        else startLevel(Ln);
+      });
+      list.appendChild(b);
+    });
+    m = C.ui.modal({ title: C.t('swChoose'), body: [list], actions: [{ label: C.t('cancel') }] });
+    if (on && on.scrollIntoView) setTimeout(function () { on.scrollIntoView({ block: 'center' }); }, 60);
+  }
+  pLevel.box.addEventListener('click', showLevels);
+
+  /* ---------------------------------------------------------- lifecycle */
+
+  C.onPause(function () { if (S && !ended) held = true; });
+  C.onResume(function () { last = 0; acc = 0; kick(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S && !ended) { held = true; last = 0; kick(); } });
+
+  /* ---------------------------------------------------------- help */
+
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('swT1') }),
+        el('p', { class: 'ch-dim', text: C.t('swT2') }),
+        el('p', { class: 'ch-dim', text: C.t('swT3') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kbRow('Space · Z · ←', C.t('swJump')),
+          kbRow('X · →', C.t('swSpin')),
+          kbRow('L', C.t('swChoose')),
+          kbRow('P', C.t('pause'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+  function kbRow(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function art(inner) { return '<svg viewBox="0 0 200 110" width="100%" direction="ltr" aria-hidden="true"><rect width="200" height="110" rx="10" fill="#CDEAF3"/><rect y="86" width="200" height="24" fill="#F6FBFD"/>' + inner + '</svg>'; }
+  var rider = function (x, y, rot) { return '<g transform="translate(' + x + ' ' + y + ') rotate(' + (rot || 0) + ')"><rect x="-15" y="6" width="30" height="5" rx="2.5" fill="#12394A"/><rect x="-5" y="-8" width="10" height="15" rx="4" fill="#E8663A"/><circle cx="0" cy="-13" r="5.5" fill="#F2C6A0"/><path d="M-5.8 -14a5.8 5.8 0 0 1 11.6 0z" fill="#1E5F73"/></g>'; };
+  var arc = function (d) { return '<path d="' + d + '" fill="none" stroke="#004675" stroke-width="2.5" stroke-dasharray="3 5" stroke-linecap="round"/>'; };
+  var TUT = [
+    { title: C.t('swT1T'), text: C.t('swT1'),
+      art: art('<path d="M96 86 L132 86" stroke="#0F3B49" stroke-width="0"/><rect x="92" y="86" width="40" height="24" fill="#0F3B49"/><path d="M60 90 L78 80 L78 90z" fill="#D07A32"/>' + arc('M40 80Q100 -10 150 80') + rider(40, 76, 0) +
+        '<rect x="8" y="6" width="44" height="20" rx="8" fill="#004675"/><path d="M30 10v12M24 16l6-6 6 6" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/>') },
+    { title: C.t('swT2T'), text: C.t('swT2'),
+      art: art(arc('M30 82Q100 -8 170 82') + rider(100, 26, -90) + '<path d="M70 40a34 34 0 0 1 60 0" fill="none" stroke="#E3452F" stroke-width="2.5"/><path d="M130 40l-3 -8M130 40l-9 3" stroke="#E3452F" stroke-width="2.5" fill="none"/>' +
+        '<rect x="156" y="6" width="36" height="20" rx="8" fill="#004675"/><path d="M168 16a6 6 0 1 1 12 0a6 6 0 1 1-12 0" stroke="#fff" stroke-width="2.2" fill="none"/>') },
+    { title: C.t('swT3T'), text: C.t('swT3'),
+      art: art('<path d="M24 86 L40 56 L52 86z" fill="#6B7A82"/><rect x="84" y="86" width="34" height="24" fill="#0F3B49"/><path d="M140 86 L170 70 L170 86z" fill="#D07A32"/>' + rider(60, 76, 0) +
+        '<text x="100" y="22" text-anchor="middle" font-size="16" font-weight="800" fill="#004675" font-family="sans-serif">+1  +2  +3</text>')
+    }
+  ];
+
+  /* ---------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (!restore(saved)) startLevel(Math.min(E.LEVELS, prog.done + 1)); else kick();
+  ctx.tutorialIfNew(TUT);
+
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  else window.addEventListener('resize', draw);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  draw();
+})();
+</script>
+</body>
+</html>
