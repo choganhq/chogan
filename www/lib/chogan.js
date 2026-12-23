@@ -2234,7 +2234,19 @@
     osc.frequency.setValueAtTime(freq, t0);
     osc.start(t0);
     osc.stop(t0 + life + 0.85);
-    osc.connect(env); env.connect(rel); rel.connect(pianoOut());
+    // #1891: a struck string is bright for the first moment and then loses its upper partials
+    // first; one fixed wave kept the same colour for the whole note, which is what sounds
+    // synthetic next to a recorded piano. A low-pass whose cutoff falls over the note does it
+    // with one extra node. An engine without BiquadFilter plays the note as before.
+    var tone = null;
+    if (name === 'acoustic' && AC.createBiquadFilter) {
+      tone = AC.createBiquadFilter();
+      tone.type = 'lowpass';
+      tone.frequency.setValueAtTime(Math.min(freq * 14, 9000), t0);
+      tone.frequency.exponentialRampToValueAtTime(Math.max(freq * 2.5, 600), t0 + life * 0.5);
+    }
+    if (tone) { osc.connect(tone); tone.connect(env); } else osc.connect(env);
+    env.connect(rel); rel.connect(pianoOut());
     var ends = t0 + life + 0.85;
     var voice = {
       // fade this note over about 'tau' and stop it 'after' seconds from now

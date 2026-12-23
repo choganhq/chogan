@@ -130,7 +130,7 @@ module.exports = function (T) {
       AC.currentTime = 10;
       sb.audioApi.piano(freq);
       const mine = log.slice(start);
-      const osc = mine.find((n) => n.kind === 'osc'), env = osc && osc.out[0];
+      const osc = mine.find((n) => n.kind === 'osc'), env = osc && (osc.out[0].kind === 'filter' ? osc.out[0].out[0] : osc.out[0]);
       // the wave's amplitudes are the partials' gains (unnormalised)
       const sum = osc && osc.wave ? osc.wave.imag.reduce((s, x) => s + x, 0) : 0;
       if (!env || !env.gain) return 0;
@@ -154,7 +154,7 @@ module.exports = function (T) {
       const start = log.length;
       AC.currentTime = 20;
       sb.audioApi.piano(220);
-      const mine = log.slice(start), env = mine.find((n) => n.kind === 'osc').out[0];
+      const mine = log.slice(start); let env = mine.find((n) => n.kind === 'osc').out[0]; if (env.kind === 'filter') env = env.out[0];
       const pts = env.gain.sets.filter((s) => s[0] === 'set' || s[0] === 'exp');
       const seg = [];
       for (let i = 2; i < pts.length; i++) seg.push({ db: 20 * Math.log10(pts[i - 1][1] / pts[i][1]), dt: pts[i][2] - pts[i - 1][2] });
