@@ -2818,7 +2818,7 @@ function testTd() {
   // top level and lost to the last boss at wave 18 holding 4233 gold with nothing to buy.
   // The same nine towers upgraded as far as the game allows must now clear wave 20.
   const ML = E.MAX_LEVEL || 2;
-  ok(ML === 4, 'towers have five levels (MAX_LEVEL ' + ML + ')');
+  ok(ML === 5, 'towers have six levels (MAX_LEVEL ' + ML + ')');
   const nine = ['archer', 'cannon', 'frost', 'archer', 'tesla', 'cannon', 'archer', 'frost', 'archer'];
   let nineWins = 0;
   for (let i = 0; i < 5; i++) {
