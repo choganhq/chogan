@@ -2899,6 +2899,8 @@
     { id: 'chp-win', icon: 'trophy' },
     { id: 'chp-chain', icon: 'flame' },
     { id: 'chp-clean', icon: 'shield' },
+    { id: 'chp-duo', icon: 'user' },
+    { id: 'chp-guard', icon: 'shield' },
     { id: 'sw-win', icon: 'trophy' },
     { id: 'sw-double', icon: 'bolt' },
     { id: 'sw-combo', icon: 'star' },

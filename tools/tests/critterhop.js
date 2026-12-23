@@ -43,9 +43,16 @@ module.exports = function (T) {
       }
       return { S, kills, won: false };
     }
+    // when no critter has fallen for a long while the same plan may be walking in a circle: for stretches of
+    // 200 ticks it tries other lengths of walk
+    const MAC2 = [];
+    for (const d of [-1, 0, 1]) for (const k of [5, 12, 28, 60]) MAC2.push([d, k]);
+    let lastLeft = -1, lastTick = 0;
     return function plan(S0) {
       let best = null;
-      for (const a of MAC) for (const b of MAC) {
+      if (S0.tick < lastTick || S0.left < lastLeft || lastLeft < 0) { lastLeft = S0.left; lastTick = S0.tick; }
+      const M = S0.tick - lastTick > 500 && Math.floor(S0.tick / 200) % 2 === 0 ? MAC2 : MAC;
+      for (const a of M) for (const b of M) {
         const r = run(S0, [a, b]), S = r.S;
         const v = (r.won ? 1e6 : 0) + r.kills * 1000 - (S.lost - S0.lost) * 700 - (S.dead ? 1e5 : 0) - cost(S);
         if (!best || v > best.v) best = { v, first: a };
@@ -68,7 +75,7 @@ module.exports = function (T) {
 
   function testRules() {
     head('Critter Hop: the rules');
-    ok(E.WAVES === 3 && E.W === 480 && E.H === 300, 'three waves on a 480 x 300 field');
+    ok(E.WAVES === 5 && E.W === 480 && E.H === 300, 'five waves on a 480 x 300 field');
     const S = above(E, 1, 0), ev = E.step(S, 0);
     const pop = ev.find((e) => e.e === 'pop');
     ok(!!pop && pop.i === 0 && pop.chain === 1 && pop.pts === 10 && S.left === E.totalCritters(1) - 1 && S.vy < 0 && S.score === 10 && !S.stand, 'landing on a critter pops it, scores, and throws the hero back up');
@@ -83,7 +90,7 @@ module.exports = function (T) {
     const H = E.newState(1), c = E.level(1).critters[0];
     H.inv = 0; H.tick = 100; H.x = E.critX(c, 101); H.y = E.GROUND - 5; H.stand = false; H.vy = 0; H.sx = 400; H.sy = E.GROUND;
     const he = E.step(H, 0);
-    ok(he.some((e) => e.e === 'hurt') && H.hp === E.MAXHP - 1 && H.lost === 1 && H.x === 400 && H.inv > 1, 'walking into a critter costs a heart and puts the hero back on its last safe spot');
+    ok(he.some((e) => e.e === 'hurt') && H.hp === E.MAXHP - 1 && H.lost === 1 && H.stand && H.inv > 1 && E.supported(E.level(1), H.x, H.y), 'walking into a critter costs a heart and puts the hero on a ledge it can stand on, safe for a moment');
     const before = H.hp; for (let n = 0; n < 30; n++) E.step(H, 0);
     ok(H.hp === before, 'a hurt hero cannot be hurt again at once');
     const Z = E.newState(1); Z.hp = 1; Z.inv = 0; Z.tick = 100; Z.x = E.critX(c, 101); Z.y = E.GROUND;
@@ -91,7 +98,7 @@ module.exports = function (T) {
     ok(ze.some((e) => e.e === 'dead') && Z.dead && Z.hp === 0, 'the last heart ends the wave');
     const tk = Z.tick; E.step(Z, 1); ok(Z.tick === tk, 'nothing moves after the end');
     // water
-    const P = E.newState(2), pit = E.level(2).pits[0];
+    const P = E.newState(3), pit = E.level(3).pits[0];
     P.x = (pit.x0 + pit.x1) / 2; P.y = E.DEEP + 1; P.stand = false; P.vy = 50; P.inv = 0;
     ok(E.step(P, 0).some((e) => e.e === 'hurt') && P.hp === E.MAXHP - 1, 'falling into the water costs a heart');
     // spring and post
@@ -103,14 +110,14 @@ module.exports = function (T) {
     const poe = E.step(Po, 0); let apex2 = Po.y; for (let n = 0; n < 300 && Po.vy < 0; n++) { E.step(Po, 0); apex2 = Math.min(apex2, Po.y); }
     ok(poe.some((e) => e.e === 'post') && apex2 < apex && Po.chain === 0, 'a post throws higher still and ends the chain (apex ' + apex2.toFixed(0) + ')');
     // hearts
-    const hp = E.level(2).hearts[0], He = E.newState(2); He.hp = 2; He.x = hp.x; He.y = hp.y; He.stand = false; He.vy = 0;
+    const hp = E.level(3).hearts[0], He = E.newState(3); He.hp = 2; He.x = hp.x; He.y = hp.y; He.stand = false; He.vy = 0;
     ok(E.step(He, 0).some((e) => e.e === 'heart') && He.hp === 3 && He.ht[0] === 1, 'a heart gives a heart back');
-    const Hf = E.newState(2); Hf.x = hp.x; Hf.y = hp.y; Hf.stand = false;
+    const Hf = E.newState(3); Hf.x = hp.x; Hf.y = hp.y; Hf.stand = false;
     ok(E.step(Hf, 0).some((e) => e.e === 'heartbonus') && Hf.hp === 3 && Hf.score === 25, 'with all hearts a heart is worth points instead');
     // the big critter takes three pops
-    const bigI = E.level(3).critters.findIndex((q) => q.big);
-    const B = above(E, 3, bigI); const p1 = E.step(B, 0).find((e) => e.e === 'pop');
-    ok(bigI >= 0 && !!p1 && p1.gone === false && B.al[bigI] === 2 && B.left === E.totalCritters(3), 'a big critter does not go on the first pop');
+    const bigI = E.level(4).critters.findIndex((q) => q.big);
+    const B = above(E, 4, bigI); const p1 = E.step(B, 0).find((e) => e.e === 'pop');
+    ok(bigI >= 0 && !!p1 && p1.gone === false && B.al[bigI] === 2 && B.left === E.totalCritters(4), 'a big critter does not go on the first pop');
     ok(E.stars({ lost: 0 }) === 3 && E.stars({ lost: 1 }) === 2 && E.stars({ lost: 2 }) === 1 && E.stars({ lost: 5 }) === 1, 'no heart lost is three stars, one is two, more is one');
   }
 
@@ -123,33 +130,33 @@ module.exports = function (T) {
       for (const q of L.critters) if (!(q.a >= 10 && q.b <= E.W - 5 && q.b > q.a && q.v > 0 && E.supported(L, q.a + 1, q.y) && E.supported(L, q.b - 1, q.y))) sane = false;
       ok(sane, 'wave ' + n + ': every critter walks on ground or a ledge, inside the screen');
     }
-    ok(E.level(1).critters.length < E.level(3).critters.length && E.level(3).critters.some((q) => q.big) && E.level(2).pits.length > 0 && E.level(1).pits.length === 0, 'later waves are fuller; the big critter and the water come later');
+    ok(E.level(1).critters.length < E.level(5).critters.length && E.level(4).critters.some((q) => q.big) && !E.level(3).critters.some((q) => q.big) && E.level(3).pits.length > 0 && E.level(1).pits.length === 0, 'later waves are fuller; the water comes in wave 3 and the big critter in wave 4');
     ok(eq(E.level(2), loadEngine('critterhop', 'CritterHopEngineFactory').level(2)), 'a wave is the same every time it is built');
     const a = E.newState(1), b = E.newState(1); for (let i = 0; i < 400; i++) { E.step(a, i % 90 < 40 ? 1 : -1); E.step(b, i % 90 < 40 ? 1 : -1); }
     ok(eq(a, b), 'the same steering plays the same wave twice');
   }
 
   function testBot() {
-    head('Critter Hop: a bot clears all three waves');
+    head('Critter Hop: a bot clears all five waves');
     const t0 = Date.now(); const res = [];
     for (let n = 1; n <= E.WAVES; n++) { const S = clear(E, n, 60 * 150); res.push(S); }
-    ok(res.every((S) => S.won && !S.dead && S.left === 0 && S.hp >= 1), 'it wins waves 1 to 3 by the real rules (' + res.map((S) => 'lost ' + S.lost + ' in ' + (S.tick / 60).toFixed(0) + ' s').join(', ') + ')');
+    ok(res.every((S) => S.won && !S.dead && S.left === 0 && S.hp >= 1), 'it wins waves 1 to 5 by the real rules (' + res.map((S) => 'lost ' + S.lost + ' in ' + (S.tick / 60).toFixed(0) + ' s').join(', ') + ')');
     ok(res.every((S) => S.score > 0 && S.pops >= E.totalCritters(S.level)), 'and every critter was really popped (' + res.map((S) => S.pops).join(', ') + ')');
-    ok(Date.now() - t0 < 30000, 'and in time (' + (Date.now() - t0) + ' ms)');
+    ok(Date.now() - t0 < 60000, 'and in time (' + (Date.now() - t0) + ' ms)');
   }
 
   function testMutations() {
     head('Critter Hop: the checks above fail on a broken engine');
-    const nohurt = broken('if (S.inv <= 0) {', 'if (false) {');
+    const nohurt = broken('if (P.inv <= 0) {', 'if (false) {');
     const H = nohurt.newState(1), c = nohurt.level(1).critters[0]; H.inv = 0; H.tick = 100; H.x = nohurt.critX(c, 101); H.y = nohurt.GROUND;
     ok(!nohurt.step(H, 0).some((e) => e.e === 'hurt'), 'without the side hit a critter would be harmless (so the hurt check can fail)');
-    const nowater = broken('if (!S.stand && S.y > DEEP) { hurt(S, ev); return ev; }', '');
-    const P = nowater.newState(2), pit = nowater.level(2).pits[0]; P.x = (pit.x0 + pit.x1) / 2; P.y = nowater.DEEP + 1; P.stand = false; P.vy = 50;
+    const nowater = broken('if (!P.stand && P.y > DEEP) { hurt(S, P, ev); return; }', '');
+    const P = nowater.newState(3), pit = nowater.level(3).pits[0]; P.x = (pit.x0 + pit.x1) / 2; P.y = nowater.DEEP + 1; P.stand = false; P.vy = 50;
     ok(!nowater.step(P, 0).some((e) => e.e === 'hurt'), 'without the water rule a pit would not matter');
     const nopop = broken('S.al[best.i]--;', '');
-    const w1 = clear(nopop, 1, 60 * 20), r1 = clear(E, 1, 60 * 20);
+    const w1 = clear(nopop, 1, 60 * 90), r1 = clear(E, 1, 60 * 90);
     ok(r1.won && !w1.won, 'if landing never popped a critter the bot could not clear wave 1 (so the clear check can fail)');
-    const nochain = broken('S.chain++;', '');
+    const nochain = broken('P.chain++;', '');
     const C = above(nochain, 1, 0); C.chain = 2; ok(nochain.step(C, 0).find((e) => e.e === 'pop').pts !== 30 && E.mult({ chain: 3 }) === 3, 'without counting the chain a third pop would not be worth thirty');
     const lax = broken('o.v !== 1 ||', 'false ||');
     const sv = JSON.parse(JSON.stringify(E.snapshot(above(E, 1, 0)))); sv.v = 2;
@@ -158,22 +165,22 @@ module.exports = function (T) {
 
   function testSave() {
     head('Critter Hop: saved waves');
-    const S = E.newState(2); for (let i = 0; i < 40; i++) E.step(S, 1);
+    const S = E.newState(3); for (let i = 0; i < 40; i++) E.step(S, 1);
     const o = JSON.parse(JSON.stringify(E.snapshot(S)));
     const R = E.restore(o);
     ok(!!R && R !== o && R.left === S.left && R.hp === S.hp && R.score === S.score && R.tick === S.tick && eq(R.al, S.al), 'a saved wave comes back as a copy with the same critters, hearts and score');
-    ok(R.stand && R.vx === 0 && R.vy === 0 && R.inv > 0 && E.supported(E.level(2), R.x, R.y), 'and the hero stands on a safe spot, protected for a moment');
+    ok(R.stand && R.vx === 0 && R.vy === 0 && R.inv > 0 && E.supported(E.level(3), R.x, R.y), 'and the hero stands on a safe spot, protected for a moment');
     const air = E.clone(S); air.stand = false; air.vy = -200; air.chain = 4; const snap = E.snapshot(air);
     ok(snap.stand && snap.vy === 0 && snap.chain === 0 && E.restore(JSON.parse(JSON.stringify(snap))) !== null, 'a hero in the air is saved standing on the spot it left');
     const broke = (f) => { const x = JSON.parse(JSON.stringify(o)); f(x); return E.restore(x) === null; };
-    ok(broke((x) => { x.v = 2; }) && broke((x) => { x.level = 4; }) && broke((x) => { x.level = '2'; }) && broke((x) => { x.level = 0; }), 'a wrong version or wave is refused');
+    ok(broke((x) => { x.v = 2; }) && broke((x) => { x.level = 6; }) && broke((x) => { x.level = '2'; }) && broke((x) => { x.level = 0; }), 'a wrong version or wave is refused');
     ok(broke((x) => { x.al = [1]; }) && broke((x) => { x.al[0] = 9; }) && broke((x) => { x.al[0] = 'a'; }) && broke((x) => { x.al = x.al.map(() => 0); }) && broke((x) => { x.ht = [2]; }), 'damaged critter or heart lists are refused, and a wave with nothing left is not a save');
     ok(broke((x) => { x.hp = 0; }) && broke((x) => { x.hp = 9; }) && broke((x) => { x.lost = -1; }) && broke((x) => { x.tick = 1e9; }) && broke((x) => { x.score = NaN; }), 'damaged counters are refused');
     ok(broke((x) => { x.sx = 9999; }) && broke((x) => { x.sy = 12; }) && broke((x) => { x.sx = NaN; }), 'a spot nobody can stand on is refused');
     ok(E.restore(null) === null && E.restore('x') === null && E.restore({}) === null && E.restore([]) === null && E.restore(undefined) === null, 'junk is refused');
     ok(eq(E.cleanProgress(null), { done: 0 }) && eq(E.cleanProgress({ done: 2 }), { done: 2 }) && eq(E.cleanProgress({ done: 99 }), { done: 0 }) && eq(E.cleanProgress({ done: 1.5 }), { done: 0 }) && eq(E.cleanProgress('x'), { done: 0 }), 'progress is cleaned');
-    ok(eq(E.openLevels({ done: 0 }), [1]) && E.openLevels({ done: 1 }).length === 2 && E.openLevels({ done: 3 }).length === 3, 'waves open one after another');
-    ok(E.recordWin({ done: 1 }, 2).done === 2 && E.recordWin({ done: 3 }, 1).done === 3 && E.nextLevel(1) === 2 && E.nextLevel(3) === 3, 'a win is recorded once and never lowers progress');
+    ok(eq(E.openLevels({ done: 0 }), [1]) && E.openLevels({ done: 1 }).length === 2 && E.openLevels({ done: 3 }).length === 4 && E.openLevels({ done: 5 }).length === 5, 'waves open one after another');
+    ok(E.recordWin({ done: 1 }, 2).done === 2 && E.recordWin({ done: 3 }, 1).done === 3 && E.nextLevel(1) === 2 && E.nextLevel(5) === 5, 'a win is recorded once and never lowers progress');
   }
 
   function testPage() {
@@ -216,8 +223,8 @@ module.exports = function (T) {
     const perLang = (k) => [...html.matchAll(new RegExp('\\n {8}' + k + ": '([^\\n]*)',?\\n", 'g'))].map((m) => m[1]);
     ok(['ctLevelN'].every((k) => perLang(k).length === LOCALE_CODES.length && perLang(k).every((s) => s.indexOf('{n}') >= 0)), 'the strings with a number keep their {n} placeholder in all 14 languages');
     const awards = fs.readFileSync(path.join(ROOT, 'www/lib/awards.js'), 'utf8');
-    const ids = ['chp-win', 'chp-chain', 'chp-clean'];
-    ok(ids.every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0 && awards.indexOf("id: '" + id + "'") > 0) && /chp: 'critterhop'/.test(core), 'the three awards are in the core, the texts and unlocked by the page, and map to the game');
+    const ids = ['chp-win', 'chp-chain', 'chp-clean', 'chp-duo', 'chp-guard'];
+    ok(ids.every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0 && awards.indexOf("id: '" + id + "'") > 0) && /chp: 'critterhop'/.test(core), 'the five awards are in the core, the texts and unlocked by the page, and map to the game');
     const row = (id) => awards.split('\n').find((l) => l.indexOf("id: '" + id + "'") > 0) || '';
     ok(ids.every((id) => ['', 'd'].every((q) => LOCALE_CODES.every((l) => new RegExp('[ {]' + q + l + ": '[^']+'").test(row(id))))), 'each award has a title and text in all 14 languages');
     const titles = ids.map((id) => (row(id).match(/ en: '([^']+)'/) || [])[1]);
