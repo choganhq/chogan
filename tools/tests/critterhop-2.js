@@ -81,8 +81,8 @@ module.exports = function (T) {
     const lv = [1, 2, 3, 4, 5].map((n) => E.level(n));
     ok(lv[0].pickups.length === 0 && lv[1].pickups.length === 0 && lv.slice(2).every((q) => q.pickups.length >= 1), 'shields and revives come with the later waves');
     ok(lv.every((q) => q.pickups.every((p) => E.supported(q, p.x, p.y) && p.y <= 160)), 'every one lies on a high tier a hero can stand on');
-    ok(lv.some((q) => q.pickups.some((p) => p.k === 's')) && lv.some((q) => q.pickups.some((p) => p.k === 'r')), 'both a shield and a revive can be found');
-    const shieldAt = (n) => E.level(n).pickups.findIndex((p) => p.k === 's'), reviveAt = (n) => E.level(n).pickups.findIndex((p) => p.k === 'r');
+    ok(lv.some((q) => q.pickups.some((p) => p.k === 'sh')) && lv.some((q) => q.pickups.some((p) => p.k === 'rv')), 'both a shield and a revive can be found');
+    const shieldAt = (n) => E.level(n).pickups.findIndex((p) => p.k === 'sh'), reviveAt = (n) => E.level(n).pickups.findIndex((p) => p.k === 'rv');
     const take = (En, S, P, n, i) => { const p = En.level(n).pickups[i]; P.x = p.x; P.y = p.y; P.stand = false; P.vy = 0; return En.step(S, 0); };
 
     // a shield takes one loss and does not stack
