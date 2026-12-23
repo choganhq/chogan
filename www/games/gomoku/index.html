@@ -78,6 +78,104 @@ function GomokuEngineFactory() {
     return true;
   }
 
+  // ---- Renju forbidden moves (#1859), an option that binds Black only. -------------
+  // The line through cell i in direction d, as {cells, pos}: board values 0/1/2 along it.
+  function lineOf(b, n, i, d) {
+    var r0 = (i / n) | 0, c0 = i % n, dr = DIRS[d][0], dc = DIRS[d][1], k = 0;
+    while (inside(n, r0 - dr * (k + 1), c0 - dc * (k + 1))) k++;
+    var cells = [], r = r0 - dr * k, c = c0 - dc * k;
+    while (inside(n, r, c)) { cells.push(idx(n, r, c)); r += dr; c += dc; }
+    return { cells: cells, pos: k };
+  }
+  function valsOf(b, ln) { return ln.cells.map(function (x) { return b[x]; }); }
+
+  // The black run through position k of vals (vals[k] counted as black): [start, end].
+  function runAt(vals, k) {
+    var a = k, z = k;
+    while (a > 0 && vals[a - 1] === 1) a--;
+    while (z < vals.length - 1 && vals[z + 1] === 1) z++;
+    return [a, z];
+  }
+
+  // Every empty cell of a line where one more black stone makes exactly five that
+  // contains position pos (six or more is not a five for Black). Fours are keyed by
+  // their four stones, so an open four (.XXXX.) is one four with two completions.
+  function fiveCompletions(vals, pos) {
+    var out = [];
+    for (var k = 0; k < vals.length; k++) {
+      if (vals[k] !== 0) continue;
+      vals[k] = 1;
+      var r = runAt(vals, k);
+      vals[k] = 0;
+      if (r[1] - r[0] + 1 !== 5 || pos < r[0] || pos > r[1]) continue;
+      var stones = [];
+      for (var q = r[0]; q <= r[1]; q++) if (q !== k) stones.push(q);
+      out.push({ at: k, key: stones.join(',') });
+    }
+    return out;
+  }
+  function fourKeys(comps) {
+    var seen = {}, n = 0;
+    comps.forEach(function (x) { if (!seen[x.key]) { seen[x.key] = 0; n++; } seen[x.key]++; });
+    return { count: n, open: Object.keys(seen).some(function (k) { return seen[k] >= 2; }) };
+  }
+
+  // Black has just been put on i (b[i] === 1). Returns '' when legal, else why not:
+  // 'overline', 'four4' or 'three3'. Exactly five anywhere wins first and is never forbidden.
+  function renjuAfter(b, n, i, depth) {
+    var lines = [], d, v;
+    for (d = 0; d < 4; d++) {
+      var ln = lineOf(b, n, i, d);
+      v = valsOf(b, ln);
+      var r = runAt(v, ln.pos), len = r[1] - r[0] + 1;
+      if (len === 5) return '';
+      lines.push({ ln: ln, v: v, len: len });
+    }
+    for (d = 0; d < 4; d++) if (lines[d].len >= 6) return 'overline';
+    var fours = 0, threes = 0;
+    for (d = 0; d < 4; d++) {
+      var L = lines[d], f = fourKeys(fiveCompletions(L.v.slice(), L.ln.pos));
+      fours += f.count;
+      if (f.count) continue; // a line that already holds a four is not also a three
+      // a three: some empty cell makes an open (straight) four that holds this stone,
+      // unless that cell is itself forbidden to Black (the strict rule)
+      for (var k = 0; k < L.v.length; k++) {
+        if (L.v[k] !== 0) continue;
+        var w = L.v.slice();
+        w[k] = 1;
+        var g = fourKeys(fiveCompletions(w, L.ln.pos));
+        if (!g.open) continue;
+        if (depth < 3) {
+          b[L.ln.cells[k]] = 1;
+          var bad = renjuAfter(b, n, L.ln.cells[k], depth + 1);
+          b[L.ln.cells[k]] = 0;
+          if (bad) continue;
+        }
+        threes++;
+        break;
+      }
+    }
+    if (fours >= 2) return 'four4';
+    if (threes >= 2) return 'three3';
+    return '';
+  }
+  // Would Black on empty cell i break the rule? '' = legal.
+  function renjuCheck(b, n, i) {
+    if (i < 0 || i >= b.length || b[i] !== 0) return '';
+    b[i] = 1;
+    var why = renjuAfter(b, n, i, 0);
+    b[i] = 0;
+    return why;
+  }
+  // the exact five Black made with i, or null (an overline is not a Black win)
+  function exactFive(b, n, i) {
+    for (var d = 0; d < 4; d++) {
+      var ln = lineOf(b, n, i, d), r = runAt(valsOf(b, ln), ln.pos);
+      if (r[1] - r[0] + 1 === 5) return ln.cells.slice(r[0], r[1] + 1).sort(function (a, z) { return a - z; });
+    }
+    return null;
+  }
+
   // Empty cells within two of a stone, nearest the centre first; the centre on
   // an empty board. Far-away cells never matter in gomoku and only slow the bot.
   function candidates(b, n) {
@@ -131,11 +229,11 @@ function GomokuEngineFactory() {
       .sort(function (a, z) { return z.s - a.s; });
   }
 
-  function winningMove(b, n, p) {
+  function winningMove(b, n, p, renju) {
     var c = candidates(b, n);
     for (var k = 0; k < c.length; k++) {
       b[c[k]] = p;
-      var w = winsAt(b, n, c[k], p);
+      var w = renju && p === 1 ? !!exactFive(b, n, c[k]) : winsAt(b, n, c[k], p);
       b[c[k]] = 0;
       if (w) return c[k];
     }
@@ -185,12 +283,24 @@ function GomokuEngineFactory() {
 
   // easy: takes a win, usually blocks a five, otherwise one of the five best moves.
   // medium: the best-scoring move. hard: a three-ply search over the best moves.
-  function think(b, n, p, level, rnd) {
+  function think(b, n, p, level, rnd, renju) {
     rnd = rnd || Math.random;
-    var o = 3 - p, win = winningMove(b, n, p);
+    var o = 3 - p, rj = !!renju && p === 1;
+    // Black under renju never plays a forbidden point: the list is cut down first
+    var legal = function (i) { return !rj || !renjuCheck(b, n, i); };
+    var win = winningMove(b, n, p, rj);
     if (win >= 0) return win;
     var block = winningMove(b, n, o);
+    if (block >= 0 && !legal(block)) block = -1;
     var list = ranked(b, n, p);
+    if (rj) {
+      list = list.filter(function (x) { return legal(x.i); });
+      if (!list.length) {
+        // nothing near the stones is legal: any other legal empty cell, else -1 (no move)
+        for (var q = 0; q < b.length; q++) if (b[q] === 0 && legal(q)) return q;
+        return -1;
+      }
+    }
     if (level === 'easy') {
       if (block >= 0 && rnd() < 0.8) return block;
       return list[Math.floor(rnd() * Math.min(5, list.length))].i;
@@ -208,11 +318,21 @@ function GomokuEngineFactory() {
     return best;
   }
 
-  function applyMove(b, n, i, p) {
+  // With renju on, Black wins only with exactly five and a forbidden point is refused:
+  // { forbidden: 'three3' | 'four4' | 'overline' } and no board. White is never limited.
+  function applyMove(b, n, i, p, renju) {
     if (i < 0 || i >= b.length || b[i] !== 0) return null;
     var next = b.slice();
     next[i] = p;
-    var line = winLine(next, n, i, p);
+    var rj = !!renju && p === 1;
+    var line;
+    if (rj) {
+      line = exactFive(next, n, i);
+      if (!line) {
+        var why = renjuAfter(next, n, i, 0);
+        if (why) return { forbidden: why, board: b, won: false, line: null, draw: false, move: i };
+      }
+    } else line = winLine(next, n, i, p);
     return { board: next, won: !!line, line: line, draw: !line && isFull(next), move: i };
   }
 
@@ -232,7 +352,7 @@ function GomokuEngineFactory() {
   var api = {
     SIZES: SIZES, idx: idx, midOf: midOf, emptyBoard: emptyBoard, winLine: winLine, winsAt: winsAt,
     isFull: isFull, candidates: candidates, scoreMove: scoreMove, evaluate: evaluate, think: think,
-    applyMove: applyMove, dailyOpening: dailyOpening
+    applyMove: applyMove, dailyOpening: dailyOpening, renjuCheck: renjuCheck
   };
   if (typeof self !== 'undefined') self.GomokuEngine = api;
   return api;
@@ -272,7 +392,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: 'یک مهره بگذار', tutText0: 'سیاه شروع می‌کند؛ جلوی کامپیوتر سیاه تویی، مگر «تو سفید» را انتخاب کنی. روی محل تقاطع دو خط بزن تا مهره‌ات بنشیند؛ بعد نوبت حریف است.',
         tutTitle1: 'پنج در یک خط', tutText1: 'اولین کسی که پنج مهره‌ی هم‌رنگ را پشت سر هم در یک خط صاف بچیند برنده است: افقی، عمودی یا مورب.',
         tutTitle2: 'جلوی حریف را بگیر', tutText2: 'وقتی حریف سه مهره در یک خط با دو سر باز دارد، یک سرش را ببند؛ وگرنه چهارتایی باز می‌سازد و دیگر نمی‌شود جلویش را گرفت.',
-        tutTitle3: 'برگرداندن', tutText3: 'اگر پشیمان شدی، دکمه‌ی برگرداندن یا کلید U / Ctrl+Z حرکت آخرت را پس می‌گیرد.'
+        tutTitle3: 'برگرداندن', tutText3: 'اگر پشیمان شدی، دکمه‌ی برگرداندن یا کلید U / Ctrl+Z حرکت آخرت را پس می‌گیرد.',
+        renjuRule: 'ممنوعیت‌های رنجو', renjuHint: 'سیاه نمی‌تواند سه‌سه یا چهارچهار بسازد، و نمی‌تواند شش مهره یا بیشتر را در یک خط کند. اگر هم‌زمان پنج‌تایی بسازد، همان برنده است. سفید هیچ محدودیتی ندارد.',
+        forbThree: 'برای سیاه ممنوع است: سه‌سه', forbFour: 'برای سیاه ممنوع است: چهارچهار', forbLong: 'برای سیاه ممنوع است: شش مهره یا بیشتر در یک خط'
       },
       en: {
         twoPlayers: 'Two players', vsAi: 'Versus AI',
@@ -289,7 +411,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: 'Place a stone', tutText0: 'Black goes first; against the computer that is you, unless you pick “You white”. Tap a crossing of two lines to put your stone there, then it is the other side’s turn.',
         tutTitle1: 'Five in a row', tutText1: 'The first to line up five stones of the same colour in a straight row wins: horizontal, vertical or diagonal.',
         tutTitle2: 'Block in time', tutText2: 'When your opponent has three in a row with both ends open, close one end. Otherwise they make an open four, and that can no longer be stopped.',
-        tutTitle3: 'Undo', tutText3: 'Changed your mind? The undo button or U / Ctrl+Z takes back your last move.'
+        tutTitle3: 'Undo', tutText3: 'Changed your mind? The undo button or U / Ctrl+Z takes back your last move.',
+        renjuRule: 'Renju forbidden moves', renjuHint: 'Black may not make a double three, a double four, or six or more in a row. A five wins first. White has no limits.',
+        forbThree: 'Not allowed for Black: double three', forbFour: 'Not allowed for Black: double four', forbLong: 'Not allowed for Black: six or more in a row'
       },
       pl: {
         twoPlayers: 'Dwóch graczy', vsAi: 'Przeciwko AI',
@@ -306,7 +430,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: 'Połóż kamień', tutText0: 'Zaczynają czarne; przeciw komputerowi grasz nimi ty, chyba że wybierzesz „Grasz białymi”. Dotknij przecięcia dwóch linii, aby postawić kamień, potem ruch ma druga strona.',
         tutTitle1: 'Pięć w linii', tutText1: 'Wygrywa ten, kto pierwszy ułoży pięć kamieni tego samego koloru w prostej linii: w poziomie, pionie lub po przekątnej.',
         tutTitle2: 'Blokuj w porę', tutText2: 'Gdy przeciwnik ma trzy kamienie w linii otwarte z obu stron, zablokuj jeden z końców. W przeciwnym razie stworzy otwartą czwórkę, której nie będzie już można zatrzymać.',
-        tutTitle3: 'Cofanie ruchów', tutText3: 'Zmieniłeś zdanie? Przycisk cofnij lub klawisze U / Ctrl+Z pozwalają cofnąć Twój ostatni ruch.'
+        tutTitle3: 'Cofanie ruchów', tutText3: 'Zmieniłeś zdanie? Przycisk cofnij lub klawisze U / Ctrl+Z pozwalają cofnąć Twój ostatni ruch.',
+        renjuRule: 'Zakazane ruchy renju', renjuHint: 'Czarne nie mogą zrobić podwójnej trójki, podwójnej czwórki ani sześciu lub więcej w linii. Piątka wygrywa jako pierwsza. Białe nie mają ograniczeń.',
+        forbThree: 'Zakazane dla czarnych: podwójna trójka', forbFour: 'Zakazane dla czarnych: podwójna czwórka', forbLong: 'Zakazane dla czarnych: sześć lub więcej w linii'
       },
       fr: {
         twoPlayers: 'Deux joueurs', vsAi: 'Contre l’IA',
@@ -323,7 +449,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: 'Pose une pierre', tutText0: 'Noir commence ; contre l’ordinateur c’est toi, sauf si tu choisis « Toi en blanc ». Touche le croisement de deux lignes pour y poser ta pierre, puis c’est à l’autre camp.',
         tutTitle1: 'Cinq alignées', tutText1: 'Le premier à aligner cinq pierres de la même couleur en ligne droite gagne : horizontale, verticale ou diagonale.',
         tutTitle2: 'Bloque à temps', tutText2: 'Quand l’adversaire a trois pierres alignées avec les deux bouts ouverts, ferme un bout. Sinon il fait un quatre ouvert, et ça ne s’arrête plus.',
-        tutTitle3: 'Annuler', tutText3: 'Changé d’avis ? Le bouton annuler ou U / Ctrl+Z reprend ton dernier coup.'
+        tutTitle3: 'Annuler', tutText3: 'Changé d’avis ? Le bouton annuler ou U / Ctrl+Z reprend ton dernier coup.',
+        renjuRule: 'Coups interdits du renju', renjuHint: 'Les noirs ne peuvent pas faire un double trois, un double quatre ni six pions ou plus alignés. Un cinq gagne en premier. Les blancs n’ont aucune limite.',
+        forbThree: 'Interdit aux noirs : double trois', forbFour: 'Interdit aux noirs : double quatre', forbLong: 'Interdit aux noirs : six pions ou plus alignés'
       },
       ar: {
         twoPlayers: 'لاعبان', vsAi: 'ضد الروبوت',
@@ -340,7 +468,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: 'ضع حجرًا', tutText0: 'يبدأ الأسود؛ وأمام الكمبيوتر هو أنت، ما لم تختر «أنت الأبيض». المس تقاطع خطين لتضع حجرك هناك، ثم يأتي دور الطرف الآخر.',
         tutTitle1: 'خمسة في صف', tutText1: 'أول من يصفّ خمسة حجارة من اللون نفسه في خط مستقيم يفوز: أفقيًا أو عموديًا أو قطريًا.',
         tutTitle2: 'سُدّ في الوقت', tutText2: 'عندما يكون لدى منافسك ثلاثة في صف وطرفاها مفتوحان، سُدّ أحد الطرفين. وإلا فسيصنع أربعة مفتوحة، ولا يمكن إيقافها بعد ذلك.',
-        tutTitle3: 'تراجع', tutText3: 'غيّرت رأيك؟ زر التراجع أو U / Ctrl+Z يلغي حركتك الأخيرة.'
+        tutTitle3: 'تراجع', tutText3: 'غيّرت رأيك؟ زر التراجع أو U / Ctrl+Z يلغي حركتك الأخيرة.',
+        renjuRule: 'الحركات الممنوعة في رينجو', renjuHint: 'لا يحق للأسود صنع ثلاثتين مفتوحتين أو أربعتين، ولا ستة أحجار أو أكثر في صف. من يصنع خمسة يفوز أولاً. الأبيض بلا قيود.',
+        forbThree: 'ممنوع على الأسود: ثلاثية مزدوجة', forbFour: 'ممنوع على الأسود: رباعية مزدوجة', forbLong: 'ممنوع على الأسود: ستة أحجار أو أكثر في صف'
       },
       hi: {
         twoPlayers: 'दो खिलाड़ी', vsAi: 'कंप्यूटर से',
@@ -357,7 +487,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: 'एक पत्थर रखें', tutText0: 'काला पहले चलता है; कंप्यूटर के सामने काले आप हैं, जब तक आप “आप सफ़ेद” न चुनें। दो रेखाओं के कटान पर छूकर पत्थर रखें, फिर दूसरे पक्ष की बारी।',
         tutTitle1: 'पाँच एक पंक्ति में', tutText1: 'जो पहले एक ही रंग के पाँच पत्थर एक सीधी पंक्ति में लगाए, वह जीतता है: आड़ा, खड़ा या तिरछा।',
         tutTitle2: 'समय पर रोकें', tutText2: 'जब विरोधी के तीन पत्थर एक पंक्ति में हों और दोनों सिरे खुले हों, तो एक सिरा बंद करें। वरना वे खुला चार बना लेंगे, और उसे फिर रोका नहीं जा सकता।',
-        tutTitle3: 'वापस', tutText3: 'मन बदल गया? वापस का बटन या U / Ctrl+Z आपकी पिछली चाल वापस ले लेता है।'
+        tutTitle3: 'वापस', tutText3: 'मन बदल गया? वापस का बटन या U / Ctrl+Z आपकी पिछली चाल वापस ले लेता है।',
+        renjuRule: 'रेंजू के निषिद्ध चाल', renjuHint: 'काला दोहरी तीन, दोहरी चार, या एक कतार में छह या अधिक नहीं बना सकता। पाँच बनने पर वही पहले जीतता है। सफ़ेद पर कोई रोक नहीं है।',
+        forbThree: 'काले के लिए मना: दोहरी तीन', forbFour: 'काले के लिए मना: दोहरी चार', forbLong: 'काले के लिए मना: एक कतार में छह या अधिक'
       },
       ru: {
         twoPlayers: 'Два игрока', vsAi: 'Против ИИ',
@@ -374,7 +506,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: 'Поставь камень', tutText0: 'Первыми ходят чёрные; против компьютера это ты, если не выбрать «Играю белыми». Нажми на пересечение двух линий, чтобы поставить камень, затем ход другой стороны.',
         tutTitle1: 'Пять в ряд', tutText1: 'Побеждает тот, кто первым выстроит пять камней одного цвета в прямой ряд: по горизонтали, по вертикали или по диагонали.',
         tutTitle2: 'Блокируй вовремя', tutText2: 'Когда у соперника три в ряд с открытыми концами, закрой один конец. Иначе он сделает открытую четвёрку, и её уже не остановить.',
-        tutTitle3: 'Отмена', tutText3: 'Передумал? Кнопка отмены или U / Ctrl+Z возвращает твой последний ход.'
+        tutTitle3: 'Отмена', tutText3: 'Передумал? Кнопка отмены или U / Ctrl+Z возвращает твой последний ход.',
+        renjuRule: 'Запрещённые ходы рэндзю', renjuHint: 'Чёрные не могут сделать двойную тройку, двойную четвёрку или шесть и более в ряд. Пятёрка побеждает первой. У белых нет ограничений.',
+        forbThree: 'Чёрным запрещено: двойная тройка', forbFour: 'Чёрным запрещено: двойная четвёрка', forbLong: 'Чёрным запрещено: шесть и более в ряд'
       },
       pt: {
         twoPlayers: 'Dois jogadores', vsAi: 'Contra o robô',
@@ -391,7 +525,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: 'Coloque uma pedra', tutText0: 'As pretas começam; contra o computador são suas, a menos que você escolha “Você: brancas”. Toque no cruzamento de duas linhas para colocar sua pedra; depois é a vez do outro lado.',
         tutTitle1: 'Cinco em linha', tutText1: 'Vence quem primeiro alinhar cinco pedras da mesma cor em linha reta: horizontal, vertical ou diagonal.',
         tutTitle2: 'Bloqueie a tempo', tutText2: 'Quando o adversário tiver três em linha com as duas pontas abertas, feche uma delas. Senão ele forma uma quadra aberta, que não dá mais para parar.',
-        tutTitle3: 'Desfazer', tutText3: 'Mudou de ideia? O botão de desfazer ou U / Ctrl+Z volta a sua última jogada.'
+        tutTitle3: 'Desfazer', tutText3: 'Mudou de ideia? O botão de desfazer ou U / Ctrl+Z volta a sua última jogada.',
+        renjuRule: 'Jogadas proibidas do renju', renjuHint: 'As pretas não podem fazer duplo três, duplo quatro, nem seis ou mais em linha. Um cinco ganha primeiro. As brancas não têm limites.',
+        forbThree: 'Proibido para as pretas: duplo três', forbFour: 'Proibido para as pretas: duplo quatro', forbLong: 'Proibido para as pretas: seis ou mais em linha'
       },
       it: {
         twoPlayers: 'Due giocatori', vsAi: 'Contro il computer',
@@ -408,7 +544,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: 'Posa una pietra', tutText0: 'Inizia il nero; contro il computer sei tu, a meno che tu non scelga «Tu col bianco». Tocca l’incrocio di due linee per posarci la tua pietra, poi tocca all’altro lato.',
         tutTitle1: 'Cinque in fila', tutText1: 'Vince chi per primo allinea cinque pietre dello stesso colore in fila: in orizzontale, in verticale o in diagonale.',
         tutTitle2: 'Blocca in tempo', tutText2: 'Quando l’avversario ha tre in fila con le due estremità aperte, chiudine una. Altrimenti fa un quattro aperto, e quello non si ferma più.',
-        tutTitle3: 'Annulla', tutText3: 'Hai cambiato idea? Il pulsante Annulla o U / Ctrl+Z ritira la tua ultima mossa.'
+        tutTitle3: 'Annulla', tutText3: 'Hai cambiato idea? Il pulsante Annulla o U / Ctrl+Z ritira la tua ultima mossa.',
+        renjuRule: 'Mosse vietate del renju', renjuHint: 'Il nero non può fare doppio tre, doppio quattro né sei o più in fila. Un cinque vince per primo. Il bianco non ha limiti.',
+        forbThree: 'Vietato al nero: doppio tre', forbFour: 'Vietato al nero: doppio quattro', forbLong: 'Vietato al nero: sei o più in fila'
       },
       el: {
         twoPlayers: 'Δύο παίκτες', vsAi: 'Ενάντια στον υπολογιστή',
@@ -425,7 +563,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: 'Βάλε μια πέτρα', tutText0: 'Τα μαύρα παίζουν πρώτα· ενάντια στον υπολογιστή αυτά είσαι εσύ, εκτός αν διαλέξεις «Εσύ λευκά». Πάτα τη διασταύρωση δύο γραμμών για να βάλεις εκεί την πέτρα σου και μετά παίζει η άλλη πλευρά.',
         tutTitle1: 'Πέντε στη σειρά', tutText1: 'Όποιος φτιάξει πρώτος πέντε πέτρες του ίδιου χρώματος σε ευθεία σειρά κερδίζει: οριζόντια, κάθετα ή διαγώνια.',
         tutTitle2: 'Μπλόκαρε εγκαίρως', tutText2: 'Όταν ο αντίπαλός σου έχει τρεις στη σειρά με ανοιχτά και τα δύο άκρα, κλείσε το ένα άκρο. Αλλιώς φτιάχνει ανοιχτή τετράδα και αυτή δεν σταματά πια.',
-        tutTitle3: 'Αναίρεση', tutText3: 'Άλλαξες γνώμη; Το κουμπί αναίρεσης ή το U / Ctrl+Z παίρνει πίσω την τελευταία σου κίνηση.'
+        tutTitle3: 'Αναίρεση', tutText3: 'Άλλαξες γνώμη; Το κουμπί αναίρεσης ή το U / Ctrl+Z παίρνει πίσω την τελευταία σου κίνηση.',
+        renjuRule: 'Απαγορευμένες κινήσεις ρένζου', renjuHint: 'Ο μαύρος δεν μπορεί να κάνει διπλό τρία, διπλό τέσσερα ή έξι και περισσότερα στη σειρά. Το πέντε κερδίζει πρώτο. Ο λευκός δεν έχει περιορισμούς.',
+        forbThree: 'Απαγορεύεται για τον μαύρο: διπλό τρία', forbFour: 'Απαγορεύεται για τον μαύρο: διπλό τέσσερα', forbLong: 'Απαγορεύεται για τον μαύρο: έξι ή περισσότερα στη σειρά'
       },
       ca: {
         twoPlayers: 'Dos jugadors', vsAi: 'Contra la IA', you: 'Tu', rival: 'Rival', player2: 'Jugador 2', black: 'Negres',
@@ -439,7 +579,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutText1: 'Guanya qui alineï primer cinc pedres del mateix color en línia recta: horitzontal, vertical o diagonal.',
         tutTitle2: 'Bloqueja a temps',
         tutText2: 'Quan el rival tingui tres en ratlla amb els dos extrems oberts, tanca’n un. Si no, farà un quatre obert que ja no es podrà aturar.',
-        tutTitle3: 'Desfés', tutText3: 'Has canviat d’idea? El botó de desfer o U / Ctrl+Z recupera l’últim moviment.'
+        tutTitle3: 'Desfés', tutText3: 'Has canviat d’idea? El botó de desfer o U / Ctrl+Z recupera l’últim moviment.',
+        renjuRule: 'Jugades prohibides del renju', renjuHint: 'Les negres no poden fer doble tres, doble quatre ni sis o més en ratlla. Un cinc guanya primer. Les blanques no tenen límits.',
+        forbThree: 'Prohibit per a les negres: doble tres', forbFour: 'Prohibit per a les negres: doble quatre', forbLong: 'Prohibit per a les negres: sis o més en ratlla'
       },
       zh: {
         twoPlayers: '双人', vsAi: '对战电脑',
@@ -456,7 +598,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: '落一子', tutText0: '黑棋先行；对电脑时你执黑，除非选择“你执白”。点两条线的交叉点落子，然后轮到对方。',
         tutTitle1: '五子连珠', tutText1: '先将五枚同色棋子连成一条直线者获胜：横、竖或斜线均可。',
         tutTitle2: '及时防守', tutText2: '对手有两端都空的活三时，要堵住一端；否则他会形成活四，就再也挡不住了。',
-        tutTitle3: '悔棋', tutText3: '后悔了？点悔棋按钮或按 U / Ctrl+Z 撤回你的上一步。'
+        tutTitle3: '悔棋', tutText3: '后悔了？点悔棋按钮或按 U / Ctrl+Z 撤回你的上一步。',
+        renjuRule: '连珠禁手规则', renjuHint: '黑棋不能下出三三、四四或长连（六子及以上）。同时形成五连时，黑棋直接获胜。白棋没有任何限制。',
+        forbThree: '黑棋禁手：三三', forbFour: '黑棋禁手：四四', forbLong: '黑棋禁手：长连（六子及以上）'
       },
       de: {
         twoPlayers: 'Zu zweit', vsAi: 'Gegen KI',
@@ -473,7 +617,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: 'Setze einen Stein', tutText0: 'Schwarz beginnt; gegen den Computer bist du das, außer du wählst „Du Weiß“. Tippe auf eine Kreuzung zweier Linien, um deinen Stein zu setzen; danach ist die andere Seite dran.',
         tutTitle1: 'Fünf in einer Reihe', tutText1: 'Wer zuerst fünf Steine derselben Farbe in einer geraden Reihe hat, gewinnt – waagerecht, senkrecht oder diagonal.',
         tutTitle2: 'Rechtzeitig blocken', tutText2: 'Hat dein Gegner drei in einer Reihe mit zwei offenen Enden, schließ ein Ende. Sonst entsteht eine offene Vier, und die ist nicht mehr aufzuhalten.',
-        tutTitle3: 'Zurücknehmen', tutText3: 'Anders überlegt? Der Zurück-Knopf oder U / Ctrl+Z nimmt deinen letzten Zug zurück.'
+        tutTitle3: 'Zurücknehmen', tutText3: 'Anders überlegt? Der Zurück-Knopf oder U / Ctrl+Z nimmt deinen letzten Zug zurück.',
+        renjuRule: 'Renju-Verbotszüge', renjuHint: 'Schwarz darf keine Doppeldrei, keinen Doppelvier und keine sechs oder mehr in einer Reihe bilden. Eine Fünf gewinnt zuerst. Weiß hat keine Einschränkungen.',
+        forbThree: 'Für Schwarz verboten: Doppeldrei', forbFour: 'Für Schwarz verboten: Doppelvier', forbLong: 'Für Schwarz verboten: sechs oder mehr in einer Reihe'
       },
       es: {
         twoPlayers: 'Dos jugadores', vsAi: 'Contra la IA',
@@ -490,7 +636,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
         tutTitle0: 'Coloca una piedra', tutText0: 'Empiezan las negras; contra el ordenador las llevas tú, salvo que elijas «Con blancas». Toca el cruce de dos líneas para poner tu piedra; luego juega el otro bando.',
         tutTitle1: 'Cinco en línea', tutText1: 'Gana quien alinee primero cinco piedras del mismo color en línea recta: horizontal, vertical o diagonal.',
         tutTitle2: 'Bloquea a tiempo', tutText2: 'Cuando tu rival tenga tres en línea con los dos extremos libres, cierra uno. Si no, hará un cuatro abierto, y eso ya no se puede parar.',
-        tutTitle3: 'Deshacer', tutText3: '¿Cambiaste de idea? El botón de deshacer o U / Ctrl+Z retira tu última jugada.'
+        tutTitle3: 'Deshacer', tutText3: '¿Cambiaste de idea? El botón de deshacer o U / Ctrl+Z retira tu última jugada.',
+        renjuRule: 'Jugadas prohibidas de renju', renjuHint: 'Las negras no pueden hacer doble tres, doble cuatro ni seis o más en línea. Un cinco gana primero. Las blancas no tienen límites.',
+        forbThree: 'Prohibido para las negras: doble tres', forbFour: 'Prohibido para las negras: doble cuatro', forbLong: 'Prohibido para las negras: seis o más en línea'
       }
     }
   });
@@ -498,9 +646,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
   var params = new URLSearchParams(location.search);
   var dailyDate = params.get('daily');
   var DAILY_SIZE = 15, DAILY_LEVEL = 'medium';
-  var prefs = ctx.store.get('prefs', { mode: 'ai', level: ctx.firstLevel('medium'), size: 15, color: 1 });
+  var prefs = ctx.store.get('prefs', { mode: 'ai', level: ctx.firstLevel('medium'), size: 15, color: 1, renju: false });
   if (E.SIZES.indexOf(prefs.size) < 0) prefs.size = 15;
   if (prefs.color !== 1 && prefs.color !== 2) prefs.color = 1;
+  prefs.renju = prefs.renju === true;
 
   var S = null, aiTimer = null;
   var kbOn = false, cur = { r: 7, c: 7 };
@@ -528,7 +677,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
     var n = o.daily ? DAILY_SIZE : o.size;
     S = {
       mode: o.mode, level: o.daily ? DAILY_LEVEL : o.level, n: n, human: o.mode === 'ai' && !o.daily ? o.color : 1,
-      daily: o.daily || null, board: E.emptyBoard(n), turn: 1, history: [], line: null,
+      daily: o.daily || null, renju: !o.daily && prefs.renju, board: E.emptyBoard(n), turn: 1, history: [], line: null,
       done: false, startedAt: C.now(), last: -1
     };
     if (o.daily) {
@@ -558,16 +707,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
       if (!busy()) return;
       // The daily bot plays from the day's seed, so everyone meets the same opponent
       var rnd = S.daily ? C.daily('gomoku', S.daily + '|' + S.history.length).rng : Math.random;
-      place(E.think(S.board, S.n, S.turn, S.level, rnd));
+      var m = E.think(S.board, S.n, S.turn, S.level, rnd, S.renju);
+      if (m < 0) { endDraw(); return; } // Black has no legal point left: the game is a draw
+      place(m);
     }, 320 + Math.random() * 200);
   }
 
   /* ------------------------------------------------------------- moves */
 
+  // #1859: a forbidden point is refused with a short reason and the turn stays
+  var FORB = { three3: 'forbThree', four4: 'forbFour', overline: 'forbLong' };
+  function endDraw() {
+    S.done = true; S.line = null; S.winner = 0;
+    render();
+    finish();
+  }
   function place(i) {
     if (!S || S.done) return;
-    var res = E.applyMove(S.board, S.n, i, S.turn);
+    var res = E.applyMove(S.board, S.n, i, S.turn, S.renju);
     if (!res) return;
+    if (res.forbidden) {
+      C.feedback('soft');
+      C.ui.toast({ icon: 'info', title: C.t(FORB[res.forbidden]), ms: 2400 });
+      return;
+    }
     S.history.push({ i: i, p: S.turn, last: S.last });
     S.board = res.board;
     S.last = i;
@@ -649,7 +812,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
     return {
       s: {
         mode: S.mode, level: S.level, n: S.n, human: S.human, daily: S.daily,
-        board: S.board, turn: S.turn, history: S.history, last: S.last,
+        board: S.board, turn: S.turn, history: S.history, last: S.last, renju: S.renju,
         elapsed: C.now() - S.startedAt
       },
       prefs: prefs
@@ -664,7 +827,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
   }
   function restore(v) {
     S = {
-      mode: v.mode, level: v.level, n: v.n, human: v.human, daily: v.daily || null,
+      mode: v.mode, level: v.level, n: v.n, human: v.human, daily: v.daily || null, renju: v.renju === true,
       board: v.board, turn: v.turn, history: v.history, last: typeof v.last === 'number' ? v.last : -1,
       line: null, done: false, startedAt: C.now() - (v.elapsed || 0)
     };
@@ -855,7 +1018,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
       ], S.human, function (v) { change(v === S.human, withK('color', v)); }));
     }
     // #1802: the second player's bar can face them across a flat tablet
-    top.appendChild(C.faceToFace.gear(ctx.store, drawPlayers));
+    var gearBtn = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings'), onclick: openSettings }, [C.icon('gear', 20)]);
+    top.appendChild(gearBtn);
+  }
+
+  // The gear holds the renju option and face to face; renju takes effect from the next
+  // move, in the game under way too, because it only ever refuses a Black move (#1859)
+  function openSettings() {
+    var renjuRow = el('div', { class: 'ch-item' }, [
+      el('div', { class: 'ch-item__label', text: C.t('renjuRule') }),
+      C.ui.switch(prefs.renju, function (v) {
+        prefs.renju = v;
+        if (S && !S.daily) S.renju = v;
+        ctx.store.set('prefs', prefs);
+        if (S) save();
+      })
+    ]);
+    C.ui.modal({
+      title: C.t('settings'), closeButton: true,
+      body: [el('div', { class: 'ch-list' }, [renjuRow, C.faceToFace.row(ctx.store, drawPlayers)]), el('p', { class: 'ch-dim', text: C.t('renjuHint') })],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
   }
 
   function render() {
