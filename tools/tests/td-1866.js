@@ -19,6 +19,8 @@ module.exports = function (T) {
     ok(/for \(var i = 0; i < mult; i\+\+\) \{\s*E\.step\(S, dt, Math\.random\)/.test(s), 'speed multiplies the number of steps; each step keeps the same dt');
     ok(!/E\.step\(S, dt \* /.test(s), 'dt is never scaled by the speed');
     ok(/prefs\.speed !== 1 && prefs\.speed !== 2 && prefs\.speed !== 4\) prefs\.speed = 1/.test(s), 'an unknown saved speed reads as 1');
+    const rs = (s.match(/function restoreSaved\(saved\) \{([\s\S]*?)\n  \}/) || [])[1] || '';
+    ok(/prefs\.speed !== 1 && prefs\.speed !== 2 && prefs\.speed !== 4\) prefs\.speed = 1/.test(rs), 'a restored session with an unknown speed reads as 1');
     ok(/ctx\.store\.set\('prefs', prefs\)/.test(click), 'the chosen speed is saved with the other prefs');
     // determinism: 4 steps of 0.05 give the same state as 4 steps of 0.05 in any grouping
     const E = loadEngine('tower-defence', 'TdEngineFactory');
