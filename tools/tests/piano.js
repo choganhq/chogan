@@ -191,7 +191,8 @@ module.exports = function (T) {
       const start = log.length;
       for (let i = 0; i < 30; i++) { AC.currentTime = 100 + i * 0.06; sb.audioApi.piano(220 + i); }
       const ringing = log.slice(start).filter((n) => n.kind === 'osc' && n.stops[n.stops.length - 1] > 100 + 30 * 0.06 + 0.05);
-      ok(ringing.length === 10, 'thirty fast held notes leave only the newest ten ringing (' + ringing.length + ')');
+      // every note here is below 500 Hz, so it is two strings (#1891): ten notes are twenty oscillators
+      ok(ringing.length === 20, 'thirty fast held notes leave only the newest ten ringing (' + ringing.length / 2 + ')');
     }
     ok(/C\.audio\.piano\(E\.freq\(m\), prefs\.inst\)/.test(html) && !/\.(mp3|ogg|wav)\b/.test(html) && !/^\s*mood:/m.test(html), 'the page plays the synthesized voice, no audio files and no background music');
 
