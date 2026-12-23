@@ -53,7 +53,8 @@ module.exports = function (T) {
       ok(!/faceToFace:\s*'/.test(html), g + ' carries no copy of the string');
     });
     ok(/top\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(read('www/games/reversi/index.html')) && /S\.mode !== 'net'\) top\.appendChild\(C\.faceToFace\.gear/.test(read('www/games/reversi/index.html')), 'reversi puts the gear in its options row, not in two-phone play');
-    ok(/top\.appendChild\(C\.faceToFace\.gear\(ctx\.store, drawPlayers\)\)/.test(read('www/games/gomoku/index.html')), 'gomoku puts the gear in its options row');
+    // since #1859 the gear holds the renju switch too, so it is Gomoku's own button
+    ok(/top\.appendChild\(gearBtn\)/.test(read('www/games/gomoku/index.html')) && /C\.faceToFace\.row\(ctx\.store, drawPlayers\)/.test(read('www/games/gomoku/index.html')), 'gomoku puts the gear in its options row, and its sheet holds the switch');
     ok(/C\.faceToFace\.row\(ctx\.store, drawPlayers\)/.test(read('www/games/go/index.html')), 'go adds the switch to the settings window its gear opens');
   }
   function testFaceToFaceBatchB() {
