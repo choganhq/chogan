@@ -2899,6 +2899,8 @@
     { id: 'chp-win', icon: 'trophy' },
     { id: 'chp-chain', icon: 'flame' },
     { id: 'chp-clean', icon: 'shield' },
+    { id: 'chp-duo', icon: 'user' },
+    { id: 'chp-guard', icon: 'shield' },
     { id: 'sw-win', icon: 'trophy' },
     { id: 'sw-double', icon: 'bolt' },
     { id: 'sw-combo', icon: 'star' },
@@ -3345,6 +3347,24 @@
       if (at < 0) state.settings.hidden = Chogan.hidden.list().filter(function (x) { return x !== id; });
       appStore.set('settings', state.settings);
       return at < 0;
+    },
+    // #1885: move a pinned game by delta places among the games the menu shows (isShown), so a
+    // pin of a game that no longer exists cannot swallow a move. Returns the new place in the
+    // saved list, or -1 when nothing moved. The saved key stays a plain ordered list.
+    move: function (id, delta, isShown) {
+      var p = Chogan.pins.list().slice(), at = p.indexOf(id), step = delta < 0 ? -1 : 1, to = at;
+      if (at < 0 || !delta) return -1;
+      for (var n = Math.abs(delta | 0); n > 0; n--) {
+        var j = to + step;
+        while (j >= 0 && j < p.length && isShown && !isShown(p[j])) j += step;
+        if (j < 0 || j >= p.length) break;
+        to = j;
+      }
+      if (to === at) return -1;
+      p.splice(at, 1); p.splice(to, 0, id);
+      state.settings.pinned = p;
+      appStore.set('settings', state.settings);
+      return to;
     }
   };
   // Games the player never plays can be hidden from the menu (#1839). Search still lists them,
