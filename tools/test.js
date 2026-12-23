@@ -7066,7 +7066,10 @@ function testJigsaw() {
   };
   const dE = (a, b) => { const A = lab(a), B = lab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
   const lum = (h) => rgb(h).map((c) => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
-  accentGuard(ok, games, gm, dE, lum, 'jigsaw');
+  // 2026-12-22 (#1863): the old "15 from every game" rule has no free colour left (searched the whole RGB cube); it now follows the catalogue rule, as Dicelands and Star Raid did.
+  const nearOf = (list) => gm && list.length ? list.map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0] : ['none', 0];
+  const nearSame = nearOf(games.filter((g) => g.id !== 'jigsaw' && g.cat === gm.cat)), nearAny = nearOf(games.filter((g) => g.cat !== gm.cat));
+  ok(nearSame[1] >= 15 && nearAny[1] >= 8 && 1.05 / (lum(gm.color) + 0.05) >= 4.5, 'the accent differs by ΔE ≥ 15 from puzzle games (nearest ' + nearSame[0] + ', ' + nearSame[1].toFixed(1) + ') and ≥ 8 from the rest (nearest ' + nearAny[0] + ', ' + nearAny[1].toFixed(1) + ') and keeps white text at 4.5:1');
   const core = awardCore();
   ok(['jg-win', 'jg-48', 'jg-clean'].every((id) => new RegExp("\\{ id: '" + id + "',[^\\n]*dde: '[^\\n]*des: '").test(core) && html.indexOf("unlock('" + id + "')") > 0), 'the three Jigsaw awards exist in every language and are unlocked');
   ok(/C\.daily\('jigsaw', daily\)/.test(html) && /newGame\(E\.DAILY_COUNT, dailyDate\)/.test(html) && /C\.stats\.daily\('jigsaw', S\.daily/.test(html), 'the daily picture and cut come from the day\'s seed and the time is recorded');

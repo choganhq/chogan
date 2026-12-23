@@ -1,0 +1,1155 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/critterhop/">
+<meta name="theme-color" content="#FBF6EF">
+<title>پرپرک — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The two steering buttons are the player's whole control, so they keep their own colours in each
+     theme and stay readable on the page's cream and on its dark. */
+  :root { --ct-pad: #F6DCEB; --ct-pad-line: #B04A86; --ct-pad-ink: #3A0D27; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ct-pad: #3A2433; --ct-pad-line: #C46A9E; --ct-pad-ink: #F6D3E7; }
+  }
+  :root[data-theme="dark"] { --ct-pad: #3A2433; --ct-pad-line: #C46A9E; --ct-pad-ink: #F6D3E7; }
+  .ct-wrap > .ch-fit { --fit-ar: calc(480 / 300); }
+  .ch-fit > .ct-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  .ct-canvas { display: block; touch-action: none; border-radius: var(--r-lg); box-shadow: var(--sh-2); direction: ltr; }
+  .ct-hud { display: flex; justify-content: center; align-items: stretch; gap: var(--s-2); width: 100%; max-width: 440px; }
+  .ct-pill { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 6px; border-radius: var(--r-md); background: var(--c-surface-2); min-width: 0; }
+  .ct-pill__label { font-size: var(--fs-xs); color: var(--c-text-dim); white-space: nowrap; }
+  .ct-pill__value { font-size: var(--fs-md); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.4; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+  .ct-status { min-height: 1.6em; margin: 6px 0; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  .ct-pads { display: flex; gap: var(--s-3); width: 100%; max-width: 440px; direction: ltr; }
+  .ct-go {
+    flex: 1; min-height: 88px; border-radius: var(--r-lg); border: 2px solid var(--ct-pad-line); background: var(--ct-pad); color: var(--ct-pad-ink);
+    display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none; font: inherit; font-weight: 800;
+    user-select: none; -webkit-user-select: none;
+  }
+  .ct-go .ch-icon { pointer-events: none; }
+  .ct-go--on { background: var(--game); border-color: var(--game); color: #fff; }
+  .ct-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); }
+  .ct-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px;
+    border: 2px solid transparent; border-radius: var(--r-md); background: var(--c-surface-2); color: var(--c-text); cursor: pointer; font: inherit;
+    touch-action: manipulation; }
+  .ct-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .ct-lv--on { border-color: var(--game); }
+  .ct-lv--done { background: var(--game-soft); }
+  .ct-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function CritterHopEngineFactory() {
+  'use strict';
+
+  // One screen, 480 × 300 units, y down. The hero never jumps by choice: a pop on a critter, a spring pad or a
+  // puffing post throws it up, and the player only steers left and right and times the landings. Fixed steps of
+  // 1/60 s and no chance anywhere: critters walk back and forth on a pure function of the tick, so a wave
+  // played with the same inputs always plays the same.
+
+  var W = 480, H = 300, DT = 1 / 60, WAVES = 3;
+  var GRAV = 900, SPEED = 128, ACC = 1000;
+  var GROUND = 270, PW = 7, PH = 18, DEEP = 296;       // ground line, hero half-width and height, where the water ends
+  var POP_UP = 90, SPRING_UP = 140, POST_UP = 200;     // how far above the critter's ledge / pad's base a throw reaches
+  var SPRING_H = 8, POST_H = 30, PAD_HW = 15, POST_HW = 11;
+  var MAXHP = 3, INV = 1.6, STUN = 0.7, MULT_CAP = 8, POP_PTS = 10;
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function isInt(x, a, b) { return typeof x === 'number' && Math.floor(x) === x && x >= a && x <= b; }
+  function isNum(x, a, b) { return typeof x === 'number' && x === x && x >= a && x <= b; }
+
+  // ledge { x0, x1, y }: a one-way shelf, passed from below and stood on from above.
+  // pit { x0, x1 }: water in the ground. critter { a, b, y, v, ph, hp, big }: walks a..b at speed v on the line y.
+  // pad { x, y, k: 0 spring | 1 post }: stands on the line y. heart { x, y }: a pick-up, feet line y.
+  function L(o) { return o; }
+  var LEVELS = [null,
+    // 1: the meadow
+    L({ name: 'meadow', start: [150, GROUND], pits: [],
+      ledges: [{ x0: 20, x1: 110, y: 215 }, { x0: 350, x1: 460, y: 215 }, { x0: 120, x1: 260, y: 160 }, { x0: 200, x1: 300, y: 105 }],
+      pads: [{ x: 60, y: GROUND, k: 0 }, { x: 310, y: GROUND, k: 1 }],
+      critters: [{ a: 270, b: 340, y: GROUND, v: 34, ph: 0.1 }, { a: 25, b: 105, y: 215, v: 30, ph: 0.4 }, { a: 360, b: 450, y: 215, v: 30, ph: 0.7 },
+        { a: 130, b: 250, y: 160, v: 34, ph: 0.2 }, { a: 210, b: 290, y: 105, v: 30, ph: 0.6 }],
+      hearts: [] }),
+    // 2: the pond
+    L({ name: 'pond', start: [60, GROUND], pits: [{ x0: 150, x1: 215 }, { x0: 330, x1: 395 }],
+      ledges: [{ x0: 150, x1: 215, y: 205 }, { x0: 330, x1: 395, y: 205 }, { x0: 205, x1: 340, y: 140 }, { x0: 250, x1: 330, y: 90 }],
+      pads: [{ x: 30, y: GROUND, k: 0 }, { x: 270, y: GROUND, k: 1 }, { x: 440, y: GROUND, k: 0 }],
+      critters: [{ a: 15, b: 135, y: GROUND, v: 36, ph: 0.2 }, { a: 405, b: 470, y: GROUND, v: 30, ph: 0.6 }, { a: 155, b: 210, y: 205, v: 26, ph: 0.4 },
+        { a: 335, b: 390, y: 205, v: 26, ph: 0.9 }, { a: 210, b: 335, y: 140, v: 30, ph: 0.1 }, { a: 255, b: 325, y: 90, v: 26, ph: 0.5 }],
+      hearts: [{ x: 300, y: 90 }] }),
+    // 3: everything
+    L({ name: 'everything', start: [40, GROUND], pits: [{ x0: 160, x1: 230 }, { x0: 330, x1: 400 }],
+      ledges: [{ x0: 20, x1: 100, y: 215 }, { x0: 110, x1: 190, y: 160 }, { x0: 200, x1: 280, y: 105 }, { x0: 160, x1: 225, y: 205 }, { x0: 335, x1: 400, y: 160 }],
+      pads: [{ x: 30, y: GROUND, k: 0 }, { x: 305, y: GROUND, k: 1 }, { x: 435, y: GROUND, k: 0 }],
+      critters: [{ a: 25, b: 95, y: 215, v: 28, ph: 0.3 }, { a: 120, b: 180, y: 160, v: 28, ph: 0.6 }, { a: 210, b: 270, y: 105, v: 28, ph: 0.8 },
+        { a: 165, b: 220, y: 205, v: 24, ph: 0.2 }, { a: 235, b: 325, y: GROUND, v: 30, ph: 0.5 }, { a: 340, b: 395, y: 160, v: 26, ph: 0.4 },
+        { a: 405, b: 475, y: GROUND, v: 22, ph: 0.15, hp: 3, big: 1 }],
+      hearts: [{ x: 255, y: 105 }, { x: 370, y: 160 }] })
+  ];
+  // a critter's place at tick t: a triangle wave between a and b, the same on every run
+  function critX(c, tick) {
+    var len = c.b - c.a;
+    if (len <= 0) return c.a;
+    var p = (c.v * tick * DT + c.ph * 2 * len) % (2 * len);
+    return c.a + (p < len ? p : 2 * len - p);
+  }
+  function critDir(c, tick) {
+    var len = c.b - c.a, p = (c.v * tick * DT + c.ph * 2 * len) % (2 * len);
+    return p < len ? 1 : -1;
+  }
+  function chw(c) { return c.big ? 17 : 11; }
+  function chh(c) { return c.big ? 22 : 15; }
+  function inPit(Lv, x) { for (var i = 0; i < Lv.pits.length; i++) if (x > Lv.pits[i].x0 && x < Lv.pits[i].x1) return true; return false; }
+  function padTop(p) { return p.y - (p.k ? POST_H : SPRING_H); }
+  function padHw(p) { return p.k ? POST_HW : PAD_HW; }
+  function level(n) { return LEVELS[n]; }
+
+  function newState(n) {
+    var Lv = LEVELS[n], al = [], st = [], ht = [], i;
+    for (i = 0; i < Lv.critters.length; i++) { al.push(Lv.critters[i].hp || 1); st.push(0); }
+    for (i = 0; i < Lv.hearts.length; i++) ht.push(0);
+    return { v: 1, level: n, tick: 0, x: Lv.start[0], y: Lv.start[1], vx: 0, vy: 0, stand: true, hp: MAXHP, inv: 0.8, chain: 0, bestChain: 0,
+      pops: 0, lost: 0, left: Lv.critters.length, al: al, st: st, ht: ht, score: 0, sx: Lv.start[0], sy: Lv.start[1], won: false, dead: false, moved: false };
+  }
+  function clone(S) {
+    var o = {}, k;
+    for (k in S) o[k] = S[k];
+    o.al = S.al.slice(); o.st = S.st.slice(); o.ht = S.ht.slice();
+    return o;
+  }
+
+  function supported(Lv, x, y) {
+    var i;
+    if (y === GROUND && !inPit(Lv, x)) return true;
+    for (i = 0; i < Lv.ledges.length; i++) if (y === Lv.ledges[i].y && x >= Lv.ledges[i].x0 - 2 && x <= Lv.ledges[i].x1 + 2) return true;
+    return false;
+  }
+  function throwUp(S, apexY) { S.vy = -Math.sqrt(2 * GRAV * Math.max(1, S.y - apexY)); S.stand = false; }
+
+  function hurt(S, ev) {
+    S.hp--; S.lost++;
+    ev.push({ e: 'hurt' });
+    if (S.hp <= 0) { S.dead = true; ev.push({ e: 'dead' }); return; }
+    S.x = S.sx; S.y = S.sy; S.vx = 0; S.vy = 0; S.stand = true; S.inv = INV;
+  }
+
+  // One fixed step. dir: -1, 0 or 1 (the steering). Returns what happened, for sound and sparks.
+  function step(S, dir) {
+    var ev = [], Lv = LEVELS[S.level], i, py, c, cx, hw, hh, hit, ny, best, pad, top;
+    if (S.won || S.dead) return ev;
+    S.tick++;
+    if (S.inv > 0) S.inv = Math.max(0, S.inv - DT);
+    for (i = 0; i < S.st.length; i++) if (S.st[i] > 0) S.st[i] = Math.max(0, S.st[i] - DT);
+    // steering: the same pull in the air and on the ground
+    var want = dir * SPEED;
+    if (S.vx < want) S.vx = Math.min(want, S.vx + ACC * DT); else if (S.vx > want) S.vx = Math.max(want, S.vx - ACC * DT);
+    if (dir) S.moved = true;
+    S.x = clamp(S.x + S.vx * DT, PW, W - PW);
+    if (S.x === PW && S.vx < 0 || S.x === W - PW && S.vx > 0) S.vx = 0;
+    py = S.y;
+    if (S.stand) {
+      if (supported(Lv, S.x, S.y)) { S.sx = S.x; S.sy = S.y; S.vy = 0; }
+      else { S.stand = false; S.vy = 0; }
+    }
+    if (!S.stand) { S.vy += GRAV * DT; S.y += S.vy * DT + 0; }
+    ny = S.y;
+    // spring pads and puffing posts: stepping on one, or coming down on one, throws the hero
+    if (S.vy >= 0) {
+      for (i = 0; i < Lv.pads.length; i++) {
+        pad = Lv.pads[i];
+        if (Math.abs(S.x - pad.x) <= padHw(pad) + 2 && py <= pad.y + 1 && ny >= padTop(pad)) {
+          S.y = Math.min(ny, pad.y); S.stand = false;
+          throwUp(S, pad.y - (pad.k ? POST_UP : SPRING_UP));
+          if (pad.k) S.chain = 0;
+          ev.push({ e: pad.k ? 'post' : 'spring', i: i });
+          return ev;
+        }
+      }
+    }
+    // coming down on a critter pops it; the best surface is the highest one crossed
+    if (!S.stand && S.vy > 0) {
+      best = null;
+      for (i = 0; i < Lv.critters.length; i++) {
+        if (S.al[i] <= 0 || S.st[i] > 0) continue;
+        c = Lv.critters[i]; cx = critX(c, S.tick); top = c.y - chh(c);
+        if (Math.abs(S.x - cx) <= chw(c) + PW - 2 && py <= top + 1 && ny >= top && (!best || top < best.y)) best = { y: top, kind: 'c', i: i };
+      }
+      if (!inPit(Lv, S.x) && py <= GROUND && ny >= GROUND && (!best || GROUND < best.y)) best = { y: GROUND, kind: 'g' };
+      for (i = 0; i < Lv.ledges.length; i++) {
+        if (S.x >= Lv.ledges[i].x0 - 2 && S.x <= Lv.ledges[i].x1 + 2 && py <= Lv.ledges[i].y && ny >= Lv.ledges[i].y && (!best || Lv.ledges[i].y < best.y)) best = { y: Lv.ledges[i].y, kind: 'l', i: i };
+      }
+      if (best) {
+        S.y = best.y;
+        if (best.kind === 'c') {
+          c = Lv.critters[best.i];
+          S.al[best.i]--; if (c.big) S.st[best.i] = STUN;
+          S.chain++; if (S.chain > S.bestChain) S.bestChain = S.chain;
+          S.pops++;
+          var pts = POP_PTS * Math.min(S.chain, MULT_CAP);
+          S.score += pts;
+          if (S.al[best.i] <= 0) S.left--;
+          throwUp(S, c.y - POP_UP);
+          ev.push({ e: 'pop', i: best.i, pts: pts, chain: S.chain, big: !!c.big, gone: S.al[best.i] <= 0 });
+          if (S.left <= 0) { S.won = true; ev.push({ e: 'win' }); return ev; }
+        } else {
+          if (S.chain > 0) ev.push({ e: 'chainend', chain: S.chain });
+          S.chain = 0; S.vy = 0; S.stand = true; S.sx = S.x; S.sy = S.y;
+          ev.push({ e: 'land' });
+        }
+      }
+    }
+    // hearts
+    for (i = 0; i < Lv.hearts.length; i++) {
+      if (S.ht[i]) continue;
+      if (Math.abs(S.x - Lv.hearts[i].x) <= 12 && S.y >= Lv.hearts[i].y - 26 && S.y - PH <= Lv.hearts[i].y) {
+        S.ht[i] = 1;
+        if (S.hp < MAXHP) { S.hp++; ev.push({ e: 'heart' }); } else { S.score += 25; ev.push({ e: 'heartbonus' }); }
+      }
+    }
+    // side hits
+    if (S.inv <= 0) {
+      for (i = 0; i < Lv.critters.length; i++) {
+        if (S.al[i] <= 0 || S.st[i] > 0) continue;
+        c = Lv.critters[i]; cx = critX(c, S.tick); hw = chw(c) + PW - 3; hh = chh(c);
+        hit = Math.abs(S.x - cx) < hw && S.y > c.y - hh + 3 && S.y - PH < c.y - 1;
+        if (hit) { hurt(S, ev); return ev; }
+      }
+    }
+    // water
+    if (!S.stand && S.y > DEEP) { hurt(S, ev); return ev; }
+    return ev;
+  }
+
+  function stars(S) { return S.lost === 0 ? 3 : S.lost === 1 ? 2 : 1; }
+  function mult(S) { return Math.min(Math.max(S.chain, 1), MULT_CAP); }
+  function totalCritters(n) { return LEVELS[n].critters.length; }
+
+  // The height of the first surface under a point, for the shadow the page draws
+  function floorBelow(S) {
+    var Lv = LEVELS[S.level], i, best = inPit(Lv, S.x) ? 9999 : GROUND, c, cx;
+    for (i = 0; i < Lv.ledges.length; i++) if (S.x >= Lv.ledges[i].x0 - 2 && S.x <= Lv.ledges[i].x1 + 2 && Lv.ledges[i].y >= S.y - 1 && Lv.ledges[i].y < best) best = Lv.ledges[i].y;
+    for (i = 0; i < Lv.critters.length; i++) {
+      if (S.al[i] <= 0 || S.st[i] > 0) continue;
+      c = Lv.critters[i]; cx = critX(c, S.tick);
+      if (Math.abs(S.x - cx) <= chw(c) + PW - 2 && c.y - chh(c) >= S.y - 1 && c.y - chh(c) < best) best = c.y - chh(c);
+    }
+    return best;
+  }
+
+  // A saved wave is saved standing on the spot the hero last stood on, with the same critters left.
+  function snapshot(S) {
+    var c = clone(S);
+    c.x = S.sx; c.y = S.sy; c.vx = 0; c.vy = 0; c.stand = true; c.chain = 0; c.inv = 1;
+    return c;
+  }
+  function restore(o) {
+    if (!o || typeof o !== 'object' || o.v !== 1 || !isInt(o.level, 1, WAVES)) return null;
+    var Lv = LEVELS[o.level], S = newState(o.level), i, left = 0;
+    if (!Array.isArray(o.al) || o.al.length !== Lv.critters.length || !Array.isArray(o.st) || o.st.length !== Lv.critters.length || !Array.isArray(o.ht) || o.ht.length !== Lv.hearts.length) return null;
+    for (i = 0; i < o.al.length; i++) {
+      if (!isInt(o.al[i], 0, Lv.critters[i].hp || 1)) return null;
+      if (o.al[i] > 0) left++;
+      S.al[i] = o.al[i]; S.st[i] = 0;
+    }
+    for (i = 0; i < o.ht.length; i++) { if (o.ht[i] !== 0 && o.ht[i] !== 1) return null; S.ht[i] = o.ht[i]; }
+    if (left === 0 || !isInt(o.tick, 0, 3600000) || !isInt(o.hp, 1, MAXHP) || !isInt(o.lost, 0, 100000) || !isInt(o.pops, 0, 100000)) return null;
+    if (!isInt(o.bestChain, 0, 100000) || !isInt(o.score, 0, 100000000) || !isNum(o.sx, PW, W - PW) || !supported(Lv, o.sx, o.sy)) return null;
+    S.tick = o.tick; S.hp = o.hp; S.lost = o.lost; S.pops = o.pops; S.bestChain = o.bestChain; S.score = o.score; S.left = left;
+    S.x = o.sx; S.y = o.sy; S.sx = o.sx; S.sy = o.sy; S.inv = 1; S.moved = true;
+    return S;
+  }
+
+  function cleanProgress(p) { return { done: p && typeof p === 'object' && isInt(p.done, 0, WAVES) ? p.done : 0 }; }
+  function openLevels(p) { var out = [], n = Math.min(WAVES, cleanProgress(p).done + 1); for (var i = 1; i <= n; i++) out.push(i); return out; }
+  function recordWin(p, n) { var q = cleanProgress(p); if (n > q.done) q.done = n; return q; }
+  function nextLevel(n) { return n >= WAVES ? WAVES : n + 1; }
+
+  return { W: W, H: H, DT: DT, WAVES: WAVES, GROUND: GROUND, PW: PW, PH: PH, MAXHP: MAXHP, SPEED: SPEED, DEEP: DEEP, SPRING_H: SPRING_H, POST_H: POST_H, PAD_HW: PAD_HW, POST_HW: POST_HW,
+    level: level, newState: newState, clone: clone, step: step, critX: critX, critDir: critDir, chw: chw, chh: chh, inPit: inPit, padTop: padTop, padHw: padHw,
+    stars: stars, mult: mult, totalCritters: totalCritters, floorBelow: floorBelow, snapshot: snapshot, restore: restore,
+    cleanProgress: cleanProgress, openLevels: openLevels, recordWin: recordWin, nextLevel: nextLevel, supported: supported };
+}
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = CritterHopEngineFactory();
+
+  C.boot({});
+
+  var ACCENT = '#28082C';
+  var ctx = C.game({
+    id: 'critterhop',
+    name: { fa: 'پرپرک', en: 'Critter Hop', zh: '踩踩跳', de: 'Hüpfer-Hatz', es: 'Salta Bichos', pl: 'Skoki po stworkach', fr: 'Saute-bestioles', ar: 'قفزة المخلوقات', hi: 'कीट कूद', ru: 'Звериные прыжки', pt: 'Pula-bichos', it: 'Salta-bestiole', el: 'Πηδηματάκια', ca: 'Salta-bestioles' },
+    accent: ACCENT,
+    mood: 'menu',
+    strings: {
+      fa: {
+        ctField: 'میدان بازی: روی جانورها فرود بیا',
+        ctLevelN: 'مرحله‌ی {n}',
+        ctLevel: 'مرحله',
+        ctLeft: 'جانور',
+        ctHearts: 'جان',
+        ctChain: 'زنجیره',
+        ctChoose: 'انتخاب مرحله',
+        ctHow: 'چپ و راست برو و روی سر جانورها فرود بیا.',
+        ctHeld: 'برای ادامه ضربه بزن',
+        ctWon: 'مرحله تمام شد',
+        ctAllDone: 'همه‌ی مرحله‌ها تمام شد!',
+        ctLost: 'جانت تمام شد',
+        ctRetry: 'دوباره',
+        ctNext: 'مرحله‌ی بعد',
+        ctBestChain: 'بهترین زنجیره',
+        ctT1T: 'فقط بگرد، خودش می‌پرد',
+        ctT1: 'قهرمان خودش نمی‌پرد؛ تو فقط چپ و راست می‌بری. دکمه‌های پایین یا نیمه‌ی چپ و راست صفحه را نگه دار. روی سر هر جانور که فرود بیایی، پَت می‌شود و تو را بالا می‌پراند.',
+        ctT2T: 'زنجیره بساز',
+        ctT2: 'پیش از آنکه به زمین یا سکو برسی، جانور بعدی را هم بزن تا زنجیره ادامه پیدا کند؛ هر حلقه امتیاز بیشتری دارد. به پهلوی جانور بخوری یک جان از دست می‌دهی.',
+        ctT3T: 'فنر، تیرک و جان',
+        ctT3: 'روی فنر بروی بلندتر می‌پری و زنجیره می‌ماند. تیرک بخارساز تو را خیلی بالا می‌برد ولی زنجیره را می‌شکند. قلب‌ها جان برمی‌گردانند. توی آب نیفت! همه‌ی جانورها را بزن تا مرحله تمام شود.',
+        ctKMove: 'چپ و راست رفتن',
+        ctKPause: 'مکث',
+        ctGoLeft: 'برو چپ',
+        ctGoRight: 'برو راست'
+      },
+      en: {
+        ctField: 'Playfield: land on the critters',
+        ctLevelN: 'Level {n}',
+        ctLevel: 'Level',
+        ctLeft: 'Critters',
+        ctHearts: 'Hearts',
+        ctChain: 'Chain',
+        ctChoose: 'Choose a level',
+        ctHow: 'Steer left and right and land on the critters.',
+        ctHeld: 'Tap to go on',
+        ctWon: 'Level clear',
+        ctAllDone: 'Every level cleared!',
+        ctLost: 'Out of hearts',
+        ctRetry: 'Play again',
+        ctNext: 'Next level',
+        ctBestChain: 'Best chain',
+        ctT1T: 'Just steer, it hops by itself',
+        ctT1: 'The hero never jumps on its own choice: you only steer. Hold the buttons below, or the left or right half of the screen. Land on a critter’s head and it pops and bounces you up.',
+        ctT2T: 'Build a chain',
+        ctT2: 'Pop the next critter before you touch the ground or a ledge and the chain goes on; each link scores more. Run into a critter’s side and you lose a heart.',
+        ctT3T: 'Springs, posts and hearts',
+        ctT3: 'A spring throws you higher and keeps the chain. The puffing post throws you very high but ends the chain. Hearts give one back. Do not fall in the water! Pop every critter to clear the level.',
+        ctKMove: 'Steer',
+        ctKPause: 'Pause',
+        ctGoLeft: 'Go left',
+        ctGoRight: 'Go right'
+      },
+      zh: {
+        ctField: '游戏区：踩到小怪物头上',
+        ctLevelN: '第 {n} 关',
+        ctLevel: '关卡',
+        ctLeft: '小怪',
+        ctHearts: '生命',
+        ctChain: '连击',
+        ctChoose: '选择关卡',
+        ctHow: '左右移动，落在小怪物头上。',
+        ctHeld: '点按继续',
+        ctWon: '过关',
+        ctAllDone: '全部关卡已通关！',
+        ctLost: '生命用完了',
+        ctRetry: '再玩一次',
+        ctNext: '下一关',
+        ctBestChain: '最高连击',
+        ctT1T: '只管移动，会自己弹跳',
+        ctT1: '主角不会自己起跳，你只需左右移动。按住下方按钮，或按屏幕左半边或右半边。踩到小怪物头上，它会爆开并把你弹向空中。',
+        ctT2T: '打出连击',
+        ctT2: '在落到地面或平台之前再踩下一只，连击就会继续，越往后得分越高。从侧面撞到小怪物会失去一颗心。',
+        ctT3T: '弹簧、气柱和爱心',
+        ctT3: '弹簧把你弹得更高，连击保留。喷气柱弹得极高，但会中断连击。爱心可以补回一条命。别掉进水里！踩掉所有小怪物即可过关。',
+        ctKMove: '左右移动',
+        ctKPause: '暂停',
+        ctGoLeft: '向左',
+        ctGoRight: '向右'
+      },
+      de: {
+        ctField: 'Spielfeld: auf den Tierchen landen',
+        ctLevelN: 'Level {n}',
+        ctLevel: 'Level',
+        ctLeft: 'Tierchen',
+        ctHearts: 'Herzen',
+        ctChain: 'Kette',
+        ctChoose: 'Level wählen',
+        ctHow: 'Lenke nach links und rechts und lande auf den Tierchen.',
+        ctHeld: 'Tippen zum Weitermachen',
+        ctWon: 'Level geschafft',
+        ctAllDone: 'Alle Level geschafft!',
+        ctLost: 'Keine Herzen mehr',
+        ctRetry: 'Nochmal',
+        ctNext: 'Nächstes Level',
+        ctBestChain: 'Beste Kette',
+        ctT1T: 'Nur lenken, gehüpft wird von allein',
+        ctT1: 'Die Figur springt nie aus eigenem Willen: Du lenkst nur. Halte die Tasten unten oder die linke oder rechte Bildschirmhälfte. Landest du auf einem Tierchen, platzt es und schleudert dich hoch.',
+        ctT2T: 'Eine Kette bauen',
+        ctT2: 'Triff das nächste Tierchen, bevor du Boden oder Absatz berührst, dann geht die Kette weiter; jedes Glied zählt mehr. Läufst du seitlich in ein Tierchen, verlierst du ein Herz.',
+        ctT3T: 'Federn, Pfosten und Herzen',
+        ctT3: 'Eine Feder wirft dich höher und behält die Kette. Der Dampfpfosten wirft dich sehr hoch, beendet aber die Kette. Herzen bringen eins zurück. Fall nicht ins Wasser! Triff alle Tierchen, um das Level zu schaffen.',
+        ctKMove: 'Lenken',
+        ctKPause: 'Pause',
+        ctGoLeft: 'Nach links',
+        ctGoRight: 'Nach rechts'
+      },
+      es: {
+        ctField: 'Campo de juego: cae sobre los bichos',
+        ctLevelN: 'Nivel {n}',
+        ctLevel: 'Nivel',
+        ctLeft: 'Bichos',
+        ctHearts: 'Vidas',
+        ctChain: 'Cadena',
+        ctChoose: 'Elige un nivel',
+        ctHow: 'Muévete a izquierda y derecha y cae sobre los bichos.',
+        ctHeld: 'Toca para seguir',
+        ctWon: 'Nivel superado',
+        ctAllDone: '¡Todos los niveles superados!',
+        ctLost: 'Sin vidas',
+        ctRetry: 'Otra vez',
+        ctNext: 'Siguiente nivel',
+        ctBestChain: 'Mejor cadena',
+        ctT1T: 'Solo dirige, rebota solo',
+        ctT1: 'El héroe nunca salta por decisión propia: tú solo diriges. Mantén los botones de abajo, o la mitad izquierda o derecha de la pantalla. Si caes sobre un bicho, revienta y te lanza hacia arriba.',
+        ctT2T: 'Haz una cadena',
+        ctT2: 'Revienta el siguiente bicho antes de tocar el suelo o una repisa y la cadena sigue; cada eslabón vale más. Si chocas de lado con un bicho, pierdes una vida.',
+        ctT3T: 'Muelles, postes y corazones',
+        ctT3: 'Un muelle te lanza más alto y mantiene la cadena. El poste de vapor te lanza muy alto pero corta la cadena. Los corazones devuelven una vida. ¡No caigas al agua! Revienta todos los bichos para superar el nivel.',
+        ctKMove: 'Dirigir',
+        ctKPause: 'Pausa',
+        ctGoLeft: 'Ir a la izquierda',
+        ctGoRight: 'Ir a la derecha'
+      },
+      pl: {
+        ctField: 'Plansza: ląduj na stworkach',
+        ctLevelN: 'Poziom {n}',
+        ctLevel: 'Poziom',
+        ctLeft: 'Stworki',
+        ctHearts: 'Serca',
+        ctChain: 'Seria',
+        ctChoose: 'Wybierz poziom',
+        ctHow: 'Steruj w lewo i w prawo i ląduj na stworkach.',
+        ctHeld: 'Dotknij, aby kontynuować',
+        ctWon: 'Poziom ukończony',
+        ctAllDone: 'Wszystkie poziomy ukończone!',
+        ctLost: 'Koniec serc',
+        ctRetry: 'Jeszcze raz',
+        ctNext: 'Następny poziom',
+        ctBestChain: 'Najlepsza seria',
+        ctT1T: 'Tylko steruj, skacze sam',
+        ctT1: 'Bohater nigdy nie skacze z własnej woli: ty tylko sterujesz. Przytrzymaj przyciski na dole albo lewą lub prawą połowę ekranu. Wylądujesz na głowie stworka, a on pęknie i odbije cię w górę.',
+        ctT2T: 'Zbuduj serię',
+        ctT2: 'Trafiaj kolejnego stworka, zanim dotkniesz ziemi lub półki, a seria trwa; każde ogniwo daje więcej punktów. Wpadniesz na stworka bokiem, stracisz serce.',
+        ctT3T: 'Sprężyny, słupy i serca',
+        ctT3: 'Sprężyna wyrzuca wyżej i zachowuje serię. Parowy słup wyrzuca bardzo wysoko, ale przerywa serię. Serca oddają jedno życie. Nie wpadnij do wody! Trafić trzeba wszystkie stworki, aby ukończyć poziom.',
+        ctKMove: 'Sterowanie',
+        ctKPause: 'Pauza',
+        ctGoLeft: 'W lewo',
+        ctGoRight: 'W prawo'
+      },
+      fr: {
+        ctField: 'Terrain : atterris sur les bestioles',
+        ctLevelN: 'Niveau {n}',
+        ctLevel: 'Niveau',
+        ctLeft: 'Bestioles',
+        ctHearts: 'Cœurs',
+        ctChain: 'Enchaînement',
+        ctChoose: 'Choisis un niveau',
+        ctHow: 'Dirige à gauche et à droite et atterris sur les bestioles.',
+        ctHeld: 'Touche pour continuer',
+        ctWon: 'Niveau réussi',
+        ctAllDone: 'Tous les niveaux réussis !',
+        ctLost: 'Plus de cœurs',
+        ctRetry: 'Rejouer',
+        ctNext: 'Niveau suivant',
+        ctBestChain: 'Meilleur enchaînement',
+        ctT1T: 'Dirige, ça rebondit tout seul',
+        ctT1: 'Le héros ne saute jamais de lui-même : tu ne fais que diriger. Maintiens les boutons du bas, ou la moitié gauche ou droite de l’écran. Atterris sur la tête d’une bestiole : elle éclate et te projette en l’air.',
+        ctT2T: 'Fais un enchaînement',
+        ctT2: 'Éclate la bestiole suivante avant de toucher le sol ou un rebord et l’enchaînement continue ; chaque maillon rapporte plus. Si tu heurtes une bestiole de côté, tu perds un cœur.',
+        ctT3T: 'Ressorts, poteaux et cœurs',
+        ctT3: 'Un ressort te lance plus haut et garde l’enchaînement. Le poteau à vapeur te lance très haut mais coupe l’enchaînement. Les cœurs en rendent un. Ne tombe pas dans l’eau ! Éclate toutes les bestioles pour finir le niveau.',
+        ctKMove: 'Diriger',
+        ctKPause: 'Pause',
+        ctGoLeft: 'Aller à gauche',
+        ctGoRight: 'Aller à droite'
+      },
+      ar: {
+        ctField: 'ساحة اللعب: اهبط فوق المخلوقات',
+        ctLevelN: 'المرحلة {n}',
+        ctLevel: 'المرحلة',
+        ctLeft: 'المخلوقات',
+        ctHearts: 'القلوب',
+        ctChain: 'السلسلة',
+        ctChoose: 'اختر مرحلة',
+        ctHow: 'حرّك يمينًا ويسارًا واهبط فوق المخلوقات.',
+        ctHeld: 'المس للمتابعة',
+        ctWon: 'أُنجزت المرحلة',
+        ctAllDone: 'أُنجزت كل المراحل!',
+        ctLost: 'نفدت القلوب',
+        ctRetry: 'العب مجددًا',
+        ctNext: 'المرحلة التالية',
+        ctBestChain: 'أفضل سلسلة',
+        ctT1T: 'وجّه فقط، والقفز تلقائي',
+        ctT1: 'البطل لا يقفز باختياره أبدًا: أنت توجّهه فقط. اضغط مطولًا على الزرين أسفل الشاشة أو على نصفها الأيسر أو الأيمن. إذا هبطت فوق رأس مخلوق انفجر وقذفك إلى الأعلى.',
+        ctT2T: 'ابنِ سلسلة',
+        ctT2: 'اضرب المخلوق التالي قبل أن تلمس الأرض أو الحافة فتستمر السلسلة، وكل حلقة تمنح نقاطًا أكثر. إذا اصطدمت بجانب مخلوق خسرت قلبًا.',
+        ctT3T: 'نوابض وأعمدة وقلوب',
+        ctT3: 'النابض يقذفك أعلى ويبقي السلسلة. عمود البخار يقذفك عاليًا جدًا لكنه يقطع السلسلة. القلوب تعيد قلبًا. لا تسقط في الماء! اضرب كل المخلوقات لتنهي المرحلة.',
+        ctKMove: 'التحريك',
+        ctKPause: 'إيقاف مؤقت',
+        ctGoLeft: 'إلى اليسار',
+        ctGoRight: 'إلى اليمين'
+      },
+      hi: {
+        ctField: 'खेल का मैदान: जीवों के ऊपर उतरो',
+        ctLevelN: 'स्तर {n}',
+        ctLevel: 'स्तर',
+        ctLeft: 'जीव',
+        ctHearts: 'दिल',
+        ctChain: 'कड़ी',
+        ctChoose: 'स्तर चुनो',
+        ctHow: 'बाएँ-दाएँ चलाओ और जीवों के ऊपर उतरो।',
+        ctHeld: 'आगे बढ़ने के लिए छुओ',
+        ctWon: 'स्तर पूरा',
+        ctAllDone: 'सारे स्तर पूरे हुए!',
+        ctLost: 'दिल खत्म हो गए',
+        ctRetry: 'फिर खेलो',
+        ctNext: 'अगला स्तर',
+        ctBestChain: 'सबसे लंबी कड़ी',
+        ctT1T: 'बस चलाओ, उछल अपने आप होगी',
+        ctT1: 'नायक अपनी मर्ज़ी से कभी नहीं कूदता: तुम बस उसे चलाते हो। नीचे के बटन या स्क्रीन का बायाँ या दायाँ आधा हिस्सा दबाए रखो। किसी जीव के सिर पर उतरे तो वह फूटता है और तुम्हें ऊपर उछाल देता है।',
+        ctT2T: 'कड़ी बनाओ',
+        ctT2: 'ज़मीन या टीले को छूने से पहले अगला जीव भी फोड़ दो तो कड़ी चलती रहती है; हर कड़ी पर ज़्यादा अंक मिलते हैं। किसी जीव से बगल से टकराए तो एक दिल घटता है।',
+        ctT3T: 'स्प्रिंग, खंभे और दिल',
+        ctT3: 'स्प्रिंग तुम्हें और ऊँचा उछालती है और कड़ी बनी रहती है। भाप का खंभा बहुत ऊँचा उछालता है पर कड़ी तोड़ देता है। दिल से एक दिल लौटता है। पानी में मत गिरो! सारे जीव फोड़ो तो स्तर पूरा होगा।',
+        ctKMove: 'चलाना',
+        ctKPause: 'रोकें',
+        ctGoLeft: 'बाएँ चलो',
+        ctGoRight: 'दाएँ चलो'
+      },
+      ru: {
+        ctField: 'Игровое поле: приземляйся на зверьков',
+        ctLevelN: 'Уровень {n}',
+        ctLevel: 'Уровень',
+        ctLeft: 'Зверьки',
+        ctHearts: 'Сердца',
+        ctChain: 'Цепочка',
+        ctChoose: 'Выбери уровень',
+        ctHow: 'Двигайся влево и вправо и приземляйся на зверьков.',
+        ctHeld: 'Коснись, чтобы продолжить',
+        ctWon: 'Уровень пройден',
+        ctAllDone: 'Все уровни пройдены!',
+        ctLost: 'Сердца закончились',
+        ctRetry: 'Ещё раз',
+        ctNext: 'Следующий уровень',
+        ctBestChain: 'Лучшая цепочка',
+        ctT1T: 'Только рули, прыгает само',
+        ctT1: 'Герой никогда не прыгает по своей воле: ты лишь управляешь. Удерживай кнопки внизу или левую или правую половину экрана. Приземлишься зверьку на голову, и он лопнет и подбросит тебя вверх.',
+        ctT2T: 'Собери цепочку',
+        ctT2: 'Лопни следующего зверька, пока не коснулся земли или уступа, и цепочка продолжится; каждое звено даёт больше очков. Врежешься в зверька сбоку, потеряешь сердце.',
+        ctT3T: 'Пружины, столбы и сердца',
+        ctT3: 'Пружина подбрасывает выше и сохраняет цепочку. Паровой столб подбрасывает очень высоко, но обрывает цепочку. Сердце возвращает одно. Не упади в воду! Лопни всех зверьков, чтобы пройти уровень.',
+        ctKMove: 'Управление',
+        ctKPause: 'Пауза',
+        ctGoLeft: 'Влево',
+        ctGoRight: 'Вправо'
+      },
+      pt: {
+        ctField: 'Campo de jogo: caia sobre os bichinhos',
+        ctLevelN: 'Nível {n}',
+        ctLevel: 'Nível',
+        ctLeft: 'Bichinhos',
+        ctHearts: 'Vidas',
+        ctChain: 'Corrente',
+        ctChoose: 'Escolha um nível',
+        ctHow: 'Mova para a esquerda e a direita e caia sobre os bichinhos.',
+        ctHeld: 'Toque para continuar',
+        ctWon: 'Nível concluído',
+        ctAllDone: 'Todos os níveis concluídos!',
+        ctLost: 'Sem vidas',
+        ctRetry: 'De novo',
+        ctNext: 'Próximo nível',
+        ctBestChain: 'Melhor corrente',
+        ctT1T: 'Só guie, ele pula sozinho',
+        ctT1: 'O herói nunca pula por vontade própria: você só guia. Segure os botões de baixo, ou a metade esquerda ou direita da tela. Se cair na cabeça de um bichinho, ele estoura e lança você para cima.',
+        ctT2T: 'Monte uma corrente',
+        ctT2: 'Estoure o próximo bichinho antes de tocar o chão ou uma plataforma e a corrente continua; cada elo vale mais. Se bater de lado em um bichinho, você perde uma vida.',
+        ctT3T: 'Molas, postes e corações',
+        ctT3: 'Uma mola lança você mais alto e mantém a corrente. O poste de vapor lança muito alto, mas quebra a corrente. Corações devolvem uma vida. Não caia na água! Estoure todos os bichinhos para concluir o nível.',
+        ctKMove: 'Guiar',
+        ctKPause: 'Pausa',
+        ctGoLeft: 'Ir para a esquerda',
+        ctGoRight: 'Ir para a direita'
+      },
+      it: {
+        ctField: 'Campo di gioco: atterra sulle bestiole',
+        ctLevelN: 'Livello {n}',
+        ctLevel: 'Livello',
+        ctLeft: 'Bestiole',
+        ctHearts: 'Cuori',
+        ctChain: 'Catena',
+        ctChoose: 'Scegli un livello',
+        ctHow: 'Muoviti a sinistra e a destra e atterra sulle bestiole.',
+        ctHeld: 'Tocca per continuare',
+        ctWon: 'Livello superato',
+        ctAllDone: 'Tutti i livelli superati!',
+        ctLost: 'Cuori finiti',
+        ctRetry: 'Ancora',
+        ctNext: 'Livello successivo',
+        ctBestChain: 'Catena migliore',
+        ctT1T: 'Guida e basta, rimbalza da solo',
+        ctT1: 'L’eroe non salta mai di sua volontà: tu guidi soltanto. Tieni premuti i pulsanti in basso, oppure la metà sinistra o destra dello schermo. Se atterri sulla testa di una bestiola, scoppia e ti lancia in alto.',
+        ctT2T: 'Costruisci una catena',
+        ctT2: 'Colpisci la bestiola successiva prima di toccare terra o una sporgenza e la catena continua; ogni anello vale di più. Se urti una bestiola di lato, perdi un cuore.',
+        ctT3T: 'Molle, pali e cuori',
+        ctT3: 'Una molla ti lancia più in alto e mantiene la catena. Il palo a vapore ti lancia altissimo ma spezza la catena. I cuori ne ridanno uno. Non cadere in acqua! Colpisci tutte le bestiole per superare il livello.',
+        ctKMove: 'Guida',
+        ctKPause: 'Pausa',
+        ctGoLeft: 'Vai a sinistra',
+        ctGoRight: 'Vai a destra'
+      },
+      el: {
+        ctField: 'Πεδίο παιχνιδιού: προσγειώσου πάνω στα πλασματάκια',
+        ctLevelN: 'Επίπεδο {n}',
+        ctLevel: 'Επίπεδο',
+        ctLeft: 'Πλασματάκια',
+        ctHearts: 'Καρδιές',
+        ctChain: 'Αλυσίδα',
+        ctChoose: 'Διάλεξε επίπεδο',
+        ctHow: 'Κατεύθυνε αριστερά και δεξιά και προσγειώσου πάνω στα πλασματάκια.',
+        ctHeld: 'Άγγιξε για να συνεχίσεις',
+        ctWon: 'Το επίπεδο ολοκληρώθηκε',
+        ctAllDone: 'Ολοκληρώθηκαν όλα τα επίπεδα!',
+        ctLost: 'Τέλος οι καρδιές',
+        ctRetry: 'Ξανά',
+        ctNext: 'Επόμενο επίπεδο',
+        ctBestChain: 'Καλύτερη αλυσίδα',
+        ctT1T: 'Απλώς οδήγησε, πηδά μόνος του',
+        ctT1: 'Ο ήρωας δεν πηδά ποτέ με δική του βούληση: εσύ μόνο οδηγείς. Κράτα πατημένα τα κουμπιά κάτω ή το αριστερό ή δεξιό μισό της οθόνης. Αν προσγειωθείς στο κεφάλι ενός πλασματάκι, σκάει και σε εκτοξεύει ψηλά.',
+        ctT2T: 'Φτιάξε αλυσίδα',
+        ctT2: 'Σκάσε το επόμενο πλασματάκι πριν αγγίξεις το έδαφος ή μια προεξοχή και η αλυσίδα συνεχίζεται· κάθε κρίκος δίνει περισσότερους πόντους. Αν χτυπήσεις πλασματάκι από το πλάι, χάνεις μια καρδιά.',
+        ctT3T: 'Ελατήρια, στύλοι και καρδιές',
+        ctT3: 'Το ελατήριο σε πετάει ψηλότερα και κρατά την αλυσίδα. Ο στύλος ατμού σε πετάει πολύ ψηλά αλλά σπάει την αλυσίδα. Οι καρδιές επιστρέφουν μία. Μην πέσεις στο νερό! Σκάσε όλα τα πλασματάκια για να ολοκληρώσεις το επίπεδο.',
+        ctKMove: 'Οδήγηση',
+        ctKPause: 'Παύση',
+        ctGoLeft: 'Αριστερά',
+        ctGoRight: 'Δεξιά'
+      },
+      ca: {
+        ctField: 'Camp de joc: aterra sobre les bestioles',
+        ctLevelN: 'Nivell {n}',
+        ctLevel: 'Nivell',
+        ctLeft: 'Bestioles',
+        ctHearts: 'Cors',
+        ctChain: 'Cadena',
+        ctChoose: 'Tria un nivell',
+        ctHow: 'Mou-te a esquerra i dreta i aterra sobre les bestioles.',
+        ctHeld: 'Toca per continuar',
+        ctWon: 'Nivell superat',
+        ctAllDone: 'Tots els nivells superats!',
+        ctLost: 'Sense cors',
+        ctRetry: 'Torna-hi',
+        ctNext: 'Nivell següent',
+        ctBestChain: 'Millor cadena',
+        ctT1T: 'Només condueix, rebota sol',
+        ctT1: 'L’heroi no salta mai per voluntat pròpia: tu només condueixes. Mantén premuts els botons de baix, o la meitat esquerra o dreta de la pantalla. Si aterres sobre el cap d’una bestiola, rebenta i et llança amunt.',
+        ctT2T: 'Fes una cadena',
+        ctT2: 'Rebenta la bestiola següent abans de tocar terra o una cornisa i la cadena continua; cada baula val més. Si topes de costat amb una bestiola, perds un cor.',
+        ctT3T: 'Molles, pals i cors',
+        ctT3: 'Una molla et llança més amunt i manté la cadena. El pal de vapor et llança molt amunt però trenca la cadena. Els cors en tornen un. No caiguis a l’aigua! Rebenta totes les bestioles per superar el nivell.',
+        ctKMove: 'Conduir',
+        ctKPause: 'Pausa',
+        ctGoLeft: 'Cap a l’esquerra',
+        ctGoRight: 'Cap a la dreta'
+      }
+    }
+  });
+
+  // S: the wave being played. held: stopped until a tap or a key, after a pause or a restored save,
+  // so nobody is dropped back into a fall they did not start
+  var S = null, raf = 0, last = 0, acc = 0, held = false, ended = false, endWait = 0, startedAt = 0;
+  var fx = [], pops = [], sfxAt = {};
+  var ptrs = {}, keys = { l: false, r: false };
+  var cache = { level: -1, left: -1, hp: -1, chain: -1 };
+  var prog = E.cleanProgress(ctx.store.get('progress', null));
+  var stars = ctx.store.get('stars', null);
+  if (!stars || typeof stars !== 'object' || Array.isArray(stars)) stars = {};
+
+  /* ---------------------------------------------------------- layout */
+
+  var canvas = el('canvas', { class: 'ct-canvas', role: 'img', 'aria-label': C.t('ctField') });
+  var box = el('div', { class: 'ct-box' }, [canvas]);
+  function pill(label) {
+    var v = el('div', { class: 'ct-pill__value' });
+    return { box: el('div', { class: 'ct-pill' }, [el('div', { class: 'ct-pill__label', text: label }), v]), val: v };
+  }
+  var pLevel = pill(C.t('ctLevel')), pLeft = pill(C.t('ctLeft')), pHp = pill(C.t('ctHearts')), pChain = pill(C.t('ctChain'));
+  pLevel.box.style.cursor = 'pointer';
+  var status = el('div', { class: 'ct-status', role: 'status' });
+  var btnL = el('button', { class: 'ct-go', type: 'button', 'aria-label': C.t('ctGoLeft') }, [C.icon('back', 40)]);
+  var btnR = el('button', { class: 'ct-go', type: 'button', 'aria-label': C.t('ctGoRight') }, [C.icon('forward', 40)]);
+  var wrap = el('div', { class: 'ct-wrap ch-split' }, [
+    el('div', { class: 'ch-fit' }, [box]),
+    el('div', { class: 'ch-side' }, [el('div', { class: 'ct-hud' }, [pLevel.box, pLeft.box, pHp.box, pChain.box]), status, el('div', { class: 'ct-pads' }, [btnL, btnR])])]);
+
+  ctx.stat('score', C.t('score'));
+  ctx.button({ icon: 'pause', label: C.t('pause'), onClick: function () { if (S && !ended) { held = !held; if (!held) last = 0; paintHint(true); } } });
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () {
+    if (S && !ended && S.tick > 600) C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { startLevel(S.level); } });
+    else startLevel(S ? S.level : 1);
+  } });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ---------------------------------------------------------- wave control */
+
+  function startLevel(n) {
+    S = E.newState(n);
+    ended = false; held = false; acc = 0; last = 0; fx = []; pops = []; endWait = 0; startedAt = C.now();
+    cache = { level: -1, left: -1, hp: -1, chain: -1 };
+    hud(); say(C.t('ctHow'));
+    kick();
+  }
+  function say(t) { status.textContent = t || ''; }
+  function paintHint(force) {
+    var h = held ? C.t('ctHeld') : '';
+    if (force || h !== status.dataset.h) { status.dataset.h = h; say(h || (S && S.tick < 600 ? C.t('ctHow') : '')); }
+  }
+  function steer() {
+    var l = keys.l, r = keys.r, k;
+    for (k in ptrs) { if (ptrs[k] < 0) l = true; else r = true; }
+    return l === r ? 0 : l ? -1 : 1;
+  }
+  // The page reads the state only for the tests, which steer a real run with real key presses
+  window.__critterhopState = function () { return S ? E.clone(S) : null; };
+  // Wall-clock stepping made a loaded runner skip or double ticks under a bot's plan. Once a test calls this, the
+  // loop stops simulating and the test advances the very same step code, a fixed number of ticks at a time.
+  var manual = false;
+  window.__critterhopTicks = function (dir, n) {
+    manual = true; acc = 0;
+    for (var i = 0; i < n && S && !S.won && !S.dead; i++) events(E.step(S, dir));
+    if (S && (S.won || S.dead) && !ended) { ended = true; endWait = S.won ? 0.7 : 0.9; }
+    return S ? E.clone(S) : null;
+  };
+
+  /* ---------------------------------------------------------- the loop */
+
+  function blocked() { return held || document.hidden || !!document.querySelector('.ch-scrim'); }
+  function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    if (!S) return;
+    if (!ended && !blocked()) {
+      if (manual) acc = dt = 0;
+      acc += dt;
+      var n = 0;
+      while (acc >= E.DT && n < 6 && !S.won && !S.dead) { events(E.step(S, steer())); acc -= E.DT; n++; }
+      if (n >= 6) acc = 0;
+      stepFx(dt);
+      if (S.won || S.dead) { ended = true; endWait = S.won ? 0.7 : 0.9; }
+    } else if (ended) {
+      stepFx(dt);
+      endWait -= dt;
+      if (endWait <= 0 && ended === true) { ended = 'done'; finish(); }
+    } else acc = 0;
+    hud();
+    paintHint(false);
+    draw(now);
+  }
+
+  function sfx(name, gap) {
+    var t = S ? S.tick * E.DT : 0;
+    if (sfxAt[name] !== undefined && t - sfxAt[name] < (gap || 0.06) && t >= sfxAt[name]) return;
+    sfxAt[name] = t;
+    C.audio.sfx(name);
+  }
+  function burst(x, y, col, n) {
+    if (C.ui.reduceMotion()) n = Math.ceil(n / 3);
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 90;
+      fx.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.35 + Math.random() * 0.35, c: col });
+    }
+    if (fx.length > 140) fx.splice(0, fx.length - 140);
+  }
+  function stepFx(dt) {
+    var i;
+    for (i = fx.length - 1; i >= 0; i--) {
+      var p = fx[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.t >= p.life) fx.splice(i, 1);
+    }
+    for (i = pops.length - 1; i >= 0; i--) { pops[i].t += dt; if (pops[i].t > 0.8) pops.splice(i, 1); }
+  }
+
+  function events(ev) {
+    for (var i = 0; i < ev.length; i++) {
+      var e = ev[i];
+      if (e.e === 'pop') {
+        sfx('pop', 0.05); if (e.chain > 1) C.feedback('good');
+        burst(S.x, S.y, '#FFD84A', 10);
+        pops.push({ x: S.x, y: S.y - E.PH - 6, t: 0, txt: '+' + e.pts + (e.chain > 1 ? ' x' + Math.min(e.chain, 8) : '') });
+        if (e.chain >= 5) C.achievements.unlock('chp-chain');
+      }
+      else if (e.e === 'spring' || e.e === 'post') { sfx('select', 0.1); burst(S.x, S.y, '#FFFFFF', 6); }
+      else if (e.e === 'land') { sfx('tap', 0.1); burst(S.x, S.y, '#FFFFFF', 4); }
+      else if (e.e === 'heart' || e.e === 'heartbonus') { sfx('good', 0.1); burst(S.x, S.y - 10, '#FF6B8A', 12); }
+      else if (e.e === 'hurt') { sfx('boom', 0.1); C.feedback('bad'); burst(S.x, S.y - 8, '#E0452F', 16); }
+      else if (e.e === 'win') { sfx('good', 0.2); burst(S.x, S.y - 8, '#FFD84A', 30); }
+    }
+  }
+
+  /* ---------------------------------------------------------- the end */
+
+  function finish() {
+    var snap = E.clone(S), n = snap.level, st = E.stars(snap);
+    var elapsed = C.now() - startedAt, next = E.nextLevel(n), lastLv = n >= E.WAVES;
+    var lines = [
+      { label: C.t('ctLevel'), value: C.num(n) + '/' + C.num(E.WAVES) },
+      { label: C.t('ctHearts'), value: C.num(Math.max(0, snap.hp)) + '/' + C.num(E.MAXHP) },
+      { label: C.t('ctBestChain'), value: C.num(snap.bestChain) },
+      { label: C.t('score'), value: C.num(snap.score) }
+    ];
+    if (snap.dead) {
+      ctx.clearSave();
+      ctx.finish({
+        won: false, title: C.t('ctLost'), timeMs: elapsed, coins: 0, points: 0, lines: lines,
+        shareText: C.shareHead() + '\n' + C.t('ctLevelN', { n: C.num(n) }) + ' · ' + C.t('score') + ' ' + C.num(snap.score),
+        againLabel: C.t('ctRetry'), onAgain: function () { startLevel(n); }
+      });
+      return;
+    }
+    ctx.clearSave();
+    prog = E.recordWin(prog, n);
+    ctx.store.set('progress', prog);
+    if (!(stars[String(n)] >= st)) { stars[String(n)] = st; ctx.store.set('stars', stars); }
+    C.stats.best('critterhop', 'score', snap.score, false);
+    if (n >= E.WAVES && snap.lost === 0) C.achievements.unlock('chp-clean');
+    if (prog.done >= E.WAVES) C.achievements.unlock('chp-win');
+    ctx.finish({
+      won: true,
+      title: C.t('ctWon'),
+      note: lastLv && prog.done >= E.WAVES ? C.t('ctAllDone') : null, stars: st,
+      timeMs: elapsed, coins: 3 + st * 2, points: 10 + st * 10,
+      lines: lines,
+      shareText: C.shareHead() + '\n' + C.t('ctLevelN', { n: C.num(n) }) + ' · ' + C.t('score') + ' ' + C.num(snap.score),
+      paint: function (g, w, h) {
+        var k = Math.min(w / E.W, h / E.H);
+        g.save(); g.translate((w - E.W * k) / 2, (h - E.H * k) / 2); g.scale(k, k);
+        g.beginPath(); g.rect(0, 0, E.W, E.H); g.clip();
+        paintField(g, snap, 0);
+        g.restore();
+      },
+      againLabel: lastLv ? C.t('ctRetry') : C.t('ctNext'),
+      onAgain: function () { startLevel(lastLv ? 1 : next); }
+    });
+  }
+
+  /* ---------------------------------------------------------- saving */
+
+  // A wave is saved when the app goes away or is paused, and comes back held, waiting for a tap
+  ctx.autosave(function () {
+    if (!S || S.won || S.dead || ended || !S.moved) return { inProgress: false };
+    return { s: E.snapshot(S), elapsed: C.now() - startedAt };
+  });
+
+  /* ---------------------------------------------------------- hud */
+
+  function hud() {
+    if (!S) return;
+    if (cache.level !== S.level) { cache.level = S.level; pLevel.val.textContent = C.num(S.level) + '/' + C.num(E.WAVES); }
+    if (cache.left !== S.left) { cache.left = S.left; pLeft.val.textContent = C.num(S.left) + '/' + C.num(E.totalCritters(S.level)); }
+    if (cache.hp !== S.hp) { cache.hp = S.hp; pHp.val.textContent = new Array(Math.max(0, S.hp) + 1).join('♥') || '0'; }
+    var m = S.chain > 1 ? 'x' + C.num(E.mult(S)) : '-';
+    if (cache.chain !== m) { cache.chain = m; pChain.val.textContent = m; }
+    ctx.setStat('score', S.score);
+  }
+
+  /* ---------------------------------------------------------- drawing */
+
+  function size() {
+    var r = box.getBoundingClientRect(), h = Math.floor(Math.min(r.height, r.width * E.H / E.W));
+    h = Math.max(120, h || 0);
+    return { w: Math.round(h * E.W / E.H), h: h };
+  }
+  function draw(now) {
+    if (!S) return;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var Wp = Math.round(Z.w * dpr), Hp = Math.round(Z.h * dpr);
+    if (canvas.width !== Wp || canvas.height !== Hp) { canvas.width = Wp; canvas.height = Hp; }
+    canvas.style.width = Z.w + 'px'; canvas.style.height = Z.h + 'px';
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.save(); g.scale(Z.w / E.W, Z.w / E.W);
+    paintField(g, S, now || 0);
+    g.restore();
+  }
+
+  function rrect(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h); g.lineTo(x + r, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - r); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+  }
+  function hills(g, base, amp, col, k) {
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, E.H);
+    for (var x = 0; x <= E.W + 20; x += 20) g.lineTo(x, base - amp * (0.5 + 0.5 * Math.sin(x * 0.013 + k)) - amp * 0.4 * Math.sin(x * 0.031 + k));
+    g.lineTo(E.W, E.H); g.closePath(); g.fill();
+  }
+  var CRIT = [['#7B5BD6', '#4A2FA0'], ['#E6812F', '#9A4B0C'], ['#2FA58B', '#136B57'], ['#D6527F', '#8E2150']];
+  function critter(g, c, i, x, dir, s, stun) {
+    var big = !!c.big, w = E.chw(c), h = E.chh(c), col = CRIT[i % CRIT.length];
+    g.save(); g.translate(x, c.y);
+    if (stun) g.globalAlpha = 0.55;
+    g.fillStyle = col[0]; g.strokeStyle = col[1]; g.lineWidth = 1.8;
+    rrect(g, -w, -h, w * 2, h, big ? 11 : 8); g.fill(); g.stroke();
+    // little feet that shuffle while it walks
+    var sh = Math.sin(s * 12) * 2;
+    g.fillStyle = col[1]; g.fillRect(-w + 3 + sh, -2, 6, 3); g.fillRect(w - 9 - sh, -2, 6, 3);
+    // eyes look where it walks
+    var ex = dir * 2.4, ey = -h * 0.62, er = big ? 4.2 : 3.2;
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(-w * 0.38 + ex * 0.4, ey, er, 0, 7); g.arc(w * 0.38 + ex * 0.4, ey, er, 0, 7); g.fill();
+    g.fillStyle = '#1B1030'; g.beginPath(); g.arc(-w * 0.38 + ex, ey, er * 0.5, 0, 7); g.arc(w * 0.38 + ex, ey, er * 0.5, 0, 7); g.fill();
+    if (big) { g.fillStyle = '#fff'; for (var k = 0; k < S.al[i]; k++) { g.beginPath(); g.arc(-8 + k * 8, -h * 0.25, 2.4, 0, 7); g.fill(); } }
+    g.restore();
+  }
+  function paintField(g, s, now) {
+    var L = E.level(s.level), i, sk = g.createLinearGradient(0, 0, 0, E.H);
+    sk.addColorStop(0, '#BDE6F6'); sk.addColorStop(1, '#F6F1D7');
+    g.fillStyle = sk; g.fillRect(0, 0, E.W, E.H);
+    hills(g, 220, 38, '#B9DBC2', 0.4);
+    hills(g, 252, 22, '#8CC79B', 2.1);
+    g.fillStyle = 'rgba(255,255,255,.7)';
+    for (i = 0; i < 3; i++) { g.beginPath(); g.ellipse(70 + i * 170, 36 + (i % 2) * 20, 32, 8, 0, 0, 7); g.fill(); }
+    // ground, water in the pits
+    var gy = E.GROUND, wg = g.createLinearGradient(0, gy, 0, E.H);
+    wg.addColorStop(0, '#4FA7D6'); wg.addColorStop(1, '#2D79B5');
+    g.fillStyle = '#7A5A38'; g.fillRect(0, gy, E.W, E.H - gy);
+    g.fillStyle = '#5FA83A'; g.fillRect(0, gy, E.W, 5);
+    for (i = 0; i < L.pits.length; i++) {
+      var pt = L.pits[i];
+      g.fillStyle = wg; g.fillRect(pt.x0, gy, pt.x1 - pt.x0, E.H - gy);
+      g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.5; g.beginPath();
+      for (var x = pt.x0; x <= pt.x1; x += 6) { var yv = gy + 5 + Math.sin(x * 0.2 + now / 300) * 1.4; if (x === pt.x0) g.moveTo(x, yv); else g.lineTo(x, yv); }
+      g.stroke();
+    }
+    // ledges
+    for (i = 0; i < L.ledges.length; i++) {
+      var lg = L.ledges[i];
+      g.fillStyle = '#9A6B3E'; rrect(g, lg.x0, lg.y, lg.x1 - lg.x0, 12, 4); g.fill();
+      g.fillStyle = '#5FA83A'; rrect(g, lg.x0 - 1, lg.y - 2, lg.x1 - lg.x0 + 2, 7, 3.5); g.fill();
+    }
+    // springs and puffing posts
+    for (i = 0; i < L.pads.length; i++) {
+      var pd = L.pads[i];
+      if (pd.k) {
+        g.fillStyle = '#C9C4D6'; g.strokeStyle = '#6B6585'; g.lineWidth = 1.6;
+        rrect(g, pd.x - E.POST_HW, pd.y - E.POST_H, E.POST_HW * 2, E.POST_H, 5); g.fill(); g.stroke();
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(pd.x, pd.y - E.POST_H - 5 - Math.abs(Math.sin(now / 260)) * 3, 5, 0, 7); g.arc(pd.x + 6, pd.y - E.POST_H - 9, 3.5, 0, 7); g.fill();
+      } else {
+        g.strokeStyle = '#6B6585'; g.lineWidth = 2; g.beginPath();
+        for (var q = 0; q < 4; q++) { g.moveTo(pd.x - 9, pd.y - 1 - q * 2); g.lineTo(pd.x + 9, pd.y - 2 - q * 2); }
+        g.stroke();
+        g.fillStyle = '#E3452F'; rrect(g, pd.x - E.PAD_HW, pd.y - E.SPRING_H - 2, E.PAD_HW * 2, 5, 2.5); g.fill();
+      }
+    }
+    // hearts
+    for (i = 0; i < L.hearts.length; i++) {
+      if (s.ht[i]) continue;
+      var ht = L.hearts[i], bob = Math.sin(now / 300 + i) * 2;
+      g.fillStyle = '#E8466B'; g.strokeStyle = '#8F1E3A'; g.lineWidth = 1.4; g.beginPath();
+      g.moveTo(ht.x, ht.y - 6 + bob);
+      g.bezierCurveTo(ht.x - 14, ht.y - 18 + bob, ht.x - 6, ht.y - 29 + bob, ht.x, ht.y - 20 + bob);
+      g.bezierCurveTo(ht.x + 6, ht.y - 29 + bob, ht.x + 14, ht.y - 18 + bob, ht.x, ht.y - 6 + bob);
+      g.fill(); g.stroke();
+    }
+    // critters
+    for (i = 0; i < L.critters.length; i++) {
+      if (s.al[i] <= 0) continue;
+      critter(g, L.critters[i], i, E.critX(L.critters[i], s.tick), E.critDir(L.critters[i], s.tick), s.tick * E.DT, s.st[i] > 0);
+    }
+    // the shadow shows where a fall will end
+    if (!s.stand && !s.dead) {
+      var fl = E.floorBelow(s);
+      if (fl < 400) { g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(s.x, fl + 1, 9, 2.6, 0, 0, 7); g.fill(); }
+    }
+    // the hero blinks while it cannot be hurt
+    if (!(s.inv > 0 && Math.floor(s.tick / 5) % 2 === 0) && !s.dead) {
+      var sq = s.stand ? 1 : 1 + Math.min(0.2, Math.abs(s.vy) / 2000);
+      g.save(); g.translate(s.x, s.y); g.scale(1 / sq, sq);
+      g.fillStyle = '#2F6FD0'; g.strokeStyle = '#173F85'; g.lineWidth = 1.8;
+      rrect(g, -E.PW - 2, -E.PH, (E.PW + 2) * 2, E.PH, 7); g.fill(); g.stroke();
+      g.fillStyle = '#E8466B'; g.fillRect(-E.PW - 2, -E.PH * 0.45, (E.PW + 2) * 2, 4);
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(-3, -E.PH * 0.72, 2.6, 0, 7); g.arc(3.4, -E.PH * 0.72, 2.6, 0, 7); g.fill();
+      var lk = Math.max(-1, Math.min(1, s.vx / 128));
+      g.fillStyle = '#10204A'; g.beginPath(); g.arc(-3 + lk, -E.PH * 0.72, 1.2, 0, 7); g.arc(3.4 + lk, -E.PH * 0.72, 1.2, 0, 7); g.fill();
+      g.restore();
+    }
+    // sparks and score pops
+    for (i = 0; i < fx.length; i++) {
+      var f = fx[i]; g.globalAlpha = Math.max(0, 1 - f.t / f.life); g.fillStyle = f.c;
+      g.beginPath(); g.arc(f.x, f.y, 2.2, 0, 7); g.fill();
+    }
+    g.globalAlpha = 1;
+    g.font = "800 13px Vazirmatn, system-ui, sans-serif"; g.textAlign = 'center';
+    for (i = 0; i < pops.length; i++) {
+      var pp = pops[i]; g.globalAlpha = Math.max(0, 1 - pp.t / 0.8);
+      g.lineWidth = 3; g.strokeStyle = 'rgba(30,20,50,.7)'; g.strokeText(pp.txt, pp.x, pp.y - pp.t * 26);
+      g.fillStyle = '#FFE066'; g.fillText(pp.txt, pp.x, pp.y - pp.t * 26);
+    }
+    g.globalAlpha = 1;
+  }
+
+  /* ---------------------------------------------------------- input */
+
+  function release() { if (held) { held = false; last = 0; acc = 0; paintHint(true); return true; } return false; }
+
+  // Two big buttons and the two halves of the field steer while they stay down. A press that wakes a
+  // paused wave only wakes it, so nobody walks off a ledge the moment they come back.
+  function bindDir(node, side) {
+    node.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      if (release()) return;
+      var d = side;
+      if (!d) { var r = node.getBoundingClientRect(); d = ev.clientX < r.left + r.width / 2 ? -1 : 1; }
+      ptrs[ev.pointerId] = d;
+      if (side) node.classList.add('ct-go--on');
+      try { node.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have no capture */ }
+    });
+    function end(ev) {
+      delete ptrs[ev.pointerId];
+      if (side) node.classList.remove('ct-go--on');
+    }
+    node.addEventListener('pointerup', end);
+    node.addEventListener('pointercancel', end);
+  }
+  bindDir(btnL, -1); bindDir(btnR, 1); bindDir(canvas, 0);
+
+  function typing(e) {
+    var tg = e.target, tag = tg && tg.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable);
+  }
+  function dirKey(e) { return e.key === 'ArrowLeft' || C.keyIs(e, 'a') ? 'l' : e.key === 'ArrowRight' || C.keyIs(e, 'd') ? 'r' : ''; }
+  window.addEventListener('keydown', function (e) {
+    if (!S || typing(e) || document.querySelector('.ch-scrim')) return;
+    if (C.keyIs(e, 'p')) { held = !held; if (!held) last = 0; paintHint(true); e.preventDefault(); return; }
+    if (C.keyIs(e, 'l')) { showLevels(); e.preventDefault(); return; }
+    var k = dirKey(e);
+    if (k) { e.preventDefault(); if (release()) return; keys[k] = true; }
+  });
+  window.addEventListener('keyup', function (e) {
+    var k = dirKey(e);
+    if (k) { keys[k] = false; e.preventDefault(); }
+  });
+  window.addEventListener('blur', function () { keys.l = keys.r = false; ptrs = {}; btnL.classList.remove('ct-go--on'); btnR.classList.remove('ct-go--on'); });
+
+  /* ---------------------------------------------------------- levels */
+
+  function showLevels() {
+    if (!S) return;
+    var m = null, list = el('div', { class: 'ct-levels' });
+    E.openLevels(prog).forEach(function (Ln) {
+      var st = stars[String(Ln)] || 0, kids = [el('b', { text: C.num(Ln) })];
+      if (st) {
+        var row = el('span', { class: 'ct-lv__stars' });
+        for (var k = 1; k <= 3; k++) {
+          var ic = C.icon('star', 11);
+          if (k <= st) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+          row.appendChild(ic);
+        }
+        kids.push(row);
+      }
+      var b = el('button', {
+        class: 'ct-lv' + (Ln === S.level ? ' ct-lv--on' : '') + (Ln <= prog.done ? ' ct-lv--done' : ''),
+        type: 'button', 'aria-label': C.t('ctLevelN', { n: C.num(Ln) })
+      }, kids);
+      b.addEventListener('click', function () {
+        if (m) m.close();
+        if (Ln === S.level && S.tick < 60) return;
+        if (S.tick > 600 && !ended) C.ui.confirm({ title: C.t('ctChoose'), body: C.t('resetWarn'), onOk: function () { startLevel(Ln); } });
+        else startLevel(Ln);
+      });
+      list.appendChild(b);
+    });
+    m = C.ui.modal({ title: C.t('ctChoose'), body: [list], actions: [{ label: C.t('cancel') }] });
+  }
+  pLevel.box.addEventListener('click', showLevels);
+
+  /* ---------------------------------------------------------- lifecycle */
+
+  C.onPause(function () { if (S && !ended) { held = true; ctx.save(); } });
+  C.onResume(function () { last = 0; acc = 0; kick(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S && !ended) { held = true; last = 0; kick(); } });
+
+  /* ---------------------------------------------------------- help */
+
+  function kbRow(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('ctT1') }),
+        el('p', { class: 'ch-dim', text: C.t('ctT2') }),
+        el('p', { class: 'ch-dim', text: C.t('ctT3') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kbRow('← → · A D', C.t('ctKMove')),
+          kbRow('L', C.t('ctChoose')),
+          kbRow('P', C.t('ctKPause'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+  function art(inner) { return '<svg viewBox="0 0 200 110" width="100%" direction="ltr" aria-hidden="true"><rect width="200" height="110" rx="10" fill="#CFE8F7"/><rect y="92" width="200" height="18" fill="#7A5A38"/><rect y="90" width="200" height="5" fill="#5FA83A"/>' + inner + '</svg>'; }
+  var hero = function (x, y) { return '<rect x="' + (x - 9) + '" y="' + (y - 18) + '" width="18" height="18" rx="6" fill="#2F6FD0" stroke="#173F85" stroke-width="1.6"/><rect x="' + (x - 9) + '" y="' + (y - 9) + '" width="18" height="3.5" fill="#E8466B"/><circle cx="' + (x - 3) + '" cy="' + (y - 13) + '" r="2.4" fill="#fff"/><circle cx="' + (x + 3.4) + '" cy="' + (y - 13) + '" r="2.4" fill="#fff"/>'; };
+  var crit = function (x, y, i) { var c = CRIT[i % 4]; return '<rect x="' + (x - 11) + '" y="' + (y - 15) + '" width="22" height="15" rx="6" fill="' + c[0] + '" stroke="' + c[1] + '" stroke-width="1.6"/><circle cx="' + (x - 4) + '" cy="' + (y - 10) + '" r="3" fill="#fff"/><circle cx="' + (x + 4) + '" cy="' + (y - 10) + '" r="3" fill="#fff"/><circle cx="' + (x - 3) + '" cy="' + (y - 10) + '" r="1.5" fill="#1B1030"/><circle cx="' + (x + 5) + '" cy="' + (y - 10) + '" r="1.5" fill="#1B1030"/>'; };
+  var arc = function (d) { return '<path d="' + d + '" fill="none" stroke="#3A0D27" stroke-width="2.4" stroke-dasharray="3 5" stroke-linecap="round"/>'; };
+  var TUT = [
+    { title: C.t('ctT1T'), text: C.t('ctT1'),
+      art: art(crit(120, 92, 0) + hero(60, 40) + arc('M60 22Q90 10 112 70') + '<path d="M30 60l-12 0m0 0l5-4m-5 4l5 4" stroke="#3A0D27" stroke-width="2" fill="none"/>') },
+    { title: C.t('ctT2T'), text: C.t('ctT2'),
+      art: art('<rect x="70" y="58" width="60" height="9" rx="4" fill="#9A6B3E"/><rect x="69" y="56" width="62" height="6" rx="3" fill="#5FA83A"/>' + crit(40, 92, 1) + crit(100, 56, 2) + crit(160, 92, 3) + hero(100, 22) + arc('M100 24Q70 -6 40 76') + arc('M40 76Q80 20 100 40')) },
+    { title: C.t('ctT3T'), text: C.t('ctT3'),
+      art: art('<rect x="26" y="82" width="30" height="5" rx="2.5" fill="#E3452F"/><rect x="92" y="62" width="22" height="30" rx="5" fill="#C9C4D6" stroke="#6B6585" stroke-width="1.6"/><circle cx="103" cy="54" r="5" fill="#fff"/>' +
+        '<path d="M160 70c-12-18-24 2-0 22 24-20 12-40 0-22z" fill="#E8466B" stroke="#8F1E3A" stroke-width="1.4"/>' + hero(41, 60) + arc('M41 42Q60 12 92 24')) }
+  ];
+
+  /* ---------------------------------------------------------- start */
+
+  function restore(sv) {
+    var s = sv && sv.s ? E.restore(sv.s) : null;
+    if (!s) return false;
+    S = s; ended = false; held = true; acc = 0; last = 0; fx = []; pops = [];
+    startedAt = C.now() - (typeof sv.elapsed === 'number' && sv.elapsed > 0 ? sv.elapsed : 0);
+    hud();
+    return true;
+  }
+  var saved = ctx.loadSave();
+  if (!restore(saved)) startLevel(Math.min(E.WAVES, prog.done + 1)); else kick();
+  ctx.tutorialIfNew(TUT);
+
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(0); }).observe(box);
+  else window.addEventListener('resize', function () { draw(0); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(0); });
+  draw(0);
+})();
+</script>
+</body>
+</html>
