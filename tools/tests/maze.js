@@ -175,7 +175,7 @@ module.exports = function (T) {
     // strings: every key the page uses is in every locale
     const strBlock = html.slice(html.indexOf('strings: {'), html.indexOf('\n  var params'));
     const keys = [...new Set([...html.matchAll(/C\.t\('([A-Za-z0-9]+)'/g)].map((m) => m[1]))];
-    const CORE_KEYS = ['help', 'keyboard', 'tutorial', 'done', 'daily', 'time', 'resetWarn', 'dailyDone'];
+    const CORE_KEYS = ['help', 'keyboard', 'tutorial', 'done', 'daily', 'time', 'resetWarn', 'dailyDone', 'settings'];
     const own = keys.filter((k) => CORE_KEYS.indexOf(k) < 0);
     ok(own.length >= 20 && LOCALE_CODES.length >= 9, 'the page names its own strings (' + own.length + ' keys, ' + LOCALE_CODES.length + ' locales)');
     const missing = [];
