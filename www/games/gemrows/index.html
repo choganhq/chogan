@@ -37,6 +37,7 @@
   .gr-goal--done { border-color: var(--game); background: var(--game-soft); }
   .gr-moss { display: inline-block; width: 20px; height: 20px; border-radius: 5px; background: #9BC47A; border: 2px solid #6E9B4C; flex: none; }
   .gr-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  .gr-endless { margin: var(--s-2) 0; }
   .gr-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); }
   .gr-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; border-radius: var(--r-md); border: 2px solid var(--c-line); background: var(--c-surface); color: var(--c-text); font: inherit; cursor: pointer; padding: 2px; }
   .gr-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
@@ -293,6 +294,18 @@ function GemRowsEngineFactory() {
     } while (!moves(S).length);
   }
 
+  // Endless (#1897): no goals and no move limit; the run ends on the first board with no move left
+  var ENDLESS_COLORS = 6;
+  function newEndless(seed) {
+    var S = {
+      level: 0, endless: true, made: 0, colors: ENDLESS_COLORS, limit: 0, moves: 0, score: 0, got: [0, 0, 0, 0, 0, 0],
+      gem: [], sp: [], id: [], moss: [], nid: 1, done: null, rng: seed >>> 0
+    };
+    for (var i = 0; i < N; i++) { S.gem.push(0); S.sp.push(0); S.id.push(0); S.moss.push(0); }
+    deal(S);
+    return S;
+  }
+
   function newLevel(level) {
     var L = LEVELS[level - 1];
     var S = {
@@ -310,6 +323,7 @@ function GemRowsEngineFactory() {
 
   // what is still missing for each goal of the level
   function goals(S) {
+    if (S.endless) return [];
     var L = LEVELS[S.level - 1], out = [];
     if (L.sc) out.push({ type: 'score', need: L.sc, left: Math.max(0, L.sc - S.score) });
     (L.col || []).forEach(function (p) { out.push({ type: 'col', colour: p[0], need: p[1], left: Math.max(0, p[1] - S.got[p[0]]) }); });
@@ -323,7 +337,7 @@ function GemRowsEngineFactory() {
     }
     return out;
   }
-  function won(S) { return goals(S).every(function (g) { return g.left === 0; }); }
+  function won(S) { return !S.endless && goals(S).every(function (g) { return g.left === 0; }); }
 
   // stars go by the moves still unused when the last goal is met
   function stars(S) {
@@ -336,7 +350,7 @@ function GemRowsEngineFactory() {
     if (S.done || !works(S, a, b)) return null;
     var both = !!(S.sp[a] && S.sp[b]);
     swapCells(S, a, b);
-    S.moves--;
+    if (S.endless) S.made++; else S.moves--;
     var res = { steps: [], shuffled: false };
     var found = runs(S.gem), seed = both ? [a, b] : [];
     for (var chain = 1; chain <= 60 && (found.length || seed.length); chain++) {
@@ -344,7 +358,8 @@ function GemRowsEngineFactory() {
       seed = [];
       found = runs(S.gem);
     }
-    if (won(S)) S.done = 'win';
+    if (S.endless) { if (!moves(S).length) S.done = 'over'; }
+    else if (won(S)) S.done = 'win';
     else if (S.moves <= 0) S.done = 'lose';
     else if (!moves(S).length) { reshuffle(S); res.shuffled = true; }
     return res;
@@ -352,13 +367,14 @@ function GemRowsEngineFactory() {
 
   function clone(S) {
     return {
-      level: S.level, colors: S.colors, limit: S.limit, moves: S.moves, score: S.score, nid: S.nid,
+      level: S.level, endless: !!S.endless, made: S.made || 0, colors: S.colors, limit: S.limit, moves: S.moves, score: S.score, nid: S.nid,
       rng: S.rng, done: S.done, got: S.got.slice(), gem: S.gem.slice(), sp: S.sp.slice(),
       id: S.id.slice(), moss: S.moss.slice()
     };
   }
 
   function snapshot(S) {
+    if (S.endless) return { l: 0, e: 1, g: S.gem.join(''), s: S.sp.join(''), mv: S.made, sc: S.score, r: S.rng };
     return { l: S.level, g: S.gem.join(''), s: S.sp.join(''), m: S.moss.join(''), mv: S.moves, sc: S.score, got: S.got.slice(), r: S.rng };
   }
 
@@ -375,6 +391,13 @@ function GemRowsEngineFactory() {
       }
       return out;
     }
+    if (o && o.e === 1 && o.l === 0) {
+      var E0 = newEndless(0), g0 = digits(o.g, E0.colors - 1), s0 = digits(o.s, CROSS);
+      if (!g0 || !s0 || !whole(o.mv, 1, 1e6) || !whole(o.sc, 0, 1e7) || !whole(o.r, 0, 4294967295)) return null;
+      E0.gem = g0; E0.sp = s0; E0.made = o.mv; E0.score = o.sc; E0.rng = o.r;
+      if (runs(E0.gem).length || !moves(E0).length) return null;
+      return E0;
+    }
     if (!o || !whole(o.l, 1, COUNT)) return null;
     var S = newLevel(o.l);
     var g = digits(o.g, S.colors - 1), s = digits(o.s, CROSS), m = digits(o.m, 2);
@@ -388,7 +411,7 @@ function GemRowsEngineFactory() {
 
   return {
     W: W, H: H, N: N, SPARK: SPARK, CROSS: CROSS, LEVELS: LEVELS, COUNT: COUNT,
-    newLevel: newLevel, swap: swap, works: works, moves: moves, runs: runs, adjacent: adjacent,
+    newLevel: newLevel, newEndless: newEndless, swap: swap, works: works, moves: moves, runs: runs, adjacent: adjacent,
     goals: goals, won: won, stars: stars, clone: clone, snapshot: snapshot, restore: restore, reshuffle: reshuffle
   };
 }
@@ -433,7 +456,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'خزه و ستاره',
       tutText3: 'گوهرِ روی خزه را ردیف کن تا خزه پاک شود؛ خزه‌ی پررنگ دو بار لازم دارد. هرچه حرکت بیشتری بماند ستاره‌ی بیشتری می‌گیری.',
       kMove: 'جابه‌جایی نشانگر',
-      kPick: 'انتخاب گوهر، بعد جهت'
+      kPick: 'انتخاب گوهر، بعد جهت',
+      endless: 'بی‌پایان',
+      endlessNote: 'تا وقتی حرکتی مانده بازی ادامه دارد. امتیازت را بالا ببر.',
+      noMovesLeft: 'حرکتی نمانده',
+      newBest: 'رکورد تازه',
+      movesMade: 'حرکت',
+      endlessHelp: 'حالت بی‌پایان حد حرکت ندارد و وقتی حرکتی نماند تمام می‌شود.'
     },
     en: {
       level: 'Level',
@@ -466,7 +495,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'Moss and stars',
       tutText3: 'Line up gems lying on moss to clear it; dark moss takes two goes. The more moves you have left, the more stars you get.',
       kMove: 'Move the cursor',
-      kPick: 'Pick a gem, then a direction'
+      kPick: 'Pick a gem, then a direction',
+      endless: 'Endless',
+      endlessNote: 'Play on until no move is left. Chase a high score.',
+      noMovesLeft: 'No moves left',
+      newBest: 'New best',
+      movesMade: 'Moves',
+      endlessHelp: 'Endless has no move limit and ends when no move is left.'
     },
     zh: {
       level: '关卡',
@@ -499,7 +534,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: '苔藓与星星',
       tutText3: '消除压在苔藓上的宝石即可清掉苔藓；深色苔藓要两次。剩余步数越多，星星越多。',
       kMove: '移动光标',
-      kPick: '选中宝石，再按方向'
+      kPick: '选中宝石，再按方向',
+      endless: '无尽模式',
+      endlessNote: '一直玩到没有可走的步数，冲击最高分。',
+      noMovesLeft: '没有可走的步数了',
+      newBest: '新纪录',
+      movesMade: '步数',
+      endlessHelp: '无尽模式没有步数限制，没有可走的步数时结束。'
     },
     de: {
       level: 'Level',
@@ -532,7 +573,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'Moos und Sterne',
       tutText3: 'Löse Steine auf dem Moos auf, um es zu entfernen; dunkles Moos braucht zwei Treffer. Je mehr Züge übrig sind, desto mehr Sterne.',
       kMove: 'Zeiger bewegen',
-      kPick: 'Stein wählen, dann Richtung'
+      kPick: 'Stein wählen, dann Richtung',
+      endless: 'Endlos',
+      endlessNote: 'Spiele weiter, bis kein Zug mehr möglich ist. Jage den Highscore.',
+      noMovesLeft: 'Kein Zug mehr möglich',
+      newBest: 'Neuer Rekord',
+      movesMade: 'Züge',
+      endlessHelp: 'Endlos hat kein Zuglimit und endet, wenn kein Zug mehr möglich ist.'
     },
     es: {
       level: 'Nivel',
@@ -565,7 +612,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'Musgo y estrellas',
       tutText3: 'Alinea gemas que estén sobre el musgo para quitarlo; el musgo oscuro necesita dos veces. Cuantos más movimientos te sobren, más estrellas.',
       kMove: 'Mover el cursor',
-      kPick: 'Elegir gema y luego dirección'
+      kPick: 'Elegir gema y luego dirección',
+      endless: 'Sin fin',
+      endlessNote: 'Juega hasta que no quede ningún movimiento. Busca la mejor puntuación.',
+      noMovesLeft: 'No quedan movimientos',
+      newBest: 'Nuevo récord',
+      movesMade: 'Movimientos',
+      endlessHelp: 'El modo sin fin no tiene límite de movimientos y termina cuando no queda ninguno.'
     },
     pl: {
       level: 'Poziom',
@@ -598,7 +651,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'Mech i gwiazdki',
       tutText3: 'Zbij klejnoty leżące na mchu, aby go usunąć; ciemny mech wymaga dwóch razy. Im więcej ruchów zostanie, tym więcej gwiazdek.',
       kMove: 'Przesuń kursor',
-      kPick: 'Wybierz klejnot, potem kierunek'
+      kPick: 'Wybierz klejnot, potem kierunek',
+      endless: 'Bez końca',
+      endlessNote: 'Graj, aż skończą się ruchy. Pobij rekord punktów.',
+      noMovesLeft: 'Brak ruchów',
+      newBest: 'Nowy rekord',
+      movesMade: 'Ruchy',
+      endlessHelp: 'Tryb bez końca nie ma limitu ruchów i kończy się, gdy zabraknie ruchów.'
     },
     fr: {
       level: 'Niveau',
@@ -631,7 +690,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'Mousse et étoiles',
       tutText3: 'Alignez les gemmes posées sur la mousse pour l’ôter ; la mousse foncée demande deux fois. Plus il reste de coups, plus vous gagnez d’étoiles.',
       kMove: 'Déplacer le curseur',
-      kPick: 'Choisir une gemme, puis la direction'
+      kPick: 'Choisir une gemme, puis la direction',
+      endless: 'Sans fin',
+      endlessNote: 'Jouez jusqu\'à ce qu\'il n\'y ait plus de coup. Visez le meilleur score.',
+      noMovesLeft: 'Plus aucun coup possible',
+      newBest: 'Nouveau record',
+      movesMade: 'Coups',
+      endlessHelp: 'Le mode sans fin n\'a pas de limite de coups et s\'arrête quand il n\'y a plus de coup.'
     },
     ar: {
       level: 'المرحلة',
@@ -664,7 +729,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'الطحلب والنجوم',
       tutText3: 'صفّ الجواهر التي فوق الطحلب لتزيله؛ الطحلب الداكن يحتاج مرتين. كلما بقيت حركات أكثر نلت نجومًا أكثر.',
       kMove: 'تحريك المؤشر',
-      kPick: 'اختر جوهرة ثم الاتجاه'
+      kPick: 'اختر جوهرة ثم الاتجاه',
+      endless: 'بلا نهاية',
+      endlessNote: 'العب حتى لا تبقى حركة. طارد أعلى نتيجة.',
+      noMovesLeft: 'لا توجد حركات متبقية',
+      newBest: 'رقم قياسي جديد',
+      movesMade: 'الحركات',
+      endlessHelp: 'الوضع بلا نهاية بلا حد للحركات وينتهي عندما لا تبقى حركة.'
     },
     hi: {
       level: 'स्तर',
@@ -697,7 +768,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'काई और सितारे',
       tutText3: 'काई पर रखे रत्नों की कतार बनाकर काई हटाएँ; गहरी काई को दो बार चाहिए। जितनी चालें बचें, उतने अधिक सितारे।',
       kMove: 'कर्सर चलाएँ',
-      kPick: 'रत्न चुनें, फिर दिशा'
+      kPick: 'रत्न चुनें, फिर दिशा',
+      endless: 'अंतहीन',
+      endlessNote: 'जब तक कोई चाल बची है खेलते रहें। ऊँचा स्कोर बनाएँ।',
+      noMovesLeft: 'कोई चाल नहीं बची',
+      newBest: 'नया रिकॉर्ड',
+      movesMade: 'चालें',
+      endlessHelp: 'अंतहीन मोड में चालों की सीमा नहीं है, और कोई चाल न बचने पर खेल खत्म हो जाता है।'
     },
     ru: {
       level: 'Уровень',
@@ -730,7 +807,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'Мох и звёзды',
       tutText3: 'Складывайте камни, лежащие на мху, чтобы убрать его; тёмный мох требует два раза. Чем больше ходов останется, тем больше звёзд.',
       kMove: 'Двигать курсор',
-      kPick: 'Выбрать камень, затем направление'
+      kPick: 'Выбрать камень, затем направление',
+      endless: 'Бесконечный',
+      endlessNote: 'Играйте, пока есть ходы. Побейте рекорд очков.',
+      noMovesLeft: 'Ходов не осталось',
+      newBest: 'Новый рекорд',
+      movesMade: 'Ходы',
+      endlessHelp: 'В бесконечном режиме нет лимита ходов, он заканчивается, когда ходов не остаётся.'
     },
     pt: {
       level: 'Fase',
@@ -763,7 +846,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'Musgo e estrelas',
       tutText3: 'Alinhe gemas que estão sobre o musgo para limpá-lo; o musgo escuro precisa de duas vezes. Quanto mais jogadas sobrarem, mais estrelas.',
       kMove: 'Mover o cursor',
-      kPick: 'Escolher gema e depois a direção'
+      kPick: 'Escolher gema e depois a direção',
+      endless: 'Sem fim',
+      endlessNote: 'Jogue até não restar nenhuma jogada. Busque a maior pontuação.',
+      noMovesLeft: 'Sem jogadas restantes',
+      newBest: 'Novo recorde',
+      movesMade: 'Jogadas',
+      endlessHelp: 'O modo sem fim não tem limite de jogadas e termina quando não resta nenhuma.'
     },
     it: {
       level: 'Livello',
@@ -796,7 +885,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'Muschio e stelle',
       tutText3: 'Allinea le gemme sopra il muschio per toglierlo; il muschio scuro richiede due volte. Più mosse restano, più stelle ottieni.',
       kMove: 'Muovi il cursore',
-      kPick: 'Scegli una gemma, poi la direzione'
+      kPick: 'Scegli una gemma, poi la direzione',
+      endless: 'Senza fine',
+      endlessNote: 'Gioca finché c\'è una mossa. Punta al record di punti.',
+      noMovesLeft: 'Nessuna mossa rimasta',
+      newBest: 'Nuovo record',
+      movesMade: 'Mosse',
+      endlessHelp: 'La modalità senza fine non ha limite di mosse e finisce quando non resta nessuna mossa.'
     },
     el: {
       level: 'Πίστα',
@@ -829,7 +924,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'Βρύα και αστέρια',
       tutText3: 'Βάλε σε σειρά πετράδια που βρίσκονται πάνω σε βρύα για να τα καθαρίσεις· τα σκούρα θέλουν δύο φορές. Όσες περισσότερες κινήσεις μείνουν, τόσα περισσότερα αστέρια.',
       kMove: 'Κίνηση δείκτη',
-      kPick: 'Διάλεξε πετράδι και μετά κατεύθυνση'
+      kPick: 'Διάλεξε πετράδι και μετά κατεύθυνση',
+      endless: 'Ατέλειωτο',
+      endlessNote: 'Παίξε μέχρι να τελειώσουν οι κινήσεις. Κυνήγησε υψηλό σκορ.',
+      noMovesLeft: 'Δεν έμειναν κινήσεις',
+      newBest: 'Νέο ρεκόρ',
+      movesMade: 'Κινήσεις',
+      endlessHelp: 'Το ατέλειωτο δεν έχει όριο κινήσεων και τελειώνει όταν δεν μένει καμία κίνηση.'
     },
     ca: {
       level: 'Nivell',
@@ -862,7 +963,13 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       tutTitle3: 'Molsa i estrelles',
       tutText3: 'Alinea les gemmes que són sobre la molsa per treure-la; la molsa fosca en demana dues. Com més moviments et quedin, més estrelles.',
       kMove: 'Mou el cursor',
-      kPick: 'Tria una gemma i després la direcció'
+      kPick: 'Tria una gemma i després la direcció',
+      endless: 'Sense fi',
+      endlessNote: 'Juga fins que no quedi cap moviment. Persegueix la millor puntuació.',
+      noMovesLeft: 'No queden moviments',
+      newBest: 'Nou rècord',
+      movesMade: 'Moviments',
+      endlessHelp: 'El mode sense fi no té límit de moviments i acaba quan no en queda cap.'
     }
   };
 
@@ -873,7 +980,7 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     mood: 'dots',
     strings: STRINGS
   });
-  ctx.stat('moves', C.t('movesLeft'));
+  var statBox = ctx.stat('moves', C.t('movesLeft'));
 
   // Every colour has its own outline, so the gems are told apart without seeing colour
   var GEMS = [
@@ -903,6 +1010,7 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
 
   var prog = ctx.store.get('progress', null) || {};
   if (!(prog.unlocked >= 1 && prog.unlocked <= E.COUNT)) prog.unlocked = 1;
+  if (!(prog.endless >= 0 && prog.endless <= 1e7)) prog.endless = 0;
   if (!prog.stars || typeof prog.stars !== 'object') prog.stars = {};
 
   var S = null, busy = false, sel = -1, cur = -1, timers = [], startedAt = 0, spent = 0;
@@ -991,9 +1099,10 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
 
   function render() {
     top.textContent = '';
+    var lvText = S.endless ? C.t('endless') : C.t('levelN', { n: C.num(S.level) }) + ' / ' + C.num(E.COUNT);
     var lb = el('button', { class: 'ch-badge ch-badge--accent gr-lvbtn', type: 'button', title: C.t('chooseLevel'),
-      'aria-label': C.t('levelN', { n: C.num(S.level) }) + ' — ' + C.t('chooseLevel') },
-      [el('span', { text: C.t('levelN', { n: C.num(S.level) }) + ' / ' + C.num(E.COUNT) }), C.icon('grid', 14)]);
+      'aria-label': lvText + ' — ' + C.t('chooseLevel') },
+      [el('span', { text: lvText }), C.icon('grid', 14)]);
     lb.addEventListener('click', showLevels);
     top.appendChild(lb);
     top.appendChild(el('span', { class: 'ch-badge', text: C.t('score') + ' ' + C.num(S.score) }));
@@ -1007,7 +1116,9 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       goalRow.appendChild(el('span', { class: 'gr-goal' + (done ? ' gr-goal--done' : ''), title: label, 'aria-label': label + ' ' + text },
         [icon, done ? C.icon('check', 18) : el('bdi', { text: text })]));
     });
-    ctx.setStat('moves', C.num(S.moves));
+    // endless has no move limit, so the header counts the moves made instead
+    statBox.querySelector('span').textContent = S.endless ? C.t('movesMade') : C.t('movesLeft');
+    ctx.setStat('moves', S.endless ? S.made : S.moves);
     board.setAttribute('aria-label', C.t('boardLabel'));
   }
 
@@ -1017,14 +1128,14 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
 
   function start(level) {
     stopTimers();
-    S = E.newLevel(level);
+    S = level ? E.newLevel(level) : E.newEndless(Math.floor(Math.random() * 4294967296));
     cur = -1; spent = 0; startedAt = C.now();
     ctx.clearSave();
     say(C.t('hintStart'));
     redraw();
     render();
   }
-  function touched() { return S && !S.done && S.moves < S.limit; }
+  function touched() { return S && !S.done && (S.endless ? S.made > 0 : S.moves < S.limit); }
   function askRestart() {
     if (!S) return;
     if (!touched()) { start(S.level); return; }
@@ -1123,6 +1234,12 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     var elapsed = spent + C.now() - startedAt, level = S.level;
     ctx.clearSave();
     result = { level: level, elapsed: elapsed, won: S.done === 'win', stars: 0 };
+    if (S.endless) {
+      result.endless = true;
+      result.record = S.score > prog.endless;
+      if (result.record) { prog.endless = S.score; ctx.store.set('progress', prog); }
+      return;
+    }
     if (!result.won) return;
     result.stars = E.stars(S);
     var old = prog.stars[level] || 0;
@@ -1139,6 +1256,29 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     if (!r) return;
     result = null;
     var level = r.level, coins = 0, points = 0, last = level === E.COUNT;
+    var shownTime = C.time(r.elapsed);
+    if (r.endless) {
+      // a small payout that grows with the score and stops at five coins, like a replayed level
+      coins = Math.min(5, Math.floor(S.score / 600));
+      points = coins * 4;
+      C.stats.best('gemrows', 'endless', S.score, false);
+      ctx.finish({
+        won: r.record,
+        title: C.t('noMovesLeft'),
+        note: r.record ? C.t('newBest') : null,
+        timeMs: r.elapsed, coins: coins, points: points,
+        lines: [
+          { label: C.t('score'), value: C.num(S.score) },
+          { label: C.t('best'), value: C.num(prog.endless) },
+          { label: C.t('movesMade'), value: C.num(S.made) },
+          { label: C.t('time'), value: shownTime }
+        ],
+        shareText: C.shareHead() + '\n' + C.t('endless') + '\n' + C.t('score') + ' ' + C.num(S.score),
+        againLabel: C.t('again'),
+        onAgain: function () { start(0); }
+      });
+      return;
+    }
     if (r.won) {
       coins = 3 + Math.floor(level / 6) + r.stars;
       // a replayed level pays a fifth
@@ -1152,7 +1292,7 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     var lines = [
       { label: C.t('level'), value: C.num(level) },
       { label: C.t('score'), value: C.num(S.score) },
-      { label: C.t('time'), value: C.time(r.elapsed) }
+      { label: C.t('time'), value: shownTime }
     ];
     var end = r.won && last && cleared() >= E.COUNT;
     ctx.finish({
@@ -1173,6 +1313,14 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     if (!S || busy) return;
     var m = null, list = el('div', { class: 'gr-levels' }), on = null;
     for (var L = 1; L <= E.COUNT; L++) list.appendChild(levelButton(L));
+    var endBtn = el('button', { class: 'ch-btn ch-btn--soft ch-btn--block gr-endless', type: 'button' }, [
+      el('span', { text: C.t('endless') + (prog.endless ? ' · ' + C.t('best') + ' ' + C.num(prog.endless) : '') })]);
+    endBtn.addEventListener('click', function () {
+      if (m) m.close();
+      if (S.endless && !S.done) return;
+      if (!touched()) { start(0); return; }
+      C.ui.confirm({ title: C.t('endless'), body: C.t('resetWarn'), onOk: function () { start(0); } });
+    });
     function levelButton(L) {
       var st = prog.stars[L] || 0, kids = [el('b', { text: C.num(L) })];
       if (st) {
@@ -1185,20 +1333,20 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
         kids.push(row);
       } else if (L > prog.unlocked) kids.push(C.icon('lock', 12));
       var b = el('button', {
-        class: 'gr-lv' + (L === S.level ? ' gr-lv--on' : '') + (st ? ' gr-lv--done' : ''),
+        class: 'gr-lv' + (L === S.level && !S.endless ? ' gr-lv--on' : '') + (st ? ' gr-lv--done' : ''),
         type: 'button', 'aria-label': C.t('levelN', { n: C.num(L) })
       }, kids);
       b.disabled = L > prog.unlocked;
-      if (L === S.level) on = b;
+      if (L === S.level && !S.endless) on = b;
       b.addEventListener('click', function () {
         if (m) m.close();
-        if (L === S.level && !S.done) return;
+        if (L === S.level && !S.endless && !S.done) return;
         if (!touched()) { start(L); return; }
         C.ui.confirm({ title: C.t('chooseLevel'), body: C.t('resetWarn'), onOk: function () { start(L); } });
       });
       return b;
     }
-    m = C.ui.modal({ title: C.t('chooseLevel'), body: [list], actions: [{ label: C.t('cancel') }] });
+    m = C.ui.modal({ title: C.t('chooseLevel'), body: [el('p', { class: 'ch-dim', text: C.t('endlessNote') }), endBtn, list], actions: [{ label: C.t('cancel') }] });
     if (on && on.scrollIntoView) setTimeout(function () { on.scrollIntoView({ block: 'center' }); }, 60);
   }
 
@@ -1276,7 +1424,7 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     }));
     var m = C.ui.modal({
       title: C.t('help'),
-      body: [el('p', { text: C.t('rules') }), el('p', { text: C.t('specials') }), el('h3', { text: C.t('keyboard') }), keys,
+      body: [el('p', { text: C.t('rules') }), el('p', { text: C.t('specials') }), el('p', { text: C.t('endlessHelp') }), el('h3', { text: C.t('keyboard') }), keys,
         el('button', { class: 'ch-btn ch-btn--soft ch-btn--block', type: 'button', text: C.t('tutorial'), onclick: function () { m.close(); ctx.showTutorial(TUT()); } })],
       actions: [{ label: C.t('done'), kind: 'primary' }]
     });
@@ -1298,14 +1446,14 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
   /* ------------------------------------------------------------ start */
 
   ctx.autosave(function () {
-    if (!S || S.done || S.moves === S.limit) return { inProgress: false };
+    if (!S || S.done || (S.endless ? !S.made : S.moves === S.limit)) return { inProgress: false };
     return { s: E.snapshot(S), ms: spent + C.now() - startedAt };
   });
   C.onPause(save);
 
   var saved = ctx.loadSave();
   var back = saved && saved.s ? E.restore(saved.s) : null;
-  if (back && back.level <= prog.unlocked) {
+  if (back && (back.endless || back.level <= prog.unlocked)) {
     S = back;
     spent = saved.ms > 0 ? saved.ms : 0;
     startedAt = C.now();
