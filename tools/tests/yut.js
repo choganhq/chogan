@@ -174,9 +174,9 @@ module.exports = function (T) {
     ok(JSON.stringify(W) === snap, 'thinking leaves the state as it was');
     // a bot always takes a capture or a piece home when it can
     S = mk([3, 12], [6, -1]); S.pend = [3];
-    ok(['easy', 'medium', 'hard'].every((lv) => { const d = E.think(S, lv, rng(1)); return d.from === 3 && d.v === 3; }), 'every level takes a capture on offer');
+    ok(['easy', 'medium', 'hard'].every((lv) => { const d = E.think(S, lv, lv === 'easy' ? () => 0.1 : rng(1)); return d.from === 3 && d.v === 3; }), 'every level takes a capture on offer (Easy when its coin comes up, #1904)');
     S = mk([19, 3], [-1, -1]); S.pend = [2];
-    ok(['easy', 'medium', 'hard'].every((lv) => { const d = E.think(S, lv, rng(1)); return d.from === 19; }), 'every level takes a piece home on offer');
+    ok(['easy', 'medium', 'hard'].every((lv) => { const d = E.think(S, lv, lv === 'easy' ? () => 0.1 : rng(1)); return d.from === 19; }), 'every level takes a piece home on offer (Easy when its coin comes up, #1904)');
     S = E.newGame(2);
     ok(E.think(S, 'hard', rng(1)) === null, 'nothing to play while a throw is owed');
 
