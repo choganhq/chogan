@@ -80,7 +80,7 @@ module.exports = function (T) {
     ok(LV.filter((l) => l.cmds === 'FLR').length >= 6 && LV.some((l) => l.cmds === 'FLRJ') && LV.filter((l) => l.cmds === 'FLRJX').length >= 8, 'Double hop and Repeat are introduced gradually');
     ok(LV.some((l, i) => l.cmds.indexOf('X') >= 0 && solved[i].best.prog.some((n) => n.c === 'X')), 'some garden needs a Repeat in its shortest script, so its award can be won');
     ok(LV.some((l, i) => l.cmds.indexOf('J') >= 0 && JSON.stringify(solved[i].best.prog).indexOf('"J"') >= 0), 'some garden needs a Double hop in its shortest script');
-    ok(solveMs < 12000, 'and the proof is quick enough (' + solveMs + ' ms)');
+    ok(solveMs < 4000, 'and the proof is quick enough (' + solveMs + ' ms)');
   }
 
   function testRules() {
@@ -130,6 +130,11 @@ module.exports = function (T) {
     const lx = level(['r..C', '....'], 'FLRJX', 3);
     ok(E.validProg(lx, [X(2, [F])]) && !E.validProg(lx, [X(1, [F])]) && !E.validProg(lx, [X(10, [F])]) && !E.validProg(lx, [X(2.5, [F])]) && !E.validProg(lx, [X(2)]) && !E.validProg(lx, [X(2, [X(2, [X(2, [X(2, [F])])])])]), 'a repeat count is a whole number from two to nine and a body is a list; nesting is bounded');
     ok(!E.validLevel(null) && !E.validLevel({ g: ['...'], cmds: 'FLR', par: 1 }) && !E.validLevel({ g: ['rr', 'C.'], cmds: 'FLR', par: 1 }) && !E.validLevel({ g: ['r.', 'C'], cmds: 'FLR', par: 1 }) && !E.validLevel({ g: ['r?', 'C.'], cmds: 'FLR', par: 1 }) && !E.validLevel({ g: ['r.', '..'], cmds: 'FLR', par: 1 }), 'a garden without a rabbit or carrot, with two rabbits, ragged rows or a bad letter is refused');
+    const sv = new Array(36).fill(3);
+    const cs = E.cleanStars(sv, 37);
+    ok(cs.length === 37 && cs.slice(0, 36).every((v) => v === 3) && cs[36] === 0 && cs.findIndex((v) => v === 0) === 36, 'a save made with fewer gardens keeps its stars, and the first unsolved garden is the new one');
+    ok(E.cleanStars(new Array(40).fill(2), 37).length === 37 && E.cleanStars(null, 3).join() === '0,0,0' && E.cleanStars([1, 9, 'x', 2.5], 4).join() === '1,0,0,0', 'a longer, missing or damaged list is cut, zeroed or cleaned');
+    ok(/prog\.stars = E\.cleanStars\(prog\.stars, N\)/.test(html) && !/prog\.stars\.length !== N/.test(html), 'the page reads its saved stars through cleanStars and no longer drops a save of another length');
     ok(agrees(E), 'the engine and the referee agree on twelve probe scripts in every garden');
   }
 
@@ -140,6 +145,8 @@ module.exports = function (T) {
     ok(!agrees(broken("(k === 1 && P.wall[my * P.w + mx])", "(k === 2 && P.wall[my * P.w + mx])")), 'a hop through a hedge, or a double hop stopped by a hedge it passes, is caught');
     ok(!agrees(broken("var k = c === 'J' ? 2 : 1", "var k = 1")), 'a double hop that moves one cell is caught');
     ok(!agrees(broken("for (var k = 0; k < nd.n; k++) if (!exec(nd.b, p)) return false;", "for (var k = 0; k < nd.n - 1; k++) if (!exec(nd.b, p)) return false;")), 'a repeat that runs once too few is caught');
+    const keepAll = broken("out.push(v === 1 || v === 2 || v === 3 ? v : 0)", "out.push(v)");
+    ok(keepAll.cleanStars([1, 9], 2).join() === '1,9' && E.cleanStars([1, 9], 2).join() === '1,0', 'stars that are not cleaned are caught');
     const lazy = broken("if (s.m === 0) return false;\n      }", "}");
     const lv = level(['rC.', '...'], 'FLRJX', 2);
     ok(E.run(lv, [F, F]).trace.length === 2 && lazy.run(lv, [F, F]).trace.length === 3, 'a run that goes on after the last carrot is caught by the trace');
