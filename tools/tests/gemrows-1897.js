@@ -56,9 +56,10 @@ module.exports = function (T) {
     ok(!lvl.endless && lvl.limit > 0 && E.goals(lvl).length > 0 && E.snapshot(lvl).e === undefined, 'level mode is unchanged');
 
     head('Gem Rows: endless page wiring (#1897)');
-    const keys = ['endless', 'endlessNote', 'noMovesLeft', 'newBest', 'movesMade'];
+    const keys = ['endless', 'endlessNote', 'noMovesLeft', 'newBest', 'movesMade', 'endlessHelp'];
     const counts = keys.map((k) => [...html.matchAll(new RegExp('^ {6}' + k + ": '", 'gm'))].length);
-    ok(counts.every((c) => c === 14), 'the five new strings exist in all 14 languages (' + counts.join(',') + ')');
+    ok(counts.every((c) => c === 14), 'the six new strings exist in all 14 languages (' + counts.join(',') + ')');
+    ok(/C\.t\('endlessHelp'\)/.test(html), 'the Help dialog shows the endless line');
     ok(/prog\.endless/.test(html) && /C\.stats\.best\('gemrows', 'endless'/.test(html), 'the best endless score is saved in the game progress and the shared stats');
   }
   return { testGemRowsEndless1897 };
