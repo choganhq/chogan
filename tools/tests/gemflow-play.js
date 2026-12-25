@@ -77,7 +77,52 @@ module.exports = function (T) {
   })()`;
   const waitResult = async (c) => { let v = null; for (let i = 0; i < 60 && !(v && v.shown); i++) { await sleep(150); v = await c.ev(RESULT); } return v; };
 
+  // #1916: with a Gem Rows level saved, the old address opened that level and never reached Flow.
+  const R = new Function(html.match(/\/\* ==== ENGINE START ==== \*\/([\s\S]*?)\/\* ==== ENGINE END ==== \*\//)[1] + '\nreturn GemRowsEngineFactory;')()();
+  const findChrome = () => ['google-chrome', 'chromium', 'chromium-browser'].map((c) => spawnSync('bash', ['-c', 'command -v ' + c], { encoding: 'utf8' }).stdout.trim()).find(Boolean);
+  const STATE = `(function () {
+    var m = document.querySelector('.ch-modal'), s = JSON.parse(localStorage.getItem('chogan.gemrows.session') || 'null');
+    return { modal: m ? m.textContent : null, flow: document.querySelector('.gr-wrap').classList.contains('gr-wrap--flow'), saved: s && { flow: s.flow || 0, level: s.s && s.s.l } };
+  })()`;
+
   return {
+    async testGemFlowLinkOverSavedLevel() {
+      head('Gem Flow: the old address reaches Flow when a Gem Rows level is saved (#1916)');
+      const chrome = findChrome();
+      ok(!!chrome, 'Chrome is available to open the old address');
+      if (!chrome) return;
+      const L = R.newLevel(1), m = R.moves(L)[0];
+      R.swap(L, m[0], m[1]);
+      const saved = JSON.stringify({ inProgress: true, at: Date.now(), s: R.snapshot(L) });
+      const seedOf = () => `<!doctype html><meta charset="utf-8"><body><script>
+localStorage.clear();
+localStorage.setItem('chogan.app.welcomeSeen', 'true');
+localStorage.setItem('chogan.gemrows.tutSeen', 'true');
+localStorage.setItem('chogan.gemrows.session', ${JSON.stringify(saved)});
+localStorage.setItem('chogan.app.settings', JSON.stringify({ lang: 'en', theme: 'light', sfx: false, music: false, haptics: false }));
+location.replace('/games/gemflow/index.html?from=shortcut');
+</script>`;
+      const srv = await serve(path.join(ROOT, 'www'), seedOf);
+      try {
+        const res = await session(chrome, srv.address().port, async (c) => {
+          await c.send('Page.navigate', { url: 'http://127.0.0.1:' + srv.address().port + '/_seed.html' });
+          for (let i = 0; i < 100 && !(await c.ev("location.pathname.indexOf('/games/gemrows/') === 0 && document.readyState === 'complete' && document.querySelectorAll('.gr-gem').length > 0")); i++) await sleep(100);
+          await sleep(500);
+          const before = await c.ev(STATE);
+          await c.ev("(function(){var b=document.querySelectorAll('.ch-modal .ch-btn--primary, .ch-modal .ch-btn--danger');if(b.length)b[b.length-1].click();})()");
+          await sleep(700);
+          return { before, after: await c.ev(STATE), errors: c.errors.slice() };
+        });
+        const v = res.value;
+        ok(!res.error && v, 'the page was opened' + (res.error ? ': ' + res.error : ''));
+        if (!v) return;
+        ok(v.before && /Gem Flow/.test(v.before.modal || '') && !v.before.flow && v.before.saved && v.before.saved.level === 1, 'it asks before leaving the saved level, which is kept (' + JSON.stringify(v.before) + ')');
+        ok(v.after && v.after.flow && v.after.modal === null, 'agreeing opens Flow (' + JSON.stringify(v.after) + ')');
+        ok(v.errors.length === 0, 'no page error (' + v.errors.join(' | ') + ')');
+      } finally {
+        srv.close();
+      }
+    },
     async testGemFlowPlay() {
       head('Gem Flow: a run can be played to its end in the real page (#1853)');
       const chrome = ['google-chrome', 'chromium', 'chromium-browser'].map((c) => spawnSync('bash', ['-c', 'command -v ' + c], { encoding: 'utf8' }).stdout.trim()).find(Boolean);
