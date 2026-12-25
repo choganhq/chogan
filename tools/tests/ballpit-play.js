@@ -92,7 +92,7 @@ location.replace('/games/ballpit/index.html');
             await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
           };
           const centre = (sel) => c.ev("(function () { var e = document.querySelector(" + JSON.stringify(sel) + "); if (!e) return null; var r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; })()");
-          out.startLabel = await c.ev("document.querySelector('.ch-side > button').textContent");
+          out.startLabel = await c.ev("document.querySelector('.ch-side .bl-lvrow > .ch-btn').textContent");
           // free play first: the arrow key turns gravity up and the ball sticks to the ceiling
           const cv = await centre('.bl-canvas');
           const x0 = cv.x, y0 = cv.y - cv.h * 0.2;
@@ -113,14 +113,14 @@ location.replace('/games/ballpit/index.html');
           await sleep(200);
           out.steelPicked = await c.ev("!!document.querySelectorAll('#app .bl-row .bl-ball, .bl-row .bl-ball')[1].classList.contains('bl-key--pick')");
           // challenge 1 through the level list
-          const lv = await centre('.ch-side > button');
+          const lv = await centre('.ch-side .bl-lvrow > .ch-btn');
           await click(lv.x, lv.y);
           await sleep(400);
           const one = await centre('.bl-lv[aria-label="Level 1"]');
           out.listed = !!one;
           if (one) await click(one.x, one.y);
           await sleep(400);
-          out.label = await c.ev("document.querySelector('.ch-side > button').textContent");
+          out.label = await c.ev("document.querySelector('.ch-side .bl-lvrow > .ch-btn').textContent");
           const cv2 = await centre('.bl-canvas');
           const x1 = cv2.x, y1 = cv2.y - cv2.h * 0.4;
           await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: y1 });
