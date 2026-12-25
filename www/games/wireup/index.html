@@ -1,0 +1,1171 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/wireup/">
+<meta name="theme-color" content="#FBF6EF">
+<title>سیم‌کشی — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .wu-wrap > .ch-fit { --fit-ar: calc(5 / 4); }
+  .ch-fit > .wu-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  /* the board is a picture, the same way round in every language, so left is left on the screen */
+  .wu-canvas { display: block; touch-action: none; direction: ltr; user-select: none; -webkit-user-select: none; cursor: pointer; border-radius: var(--r-md); box-shadow: var(--sh-2); }
+  .wu-canvas:focus-visible { outline: 3px solid var(--game, var(--c-accent)); outline-offset: 3px; }
+  .wu-side { align-items: center; gap: var(--s-2); }
+  .wu-level { font-weight: 800; font-size: var(--fs-lg); text-align: center; }
+  .wu-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-variant-numeric: tabular-nums; }
+  .wu-msg { min-height: 1.5em; font-size: var(--fs-sm); text-align: center; color: var(--c-text-dim); }
+  .wu-msg--bad { color: var(--c-danger, #B3261E); font-weight: 700; }
+  .wu-tab { direction: ltr; border-collapse: collapse; font-variant-numeric: tabular-nums; margin: 0 auto; }
+  .wu-tab th, .wu-tab td { padding: 3px 9px; text-align: center; font-size: var(--fs-sm); line-height: 1.3; }
+  .wu-tab th { color: var(--c-text-dim); font-weight: 800; }
+  .wu-tab tbody tr { cursor: pointer; border-radius: var(--r-sm); }
+  .wu-tab tbody tr:hover td { background: var(--c-surface-2); }
+  .wu-tab tr.wu-on td { background: var(--game-soft); font-weight: 800; }
+  .wu-tab .wu-ok { color: #1E7A44; font-weight: 800; }
+  .wu-tab .wu-no { color: #B3261E; font-weight: 800; }
+  .wu-tab .wu-sep { width: 1px; padding: 0; background: var(--c-border, rgba(0,0,0,.15)); }
+  .wu-tools { display: flex; flex-wrap: wrap; gap: var(--s-2); justify-content: center; }
+  .wu-tool {
+    min-width: 56px; min-height: 52px; padding: 4px 6px; border: 2px solid transparent; border-radius: var(--r-md);
+    background: var(--c-surface-2); color: var(--c-text); font: inherit; font-size: var(--fs-xs, 12px); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; touch-action: manipulation;
+  }
+  .wu-tool svg { display: block; }
+  .wu-tool[aria-pressed="true"] { border-color: var(--game); background: var(--game-soft); font-weight: 800; }
+  .wu-acts { display: flex; gap: var(--s-2); justify-content: center; flex-wrap: wrap; }
+  .wu-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); }
+  .wu-lv {
+    min-height: 56px; border: 2px solid transparent; border-radius: var(--r-md);
+    background: var(--c-surface-2); color: var(--c-text); font: inherit; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    touch-action: manipulation;
+  }
+  .wu-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .wu-lv--on { border-color: var(--game); }
+  .wu-lv--done { background: var(--game-soft); }
+  .wu-lv__stars { display: flex; gap: 1px; color: var(--c-gold); direction: ltr; min-height: 11px; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function WireUpEngineFactory() {
+  'use strict';
+
+  // A level is rows of text. Fixed cells: '#' a block, 'B' the battery, 'L' a bulb, '1' '2' '3' an input
+  // switch (it conducts while its input is on). The player adds 'w' wires and gates. A gate is one letter
+  // for its kind and the side its output faces (0 up, 1 right, 2 down, 3 left): AND 'pqrs', OR 'uvxy',
+  // NOT 'mnot'. Power runs through every touching conductor (wire, battery, bulb, a closed switch); a gate
+  // reads the net next to its input sides and drives the net next to its output side. AND and OR read the
+  // two sides of the gate (left and right of where it faces), NOT reads the cell behind it.
+  var DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+  var GATE = { A: 'pqrs', O: 'uvxy', N: 'mnot' };
+  var GINFO = {};
+  Object.keys(GATE).forEach(function (k) {
+    for (var f = 0; f < 4; f++) GINFO[GATE[k].charAt(f)] = { k: k, f: f };
+  });
+  var TOOLS = 'wAONe';
+  var LEVELS = [
+    {r:[".....","B...L","....."],t:["1"],tools:"w",ref:[".....","BwwwL","....."],budget:7},
+    {r:[".....","B.#.L","....."],t:["1"],tools:"w",ref:["wwwww","B.#.L","....."],budget:9},
+    {r:["B.....","..#.#.","..#.#.","....#L"],t:["1"],tools:"w",ref:["Bwwwww","..#.#w","..#.#w","....#L"],budget:13},
+    {r:["B.#...","..L...",".###..","..L.L.","......"],t:["011"],tools:"w",ref:["B.#...","w.L...","w###..","wwLwL.","......"],budget:9},
+    {r:[".....","B.#.L","..#..",".L..."],t:["11"],tools:"w",ref:[".wwww","Bw#.L",".w#..",".L..."],budget:11},
+    {r:["......","B...L.","..L...","......"],t:["10"],tools:"w",ref:["wwwww.","B...L.","..L...","......"],budget:9},
+    {r:["B....","..#..","L.L.L"],t:["101"],tools:"w",ref:["Bwwww","w.#.w","L.L.L"],budget:11},
+    {r:["..L...","B.#.L.","..#...","..L.#.","....#."],t:["111"],tools:"w",ref:["wwLw..","B.#wL.","..#w..","..Lw#.","....#."],budget:11},
+    {r:[".....","B.1.L","....."],t:["0","1"],tools:"w",ref:[".....","Bw1wL","....."],budget:6},
+    {r:["B.1...","......","..#.2L"],t:["0","0","0","1"],tools:"w",ref:["Bw1ww.","....w.","..#.2L"],budget:8},
+    {r:["......","B.1...",".....L","..2..."],t:["0","1","1","1"],tools:"w",ref:["......","Bw1w..",".w.wwL",".w2w.."],budget:13},
+    {r:["1.2.3",".....","B...L"],t:["0","0","0","0","0","0","0","1"],tools:"w",ref:["1w2w3","w...w","B...L"],budget:8},
+    {r:["..1..","B...L","..2.."],t:["0","1","1","1"],tools:"w",ref:["ww1..","B.wwL","ww2.."],budget:11},
+    {r:["1....L","B.....","2....L"],t:["00","10","01","11"],tools:"w",ref:["1wwwwL","B.....","2wwwwL"],budget:14},
+    {r:["..2...","B1...L","..3..."],t:["0","0","0","1","0","1","0","1"],tools:"w",ref:[".w2w..","B1.wwL",".w3w.."],budget:11},
+    {r:["B.1.2.",".#.#..","...3.L"],t:["0","0","0","1","1","1","1","1"],tools:"w",ref:["Bw1w2.","w#.#w.","www3wL"],budget:14},
+    {r:["1...2","..B..",".....","L...L"],t:["00","10","01","11"],tools:"w",ref:["1www2","w.B.w","w...w","L...L"],budget:13},
+    {r:["1....","..B.L","2.#..","....."],t:["0","0","0","1"],tools:"w",ref:["1ww..","w.B.L","2w#ww",".www."],budget:16},
+    {r:[".....","B1..L","....."],t:["1","0"],tools:"wN",ref:[".....","B1nwL","....."],budget:6},
+    {r:[".....","B1..L",".....","....L"],t:["01","10"],tools:"wN",ref:[".....","B1nnL","....o","....L"],budget:7},
+    {r:["1....","B...L","2...."],t:["0","1","0","0"],tools:"wNA",ref:["1www.","B..qL","2wnw."],budget:13},
+    {r:["1....","B...L","2...."],t:["1","0","1","1"],tools:"wNO",ref:["1wnw.","B..vL","2www."],budget:13},
+    {r:[".....","1....","B...L","2....","....."],t:["1","0","0","0"],tools:"wON",ref:[".....","1ww..","B.vnL","2ww..","....."],budget:11},
+    {r:["..L..",".....",".....",".....",".1B2."],t:["1","1","1","0"],tools:"wNA",ref:["..L..","..m..",".wpw.",".w.w.",".1B2."],budget:11},
+    {r:["1....","B...L","2...."],t:["1","1","1","0"],tools:"wNO",ref:["1nww.","B..vL","2nww."],budget:13},
+    {r:["1....","B...L","2...."],t:["1","0","0","0"],tools:"wNA",ref:["1nww.","B..qL","2nww."],budget:13},
+    {r:["1.2.3",".....","B...L"],t:["1","1","1","1","1","1","1","0"],tools:"wN",ref:["1w2w3","w...o","B...L"],budget:8},
+    {r:["......","3.....","B2...L","1.....","......"],t:["0","1","1","1","0","0","0","0"],tools:"wNA",ref:["www...","3.wnw.","B2..qL","1wwww.","......"],budget:20}
+  ];
+
+  function parse(def) {
+    var w = def.r[0].length, h = def.r.length, g0 = def.r.join('');
+    var bulbs = [], nIn = 0, bat = -1;
+    for (var i = 0; i < g0.length; i++) {
+      var c = g0.charAt(i);
+      if (c === 'L') bulbs.push(i);
+      else if (c >= '1' && c <= '3') nIn = Math.max(nIn, c.charCodeAt(0) - 48);
+      else if (c === 'B') bat = i;
+    }
+    var L = {
+      w: w, h: h, n: w * h, g0: g0, bulbs: bulbs, nIn: nIn, bat: bat, rows: 1 << nIn,
+      truth: def.t, tools: def.tools, ref: def.ref ? def.ref.join('') : '', budget: def.budget || 0
+    };
+    L.par = L.ref ? parts(L.ref) : 0;
+    return L;
+  }
+  function isGate(c) { return !!GINFO[c]; }
+  function parts(g) {
+    var n = 0;
+    for (var i = 0; i < g.length; i++) { var c = g.charAt(i); if (c === 'w' || GINFO[c]) n++; }
+    return n;
+  }
+  function nb(L, i, d) {
+    var x = i % L.w + DX[d], y = Math.floor(i / L.w) + DY[d];
+    return x < 0 || y < 0 || x >= L.w || y >= L.h ? -1 : y * L.w + x;
+  }
+
+  // Power for one setting of the inputs. A gate that never settles (a NOT feeding itself) is "unstable"
+  // and never counts as a success.
+  function sim(L, g, bits) {
+    var n = L.n, i, c, cond = new Array(n), up = new Array(n);
+    for (i = 0; i < n; i++) {
+      c = g.charAt(i);
+      cond[i] = c === 'w' || c === 'B' || c === 'L' || (c >= '1' && c <= '3' && ((bits >> (c.charCodeAt(0) - 49)) & 1) === 1);
+      up[i] = i;
+    }
+    function find(x) { while (up[x] !== x) { up[x] = up[up[x]]; x = up[x]; } return x; }
+    for (i = 0; i < n; i++) {
+      if (!cond[i]) continue;
+      if (i % L.w < L.w - 1 && cond[i + 1]) up[find(i)] = find(i + 1);
+      if (i + L.w < n && cond[i + L.w]) up[find(i)] = find(i + L.w);
+    }
+    var gates = [], at = new Array(n);
+    for (i = 0; i < n; i++) {
+      at[i] = -1;
+      var gi = GINFO[g.charAt(i)];
+      if (!gi) continue;
+      at[i] = gates.length;
+      gates.push({
+        i: i, k: gi.k, out: nb(L, i, gi.f),
+        ins: 'N' === gi.k ? [nb(L, i, (gi.f + 2) % 4)] : [nb(L, i, (gi.f + 3) % 4), nb(L, i, (gi.f + 1) % 4)]
+      });
+    }
+    var gv = gates.map(function () { return 0; }), nv, stable = false, it;
+    for (it = 0; it < gates.length * 2 + 4; it++) {
+      nv = new Array(n);
+      for (i = 0; i < n; i++) nv[i] = 0;
+      for (i = 0; i < n; i++) if (g.charAt(i) === 'B') nv[find(i)] = 1;
+      for (var j = 0; j < gates.length; j++) if (gv[j] && gates[j].out >= 0 && cond[gates[j].out]) nv[find(gates[j].out)] = 1;
+      var changed = false, ng = [];
+      for (j = 0; j < gates.length; j++) {
+        var G = gates[j], vals = G.ins.map(function (cell) {
+          if (cell < 0) return 0;
+          if (cond[cell]) return nv[find(cell)];
+          return at[cell] >= 0 && gates[at[cell]].out === G.i ? gv[at[cell]] : 0;
+        });
+        var v = 'A' === G.k ? (vals[0] & vals[1]) : 'O' === G.k ? (vals[0] | vals[1]) : (vals[0] ? 0 : 1);
+        ng.push(v);
+        if (v !== gv[j]) changed = true;
+      }
+      if (!changed) { stable = true; break; }
+      gv = ng;
+    }
+    var on = new Array(n);
+    for (i = 0; i < n; i++) on[i] = at[i] >= 0 ? gv[at[i]] : (cond[i] ? nv[find(i)] : 0);
+    return { on: on, stable: stable, lit: L.bulbs.map(function (b) { return stable ? nv[find(b)] : 0; }).join('') };
+  }
+
+  // every row of the table; ok only when all of them match and settled
+  function evaluate(L, g) {
+    var rows = [], all = true;
+    for (var r = 0; r < L.rows; r++) {
+      var s = sim(L, g, r), ok = s.stable && s.lit === L.truth[r];
+      if (!ok) all = false;
+      rows.push({ r: r, want: L.truth[r], got: s.lit, ok: ok, stable: s.stable });
+    }
+    return { rows: rows, ok: all };
+  }
+
+  // A tap with a tool. Returns { g } or { err: 'fixed' | 'budget' | 'tool' }; the same wire tapped
+  // twice takes it away, the same gate tapped again turns it a quarter.
+  function place(L, g, i, tool) {
+    if (i < 0 || i >= L.n || L.tools.indexOf(tool) < 0 && tool !== 'e') return { err: 'tool' };
+    if (L.g0.charAt(i) !== '.') return { err: 'fixed' };
+    var cur = g.charAt(i), put = null;
+    if (tool === 'e') put = '.';
+    else if (tool === 'w') put = cur === 'w' ? '.' : 'w';
+    else {
+      var gi = GINFO[cur];
+      put = GATE[tool].charAt(gi ? (gi.k === tool ? (gi.f + 1) % 4 : gi.f) : 1);
+    }
+    if (put === cur) return { g: g };
+    var out = g.substring(0, i) + put + g.substring(i + 1);
+    if (L.budget && parts(out) > Math.max(L.budget, parts(g))) return { err: 'budget' };
+    return { g: out };
+  }
+  // dragging a finger over cells only lays wire, it never takes any away
+  function lay(L, g, i) {
+    if (i < 0 || i >= L.n || L.g0.charAt(i) !== '.' || g.charAt(i) !== '.' || L.tools.indexOf('w') < 0) return { g: g };
+    return place(L, g, i, 'w');
+  }
+  function validBoard(L, g) {
+    if (typeof g !== 'string' || g.length !== L.n) return false;
+    for (var i = 0; i < L.n; i++) {
+      var f = L.g0.charAt(i), c = g.charAt(i);
+      if (f !== '.') { if (c !== f) return false; continue; }
+      if (c === '.') continue;
+      if (c === 'w') { if (L.tools.indexOf('w') < 0) return false; continue; }
+      var gi = GINFO[c];
+      if (!gi || L.tools.indexOf(gi.k) < 0) return false;
+    }
+    return !L.budget || parts(g) <= L.budget;
+  }
+  function stars(n, par) { return n <= par ? 3 : n <= par + Math.max(2, Math.ceil(par / 4)) ? 2 : 1; }
+
+  var api = {
+    LEVELS: LEVELS, parse: parse, parts: parts, sim: sim, evaluate: evaluate, place: place, lay: lay,
+    validBoard: validBoard, stars: stars, isGate: isGate, GATE: GATE, GINFO: GINFO, nb: nb
+  };
+  if (typeof self !== 'undefined') self.WireUpEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = WireUpEngineFactory;
+/* ==== ENGINE END ==== */
+
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = WireUpEngineFactory();
+  var ACCENT = '#8A084A';
+  var LV = E.LEVELS.map(E.parse);
+  var N = LV.length;
+  var FIRST_GATE = LV.findIndex(function (l) { return /[AON]/.test(l.tools); });
+  C.boot({});
+
+  var ctx = C.game({
+    id: 'wireup',
+    name: { fa: 'سیم‌کشی', en: 'Wire Up', zh: '接线', de: 'Leitungsbau', es: 'Cableado', pl: 'Okablowanie', fr: 'Câblage', ar: 'توصيل الأسلاك', hi: 'तार जोड़ो', ru: 'Проводка', pt: 'Fiação', it: 'Cablaggio', el: 'Καλωδίωση', ca: 'Cablatge' },
+    accent: ACCENT,
+    mood: 'menu',
+    strings: {
+      fa: {
+        wuBoard: 'برد مدار',
+        wuLevel: 'مرحله {n}',
+        wuParts: 'قطعه: {n} از {max}',
+        wuPar: 'قطعه‌ی مناسب: {n}',
+        wuLevels: 'مرحله‌ها',
+        wuRestart: 'از اول',
+        wuTest: 'آزمایش',
+        wuWire: 'سیم',
+        wuAnd: 'گیت «و»',
+        wuOr: 'گیت «یا»',
+        wuNot: 'گیت «نه»',
+        wuErase: 'پاک‌کن',
+        wuPass: 'همه‌ی ردیف‌ها درست است!',
+        wuAllDone: 'هر {n} مرحله را تمام کردی!',
+        wuNext: 'مرحله‌ی بعد',
+        wuPartsL: 'قطعه‌ها',
+        wuParL: 'قطعه‌ی مناسب',
+        wuFail: 'هنوز نه: ردیف‌های ضربدردار درست نیستند.',
+        wuBudget: 'قطعه‌ای نمانده: اول یکی را بردار.',
+        wuTable: 'کدام لامپ‌ها باید روشن شوند',
+        wuRules: 'لامپ‌ها را همان‌طور که جدول می‌گوید روشن کن. پایین یک قطعه انتخاب کن و روی خانه‌ها بزن تا بنشیند. سیم هر چیزی را که به آن بچسبد وصل می‌کند. گیت «و» و «یا» دو خانه‌ی کناری‌اش را می‌خواند، گیت «نه» خانه‌ی پشتش را؛ خروجی‌اش به خانه‌ای می‌رود که پیکانش نشان می‌دهد. روی گیت گذاشته‌شده دوباره بزنی می‌چرخد. کلیدهای A و B و C ثابت‌اند: روی کلید یا ردیف جدول بزن تا امتحانش کنی؛ سیم‌های زرد یعنی برق دارند. «آزمایش» همه‌ی ردیف‌ها را یک‌جا می‌سنجد. قطعه‌ی کمتر، ستاره‌ی بیشتر.',
+        wuKMove: 'جابه‌جا کردن مکان‌نما',
+        wuKPlace: 'گذاشتن قطعه‌ی انتخاب‌شده یا زدن کلید',
+        wuKTool: 'انتخاب قطعه (سیم، و، یا، نه، پاک‌کن)',
+        wuTutT0: 'برق را برسان',
+        wuTut0: 'سیم بگذار تا باتری به لامپ برسد. روی خانه‌ها بزن، یا انگشتت را روی آن‌ها بکش.',
+        wuTutT1: 'کلیدها را امتحان کن',
+        wuTut1: 'جدول می‌گوید با هر حالت کلیدها کدام لامپ‌ها روشن شوند. روی کلید بزن تا ببینی برق کجا می‌رود.',
+        wuTutT2: 'گیت‌ها',
+        wuTut2: 'گیت «نه» ورودی‌اش را برعکس می‌کند. گیت «و» وقتی هر دو ورودی برق دارند برق می‌دهد، «یا» وقتی دست‌کم یکی دارد. روی گیت دوباره بزن تا بچرخد. «آزمایش» را بزن.',
+      },
+      en: {
+        wuBoard: 'The circuit board',
+        wuLevel: 'Level {n}',
+        wuParts: 'Parts: {n} / {max}',
+        wuPar: 'Par: {n}',
+        wuLevels: 'Levels',
+        wuRestart: 'Start over',
+        wuTest: 'Test',
+        wuWire: 'Wire',
+        wuAnd: 'AND gate',
+        wuOr: 'OR gate',
+        wuNot: 'NOT gate',
+        wuErase: 'Erase',
+        wuPass: 'Every row matches!',
+        wuAllDone: 'You finished all {n} levels!',
+        wuNext: 'Next level',
+        wuPartsL: 'Parts',
+        wuParL: 'Par',
+        wuFail: 'Not yet: the crossed rows do not match.',
+        wuBudget: 'No parts left: take one away first.',
+        wuTable: 'Which bulbs must light',
+        wuRules: 'Light the bulbs the way the table says. Pick a part below, then tap cells to place it. A wire joins whatever it touches. AND and OR gates read the two cells beside them, a NOT gate reads the cell behind it, and each drives the cell its arrow points to. Tap a placed gate again to turn it. Switches A, B and C are fixed: tap a switch or a table row to try it, and yellow wires carry power. Test checks every row at once. Fewer parts, more stars.',
+        wuKMove: 'Move the cursor',
+        wuKPlace: 'Place the chosen part, or flip a switch',
+        wuKTool: 'Choose a part (wire, AND, OR, NOT, erase)',
+        wuTutT0: 'Bring the power',
+        wuTut0: 'Lay wire so the battery reaches the bulb. Tap cells, or drag a finger across them.',
+        wuTutT1: 'Try the switches',
+        wuTut1: 'The table lists which bulbs must light for each setting of the switches. Tap a switch to see where the power goes.',
+        wuTutT2: 'Gates',
+        wuTut2: 'A NOT gate flips its input. AND gives power when both inputs have it, OR when at least one does. Tap a gate again to turn it, then press Test.',
+      },
+      zh: {
+        wuBoard: '电路板',
+        wuLevel: '第 {n} 关',
+        wuParts: '零件：{n} / {max}',
+        wuPar: '标准零件数：{n}',
+        wuLevels: '关卡',
+        wuRestart: '重新开始',
+        wuTest: '测试',
+        wuWire: '导线',
+        wuAnd: '与门',
+        wuOr: '或门',
+        wuNot: '非门',
+        wuErase: '擦除',
+        wuPass: '每一行都对了！',
+        wuAllDone: '你完成了全部 {n} 关！',
+        wuNext: '下一关',
+        wuPartsL: '零件',
+        wuParL: '标准零件数',
+        wuFail: '还不行：打叉的行不符合。',
+        wuBudget: '零件用完了：先拿掉一个。',
+        wuTable: '哪些灯泡必须亮',
+        wuRules: '按表格要求点亮灯泡。先在下面选一个零件，再点格子放置。导线会连接所有与它相邻的东西。与门和或门读取两侧的格子，非门读取它身后的格子，输出送到箭头所指的格子。再点一次已放的门可以旋转。开关 A、B、C 是固定的：点开关或表格的一行来试试，黄色导线表示有电。“测试”一次检查所有行。零件越少，星星越多。',
+        wuKMove: '移动光标',
+        wuKPlace: '放置所选零件，或拨动开关',
+        wuKTool: '选择零件（导线、与、或、非、擦除）',
+        wuTutT0: '接通电源',
+        wuTut0: '铺设导线，让电池连到灯泡。点格子，或用手指划过。',
+        wuTutT1: '试试开关',
+        wuTut1: '表格列出开关每种状态下哪些灯泡必须亮。点开关看看电流去了哪里。',
+        wuTutT2: '逻辑门',
+        wuTut2: '非门把输入反过来。与门在两个输入都有电时输出电，或门在至少一个有电时输出。再点一次门可旋转，然后按“测试”。',
+      },
+      de: {
+        wuBoard: 'Die Schaltplatine',
+        wuLevel: 'Level {n}',
+        wuParts: 'Teile: {n} / {max}',
+        wuPar: 'Par: {n}',
+        wuLevels: 'Level',
+        wuRestart: 'Von vorn',
+        wuTest: 'Testen',
+        wuWire: 'Draht',
+        wuAnd: 'UND-Gatter',
+        wuOr: 'ODER-Gatter',
+        wuNot: 'NICHT-Gatter',
+        wuErase: 'Löschen',
+        wuPass: 'Jede Zeile stimmt!',
+        wuAllDone: 'Du hast alle {n} Level geschafft!',
+        wuNext: 'Nächstes Level',
+        wuPartsL: 'Teile',
+        wuParL: 'Par',
+        wuFail: 'Noch nicht: die durchgekreuzten Zeilen stimmen nicht.',
+        wuBudget: 'Keine Teile mehr: nimm erst eins weg.',
+        wuTable: 'Welche Lampen leuchten müssen',
+        wuRules: 'Bring die Lampen so zum Leuchten, wie die Tabelle es sagt. Wähle unten ein Teil und tippe auf Felder, um es zu setzen. Ein Draht verbindet alles, was er berührt. UND- und ODER-Gatter lesen die beiden Felder neben sich, ein NICHT-Gatter das Feld hinter sich, und jedes speist das Feld, auf das sein Pfeil zeigt. Tippe ein gesetztes Gatter erneut an, um es zu drehen. Die Schalter A, B und C sind fest: Tippe einen Schalter oder eine Tabellenzeile an, um zu probieren; gelbe Drähte führen Strom. Testen prüft alle Zeilen auf einmal. Weniger Teile, mehr Sterne.',
+        wuKMove: 'Cursor bewegen',
+        wuKPlace: 'Gewähltes Teil setzen oder Schalter umlegen',
+        wuKTool: 'Teil wählen (Draht, UND, ODER, NICHT, Löschen)',
+        wuTutT0: 'Strom heranführen',
+        wuTut0: 'Lege Draht, bis die Batterie die Lampe erreicht. Tippe Felder an oder ziehe den Finger darüber.',
+        wuTutT1: 'Schalter ausprobieren',
+        wuTut1: 'Die Tabelle zeigt, welche Lampen bei jeder Schalterstellung leuchten müssen. Tippe einen Schalter an und sieh, wohin der Strom fließt.',
+        wuTutT2: 'Gatter',
+        wuTut2: 'Ein NICHT-Gatter kehrt seinen Eingang um. UND gibt Strom, wenn beide Eingänge Strom haben, ODER, wenn mindestens einer ihn hat. Tippe ein Gatter erneut an, um es zu drehen, dann drücke Testen.',
+      },
+      es: {
+        wuBoard: 'La placa del circuito',
+        wuLevel: 'Nivel {n}',
+        wuParts: 'Piezas: {n} / {max}',
+        wuPar: 'Par: {n}',
+        wuLevels: 'Niveles',
+        wuRestart: 'Empezar de nuevo',
+        wuTest: 'Probar',
+        wuWire: 'Cable',
+        wuAnd: 'Puerta Y',
+        wuOr: 'Puerta O',
+        wuNot: 'Puerta NO',
+        wuErase: 'Borrar',
+        wuPass: '¡Todas las filas coinciden!',
+        wuAllDone: '¡Has terminado los {n} niveles!',
+        wuNext: 'Siguiente nivel',
+        wuPartsL: 'Piezas',
+        wuParL: 'Par',
+        wuFail: 'Todavía no: las filas tachadas no coinciden.',
+        wuBudget: 'No quedan piezas: quita una primero.',
+        wuTable: 'Qué bombillas deben encenderse',
+        wuRules: 'Enciende las bombillas como dice la tabla. Elige una pieza abajo y toca casillas para colocarla. Un cable une todo lo que toca. Las puertas Y y O leen las dos casillas de sus lados, una puerta NO lee la casilla de detrás, y cada una alimenta la casilla a la que apunta su flecha. Toca otra vez una puerta colocada para girarla. Los interruptores A, B y C son fijos: toca un interruptor o una fila de la tabla para probar; los cables amarillos llevan corriente. Probar revisa todas las filas a la vez. Menos piezas, más estrellas.',
+        wuKMove: 'Mover el cursor',
+        wuKPlace: 'Colocar la pieza elegida o cambiar un interruptor',
+        wuKTool: 'Elegir pieza (cable, Y, O, NO, borrar)',
+        wuTutT0: 'Lleva la corriente',
+        wuTut0: 'Coloca cable para que la pila llegue a la bombilla. Toca casillas o arrastra el dedo sobre ellas.',
+        wuTutT1: 'Prueba los interruptores',
+        wuTut1: 'La tabla dice qué bombillas deben encenderse con cada posición de los interruptores. Toca un interruptor para ver adónde va la corriente.',
+        wuTutT2: 'Puertas',
+        wuTut2: 'Una puerta NO invierte su entrada. Y da corriente cuando las dos entradas la tienen, O cuando al menos una. Toca una puerta otra vez para girarla y pulsa Probar.',
+      },
+      pl: {
+        wuBoard: 'Płytka układu',
+        wuLevel: 'Poziom {n}',
+        wuParts: 'Części: {n} / {max}',
+        wuPar: 'Wzorzec: {n}',
+        wuLevels: 'Poziomy',
+        wuRestart: 'Od nowa',
+        wuTest: 'Sprawdź',
+        wuWire: 'Przewód',
+        wuAnd: 'Bramka AND',
+        wuOr: 'Bramka OR',
+        wuNot: 'Bramka NOT',
+        wuErase: 'Gumka',
+        wuPass: 'Każdy wiersz się zgadza!',
+        wuAllDone: 'Ukończono wszystkie poziomy: {n}!',
+        wuNext: 'Następny poziom',
+        wuPartsL: 'Części',
+        wuParL: 'Wzorzec',
+        wuFail: 'Jeszcze nie: przekreślone wiersze się nie zgadzają.',
+        wuBudget: 'Brak części: najpierw jedną zdejmij.',
+        wuTable: 'Które żarówki mają się świecić',
+        wuRules: 'Zapal żarówki tak, jak mówi tabela. Wybierz niżej część i stukaj pola, aby ją postawić. Przewód łączy wszystko, czego dotyka. Bramki AND i OR czytają dwa pola po bokach, bramka NOT pole za sobą, a każda zasila pole, na które wskazuje jej strzałka. Stuknij postawioną bramkę ponownie, aby ją obrócić. Przełączniki A, B i C są stałe: stuknij przełącznik lub wiersz tabeli, aby wypróbować; żółte przewody niosą prąd. Sprawdź bada wszystkie wiersze naraz. Mniej części, więcej gwiazdek.',
+        wuKMove: 'Przesuń kursor',
+        wuKPlace: 'Postaw wybraną część lub przestaw przełącznik',
+        wuKTool: 'Wybierz część (przewód, AND, OR, NOT, gumka)',
+        wuTutT0: 'Doprowadź prąd',
+        wuTut0: 'Ułóż przewód tak, by bateria dotarła do żarówki. Stukaj pola albo przeciągnij po nich palcem.',
+        wuTutT1: 'Wypróbuj przełączniki',
+        wuTut1: 'Tabela mówi, które żarówki mają się świecić przy każdym ustawieniu przełączników. Stuknij przełącznik, aby zobaczyć, dokąd płynie prąd.',
+        wuTutT2: 'Bramki',
+        wuTut2: 'Bramka NOT odwraca wejście. AND daje prąd, gdy mają go oba wejścia, OR, gdy ma go choć jedno. Stuknij bramkę ponownie, aby ją obrócić, i naciśnij Sprawdź.',
+      },
+      fr: {
+        wuBoard: 'La carte du circuit',
+        wuLevel: 'Niveau {n}',
+        wuParts: 'Pièces : {n} / {max}',
+        wuPar: 'Référence : {n}',
+        wuLevels: 'Niveaux',
+        wuRestart: 'Recommencer',
+        wuTest: 'Tester',
+        wuWire: 'Fil',
+        wuAnd: 'Porte ET',
+        wuOr: 'Porte OU',
+        wuNot: 'Porte NON',
+        wuErase: 'Gomme',
+        wuPass: 'Toutes les lignes sont bonnes !',
+        wuAllDone: 'Tu as fini les {n} niveaux !',
+        wuNext: 'Niveau suivant',
+        wuPartsL: 'Pièces',
+        wuParL: 'Référence',
+        wuFail: 'Pas encore : les lignes barrées ne correspondent pas.',
+        wuBudget: 'Plus de pièces : retires-en une d’abord.',
+        wuTable: 'Quelles ampoules doivent s’allumer',
+        wuRules: 'Allume les ampoules comme l’indique le tableau. Choisis une pièce en bas, puis touche des cases pour la poser. Un fil relie tout ce qu’il touche. Les portes ET et OU lisent les deux cases à leurs côtés, une porte NON lit la case derrière elle, et chacune alimente la case que sa flèche désigne. Touche une porte posée pour la tourner. Les interrupteurs A, B et C sont fixes : touche un interrupteur ou une ligne du tableau pour essayer ; les fils jaunes portent le courant. Tester vérifie toutes les lignes d’un coup. Moins de pièces, plus d’étoiles.',
+        wuKMove: 'Déplacer le curseur',
+        wuKPlace: 'Poser la pièce choisie ou basculer un interrupteur',
+        wuKTool: 'Choisir une pièce (fil, ET, OU, NON, gomme)',
+        wuTutT0: 'Amène le courant',
+        wuTut0: 'Pose du fil pour que la pile atteigne l’ampoule. Touche des cases ou fais glisser le doigt dessus.',
+        wuTutT1: 'Essaie les interrupteurs',
+        wuTut1: 'Le tableau dit quelles ampoules doivent s’allumer pour chaque position des interrupteurs. Touche un interrupteur pour voir où va le courant.',
+        wuTutT2: 'Les portes',
+        wuTut2: 'Une porte NON inverse son entrée. ET donne du courant quand les deux entrées en ont, OU quand au moins une en a. Touche une porte pour la tourner, puis appuie sur Tester.',
+      },
+      ar: {
+        wuBoard: 'لوحة الدارة',
+        wuLevel: 'المستوى {n}',
+        wuParts: 'القطع: {n} من {max}',
+        wuPar: 'القطع المثالية: {n}',
+        wuLevels: 'المستويات',
+        wuRestart: 'البدء من جديد',
+        wuTest: 'اختبار',
+        wuWire: 'سلك',
+        wuAnd: 'بوابة «و»',
+        wuOr: 'بوابة «أو»',
+        wuNot: 'بوابة «لا»',
+        wuErase: 'ممحاة',
+        wuPass: 'كل الصفوف صحيحة!',
+        wuAllDone: 'أنهيت جميع المستويات ({n})!',
+        wuNext: 'المستوى التالي',
+        wuPartsL: 'القطع',
+        wuParL: 'المثالية',
+        wuFail: 'ليس بعد: الصفوف المشطوبة لا تطابق.',
+        wuBudget: 'لا قطع متبقية: أزل واحدة أولًا.',
+        wuTable: 'أي المصابيح يجب أن تضيء',
+        wuRules: 'أضئ المصابيح كما يقول الجدول. اختر قطعة بالأسفل ثم المس الخانات لوضعها. السلك يصل كل ما يلمسه. بوابتا «و» و«أو» تقرآن الخانتين على جانبيهما، وبوابة «لا» تقرأ الخانة خلفها، وكل منها تغذي الخانة التي يشير إليها سهمها. المس بوابة موضوعة مرة أخرى لتدويرها. المفاتيح A وB وC ثابتة: المس مفتاحًا أو صفًّا في الجدول لتجربته، والأسلاك الصفراء تحمل التيار. «اختبار» يفحص كل الصفوف معًا. قطع أقل، نجوم أكثر.',
+        wuKMove: 'تحريك المؤشر',
+        wuKPlace: 'وضع القطعة المختارة أو قلب مفتاح',
+        wuKTool: 'اختيار قطعة (سلك، و، أو، لا، ممحاة)',
+        wuTutT0: 'أوصل التيار',
+        wuTut0: 'ضع الأسلاك لتصل البطارية إلى المصباح. المس الخانات أو اسحب إصبعك عليها.',
+        wuTutT1: 'جرّب المفاتيح',
+        wuTut1: 'يبيّن الجدول أي المصابيح يجب أن تضيء مع كل وضع للمفاتيح. المس مفتاحًا لترى إلى أين يذهب التيار.',
+        wuTutT2: 'البوابات',
+        wuTut2: 'بوابة «لا» تعكس مدخلها. «و» تعطي تيارًا عندما يكون في المدخلين معًا، و«أو» عندما يكون في أحدهما على الأقل. المس بوابة مرة أخرى لتدويرها ثم اضغط «اختبار».',
+      },
+      hi: {
+        wuBoard: 'सर्किट बोर्ड',
+        wuLevel: 'स्तर {n}',
+        wuParts: 'पुर्ज़े: {n} / {max}',
+        wuPar: 'मानक पुर्ज़े: {n}',
+        wuLevels: 'स्तर',
+        wuRestart: 'फिर से शुरू',
+        wuTest: 'जाँचें',
+        wuWire: 'तार',
+        wuAnd: 'AND गेट',
+        wuOr: 'OR गेट',
+        wuNot: 'NOT गेट',
+        wuErase: 'मिटाएँ',
+        wuPass: 'हर पंक्ति सही है!',
+        wuAllDone: 'आपने सभी {n} स्तर पूरे किए!',
+        wuNext: 'अगला स्तर',
+        wuPartsL: 'पुर्ज़े',
+        wuParL: 'मानक',
+        wuFail: 'अभी नहीं: कटी हुई पंक्तियाँ मेल नहीं खातीं।',
+        wuBudget: 'पुर्ज़े खत्म: पहले एक हटाएँ।',
+        wuTable: 'कौन-से बल्ब जलने चाहिए',
+        wuRules: 'तालिका के अनुसार बल्ब जलाएँ। नीचे से एक पुर्ज़ा चुनें, फिर खानों को छूकर उसे रखें। तार अपने छूने वाली हर चीज़ से जुड़ता है। AND और OR गेट अपने दोनों बगल के खाने पढ़ते हैं, NOT गेट अपने पीछे का खाना पढ़ता है, और हर गेट अपने तीर वाले खाने को बिजली देता है। रखे हुए गेट को फिर छूकर घुमाएँ। स्विच A, B और C स्थिर हैं: आज़माने के लिए स्विच या तालिका की पंक्ति छूएँ; पीले तार बिजली ले जाते हैं। जाँचें सभी पंक्तियाँ एक साथ परखता है। कम पुर्ज़े, ज़्यादा सितारे।',
+        wuKMove: 'कर्सर हिलाएँ',
+        wuKPlace: 'चुना पुर्ज़ा रखें या स्विच पलटें',
+        wuKTool: 'पुर्ज़ा चुनें (तार, AND, OR, NOT, मिटाएँ)',
+        wuTutT0: 'बिजली पहुँचाएँ',
+        wuTut0: 'तार बिछाएँ ताकि बैटरी बल्ब तक पहुँचे। खानों को छुएँ या उन पर उँगली खींचें।',
+        wuTutT1: 'स्विच आज़माएँ',
+        wuTut1: 'तालिका बताती है कि स्विचों की हर स्थिति में कौन-से बल्ब जलने चाहिए। स्विच छूकर देखें कि बिजली कहाँ जाती है।',
+        wuTutT2: 'गेट',
+        wuTut2: 'NOT गेट अपना इनपुट उलट देता है। AND तब बिजली देता है जब दोनों इनपुट में हो, OR तब जब कम से कम एक में हो। गेट को फिर छूकर घुमाएँ, फिर जाँचें दबाएँ।',
+      },
+      ru: {
+        wuBoard: 'Плата схемы',
+        wuLevel: 'Уровень {n}',
+        wuParts: 'Деталей: {n} из {max}',
+        wuPar: 'Норма: {n}',
+        wuLevels: 'Уровни',
+        wuRestart: 'Сначала',
+        wuTest: 'Проверить',
+        wuWire: 'Провод',
+        wuAnd: 'Элемент И',
+        wuOr: 'Элемент ИЛИ',
+        wuNot: 'Элемент НЕ',
+        wuErase: 'Стереть',
+        wuPass: 'Все строки сошлись!',
+        wuAllDone: 'Ты прошёл все уровни ({n})!',
+        wuNext: 'Следующий уровень',
+        wuPartsL: 'Деталей',
+        wuParL: 'Норма',
+        wuFail: 'Пока нет: зачёркнутые строки не сходятся.',
+        wuBudget: 'Деталей не осталось: сначала убери одну.',
+        wuTable: 'Какие лампочки должны гореть',
+        wuRules: 'Зажги лампочки так, как сказано в таблице. Выбери внизу деталь и нажимай на клетки, чтобы поставить её. Провод соединяет всё, чего касается. Элементы И и ИЛИ читают две клетки по бокам, элемент НЕ читает клетку позади, и каждый питает клетку, на которую указывает его стрелка. Нажми на поставленный элемент ещё раз, чтобы повернуть его. Выключатели A, B и C закреплены: нажми на выключатель или на строку таблицы, чтобы попробовать; жёлтые провода под током. «Проверить» сверяет все строки сразу. Меньше деталей, больше звёзд.',
+        wuKMove: 'Двигать курсор',
+        wuKPlace: 'Поставить выбранную деталь или переключить выключатель',
+        wuKTool: 'Выбрать деталь (провод, И, ИЛИ, НЕ, стереть)',
+        wuTutT0: 'Подведи ток',
+        wuTut0: 'Проложи провод, чтобы батарейка дошла до лампочки. Нажимай на клетки или води по ним пальцем.',
+        wuTutT1: 'Попробуй выключатели',
+        wuTut1: 'Таблица показывает, какие лампочки должны гореть при каждом положении выключателей. Нажми на выключатель, чтобы увидеть, куда идёт ток.',
+        wuTutT2: 'Элементы',
+        wuTut2: 'Элемент НЕ переворачивает вход. И даёт ток, когда он есть на обоих входах, ИЛИ — когда хотя бы на одном. Нажми на элемент ещё раз, чтобы повернуть, и нажми «Проверить».',
+      },
+      pt: {
+        wuBoard: 'A placa do circuito',
+        wuLevel: 'Nível {n}',
+        wuParts: 'Peças: {n} / {max}',
+        wuPar: 'Par: {n}',
+        wuLevels: 'Níveis',
+        wuRestart: 'Recomeçar',
+        wuTest: 'Testar',
+        wuWire: 'Fio',
+        wuAnd: 'Porta E',
+        wuOr: 'Porta OU',
+        wuNot: 'Porta NÃO',
+        wuErase: 'Borracha',
+        wuPass: 'Todas as linhas conferem!',
+        wuAllDone: 'Você terminou os {n} níveis!',
+        wuNext: 'Próximo nível',
+        wuPartsL: 'Peças',
+        wuParL: 'Par',
+        wuFail: 'Ainda não: as linhas riscadas não conferem.',
+        wuBudget: 'Sem peças: tire uma primeiro.',
+        wuTable: 'Quais lâmpadas devem acender',
+        wuRules: 'Acenda as lâmpadas como diz a tabela. Escolha uma peça abaixo e toque nas casas para colocá-la. Um fio liga tudo o que ele toca. As portas E e OU leem as duas casas ao lado, uma porta NÃO lê a casa atrás dela, e cada uma alimenta a casa para onde sua seta aponta. Toque de novo numa porta colocada para girá-la. Os interruptores A, B e C são fixos: toque num interruptor ou numa linha da tabela para experimentar; fios amarelos levam corrente. Testar confere todas as linhas de uma vez. Menos peças, mais estrelas.',
+        wuKMove: 'Mover o cursor',
+        wuKPlace: 'Colocar a peça escolhida ou virar um interruptor',
+        wuKTool: 'Escolher peça (fio, E, OU, NÃO, borracha)',
+        wuTutT0: 'Leve a energia',
+        wuTut0: 'Coloque fio para a pilha chegar à lâmpada. Toque nas casas ou arraste o dedo sobre elas.',
+        wuTutT1: 'Experimente os interruptores',
+        wuTut1: 'A tabela diz quais lâmpadas devem acender em cada posição dos interruptores. Toque num interruptor para ver para onde vai a corrente.',
+        wuTutT2: 'Portas',
+        wuTut2: 'Uma porta NÃO inverte a entrada. E dá corrente quando as duas entradas a têm, OU quando pelo menos uma tem. Toque de novo numa porta para girá-la e aperte Testar.',
+      },
+      it: {
+        wuBoard: 'La scheda del circuito',
+        wuLevel: 'Livello {n}',
+        wuParts: 'Pezzi: {n} / {max}',
+        wuPar: 'Par: {n}',
+        wuLevels: 'Livelli',
+        wuRestart: 'Ricomincia',
+        wuTest: 'Prova',
+        wuWire: 'Filo',
+        wuAnd: 'Porta E',
+        wuOr: 'Porta O',
+        wuNot: 'Porta NON',
+        wuErase: 'Gomma',
+        wuPass: 'Tutte le righe tornano!',
+        wuAllDone: 'Hai finito tutti i {n} livelli!',
+        wuNext: 'Livello successivo',
+        wuPartsL: 'Pezzi',
+        wuParL: 'Par',
+        wuFail: 'Non ancora: le righe barrate non tornano.',
+        wuBudget: 'Pezzi finiti: togline prima uno.',
+        wuTable: 'Quali lampadine devono accendersi',
+        wuRules: 'Accendi le lampadine come dice la tabella. Scegli un pezzo qui sotto e tocca le caselle per metterlo. Un filo collega tutto ciò che tocca. Le porte E e O leggono le due caselle ai lati, una porta NON legge la casella dietro di sé, e ognuna alimenta la casella indicata dalla sua freccia. Tocca di nuovo una porta posata per ruotarla. Gli interruttori A, B e C sono fissi: tocca un interruttore o una riga della tabella per provare; i fili gialli portano corrente. Prova controlla tutte le righe insieme. Meno pezzi, più stelle.',
+        wuKMove: 'Muovi il cursore',
+        wuKPlace: 'Metti il pezzo scelto o cambia un interruttore',
+        wuKTool: 'Scegli un pezzo (filo, E, O, NON, gomma)',
+        wuTutT0: 'Porta la corrente',
+        wuTut0: 'Posa il filo perché la batteria arrivi alla lampadina. Tocca le caselle o trascina il dito sopra.',
+        wuTutT1: 'Prova gli interruttori',
+        wuTut1: 'La tabella dice quali lampadine devono accendersi per ogni posizione degli interruttori. Tocca un interruttore per vedere dove va la corrente.',
+        wuTutT2: 'Le porte',
+        wuTut2: 'Una porta NON inverte l’ingresso. E dà corrente quando ce l’hanno entrambi gli ingressi, O quando ce l’ha almeno uno. Tocca di nuovo una porta per ruotarla e premi Prova.',
+      },
+      el: {
+        wuBoard: 'Η πλακέτα του κυκλώματος',
+        wuLevel: 'Επίπεδο {n}',
+        wuParts: 'Εξαρτήματα: {n} / {max}',
+        wuPar: 'Στόχος: {n}',
+        wuLevels: 'Επίπεδα',
+        wuRestart: 'Από την αρχή',
+        wuTest: 'Δοκιμή',
+        wuWire: 'Καλώδιο',
+        wuAnd: 'Πύλη ΚΑΙ',
+        wuOr: 'Πύλη Ή',
+        wuNot: 'Πύλη ΟΧΙ',
+        wuErase: 'Γόμα',
+        wuPass: 'Όλες οι γραμμές ταιριάζουν!',
+        wuAllDone: 'Τελείωσες και τα {n} επίπεδα!',
+        wuNext: 'Επόμενο επίπεδο',
+        wuPartsL: 'Εξαρτήματα',
+        wuParL: 'Στόχος',
+        wuFail: 'Όχι ακόμη: οι διαγραμμένες γραμμές δεν ταιριάζουν.',
+        wuBudget: 'Δεν έμειναν εξαρτήματα: βγάλε πρώτα ένα.',
+        wuTable: 'Ποιες λάμπες πρέπει να ανάψουν',
+        wuRules: 'Άναψε τις λάμπες όπως λέει ο πίνακας. Διάλεξε κάτω ένα εξάρτημα και άγγιξε τετράγωνα για να το βάλεις. Το καλώδιο ενώνει ό,τι αγγίζει. Οι πύλες ΚΑΙ και Ή διαβάζουν τα δύο διπλανά τετράγωνα, η πύλη ΟΧΙ το τετράγωνο πίσω της, και κάθε μία τροφοδοτεί το τετράγωνο που δείχνει το βέλος της. Άγγιξε ξανά μια πύλη για να την περιστρέψεις. Οι διακόπτες A, B και C είναι σταθεροί: άγγιξε έναν διακόπτη ή μια γραμμή του πίνακα για δοκιμή· τα κίτρινα καλώδια έχουν ρεύμα. Η Δοκιμή ελέγχει όλες τις γραμμές μαζί. Λιγότερα εξαρτήματα, περισσότερα αστέρια.',
+        wuKMove: 'Μετακίνηση δρομέα',
+        wuKPlace: 'Τοποθέτηση του επιλεγμένου εξαρτήματος ή αλλαγή διακόπτη',
+        wuKTool: 'Επιλογή εξαρτήματος (καλώδιο, ΚΑΙ, Ή, ΟΧΙ, γόμα)',
+        wuTutT0: 'Φέρε το ρεύμα',
+        wuTut0: 'Βάλε καλώδιο ώστε η μπαταρία να φτάσει τη λάμπα. Άγγιξε τετράγωνα ή σύρε το δάχτυλο πάνω τους.',
+        wuTutT1: 'Δοκίμασε τους διακόπτες',
+        wuTut1: 'Ο πίνακας λέει ποιες λάμπες πρέπει να ανάψουν για κάθε θέση των διακοπτών. Άγγιξε έναν διακόπτη για να δεις πού πάει το ρεύμα.',
+        wuTutT2: 'Πύλες',
+        wuTut2: 'Η πύλη ΟΧΙ αντιστρέφει την είσοδό της. Η ΚΑΙ δίνει ρεύμα όταν έχουν και οι δύο είσοδοι, η Ή όταν έχει τουλάχιστον μία. Άγγιξε ξανά μια πύλη για να την περιστρέψεις και πάτησε Δοκιμή.',
+      },
+      ca: {
+        wuBoard: 'La placa del circuit',
+        wuLevel: 'Nivell {n}',
+        wuParts: 'Peces: {n} / {max}',
+        wuPar: 'Par: {n}',
+        wuLevels: 'Nivells',
+        wuRestart: 'Tornar a començar',
+        wuTest: 'Provar',
+        wuWire: 'Cable',
+        wuAnd: 'Porta I',
+        wuOr: 'Porta O',
+        wuNot: 'Porta NO',
+        wuErase: 'Goma',
+        wuPass: 'Totes les files quadren!',
+        wuAllDone: 'Has acabat els {n} nivells!',
+        wuNext: 'Nivell següent',
+        wuPartsL: 'Peces',
+        wuParL: 'Par',
+        wuFail: 'Encara no: les files ratllades no quadren.',
+        wuBudget: 'No queden peces: treu-ne una primer.',
+        wuTable: 'Quines bombetes s’han d’encendre',
+        wuRules: 'Encén les bombetes com diu la taula. Tria una peça a baix i toca caselles per posar-la. Un cable uneix tot el que toca. Les portes I i O llegeixen les dues caselles dels costats, una porta NO llegeix la casella de darrere, i cadascuna alimenta la casella a la qual apunta la fletxa. Toca una altra vegada una porta posada per girar-la. Els interruptors A, B i C són fixos: toca un interruptor o una fila de la taula per provar; els cables grocs porten corrent. Provar comprova totes les files alhora. Menys peces, més estrelles.',
+        wuKMove: 'Moure el cursor',
+        wuKPlace: 'Posar la peça triada o canviar un interruptor',
+        wuKTool: 'Triar peça (cable, I, O, NO, goma)',
+        wuTutT0: 'Porta el corrent',
+        wuTut0: 'Posa cable perquè la pila arribi a la bombeta. Toca caselles o arrossega el dit per sobre.',
+        wuTutT1: 'Prova els interruptors',
+        wuTut1: 'La taula diu quines bombetes s’han d’encendre amb cada posició dels interruptors. Toca un interruptor per veure on va el corrent.',
+        wuTutT2: 'Portes',
+        wuTut2: 'Una porta NO inverteix l’entrada. I dona corrent quan les dues entrades en tenen, O quan almenys una en té. Toca una porta una altra vegada per girar-la i prem Provar.',
+      },
+    }
+  });
+
+  // stars per level, one slot for each; a record with another shape is dropped, not repaired
+  var prog = ctx.store.get('prog', null);
+  if (!prog || prog.v !== 1 || !Array.isArray(prog.stars) || prog.stars.length !== N) prog = { v: 1, stars: LV.map(function () { return 0; }) };
+  prog.stars = prog.stars.map(function (s) { return s === 1 || s === 2 || s === 3 ? s : 0; });
+  function cleared() { return prog.stars.filter(function (s) { return s > 0; }).length; }
+
+  // S: { lv, g, stack, bits } - g the board now, stack the boards before each change (undo),
+  // bits the switch setting being previewed
+  var S = null, startedAt = 0, ended = false, tool = 'w', res = null;
+  var cur = -1, kbOn = false, view = null, msgTimer = 0;
+  var NAME = { w: 'wuWire', A: 'wuAnd', O: 'wuOr', N: 'wuNot', e: 'wuErase' };
+
+  var cv = el('canvas', { class: 'wu-canvas', tabindex: '0', role: 'img', 'aria-label': C.t('wuBoard') });
+  var box = el('div', { class: 'wu-box' }, [cv]);
+  var fit = el('div', { class: 'ch-fit' }, [box]);
+  var levelLine = el('div', { class: 'wu-level' });
+  var status = el('div', { class: 'wu-status', role: 'status', 'aria-live': 'polite' });
+  var tabBox = el('div', { class: 'wu-tabbox', 'aria-label': C.t('wuTable') });
+  var msg = el('div', { class: 'wu-msg', role: 'status', 'aria-live': 'polite' });
+  var tools = el('div', { class: 'wu-tools', role: 'group' });
+  var testBtn = el('button', { class: 'ch-btn ch-btn--primary ch-btn--sm', type: 'button', onclick: function () { runTest(); } }, [C.icon('check', 16), el('span', { text: C.t('wuTest') })]);
+  var restartBtn = el('button', { class: 'ch-btn ch-btn--soft ch-btn--sm', type: 'button', onclick: function () { askRestart(); } }, [C.icon('refresh', 16), el('span', { text: C.t('wuRestart') })]);
+  var wrap = el('div', { class: 'wu-wrap ch-split' }, [fit, el('div', { class: 'ch-side wu-side' }, [levelLine, status, tabBox, msg, tools, el('div', { class: 'wu-acts' }, [testBtn, restartBtn])])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'undo', label: C.t('undo'), onClick: undo });
+  ctx.button({ icon: 'grid', label: C.t('wuLevels'), onClick: showLevels });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  function Lv() { return LV[S.lv]; }
+  function sw(ch) { return ch >= '1' && ch <= '3'; }
+
+  /* ------------------------------------------------------------- game */
+
+  function begin(i) {
+    S = { lv: i, g: LV[i].g0, stack: [], bits: 0 };
+    ended = false; res = null; cur = -1; startedAt = C.now();
+    if (tool !== 'e' && LV[i].tools.indexOf(tool) < 0) tool = 'w';
+    buildTools(); layout(); render(); ctx.save();
+  }
+  function say(text, bad) {
+    msg.textContent = text || ''; msg.className = 'wu-msg' + (bad ? ' wu-msg--bad' : '');
+    clearTimeout(msgTimer);
+    if (text) msgTimer = setTimeout(function () { msg.textContent = ''; }, 3500);
+  }
+  // one undo step per gesture: the board before it goes on the stack only if the gesture changed something
+  function commit(before) {
+    if (S.g === before) return;
+    S.stack.push(before); if (S.stack.length > 400) S.stack.shift();
+    res = null; say('');
+    C.feedback('tap'); render(); ctx.save();
+  }
+  function apply(i) {
+    var r = E.place(Lv(), S.g, i, tool);
+    if (r.err === 'budget') { C.feedback('bad'); say(C.t('wuBudget'), true); return false; }
+    if (r.err) return false;
+    S.g = r.g; return true;
+  }
+  function flip(i) {
+    var b = S.g.charCodeAt(i) - 49;
+    S.bits ^= 1 << b; C.feedback('tap'); render();
+  }
+  function undo() {
+    if (!S || ended || !S.stack.length) { C.feedback('bad'); return; }
+    S.g = S.stack.pop(); res = null; say('');
+    C.feedback('tap'); ctx.save(); render();
+  }
+  function askRestart() {
+    if (!S || ended || !S.stack.length) return;
+    C.ui.confirm({ title: C.t('wuRestart'), body: C.t('resetWarn'), onOk: function () { begin(S.lv); } });
+  }
+  function runTest() {
+    if (!S || ended) return;
+    var ev = E.evaluate(Lv(), S.g);
+    res = ev.rows; render();
+    if (ev.ok) { C.feedback('good'); win(); } else { C.feedback('bad'); say(C.t('wuFail'), true); }
+  }
+
+  function win() {
+    ended = true;
+    var L = Lv(), n = E.parts(S.g), par = L.par, st = E.stars(n, par), first = prog.stars[S.lv] === 0;
+    if (st > prog.stars[S.lv]) prog.stars[S.lv] = st;
+    ctx.store.set('prog', prog);
+    var done = cleared(), all = done === N, lvIdx = S.lv;
+    var coins = first ? 2 + 2 * st : 1, points = first ? 10 * st : 1;
+    if (lvIdx >= FIRST_GATE) C.achievements.unlock('wu-gate');
+    if (st === 3 && lvIdx >= FIRST_GATE) C.achievements.unlock('wu-par');
+    if (all) C.achievements.unlock('wu-all');
+    C.stats.best('wireup', 'cleared', done, false);
+    ctx.clearSave();
+    var elapsed = C.now() - startedAt;
+    setTimeout(function () {
+      ctx.finish({
+        won: true, title: C.t('wuPass'), note: all ? C.t('wuAllDone', { n: C.num(N) }) : null, stars: st, timeMs: elapsed, coins: coins, points: points,
+        lines: [
+          { label: C.t('wuLevel', { n: C.num(lvIdx + 1) }), value: '' },
+          { label: C.t('wuPartsL'), value: C.num(n) },
+          { label: C.t('wuParL'), value: C.num(par) }
+        ],
+        shareText: C.shareHead(null) + '\n' + C.t('wuLevel', { n: C.num(lvIdx + 1) }) + ' · ' + n + ' / ' + par + '\n' + '★'.repeat(st),
+        againLabel: lvIdx < N - 1 ? C.t('wuNext') : C.t('wuLevels'),
+        onAgain: function () { if (lvIdx < N - 1) begin(lvIdx + 1); else showLevels(); }
+      });
+    }, C.ui.reduceMotion() ? 200 : 450);
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  function dark() {
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark') return true;
+    if (t === 'light') return false;
+    return !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+  // Gates differ by colour and by label, so a colour-blind player loses nothing.
+  var PAL = {
+    light: { bg: '#EAF0F8', cell: '#DCE6F3', wall: '#33465E', wallHi: '#4B6080', sel: '#8A084A', ink: '#FFFFFF', off: '#7A8CA3', lit: '#E8A200', bat: '#27364A', bulbOff: '#C3CFDC', edge: 'rgba(0,0,0,.28)',
+      k: { A: '#7A3FB5', O: '#1E7A44', N: '#C23F12' } },
+    dark: { bg: '#18212E', cell: '#223043', wall: '#0E1520', wallHi: '#2E4059', sel: '#F29AC0', ink: '#FFFFFF', off: '#6F829A', lit: '#FFC83D', bat: '#5B7089', bulbOff: '#3A4A5E', edge: 'rgba(0,0,0,.4)',
+      k: { A: '#A97FE6', O: '#34A065', N: '#E2693C' } }
+  };
+  var LABEL = { A: '&', O: '≥1', N: '1' };
+  function size() {
+    // read on every draw, so a turned phone gets a new view
+    var L = Lv(), r = box.getBoundingClientRect();
+    var c = Math.max(12, Math.floor(Math.min((r.width || 300) / L.w, (r.height || 300) / L.h)));
+    return { c: c, w: c * L.w, h: c * L.h };
+  }
+  function layout() {
+    if (!S) return;
+    fit.style.setProperty('--fit-ar', 'calc(' + Lv().w + ' / ' + Lv().h + ')');
+    draw();
+  }
+  function rr(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  var DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+  function draw() {
+    if (!S) return;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    // both sides: a new canvas is 300x150 (#359)
+    if (cv.width !== Math.round(Z.w * dpr) || cv.height !== Math.round(Z.h * dpr)) { cv.width = Math.round(Z.w * dpr); cv.height = Math.round(Z.h * dpr); }
+    cv.style.width = Z.w + 'px'; cv.style.height = Z.h + 'px';
+    var g = cv.getContext('2d'), P = PAL[dark() ? 'dark' : 'light'], c = Z.c, L = Lv();
+    // input is read against the view last drawn, never a fresh measure (Bowling, 2026-10-19)
+    view = { c: c, w: Z.w, h: Z.h };
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = P.bg; g.fillRect(0, 0, Z.w, Z.h);
+    var sim = E.sim(L, S.g, S.bits), on = sim.on, i, ch, x, y, d;
+    function cond(j) { var q = S.g.charAt(j); return q === 'w' || q === 'B' || q === 'L' || (sw(q) && ((S.bits >> (q.charCodeAt(0) - 49)) & 1) === 1); }
+    function cx(j) { return (j % L.w) * c + c / 2; }
+    function cy(j) { return Math.floor(j / L.w) * c + c / 2; }
+    for (i = 0; i < L.n; i++) {
+      x = (i % L.w) * c; y = Math.floor(i / L.w) * c; ch = S.g.charAt(i);
+      if (ch === '#') {
+        g.fillStyle = P.wall; g.fillRect(x, y, c + 0.5, c + 0.5);
+        g.fillStyle = P.wallHi; g.fillRect(x + 1, y + 1, c - 2, Math.max(2, c * 0.08));
+        continue;
+      }
+      g.fillStyle = P.cell; rr(g, x + 1, y + 1, c - 2, c - 2, c * 0.14); g.fill();
+    }
+    // wires: every conducting cell reaches towards each neighbour it is joined to; a gate port is
+    // joined to the gate it serves. The two halves of a joint share one net, so one colour.
+    g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = Math.max(3, c * 0.15);
+    function half(j, dir, lit) {
+      g.strokeStyle = lit ? P.lit : P.off;
+      g.beginPath(); g.moveTo(cx(j), cy(j)); g.lineTo(cx(j) + DX[dir] * c / 2, cy(j) + DY[dir] * c / 2); g.stroke();
+    }
+    for (i = 0; i < L.n; i++) {
+      ch = S.g.charAt(i);
+      if (E.isGate(ch)) {
+        var gi = E.GINFO[ch], ports = 'N' === gi.k ? [(gi.f + 2) % 4, gi.f] : [(gi.f + 3) % 4, (gi.f + 1) % 4, gi.f];
+        ports.forEach(function (dir) {
+          var nbI = E.nb(L, i, dir);
+          if (nbI < 0 || S.g.charAt(nbI) === '#') return;
+          half(i, dir, dir === gi.f ? on[i] === 1 : on[nbI] === 1);
+        });
+        continue;
+      }
+      if (!cond(i)) continue;
+      var any = false;
+      for (d = 0; d < 4; d++) {
+        var j = E.nb(L, i, d);
+        if (j < 0) continue;
+        var q = S.g.charAt(j), link = cond(j);
+        if (!link && E.isGate(q)) {
+          var qi = E.GINFO[q], pin = 'N' === qi.k ? [(qi.f + 2) % 4, qi.f] : [(qi.f + 3) % 4, (qi.f + 1) % 4, qi.f];
+          link = pin.some(function (pd) { return E.nb(L, j, pd) === i; });
+        }
+        if (link) { half(i, d, on[i] === 1); any = true; }
+      }
+      if (ch === 'w') { g.fillStyle = on[i] ? P.lit : P.off; g.beginPath(); g.arc(cx(i), cy(i), g.lineWidth / 2, 0, 6.2832); g.fill(); }
+      void any;
+    }
+    // parts
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    var bulbNo = 0;
+    for (i = 0; i < L.n; i++) {
+      ch = S.g.charAt(i); x = (i % L.w) * c; y = Math.floor(i / L.w) * c;
+      var mx = x + c / 2, my = y + c / 2, pad = c * 0.14;
+      if (ch === 'B') {
+        g.fillStyle = P.bat; rr(g, x + pad, y + pad, c - 2 * pad, c - 2 * pad, c * 0.16); g.fill();
+        g.fillStyle = P.lit; g.font = '800 ' + Math.round(c * 0.5) + 'px Vazirmatn, system-ui, sans-serif'; g.fillText('+', mx, my + c * 0.02);
+      } else if (ch === 'L') {
+        var lit = on[i] === 1, k = bulbNo++;
+        if (lit) { g.fillStyle = 'rgba(255,200,61,.35)'; g.beginPath(); g.arc(mx, my, c * 0.46, 0, 6.2832); g.fill(); }
+        g.fillStyle = lit ? P.lit : P.bulbOff; g.beginPath(); g.arc(mx, my, c * 0.3, 0, 6.2832); g.fill();
+        g.strokeStyle = lit ? '#8A5A00' : P.off; g.lineWidth = Math.max(2, c * 0.06); g.stroke();
+        if (L.bulbs.length > 1) { g.fillStyle = lit ? '#3A2400' : (dark() ? '#D6E2F0' : '#33465E'); g.font = '800 ' + Math.round(c * 0.3) + 'px Vazirmatn, system-ui, sans-serif'; g.fillText(String(k + 1), mx, my + c * 0.02); }
+      } else if (sw(ch)) {
+        var closed = ((S.bits >> (ch.charCodeAt(0) - 49)) & 1) === 1, on1 = on[i] === 1;
+        g.fillStyle = closed ? P.sel : P.cell; rr(g, x + pad, y + pad, c - 2 * pad, c - 2 * pad, c * 0.16); g.fill();
+        g.strokeStyle = P.sel; g.lineWidth = Math.max(2, c * 0.07); g.stroke();
+        g.fillStyle = closed ? P.ink : P.sel; g.font = '800 ' + Math.round(c * 0.42) + 'px Vazirmatn, system-ui, sans-serif'; g.fillText('ABC'.charAt(ch.charCodeAt(0) - 49), mx, my + c * 0.02);
+        void on1;
+      } else if (E.isGate(ch)) {
+        var gk = E.GINFO[ch];
+        g.fillStyle = P.k[gk.k]; rr(g, x + pad, y + pad, c - 2 * pad, c - 2 * pad, c * 0.16); g.fill();
+        g.strokeStyle = P.edge; g.lineWidth = 1.5; g.stroke();
+        g.fillStyle = P.ink; g.font = '800 ' + Math.round(c * ('O' === gk.k ? 0.3 : 0.36)) + 'px Vazirmatn, system-ui, sans-serif'; g.fillText(LABEL[gk.k], mx, my + c * 0.02);
+        // an arrow on the output edge, so the way round is never a guess
+        var ax = mx + DX[gk.f] * c * 0.34, ay = my + DY[gk.f] * c * 0.34, px = -DY[gk.f], py = DX[gk.f];
+        g.beginPath(); g.moveTo(ax + DX[gk.f] * c * 0.12, ay + DY[gk.f] * c * 0.12); g.lineTo(ax + px * c * 0.12, ay + py * c * 0.12); g.lineTo(ax - px * c * 0.12, ay - py * c * 0.12); g.closePath(); g.fill();
+        // and a dot on each input edge
+        var ins = 'N' === gk.k ? [(gk.f + 2) % 4] : [(gk.f + 3) % 4, (gk.f + 1) % 4];
+        ins.forEach(function (dd) { g.beginPath(); g.arc(mx + DX[dd] * c * 0.34, my + DY[dd] * c * 0.34, c * 0.06, 0, 6.2832); g.fill(); });
+      }
+    }
+    if (kbOn && cur >= 0) {
+      x = (cur % L.w) * c; y = Math.floor(cur / L.w) * c;
+      g.strokeStyle = P.sel; g.lineWidth = 2.5; g.setLineDash([4, 3]); rr(g, x + 3, y + 3, c - 6, c - 6, c * 0.2); g.stroke(); g.setLineDash([]);
+    }
+  }
+
+  function toolSvg(k) {
+    var col = 'w' === k ? '#E8A200' : 'e' === k ? '#7A8CA3' : PAL.light.k[k], s = '<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">';
+    if ('w' === k) s += '<path d="M3 20h8v-12h14" fill="none" stroke="' + col + '" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>';
+    else if ('e' === k) s += '<path d="M6 6l16 16M22 6L6 22" fill="none" stroke="' + col + '" stroke-width="4" stroke-linecap="round"/>';
+    else s += '<rect x="3" y="3" width="22" height="22" rx="6" fill="' + col + '"/><text x="14" y="15" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="' + ('O' === k ? 10 : 13) + '" fill="#fff">' + LABEL[k] + '</text><path d="M20 14l-3-3v6z" fill="#fff" transform="translate(2 0)"/>';
+    return s + '</svg>';
+  }
+  function buildTools() {
+    tools.textContent = '';
+    var list = Lv().tools.split('').concat(['e']);
+    list.forEach(function (k, idx) {
+      var b = el('button', { class: 'wu-tool', type: 'button', 'aria-pressed': k === tool ? 'true' : 'false', 'data-tool': k, 'aria-keyshortcuts': String(idx + 1) }, [el('span', { 'aria-hidden': 'true' }), el('span', { text: C.t(NAME[k]) })]);
+      b.firstChild.innerHTML = toolSvg(k);
+      b.addEventListener('click', function () { pick(k); });
+      tools.appendChild(b);
+    });
+  }
+  function pick(k) {
+    tool = k; C.feedback('tap');
+    Array.prototype.forEach.call(tools.children, function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-tool') === k ? 'true' : 'false'); });
+  }
+  function bulbSvg() { var s = el('span', { class: 'wu-bulb' }); s.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="#E8A200" stroke="#8A5A00" stroke-width="1.3"/></svg>'; return s; }
+  function buildTable() {
+    var L = Lv(), t = el('table', { class: 'wu-tab' }), hr = el('tr'), k;
+    for (k = 0; k < L.nIn; k++) hr.appendChild(el('th', { text: 'ABC'.charAt(k) }));
+    if (L.nIn) hr.appendChild(el('th', { class: 'wu-sep' }));
+    L.bulbs.forEach(function (b, n) { var th = el('th'); th.appendChild(bulbSvg()); if (L.bulbs.length > 1) th.appendChild(el('span', { text: C.num(n + 1) })); hr.appendChild(th); });
+    if (res) hr.appendChild(el('th', { class: 'wu-sep' })), hr.appendChild(el('th', { text: '✓' }));
+    t.appendChild(el('thead', {}, [hr]));
+    var tb = el('tbody');
+    for (var r = 0; r < L.rows; r++) {
+      (function (row) {
+        var tr = el('tr', { class: row === S.bits ? 'wu-on' : '' });
+        for (var q = 0; q < L.nIn; q++) tr.appendChild(el('td', { text: String((row >> q) & 1) }));
+        if (L.nIn) tr.appendChild(el('td', { class: 'wu-sep' }));
+        L.truth[row].split('').forEach(function (v) { tr.appendChild(el('td', { text: v })); });
+        if (res) {
+          tr.appendChild(el('td', { class: 'wu-sep' }));
+          tr.appendChild(el('td', { class: res[row].ok ? 'wu-ok' : 'wu-no', text: res[row].ok ? '✓' : '✗' }));
+        }
+        if (L.nIn) tr.addEventListener('click', function () { S.bits = row; C.feedback('tap'); render(); });
+        tb.appendChild(tr);
+      })(r);
+    }
+    t.appendChild(tb);
+    tabBox.textContent = ''; tabBox.appendChild(t);
+  }
+  function render() {
+    if (!S) return;
+    var L = Lv(), n = E.parts(S.g);
+    levelLine.textContent = C.t('wuLevel', { n: C.num(S.lv + 1) }) + ' / ' + C.num(N);
+    status.textContent = C.t('wuParts', { n: C.num(n), max: C.num(L.budget) }) + ' · ' + C.t('wuPar', { n: C.num(L.par) });
+    cv.setAttribute('aria-label', C.t('wuBoard') + ' · ' + C.t('wuParts', { n: C.num(n), max: C.num(L.budget) }));
+    restartBtn.disabled = ended || !S.stack.length;
+    testBtn.disabled = ended;
+    buildTable();
+    draw();
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  var down = null;
+  function cellAt(e) {
+    var r = cv.getBoundingClientRect(), L = Lv();
+    var x = Math.floor((e.clientX - r.left) / view.c), y = Math.floor((e.clientY - r.top) / view.c);
+    return x < 0 || y < 0 || x >= L.w || y >= L.h ? -1 : y * L.w + x;
+  }
+  cv.addEventListener('pointerdown', function (e) {
+    if (!view || !S || ended) return;
+    kbOn = false;
+    var t = cellAt(e);
+    try { cv.setPointerCapture(e.pointerId); } catch (er) { /* not every browser */ }
+    e.preventDefault();
+    if (t < 0) return;
+    cur = t;
+    if (sw(S.g.charAt(t))) { down = { id: e.pointerId, before: S.g, last: t, sw: t, lay: false }; return; }
+    down = { id: e.pointerId, before: S.g, last: t, sw: -1, lay: false };
+    var had = S.g;
+    if (apply(t)) { down.lay = tool === 'w' && S.g.charAt(t) === 'w'; draw(); }
+    void had;
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!down || down.id !== e.pointerId || !down.lay || !S || ended) return;
+    var t = cellAt(e);
+    if (t < 0 || t === down.last) return;
+    down.last = t;
+    var r = E.lay(Lv(), S.g, t);
+    if (r.g !== S.g) { S.g = r.g; draw(); }
+  });
+  function endTouch(e, ok) {
+    if (!down || down.id !== e.pointerId) return;
+    var d0 = down; down = null;
+    if (!S || ended) return;
+    if (ok && d0.sw >= 0 && cellAt(e) === d0.sw) { flip(d0.sw); return; }
+    commit(d0.before); draw();
+  }
+  cv.addEventListener('pointerup', function (e) { endTouch(e, true); });
+  cv.addEventListener('pointercancel', function (e) { endTouch(e, false); });
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || !S) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var L = Lv();
+    var d = { ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0] }[e.key];
+    if (d) {
+      e.preventDefault();
+      if (ended) return;
+      kbOn = true;
+      if (cur < 0) { cur = 0; draw(); return; }
+      var x = cur % L.w + d[0], y = Math.floor(cur / L.w) + d[1];
+      if (x >= 0 && y >= 0 && x < L.w && y < L.h) cur = y * L.w + x;
+      draw();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (ended) return;
+      kbOn = true;
+      if (cur < 0) cur = 0;
+      if (sw(S.g.charAt(cur))) flip(cur);
+      else { var before = S.g; if (apply(cur)) commit(before); }
+      draw();
+      return;
+    }
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault();
+      if (ended || cur < 0) return;
+      var was = tool; tool = 'e'; var b0 = S.g; if (apply(cur)) commit(b0); tool = was; draw();
+      return;
+    }
+    if (e.key >= '1' && e.key <= '9') {
+      var list = L.tools.split('').concat(['e']), k = list[e.key.charCodeAt(0) - 49];
+      if (k) { pick(k); e.preventDefault(); }
+      return;
+    }
+    if (C.keyIs(e, 't')) { runTest(); e.preventDefault(); return; }
+    if (C.keyIs(e, 'r')) { askRestart(); e.preventDefault(); }
+  });
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw); } catch (er) { /* old WebViews */ } }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); });
+  window.addEventListener('resize', draw);
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function showLevels() {
+    var grid = el('div', { class: 'wu-levels' }), m = null;
+    for (var i = 0; i < N; i++) {
+      (function (idx) {
+        var best = prog.stars[idx], sr = el('span', { class: 'wu-lv__stars' });
+        for (var s = 1; s <= 3 && best; s++) {
+          var ic = C.icon('star', 11);
+          if (s <= best) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+          sr.appendChild(ic);
+        }
+        var b = el('button', {
+          class: 'wu-lv' + (S && idx === S.lv ? ' wu-lv--on' : '') + (best ? ' wu-lv--done' : ''), type: 'button',
+          'aria-label': C.t('wuLevel', { n: C.num(idx + 1) })
+        }, [el('b', { text: C.num(idx + 1) }), sr]);
+        b.addEventListener('click', function () { if (m) m.close(); begin(idx); });
+        grid.appendChild(b);
+      })(i);
+    }
+    m = C.ui.modal({ title: C.t('wuLevels'), body: [grid], actions: [{ label: C.t('cancel') }] });
+  }
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('wuRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('wuKMove')), kb('Enter / Space', C.t('wuKPlace')), kb('1 – 5', C.t('wuKTool')), kb('T', C.t('wuTest')), kb('U / Ctrl+Z', C.t('undo')), kb('R', C.t('wuRestart'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // little pictures for the tutorial
+  var W = '#E8A200', D = '#7A8CA3';
+  function tutArt(kind) {
+    var s = '<svg viewBox="0 0 200 90" width="100%" aria-hidden="true">';
+    var tile = function (x, col, txt) { return '<rect x="' + x + '" y="25" width="40" height="40" rx="9" fill="' + col + '"/><text x="' + (x + 20) + '" y="46" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="22" fill="#fff">' + txt + '</text>'; };
+    var bulb = function (x, lit) { return '<circle cx="' + x + '" cy="45" r="15" fill="' + (lit ? W : '#C3CFDC') + '" stroke="' + (lit ? '#8A5A00' : D) + '" stroke-width="2.5"/>'; };
+    if (kind === 0) {
+      s += '<path d="M40 45H160" stroke="' + W + '" stroke-width="7" stroke-linecap="round"/>' + tile(14, PAL.light.bat, '<tspan fill="' + W + '">+</tspan>') + bulb(166, true);
+    } else if (kind === 1) {
+      s += '<path d="M34 45H62M96 45H150" stroke="' + D + '" stroke-width="7" stroke-linecap="round"/>' +
+        '<rect x="62" y="29" width="34" height="32" rx="8" fill="none" stroke="' + ACCENT + '" stroke-width="3.5"/><text x="79" y="46" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="19" fill="' + ACCENT + '">A</text>' +
+        '<rect x="10" y="29" width="26" height="32" rx="8" fill="' + PAL.light.bat + '"/>' + bulb(166, false);
+    } else {
+      s += '<path d="M10 28H44M10 62H44M86 45H150" stroke="' + W + '" stroke-width="7" stroke-linecap="round"/>' +
+        '<path d="M44 28H55M44 62H55" stroke="' + W + '" stroke-width="7" stroke-linecap="round"/>' +
+        '<rect x="50" y="20" width="40" height="50" rx="9" fill="' + PAL.light.k.A + '"/><text x="68" y="46" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="24" fill="#fff">&amp;</text><path d="M92 45l-7-7v14z" fill="#fff"/>' + bulb(166, true);
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('wuTutT0'), text: C.t('wuTut0'), art: tutArt(0) },
+    { title: C.t('wuTutT1'), text: C.t('wuTut1'), art: tutArt(1) },
+    { title: C.t('wuTutT2'), text: C.t('wuTut2'), art: tutArt(2) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after every change; a board that does not belong to its level is thrown away
+  ctx.autosave(function () {
+    if (!S || ended || !S.stack.length) return { inProgress: false };
+    return { lv: S.lv, g: S.g, stack: S.stack.slice(-400), bits: S.bits, elapsed: C.now() - startedAt };
+  });
+  var saved = ctx.loadSave();
+  if (saved && typeof saved.lv === 'number' && saved.lv >= 0 && saved.lv < N && saved.lv % 1 === 0 && E.validBoard(LV[saved.lv], saved.g)) {
+    var lv0 = LV[saved.lv];
+    S = {
+      lv: saved.lv, g: saved.g, bits: saved.bits >= 0 && saved.bits < lv0.rows && saved.bits % 1 === 0 ? saved.bits : 0,
+      stack: Array.isArray(saved.stack) ? saved.stack.filter(function (b) { return E.validBoard(lv0, b); }).slice(-400) : []
+    };
+    startedAt = C.now() - (saved.elapsed > 0 ? saved.elapsed : 0);
+    buildTools(); layout(); render();
+  } else {
+    var first = prog.stars.findIndex(function (s) { return s === 0; });
+    begin(first < 0 ? N - 1 : first);
+  }
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
