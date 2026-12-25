@@ -34,7 +34,10 @@ const SHELL = [
   './fonts/nunito-latin.woff2',
   './fonts/noto-devanagari.woff2',
   './fonts/nunito-cyrillic.woff2',
-  './fonts/noto-greek.woff2'
+  './fonts/noto-greek.woff2',
+  // Gem Flow left games.json for a mode of Gem Rows (#1916); its old address forwards there,
+  // and a home-screen shortcut to it must also open offline
+  './games/gemflow/index.html'
 ];
 
 async function buildList() {
