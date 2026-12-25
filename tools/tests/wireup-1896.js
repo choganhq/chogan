@@ -222,7 +222,7 @@ module.exports = function (T) {
     ok(1.05 / (lum(gm.color) + 0.05) >= 4.5 && html.indexOf("ACCENT = '" + gm.color.toUpperCase() + "'") > 0 || html.indexOf("ACCENT = '" + gm.color + "'") > 0, 'white text on the accent keeps 4.5:1 and the page uses the listed colour');
     const icon = fs.readFileSync(path.join(ROOT, 'www/games/wireup/icon.svg'), 'utf8');
     ok(icon.trim().indexOf('<rect width="96" height="96" rx="22"') > 0 && icon.indexOf('fill="' + gm.soft + '"') > 0, 'the icon uses the soft tint of games.json');
-    ok(gm.added === gm.updated && /^2026-\d\d-\d\d$/.test(gm.added), 'a new game has its added and updated day the same');
+    ok(gm.updated >= gm.added && /^2026-\d\d-\d\d$/.test(gm.added) && /^2026-\d\d-\d\d$/.test(gm.updated), 'it has a valid added day and an updated day that is not before it (#1920 moved updated)');
     ok(!/localStorage|history\.(push|replace)State|fetch\(|XMLHttpRequest|setInterval|Date\.now|performance\.now/.test(html), 'no direct storage, history, network, interval or clock');
     ok(/ctx\.tutorialIfNew/.test(html) && /ctx\.autosave/.test(html) && /ctx\.loadSave/.test(html), 'a tutorial, autosave and load');
     ok(!/color-mix|:has\(|@layer/.test(html), 'no CSS the oldest supported WebView cannot read');
