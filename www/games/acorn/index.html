@@ -1,0 +1,1233 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/acorn/">
+<meta name="theme-color" content="#FBF6EF">
+<title>بلوط‌پرانی — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* the dark accent is close to the dark page colour, so in dark mode the swing button is light on dark instead */
+  :root { --ac-go: #002804; --ac-go-ink: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --ac-go: #E8C877; --ac-go-ink: #221800; }
+  }
+  :root[data-theme="dark"] { --ac-go: #E8C877; --ac-go-ink: #221800; }
+  .ac-wrap > .ch-fit { --fit-ar: calc(480 / 300); }
+  .ch-fit > .ac-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  .ac-canvas { display: block; touch-action: none; border-radius: var(--r-lg); box-shadow: var(--sh-2); direction: ltr; cursor: pointer; user-select: none; -webkit-user-select: none; }
+  .ac-hud { display: flex; justify-content: center; align-items: stretch; gap: var(--s-2); width: 100%; max-width: 440px; }
+  .ac-pill { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 8px; border-radius: var(--r-md); background: var(--c-surface-2); min-width: 0; min-height: 44px; border: 0; color: var(--c-text); font: inherit; }
+  .ac-pill__label { font-size: var(--fs-xs); color: var(--c-text-dim); white-space: nowrap; }
+  .ac-pill__value { font-size: var(--fs-md); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.4; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+  button.ac-pill { cursor: pointer; }
+  .ac-status { min-height: 3.2em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); max-width: 440px; }
+  .ac-go { background: var(--ac-go); color: var(--ac-go-ink); width: 100%; max-width: 440px; min-height: 64px; font-size: var(--fs-lg); touch-action: none; user-select: none; -webkit-user-select: none; }
+  .ac-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
+  .ac-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
+    border: 2px solid transparent; border-radius: var(--r-md); background: var(--c-surface-2); color: var(--c-text); cursor: pointer; font: inherit;
+    touch-action: manipulation; }
+  .ac-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .ac-lv--on { border-color: var(--game); }
+  .ac-lv--done { background: var(--game-soft); }
+  .ac-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function AcornEngineFactory() {
+  'use strict';
+
+  // Distances are metres, time is fixed steps of 1/120 s and nothing is random, so one tap on one step always
+  // flies the same way whatever the frame rate. An acorn is tossed up beside the batter; tapping while it falls
+  // through the hitting zone swings the bat. The height at contact is the whole aim: high in the zone lofts the
+  // acorn, low drives it flat, and a little above the middle (the sweet spot) hits hardest.
+  var DT = 1 / 120, LEVELS = 12, TRIES = 3;
+  var GRAV = 9.8, VMAX = 33, R = 0.35;
+  var TOSS_Y = 1.2, APEX = 4.2, ZONE_LO = 0.5, ZONE_HI = 2.9, SWEET = 0.55;
+  var ANG_LO = 14, ANG_SPAN = 54, POW_LOSS = 0.3;
+  var BOUNCE = 0.42, BOUNCE_KEEP = 0.74, ROLL_MIN = 2.2, FRICTION = 7, MAX_X = 600, MAX_TICKS = 40 * 120;
+  // What grows on the meadow. Helpful: a mushroom throws the acorn up again, a dandelion (its head stands h metres
+  // up) puffs it onward. Harmful: a leaf pile takes most of the speed, mud stops it where it lands.
+  var W = { mushroom: 4, mud: 5, leaves: 5 }, PUFF_R = 2.4;
+
+  function isInt(x, a, b) { return typeof x === 'number' && Math.floor(x) === x && x >= a && x <= b; }
+
+  // ---------------------------------------------------------------- the courses
+  // items: [kind, x, height of a dandelion head]; toss: gravity of the toss (more is a quicker ball)
+  var TABLE = [
+    { target: 100, toss: 5.5, items: [] },
+    { target: 120, toss: 5.5, items: [['mushroom', 25]] },
+    { target: 140, toss: 6, items: [['mushroom', 39], ['leaves', 103], ['mushroom', 149]] },
+    { target: 150, toss: 6, items: [['mushroom', 36], ['dandelion', 89, 11], ['leaves', 141]] },
+    { target: 165, toss: 6.5, items: [['mushroom', 43], ['dandelion', 103, 8], ['mud', 136]] },
+    { target: 175, toss: 6.5, items: [['leaves', 39], ['dandelion', 101, 11], ['mud', 127], ['mushroom', 152]] },
+    { target: 185, toss: 7, items: [['leaves', 42], ['leaves', 65], ['mud', 105], ['mushroom', 120], ['mushroom', 161]] },
+    { target: 195, toss: 7, items: [['mud', 34], ['mud', 49], ['leaves', 66], ['mushroom', 111], ['dandelion', 158, 10], ['dandelion', 181, 8]] },
+    { target: 205, toss: 7.5, items: [['leaves', 42], ['mushroom', 61], ['mushroom', 111], ['mud', 152], ['leaves', 190], ['dandelion', 216, 11]] },
+    { target: 215, toss: 8, items: [['mud', 33], ['mushroom', 73], ['mushroom', 111], ['dandelion', 157, 11], ['leaves', 201], ['mud', 245], ['dandelion', 281, 7]] },
+    { target: 230, toss: 8.5, items: [['mushroom', 30], ['leaves', 61], ['mud', 88], ['mushroom', 113], ['mushroom', 144], ['mud', 159], ['dandelion', 176, 14]] },
+    { target: 250, toss: 9, items: [['mushroom', 29], ['mud', 57], ['mud', 78], ['mushroom', 111], ['mushroom', 126], ['dandelion', 154, 11], ['leaves', 195], ['dandelion', 219, 8]] }
+  ];
+  function item(t) { return { k: t[0], x: t[1], h: t[0] === 'dandelion' ? t[2] : 0 }; }
+  var CACHE = {};
+  function level(n) {
+    if (CACHE[n]) return CACHE[n];
+    var t = TABLE[n - 1];
+    CACHE[n] = { n: n, target: t.target, tries: TRIES, toss: t.toss, items: t.items.map(item) };
+    return CACHE[n];
+  }
+  // The daily meadow is the same for everyone on a date: the caller passes the seeded random function.
+  function dailyCourse(rnd) {
+    var kinds = ['mushroom', 'dandelion', 'leaves', 'mushroom', 'mud', 'dandelion'], items = [], x = 26 + rnd() * 14;
+    while (x < 320 && items.length < 14) {
+      var k = kinds[Math.floor(rnd() * kinds.length)];
+      items.push(item([k, Math.round(x), 4 + Math.round(rnd() * 10)]));
+      x += 14 + rnd() * 20;
+    }
+    return { n: 0, target: 0, tries: TRIES, toss: 7, items: items };
+  }
+
+  // ---------------------------------------------------------------- the toss
+  function tossSpeed(g) { return Math.sqrt(2 * g * (APEX - TOSS_Y)); }
+  function apexTick(g) { return Math.ceil(tossSpeed(g) / g / DT); }
+  function tossY(g, tick) { var t = tick * DT; return TOSS_Y + tossSpeed(g) * t - g * t * t / 2; }
+  function inZone(y) { return y >= ZONE_LO && y <= ZONE_HI; }
+  // contact height to launch: angle in degrees and speed in m/s
+  function contact(y) {
+    var k = Math.max(0, Math.min(1, (y - ZONE_LO) / (ZONE_HI - ZONE_LO)));
+    var d = (k - SWEET) / SWEET;
+    return { k: k, angle: ANG_LO + ANG_SPAN * k, speed: VMAX * (1 - POW_LOSS * d * d) };
+  }
+
+  // ---------------------------------------------------------------- one run of TRIES swings
+  // phase 0: waiting for the toss, 1: acorn tossed, 2: in flight, 3: swung and missed, falling
+  function newRun(course) {
+    return { v: 1, level: course.n, phase: 0, used: 0, best: 0, last: 0, t: 0, x: 0, y: TOSS_Y, vx: 0, vy: 0,
+      k: 0, hit: [], rolling: false, won: false, over: false };
+  }
+  function clone(S) { var o = {}; for (var k in S) o[k] = S[k]; o.hit = S.hit.slice(); return o; }
+  function rest(S) { S.phase = 0; S.t = 0; S.x = 0; S.y = TOSS_Y; S.vx = 0; S.vy = 0; S.hit = []; S.rolling = false; }
+
+  function endSwing(S, course, dist, ev) {
+    S.used++; S.last = dist; if (dist > S.best) S.best = dist;
+    ev.push({ e: 'end', dist: dist });
+    if (course.target && dist >= course.target) { S.won = true; S.over = true; ev.push({ e: 'win' }); }
+    else if (S.used >= course.tries) { S.over = true; ev.push({ e: 'done' }); }
+    rest(S);
+  }
+
+  function ground(S, course, ev) {
+    var items = course.items;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (it.k === 'dandelion' || S.hit.indexOf(i) >= 0 || Math.abs(S.x - it.x) > W[it.k] / 2) continue;
+      S.hit.push(i);
+      ev.push({ e: it.k, i: i });
+      if (it.k === 'mushroom') { S.vy = Math.max(Math.abs(S.vy) * 0.9, 13); S.vx = S.vx * 1.1 + 4; S.rolling = false; return 'up'; }
+      if (it.k === 'leaves') { S.vx *= 0.45; S.vy *= 0.4; }
+      if (it.k === 'mud') { S.vx = 0; S.vy = 0; return 'stop'; }
+    }
+    return '';
+  }
+  function fly(S, course, ev) {
+    S.t++;
+    if (!S.rolling) S.vy -= GRAV * DT;
+    S.x += S.vx * DT; S.y += S.vy * DT;
+    for (var i = 0; i < course.items.length; i++) {
+      var it = course.items[i];
+      if (it.k !== 'dandelion' || S.hit.indexOf(i) >= 0) continue;
+      var dx = S.x - it.x, dy = S.y - it.h;
+      if (dx * dx + dy * dy > PUFF_R * PUFF_R) continue;
+      S.hit.push(i); S.vx += 7; S.vy = Math.max(S.vy, 0) + 6; S.rolling = false; ev.push({ e: 'dandelion', i: i });
+    }
+    var stop = false;
+    if (S.y <= R) {
+      S.y = R;
+      var g = ground(S, course, ev);
+      if (g === 'stop') stop = true;
+      else if (g !== 'up' && !S.rolling) {
+        var up = -S.vy * BOUNCE;
+        S.vx *= BOUNCE_KEEP;
+        if (up < ROLL_MIN) { S.rolling = true; S.vy = 0; } else { S.vy = up; ev.push({ e: 'bounce' }); }
+      }
+      if (S.rolling) { S.vx = Math.max(0, S.vx - FRICTION * DT); if (S.vx < 0.4) stop = true; }
+    }
+    if (stop || S.x >= MAX_X || S.t >= MAX_TICKS) endSwing(S, course, Math.floor(Math.min(S.x, MAX_X)), ev);
+  }
+
+  // One step. tap=true is a tap at the moment shown (time does not advance on that call).
+  function step(S, course, tap) {
+    var ev = [];
+    if (S.over) return ev;
+    if (S.phase === 0) {
+      if (tap) { S.phase = 1; S.t = 0; ev.push({ e: 'toss' }); }
+      return ev;
+    }
+    if (S.phase === 1) {
+      if (tap) {
+        // a tap while it still rises is the second half of a double tap, not a swing
+        if (S.t < apexTick(course.toss)) return ev;
+        if (inZone(S.y)) {
+          var c = contact(S.y), a = c.angle * Math.PI / 180;
+          S.k = c.k; S.phase = 2; S.t = 0; S.vx = c.speed * Math.cos(a); S.vy = c.speed * Math.sin(a);
+          ev.push({ e: 'hit', k: c.k, angle: c.angle });
+        } else { S.phase = 3; ev.push({ e: 'miss', early: S.y > ZONE_HI }); }
+        return ev;
+      }
+      S.t++; S.y = tossY(course.toss, S.t);
+      // let it drop and nothing is spent
+      if (S.y <= R) { rest(S); ev.push({ e: 'dropped' }); }
+      return ev;
+    }
+    if (S.phase === 3) {
+      S.t++; S.y = tossY(course.toss, S.t);
+      if (S.y <= R) endSwing(S, course, 0, ev);
+      return ev;
+    }
+    fly(S, course, ev);
+    return ev;
+  }
+  // The whole swing made by tapping when the toss is `tick` steps old: used by the tests and their bot
+  function swingAt(course, tick) {
+    var S = newRun(course), events = [];
+    step(S, course, true);
+    while (S.phase === 1 && S.t < tick) step(S, course, false);
+    if (S.phase !== 1) return { dist: 0, events: events, hit: false };
+    events = step(S, course, true);
+    if (S.phase !== 2) return { dist: 0, events: events, hit: false };
+    var g = 0;
+    while (S.phase === 2 && g++ <= MAX_TICKS) events = events.concat(step(S, course, false));
+    return { dist: S.last, events: events, hit: true };
+  }
+
+  // ---------------------------------------------------------------- results and saving
+  // 3 stars for reaching the flag with the first swing, 2 with the second, 1 with the last
+  function stars(S) { return S.won ? Math.max(1, TRIES + 1 - S.used) : 0; }
+  function snapshot(S) { return clone(S); }
+  // A save comes from storage, so nothing in it is trusted. Only the moment between two swings can be saved.
+  function restore(o) {
+    if (!o || typeof o !== 'object' || o.v !== 1 || !isInt(o.level, 0, LEVELS)) return null;
+    if (!isInt(o.used, 0, TRIES - 1) || !isInt(o.best, 0, MAX_X) || !isInt(o.last, 0, MAX_X) || o.last > o.best) return null;
+    if (o.phase !== 0 || o.won !== false || o.over !== false) return null;
+    var S = newRun({ n: o.level });
+    S.used = o.used; S.best = o.best; S.last = o.last;
+    return S;
+  }
+  // Levels open in order; `done` is how many are cleared, so the next one is done + 1.
+  function cleanProgress(p) { return { done: p && typeof p === 'object' && isInt(p.done, 0, LEVELS) ? p.done : 0 }; }
+  function openLevels(p) { var out = [], n = Math.min(LEVELS, cleanProgress(p).done + 1); for (var i = 1; i <= n; i++) out.push(i); return out; }
+  function recordWin(p, n) { var q = cleanProgress(p); if (n > q.done) q.done = n; return q; }
+
+  return { DT: DT, LEVELS: LEVELS, TRIES: TRIES, R: R, VMAX: VMAX, ZONE_LO: ZONE_LO, ZONE_HI: ZONE_HI, SWEET: SWEET, TOSS_Y: TOSS_Y, APEX: APEX,
+    WIDTH: W, PUFF_R: PUFF_R, MAX_X: MAX_X, level: level, dailyCourse: dailyCourse, newRun: newRun, step: step, clone: clone, swingAt: swingAt,
+    tossY: tossY, apexTick: apexTick, inZone: inZone, contact: contact, stars: stars, snapshot: snapshot, restore: restore,
+    cleanProgress: cleanProgress, openLevels: openLevels, recordWin: recordWin };
+}
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = AcornEngineFactory();
+
+  C.boot({});
+
+  var ACCENT = '#002804';
+  var ctx = C.game({
+    id: 'acorn',
+    name: { fa: 'بلوط‌پرانی', en: 'Acorn Swat', zh: '击飞橡果', de: 'Eichelschlag', es: 'Bateo de bellota', pl: 'Odbij żołądź', fr: 'Frappe-gland', ar: 'ضربة البلوط', hi: 'बलूत की मार', ru: 'Бей жёлудь', pt: 'Rebate a bolota', it: 'Batti la ghianda', el: 'Χτύπα το βελανίδι', ca: 'Cop de gla' },
+    accent: ACCENT,
+    mood: 'dots',
+    strings: {
+      fa: {
+        acField: 'چمنزار: ضربه بزن تا بلوط به هوا برود و دوباره بزن تا با چوب پرتابش کنی',
+        acLevelN: 'مرحله‌ی {n}',
+        acLevel: 'مرحله',
+        acDaily: 'امروز',
+        acTarget: 'هدف',
+        acBest: 'بهترین',
+        acTries: 'ضربه‌ها',
+        acMeters: '{n} متر',
+        acToss: 'پرتاب بلوط',
+        acSwing: 'بزن!',
+        acReady: 'لمس کن تا بلوط به هوا برود.',
+        acWait: 'وقتی بلوط پایین آمد و در کادر بود، بزن.',
+        acEarly: 'زود زدی.',
+        acLate: 'دیر زدی.',
+        acDropped: 'افتاد؛ ضربه‌ای کم نشد.',
+        acSweet: 'ضربه‌ی تمیز!',
+        acHigh: 'ضربه‌ی بلند.',
+        acLow: 'ضربه‌ی کم‌ارتفاع.',
+        acChoose: 'انتخاب مرحله',
+        acWon: 'رسیدی به پرچم!',
+        acAllDone: 'همه‌ی مرحله‌ها تمام شد!',
+        acLost: 'به پرچم نرسید',
+        acDailyDone: 'چالش امروز تمام شد',
+        acNext: 'مرحله‌ی بعد',
+        acRetry: 'دوباره',
+        acT1T: 'دو لمس، یک ضربه',
+        acT1: 'لمس اول بلوط را به هوا می‌اندازد. وقتی در حال پایین آمدن به کادر رسید، دوباره لمس کن تا سنجاب ضربه بزند. اگر دست نزنی و بیفتد، ضربه‌ای کم نمی‌شود.',
+        acT2T: 'زمان ضربه، زاویه است',
+        acT2: 'اگر بالای کادر بزنی بلوط بلند می‌رود، اگر پایین بزنی صاف و تخت. خط وسط کادر پرقدرت‌ترین ضربه است.',
+        acT3T: 'به پرچم برس',
+        acT3: 'سه ضربه داری. قارچ دوباره بلوط را می‌پراند و قاصدک جلو می‌برد؛ کپه‌ی برگ سرعتش را می‌گیرد و گِل همان‌جا نگهش می‌دارد. نقشه‌ی بالای تصویر همه‌شان را نشان می‌دهد.',
+        acKSwing: 'پرتاب و ضربه'
+      },
+      en: {
+        acField: 'A meadow: tap to toss the acorn, tap again to swing the bat',
+        acLevelN: 'Level {n}',
+        acLevel: 'Level',
+        acDaily: 'Today',
+        acTarget: 'Target',
+        acBest: 'Best',
+        acTries: 'Swings',
+        acMeters: '{n} m',
+        acToss: 'Toss',
+        acSwing: 'Swing!',
+        acReady: 'Tap to toss the acorn.',
+        acWait: 'Tap when the falling acorn is inside the frame.',
+        acEarly: 'Too early.',
+        acLate: 'Too late.',
+        acDropped: 'It dropped. No swing lost.',
+        acSweet: 'Sweet hit!',
+        acHigh: 'High fly.',
+        acLow: 'Low drive.',
+        acChoose: 'Choose a level',
+        acWon: 'You reached the flag!',
+        acAllDone: 'Every level cleared!',
+        acLost: 'Short of the flag',
+        acDailyDone: 'Today’s meadow done',
+        acNext: 'Next level',
+        acRetry: 'Try again',
+        acT1T: 'Two taps, one hit',
+        acT1: 'The first tap tosses the acorn. As it falls through the frame, tap again and the squirrel swings. If you let it drop, no swing is lost.',
+        acT2T: 'Timing sets the angle',
+        acT2: 'Hit near the top of the frame for a high lob, near the bottom for a flat drive. The line inside the frame is the hardest hit.',
+        acT3T: 'Reach the flag',
+        acT3: 'You have three swings. Mushrooms bounce the acorn up and dandelions puff it on; leaf piles slow it and mud stops it dead. The strip at the top shows them all.',
+        acKSwing: 'Toss and swing'
+      },
+      zh: {
+        acField: '草地：点一下抛起橡果，再点一下挥棒',
+        acLevelN: '第 {n} 关',
+        acLevel: '关卡',
+        acDaily: '今日',
+        acTarget: '目标',
+        acBest: '最远',
+        acTries: '挥棒',
+        acMeters: '{n} 米',
+        acToss: '抛起',
+        acSwing: '挥棒！',
+        acReady: '点一下抛起橡果。',
+        acWait: '橡果下落进入方框时点击。',
+        acEarly: '太早了。',
+        acLate: '太晚了。',
+        acDropped: '掉下去了，不扣挥棒次数。',
+        acSweet: '漂亮的一击！',
+        acHigh: '高飞球。',
+        acLow: '低平球。',
+        acChoose: '选择关卡',
+        acWon: '到达旗子了！',
+        acAllDone: '全部关卡通关！',
+        acLost: '没到旗子',
+        acDailyDone: '今日草地完成',
+        acNext: '下一关',
+        acRetry: '再试一次',
+        acT1T: '两次点击，一次击球',
+        acT1: '第一次点击抛起橡果。它下落经过方框时再点一下，松鼠就挥棒。任它落地不扣次数。',
+        acT2T: '时机决定角度',
+        acT2: '在方框上部击球飞得高，下部击球飞得平。框内的那条线是最有力的位置。',
+        acT3T: '到达旗子',
+        acT3: '你有三次挥棒机会。蘑菇把橡果弹起，蒲公英把它吹向前；落叶堆让它减速，泥坑让它停下。顶部的长条标出了它们。',
+        acKSwing: '抛起与挥棒'
+      },
+      de: {
+        acField: 'Eine Wiese: tippe, um die Eichel hochzuwerfen, und tippe erneut zum Schlagen',
+        acLevelN: 'Level {n}',
+        acLevel: 'Level',
+        acDaily: 'Heute',
+        acTarget: 'Ziel',
+        acBest: 'Weiteste',
+        acTries: 'Schläge',
+        acMeters: '{n} m',
+        acToss: 'Hochwerfen',
+        acSwing: 'Schlag!',
+        acReady: 'Tippe, um die Eichel hochzuwerfen.',
+        acWait: 'Tippe, wenn die fallende Eichel im Rahmen ist.',
+        acEarly: 'Zu früh.',
+        acLate: 'Zu spät.',
+        acDropped: 'Heruntergefallen. Kein Schlag verloren.',
+        acSweet: 'Volltreffer!',
+        acHigh: 'Hoher Flug.',
+        acLow: 'Flacher Schlag.',
+        acChoose: 'Level wählen',
+        acWon: 'Fahne erreicht!',
+        acAllDone: 'Alle Level geschafft!',
+        acLost: 'Fahne verfehlt',
+        acDailyDone: 'Heutige Wiese gespielt',
+        acNext: 'Nächstes Level',
+        acRetry: 'Nochmal',
+        acT1T: 'Zweimal tippen, ein Schlag',
+        acT1: 'Der erste Tipp wirft die Eichel hoch. Fällt sie durch den Rahmen, tippe erneut und das Eichhörnchen schlägt. Lässt du sie fallen, kostet das keinen Schlag.',
+        acT2T: 'Der Zeitpunkt bestimmt den Winkel',
+        acT2: 'Oben im Rahmen getroffen fliegt sie hoch, unten flach. Die Linie im Rahmen ist der härteste Schlag.',
+        acT3T: 'Erreiche die Fahne',
+        acT3: 'Du hast drei Schläge. Pilze schleudern die Eichel hoch, Pusteblumen treiben sie weiter; Laubhaufen bremsen, Schlamm stoppt sie. Der Streifen oben zeigt alles.',
+        acKSwing: 'Werfen und schlagen'
+      },
+      es: {
+        acField: 'Un prado: toca para lanzar la bellota y vuelve a tocar para batear',
+        acLevelN: 'Nivel {n}',
+        acLevel: 'Nivel',
+        acDaily: 'Hoy',
+        acTarget: 'Meta',
+        acBest: 'Mejor',
+        acTries: 'Golpes',
+        acMeters: '{n} m',
+        acToss: 'Lanzar',
+        acSwing: '¡Batea!',
+        acReady: 'Toca para lanzar la bellota.',
+        acWait: 'Toca cuando la bellota que cae esté en el marco.',
+        acEarly: 'Demasiado pronto.',
+        acLate: 'Demasiado tarde.',
+        acDropped: 'Se ha caído. No pierdes golpe.',
+        acSweet: '¡Golpe perfecto!',
+        acHigh: 'Vuelo alto.',
+        acLow: 'Tiro raso.',
+        acChoose: 'Elegir nivel',
+        acWon: '¡Llegaste a la bandera!',
+        acAllDone: '¡Todos los niveles superados!',
+        acLost: 'No llegó a la bandera',
+        acDailyDone: 'Prado de hoy terminado',
+        acNext: 'Siguiente nivel',
+        acRetry: 'Otra vez',
+        acT1T: 'Dos toques, un golpe',
+        acT1: 'El primer toque lanza la bellota. Cuando caiga por el marco, toca otra vez y la ardilla batea. Si la dejas caer, no pierdes golpe.',
+        acT2T: 'El momento fija el ángulo',
+        acT2: 'Golpea arriba del marco para elevarla y abajo para que salga rasa. La línea del marco es el golpe más fuerte.',
+        acT3T: 'Llega a la bandera',
+        acT3: 'Tienes tres golpes. Las setas la rebotan y los dientes de león la impulsan; las hojas la frenan y el barro la detiene. La franja de arriba lo muestra todo.',
+        acKSwing: 'Lanzar y batear'
+      },
+      pl: {
+        acField: 'Łąka: dotknij, aby podrzucić żołądź, i dotknij ponownie, by uderzyć kijem',
+        acLevelN: 'Poziom {n}',
+        acLevel: 'Poziom',
+        acDaily: 'Dziś',
+        acTarget: 'Cel',
+        acBest: 'Najlepszy',
+        acTries: 'Uderzenia',
+        acMeters: '{n} m',
+        acToss: 'Podrzuć',
+        acSwing: 'Uderz!',
+        acReady: 'Dotknij, aby podrzucić żołądź.',
+        acWait: 'Dotknij, gdy spadający żołądź jest w ramce.',
+        acEarly: 'Za wcześnie.',
+        acLate: 'Za późno.',
+        acDropped: 'Spadł. Nie tracisz uderzenia.',
+        acSweet: 'Czyste trafienie!',
+        acHigh: 'Wysoki lot.',
+        acLow: 'Niski lot.',
+        acChoose: 'Wybierz poziom',
+        acWon: 'Dotarło do flagi!',
+        acAllDone: 'Wszystkie poziomy ukończone!',
+        acLost: 'Nie dotarło do flagi',
+        acDailyDone: 'Dzisiejsza łąka skończona',
+        acNext: 'Następny poziom',
+        acRetry: 'Jeszcze raz',
+        acT1T: 'Dwa dotknięcia, jedno uderzenie',
+        acT1: 'Pierwsze dotknięcie podrzuca żołądź. Gdy spada przez ramkę, dotknij ponownie, a wiewiórka uderzy. Jeśli pozwolisz mu spaść, nie tracisz uderzenia.',
+        acT2T: 'Chwila uderzenia to kąt',
+        acT2: 'Uderz u góry ramki, by poleciał wysoko, u dołu — płasko. Linia w ramce to najmocniejsze uderzenie.',
+        acT3T: 'Dotrzyj do flagi',
+        acT3: 'Masz trzy uderzenia. Grzyby wybijają żołądź w górę, dmuchawce niosą go dalej; sterty liści go hamują, a błoto zatrzymuje. Pasek u góry pokazuje wszystko.',
+        acKSwing: 'Podrzut i uderzenie'
+      },
+      fr: {
+        acField: 'Une prairie : touche pour lancer le gland, touche encore pour frapper',
+        acLevelN: 'Niveau {n}',
+        acLevel: 'Niveau',
+        acDaily: 'Du jour',
+        acTarget: 'Objectif',
+        acBest: 'Record',
+        acTries: 'Coups',
+        acMeters: '{n} m',
+        acToss: 'Lancer',
+        acSwing: 'Frappe !',
+        acReady: 'Touche pour lancer le gland.',
+        acWait: 'Touche quand le gland qui tombe est dans le cadre.',
+        acEarly: 'Trop tôt.',
+        acLate: 'Trop tard.',
+        acDropped: 'Il est tombé. Aucun coup perdu.',
+        acSweet: 'Frappe parfaite !',
+        acHigh: 'Vol haut.',
+        acLow: 'Tir tendu.',
+        acChoose: 'Choisir un niveau',
+        acWon: 'Drapeau atteint !',
+        acAllDone: 'Tous les niveaux sont réussis !',
+        acLost: 'Drapeau manqué',
+        acDailyDone: 'Prairie du jour terminée',
+        acNext: 'Niveau suivant',
+        acRetry: 'Réessayer',
+        acT1T: 'Deux touches, une frappe',
+        acT1: 'La première touche lance le gland. Quand il retombe dans le cadre, touche encore et l’écureuil frappe. Si tu le laisses tomber, aucun coup n’est perdu.',
+        acT2T: 'Le moment fixe l’angle',
+        acT2: 'Frappe en haut du cadre pour une cloche, en bas pour un tir tendu. La ligne du cadre donne la frappe la plus forte.',
+        acT3T: 'Atteins le drapeau',
+        acT3: 'Tu as trois coups. Les champignons font rebondir le gland, les pissenlits le poussent ; les tas de feuilles le freinent et la boue l’arrête. La bande du haut les montre tous.',
+        acKSwing: 'Lancer et frapper'
+      },
+      ar: {
+        acField: 'مرج: المس لرمي ثمرة البلوط للأعلى، والمس ثانية لضربها بالمضرب',
+        acLevelN: 'المستوى {n}',
+        acLevel: 'المستوى',
+        acDaily: 'اليوم',
+        acTarget: 'الهدف',
+        acBest: 'الأفضل',
+        acTries: 'الضربات',
+        acMeters: '{n} م',
+        acToss: 'ارمِ',
+        acSwing: 'اضرب!',
+        acReady: 'المس لرمي ثمرة البلوط.',
+        acWait: 'المس حين تكون البلوطة الساقطة داخل الإطار.',
+        acEarly: 'مبكر جدًا.',
+        acLate: 'متأخر جدًا.',
+        acDropped: 'سقطت. لم تخسر ضربة.',
+        acSweet: 'ضربة مثالية!',
+        acHigh: 'ضربة عالية.',
+        acLow: 'ضربة منخفضة.',
+        acChoose: 'اختر المستوى',
+        acWon: 'وصلت إلى العلم!',
+        acAllDone: 'أنهيت جميع المستويات!',
+        acLost: 'لم تبلغ العلم',
+        acDailyDone: 'انتهى مرج اليوم',
+        acNext: 'المستوى التالي',
+        acRetry: 'حاول ثانية',
+        acT1T: 'لمستان وضربة واحدة',
+        acT1: 'اللمسة الأولى ترمي البلوطة. حين تسقط داخل الإطار المس ثانية فيضرب السنجاب. إن تركتها تسقط فلا تخسر ضربة.',
+        acT2T: 'التوقيت يحدد الزاوية',
+        acT2: 'اضرب قرب أعلى الإطار لتطير عاليًا، وقرب أسفله لتنطلق منبسطة. الخط داخل الإطار هو أقوى ضربة.',
+        acT3T: 'ابلغ العلم',
+        acT3: 'لديك ثلاث ضربات. الفطر يقذف البلوطة للأعلى والهندباء تدفعها للأمام؛ أكوام الورق تبطئها والطين يوقفها. الشريط العلوي يعرضها كلها.',
+        acKSwing: 'الرمي والضرب'
+      },
+      hi: {
+        acField: 'घास का मैदान: बलूत उछालने के लिए छुएँ, फिर बल्ला घुमाने के लिए दोबारा छुएँ',
+        acLevelN: 'स्तर {n}',
+        acLevel: 'स्तर',
+        acDaily: 'आज',
+        acTarget: 'लक्ष्य',
+        acBest: 'सबसे दूर',
+        acTries: 'वार',
+        acMeters: '{n} मी',
+        acToss: 'उछालें',
+        acSwing: 'मारो!',
+        acReady: 'बलूत उछालने के लिए छुएँ।',
+        acWait: 'जब गिरता बलूत चौखट के भीतर हो तब छुएँ।',
+        acEarly: 'बहुत जल्दी।',
+        acLate: 'बहुत देर से।',
+        acDropped: 'गिर गया। कोई वार नहीं गया।',
+        acSweet: 'ज़ोरदार वार!',
+        acHigh: 'ऊँची उड़ान।',
+        acLow: 'नीची मार।',
+        acChoose: 'स्तर चुनें',
+        acWon: 'झंडे तक पहुँचे!',
+        acAllDone: 'सभी स्तर पूरे!',
+        acLost: 'झंडे से पहले रुका',
+        acDailyDone: 'आज का मैदान पूरा',
+        acNext: 'अगला स्तर',
+        acRetry: 'फिर कोशिश करें',
+        acT1T: 'दो टैप, एक वार',
+        acT1: 'पहला टैप बलूत उछालता है। जब वह चौखट से होकर गिरे, दोबारा छुएँ और गिलहरी बल्ला घुमाएगी। गिरने दें तो कोई वार नहीं जाता।',
+        acT2T: 'समय ही कोण तय करता है',
+        acT2: 'चौखट के ऊपर मारें तो ऊँची जाए, नीचे मारें तो सपाट। चौखट की रेखा सबसे ज़ोरदार वार है।',
+        acT3T: 'झंडे तक पहुँचें',
+        acT3: 'आपके पास तीन वार हैं। कुकुरमुत्ते बलूत को उछालते और सिंहपर्णी आगे धकेलती है; पत्तों का ढेर धीमा करता है और कीचड़ रोक देता है। ऊपर की पट्टी सब दिखाती है।',
+        acKSwing: 'उछालें और मारें'
+      },
+      ru: {
+        acField: 'Луг: коснись, чтобы подбросить жёлудь, и коснись ещё раз, чтобы ударить битой',
+        acLevelN: 'Уровень {n}',
+        acLevel: 'Уровень',
+        acDaily: 'Сегодня',
+        acTarget: 'Цель',
+        acBest: 'Лучший',
+        acTries: 'Удары',
+        acMeters: '{n} м',
+        acToss: 'Подбросить',
+        acSwing: 'Бей!',
+        acReady: 'Коснись, чтобы подбросить жёлудь.',
+        acWait: 'Коснись, когда падающий жёлудь в рамке.',
+        acEarly: 'Слишком рано.',
+        acLate: 'Слишком поздно.',
+        acDropped: 'Упал. Удар не потрачен.',
+        acSweet: 'Отличный удар!',
+        acHigh: 'Высокий полёт.',
+        acLow: 'Низкий удар.',
+        acChoose: 'Выбор уровня',
+        acWon: 'Флажок достигнут!',
+        acAllDone: 'Все уровни пройдены!',
+        acLost: 'До флажка не долетел',
+        acDailyDone: 'Луг дня пройден',
+        acNext: 'Следующий уровень',
+        acRetry: 'Ещё раз',
+        acT1T: 'Два касания, один удар',
+        acT1: 'Первое касание подбрасывает жёлудь. Когда он падает сквозь рамку, коснись снова — белка ударит. Если дать ему упасть, удар не тратится.',
+        acT2T: 'Момент задаёт угол',
+        acT2: 'Бей у верха рамки — полетит высоко, у низа — по низкой дуге. Черта в рамке даёт самый сильный удар.',
+        acT3T: 'Долети до флажка',
+        acT3: 'У тебя три удара. Грибы подбрасывают жёлудь, одуванчики несут дальше; кучи листьев тормозят, а грязь останавливает. Полоса сверху показывает всё.',
+        acKSwing: 'Подбросить и ударить'
+      },
+      pt: {
+        acField: 'Um prado: toque para lançar a bolota e toque de novo para rebater',
+        acLevelN: 'Nível {n}',
+        acLevel: 'Nível',
+        acDaily: 'Hoje',
+        acTarget: 'Meta',
+        acBest: 'Melhor',
+        acTries: 'Tacadas',
+        acMeters: '{n} m',
+        acToss: 'Lançar',
+        acSwing: 'Rebata!',
+        acReady: 'Toque para lançar a bolota.',
+        acWait: 'Toque quando a bolota caindo estiver no quadro.',
+        acEarly: 'Cedo demais.',
+        acLate: 'Tarde demais.',
+        acDropped: 'Caiu. Nenhuma tacada perdida.',
+        acSweet: 'Tacada perfeita!',
+        acHigh: 'Voo alto.',
+        acLow: 'Tiro rasteiro.',
+        acChoose: 'Escolher nível',
+        acWon: 'Chegou à bandeira!',
+        acAllDone: 'Todas as fases concluídas!',
+        acLost: 'Não chegou à bandeira',
+        acDailyDone: 'Prado de hoje concluído',
+        acNext: 'Próxima fase',
+        acRetry: 'Tentar de novo',
+        acT1T: 'Dois toques, uma tacada',
+        acT1: 'O primeiro toque lança a bolota. Quando ela cair pelo quadro, toque de novo e o esquilo rebate. Se deixar cair, não perde tacada.',
+        acT2T: 'O momento define o ângulo',
+        acT2: 'Rebata no alto do quadro para subir, embaixo para sair rasteira. A linha no quadro é a tacada mais forte.',
+        acT3T: 'Chegue à bandeira',
+        acT3: 'Você tem três tacadas. Cogumelos fazem a bolota saltar e dentes-de-leão a empurram; montes de folhas freiam e a lama para. A faixa no alto mostra tudo.',
+        acKSwing: 'Lançar e rebater'
+      },
+      it: {
+        acField: 'Un prato: tocca per lanciare la ghianda, tocca di nuovo per colpire',
+        acLevelN: 'Livello {n}',
+        acLevel: 'Livello',
+        acDaily: 'Oggi',
+        acTarget: 'Obiettivo',
+        acBest: 'Migliore',
+        acTries: 'Colpi',
+        acMeters: '{n} m',
+        acToss: 'Lancia',
+        acSwing: 'Colpisci!',
+        acReady: 'Tocca per lanciare la ghianda.',
+        acWait: 'Tocca quando la ghianda che cade è nel riquadro.',
+        acEarly: 'Troppo presto.',
+        acLate: 'Troppo tardi.',
+        acDropped: 'È caduta. Nessun colpo perso.',
+        acSweet: 'Colpo perfetto!',
+        acHigh: 'Volo alto.',
+        acLow: 'Tiro basso.',
+        acChoose: 'Scegli il livello',
+        acWon: 'Bandiera raggiunta!',
+        acAllDone: 'Tutti i livelli completati!',
+        acLost: 'Bandiera mancata',
+        acDailyDone: 'Prato di oggi completato',
+        acNext: 'Livello successivo',
+        acRetry: 'Riprova',
+        acT1T: 'Due tocchi, un colpo',
+        acT1: 'Il primo tocco lancia la ghianda. Quando cade nel riquadro, tocca di nuovo e lo scoiattolo colpisce. Se la lasci cadere, non perdi colpi.',
+        acT2T: 'Il momento decide l’angolo',
+        acT2: 'Colpisci in alto nel riquadro per un pallonetto, in basso per un tiro teso. La linea nel riquadro è il colpo più forte.',
+        acT3T: 'Raggiungi la bandiera',
+        acT3: 'Hai tre colpi. I funghi la fanno rimbalzare e i soffioni la spingono; i mucchi di foglie la frenano e il fango la ferma. La striscia in alto li mostra tutti.',
+        acKSwing: 'Lanciare e colpire'
+      },
+      el: {
+        acField: 'Λιβάδι: άγγιξε για να πετάξεις το βελανίδι ψηλά και ξανά για να χτυπήσεις',
+        acLevelN: 'Επίπεδο {n}',
+        acLevel: 'Επίπεδο',
+        acDaily: 'Σήμερα',
+        acTarget: 'Στόχος',
+        acBest: 'Καλύτερη',
+        acTries: 'Χτυπήματα',
+        acMeters: '{n} μ',
+        acToss: 'Πέτα',
+        acSwing: 'Χτύπα!',
+        acReady: 'Άγγιξε για να πετάξεις το βελανίδι.',
+        acWait: 'Άγγιξε όταν το βελανίδι που πέφτει είναι στο πλαίσιο.',
+        acEarly: 'Πολύ νωρίς.',
+        acLate: 'Πολύ αργά.',
+        acDropped: 'Έπεσε. Δεν χάθηκε χτύπημα.',
+        acSweet: 'Τέλειο χτύπημα!',
+        acHigh: 'Ψηλή πτήση.',
+        acLow: 'Χαμηλή βολή.',
+        acChoose: 'Επιλογή επιπέδου',
+        acWon: 'Έφτασες στη σημαία!',
+        acAllDone: 'Όλα τα επίπεδα ολοκληρώθηκαν!',
+        acLost: 'Δεν έφτασε στη σημαία',
+        acDailyDone: 'Το σημερινό λιβάδι ολοκληρώθηκε',
+        acNext: 'Επόμενο επίπεδο',
+        acRetry: 'Ξανά',
+        acT1T: 'Δύο αγγίγματα, ένα χτύπημα',
+        acT1: 'Το πρώτο άγγιγμα πετάει το βελανίδι. Καθώς πέφτει μέσα από το πλαίσιο, άγγιξε ξανά και ο σκίουρος χτυπά. Αν το αφήσεις να πέσει, δεν χάνεις χτύπημα.',
+        acT2T: 'Η στιγμή ορίζει τη γωνία',
+        acT2: 'Χτύπα ψηλά στο πλαίσιο για καμπύλη, χαμηλά για ευθεία βολή. Η γραμμή στο πλαίσιο δίνει το δυνατότερο χτύπημα.',
+        acT3T: 'Φτάσε στη σημαία',
+        acT3: 'Έχεις τρία χτυπήματα. Τα μανιτάρια πετούν το βελανίδι ψηλά και τα ραδίκια το σπρώχνουν· τα φύλλα το φρενάρουν και η λάσπη το σταματά. Η λωρίδα πάνω τα δείχνει όλα.',
+        acKSwing: 'Πέταγμα και χτύπημα'
+      },
+      ca: {
+        acField: 'Un prat: toca per llançar la gla i torna a tocar per batejar',
+        acLevelN: 'Nivell {n}',
+        acLevel: 'Nivell',
+        acDaily: 'Avui',
+        acTarget: 'Objectiu',
+        acBest: 'Millor',
+        acTries: 'Cops',
+        acMeters: '{n} m',
+        acToss: 'Llança',
+        acSwing: 'Bateja!',
+        acReady: 'Toca per llançar la gla.',
+        acWait: 'Toca quan la gla que cau sigui dins el marc.',
+        acEarly: 'Massa aviat.',
+        acLate: 'Massa tard.',
+        acDropped: 'Ha caigut. No perds cap cop.',
+        acSweet: 'Cop perfecte!',
+        acHigh: 'Vol alt.',
+        acLow: 'Tir baix.',
+        acChoose: 'Tria el nivell',
+        acWon: 'Has arribat a la bandera!',
+        acAllDone: 'Tots els nivells superats!',
+        acLost: 'No ha arribat a la bandera',
+        acDailyDone: 'Prat d’avui acabat',
+        acNext: 'Nivell següent',
+        acRetry: 'Torna-ho a provar',
+        acT1T: 'Dos tocs, un cop',
+        acT1: 'El primer toc llança la gla. Quan caigui pel marc, torna a tocar i l’esquirol bateja. Si la deixes caure, no perds cap cop.',
+        acT2T: 'El moment marca l’angle',
+        acT2: 'Colpeja a dalt del marc perquè pugi i a baix perquè surti rasa. La línia del marc és el cop més fort.',
+        acT3T: 'Arriba a la bandera',
+        acT3: 'Tens tres cops. Els bolets la fan rebotar i els pixallits l’empenyen; les piles de fulles la frenen i el fang l’atura. La franja de dalt ho mostra tot.',
+        acKSwing: 'Llançar i batejar'
+      }
+    }
+  });
+
+  var W = 480, H = 300, GROUND = 262, REST_VH = 7;
+  // S: the run being played. rest: a copy from before the swing in the air, which is what a save keeps, so
+  // nobody comes back into an acorn already halfway across the meadow.
+  var S = null, course = null, rest = null, daily = null, raf = 0, last = 0, acc = 0, ended = false, endWait = 0, startedAt = 0;
+  var cam = { x: -5, vh: REST_VH }, landing = null, swingT = -1, trail = [], mushrooms = 0, cache = '';
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  var prog = E.cleanProgress(ctx.store.get('progress', null));
+  var stars = ctx.store.get('stars', null);
+  if (!stars || typeof stars !== 'object' || Array.isArray(stars)) stars = {};
+
+  /* ---------------------------------------------------------- layout */
+
+  var canvas = el('canvas', { class: 'ac-canvas', role: 'img', 'aria-label': C.t('acField') });
+  var box = el('div', { class: 'ac-box' }, [canvas]);
+  function pill(label, tag) {
+    var v = el('div', { class: 'ac-pill__value' }), l = el('div', { class: 'ac-pill__label', text: label });
+    return { box: el(tag || 'div', { class: 'ac-pill' }, [l, v]), val: v, label: l };
+  }
+  var pLevel = pill(C.t('acLevel'), 'button'), pTarget = pill(C.t('acTarget')), pTries = pill(C.t('acTries'));
+  pLevel.box.type = 'button';
+  var status = el('div', { class: 'ac-status', role: 'status' });
+  var go = el('button', { class: 'ch-btn ch-btn--primary ac-go', type: 'button', text: C.t('acToss') });
+  var wrap = el('div', { class: 'ac-wrap ch-split' }, [
+    el('div', { class: 'ch-fit' }, [box]),
+    el('div', { class: 'ch-side' }, [el('div', { class: 'ac-hud' }, [pLevel.box, pTarget.box, pTries.box]), status, go])]);
+
+  ctx.stat('score', C.t('acBest'));
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () {
+    if (!S) return;
+    var again = function () { start(S.level); };
+    if (!ended && S.used > 0) C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: again });
+    else again();
+  } });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ---------------------------------------------------------- run control */
+
+  function courseFor(n) { return n === 0 ? E.dailyCourse(C.daily('acorn', daily).rng) : E.level(n); }
+  function fresh() {
+    rest = null; ended = false; acc = 0; last = 0; landing = null; swingT = -1; trail = []; mushrooms = 0;
+    cam.x = -5; cam.vh = REST_VH; cache = '';
+  }
+  function start(n) {
+    course = courseFor(n); S = E.newRun(course);
+    fresh(); endWait = 0; startedAt = C.now();
+    hud(); say(C.t('acReady'));
+    kick();
+  }
+  function say(t) { status.textContent = t || ''; }
+  function meters(n) { return C.t('acMeters', { n: C.num(n) }); }
+
+  function tap() {
+    if (!S || ended || S.over) return;
+    if (landing) {
+      // the first moments are not skippable: the tap that was meant for the swing often lands late
+      if (landing.age > 0.4) { landing = null; hud(); }
+      return;
+    }
+    if (S.phase === 0) { rest = E.snapshot(S); trail = []; mushrooms = 0; swingT = -1; }
+    else if (S.phase === 1) { if (S.t >= E.apexTick(course.toss)) swingT = 0; }
+    else return;
+    events(E.step(S, course, true));
+    acc = 0; last = 0; hud();
+    kick();
+  }
+
+  /* ---------------------------------------------------------- the loop */
+
+  function blocked() { return document.hidden || !!document.querySelector('.ch-scrim'); }
+  function kick() { if (!raf) raf = requestAnimationFrame(tick); }
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    var dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+    last = now;
+    if (!S) return;
+    if (!blocked()) {
+      if (swingT >= 0 && swingT < 1) swingT = Math.min(1, swingT + dt / 0.18);
+      if (landing) { landing.age += dt; if (landing.age > 2 && !ended) landing = null; }
+      if (!ended && S.phase !== 0) {
+        // a flight is about nine seconds of meadow time, shown a little faster; the toss stays in real time
+        acc += S.phase === 2 ? dt * 1.5 : dt;
+        var n = 0;
+        while (acc >= E.DT && n < 18 && S.phase !== 0 && !S.over) {
+          var px = S.x, py = S.y;
+          events(E.step(S, course, false)); acc -= E.DT; n++;
+          if (S.phase === 2 && S.t % 8 === 0) trail.push({ x: px, y: py });
+          if (trail.length > 60) trail.shift();
+        }
+        if (n >= 18) acc = 0;
+      }
+      if (ended === true) { endWait -= dt; if (endWait <= 0) { ended = 'done'; finish(); } }
+      follow(dt);
+    } else acc = 0;
+    hud();
+    draw();
+  }
+
+  // The view grows when the acorn climbs and keeps it a third of the way in, then glides back to the batter.
+  function follow(dt) {
+    var vh = REST_VH, x = -5;
+    if (landing) { vh = 10; x = landing.x - vh * W / GROUND * 0.55; }
+    else if (S.phase === 2) { vh = Math.max(REST_VH + 3, S.y * 1.2 + 4); x = S.x - vh * W / GROUND * 0.3; }
+    x = Math.max(-5, x);
+    var k = C.ui.reduceMotion() || dt === 0 ? 1 : Math.min(1, dt * 8);
+    cam.vh += (vh - cam.vh) * k;
+    // in flight the acorn may not leave the view, so the camera is pinned to it instead of chasing
+    if (S.phase === 2) cam.x = Math.max(-5, S.x - cam.vh * W / GROUND * 0.3);
+    else cam.x += (x - cam.x) * k;
+  }
+
+  function events(ev) {
+    for (var i = 0; i < ev.length; i++) {
+      var e = ev[i];
+      if (e.e === 'toss') { C.audio.sfx('tap'); say(C.t('acWait')); }
+      else if (e.e === 'hit') {
+        C.audio.sfx('good'); C.feedback('good');
+        say(C.t(Math.abs(e.k - E.SWEET) < 0.08 ? 'acSweet' : e.k > E.SWEET ? 'acHigh' : 'acLow'));
+      }
+      else if (e.e === 'miss') { C.audio.sfx('select'); C.feedback('bad'); say(C.t(e.early ? 'acEarly' : 'acLate')); }
+      else if (e.e === 'dropped') { rest = null; say(C.t('acDropped')); }
+      else if (e.e === 'mushroom') { C.audio.sfx('good'); if (++mushrooms >= 2) C.achievements.unlock('ac-bounce'); }
+      else if (e.e === 'dandelion') C.audio.sfx('good');
+      else if (e.e === 'leaves' || e.e === 'bounce') C.audio.sfx('tap');
+      else if (e.e === 'mud') C.audio.sfx('boom');
+      else if (e.e === 'end') {
+        landing = { x: e.dist, age: 0 }; rest = null;
+        if (e.dist > 0) say(meters(e.dist));
+      } else if (e.e === 'win' || e.e === 'done') { ended = true; endWait = 1.2; if (e.e === 'win') C.audio.sfx('good'); }
+    }
+  }
+
+  /* ---------------------------------------------------------- the end */
+
+  function finish() {
+    var snap = E.clone(S), n = snap.level, won = snap.won, st = E.stars(snap);
+    var elapsed = C.now() - startedAt, lastLevel = n >= E.LEVELS;
+    ctx.clearSave();
+    var lines, note = null, share, title;
+    if (n === 0) {
+      C.stats.daily('acorn', daily, { label: meters(snap.best), win: true });
+      C.achievements.unlock('ac-daily');
+      title = C.t('acDailyDone');
+      lines = [{ label: C.t('acBest'), value: meters(snap.best) }];
+      share = C.shareHead(daily) + ' · ' + meters(snap.best);
+    } else {
+      if (won) {
+        prog = E.recordWin(prog, n);
+        ctx.store.set('progress', prog);
+        if (!(stars[String(n)] >= st)) { stars[String(n)] = st; ctx.store.set('stars', stars); }
+        C.stats.best('acorn', 'level', n, false);
+        var gold = 0;
+        for (var k in stars) if (stars[k] === 3) gold++;
+        if (gold >= 8) C.achievements.unlock('ac-stars');
+        if (prog.done >= E.LEVELS) C.achievements.unlock('ac-win');
+      }
+      title = won ? C.t('acWon') : C.t('acLost');
+      if (won && lastLevel && prog.done >= E.LEVELS) note = C.t('acAllDone');
+      lines = [
+        { label: C.t('acLevel'), value: C.num(n) + '/' + C.num(E.LEVELS) },
+        { label: C.t('acBest'), value: meters(snap.best) },
+        { label: C.t('acTarget'), value: meters(course.target) }
+      ];
+      share = C.shareHead() + '\n' + C.t('acLevelN', { n: C.num(n) }) + ' · ' + meters(snap.best);
+    }
+    ctx.finish({
+      won: n === 0 ? true : won,
+      title: title, note: note, stars: n === 0 || !won ? undefined : st,
+      timeMs: elapsed, coins: n === 0 ? 5 : won ? 3 + st * 2 : 0, points: n === 0 ? 20 : won ? 10 + st * 10 : 1,
+      lines: lines,
+      shareText: share,
+      paint: function (g, w, h) {
+        var k = Math.min(w / W, h / H);
+        g.save(); g.translate((w - W * k) / 2, (h - H * k) / 2); g.scale(k, k);
+        g.beginPath(); g.rect(0, 0, W, H); g.clip();
+        var vh = 10;
+        scene(g, { x: Math.max(-5, snap.best - vh * W / GROUND * 0.55), vh: vh }, { x: snap.best, y: E.R }, false);
+        g.restore();
+      },
+      againLabel: n === 0 ? undefined : won && !lastLevel ? C.t('acNext') : C.t('acRetry'),
+      onAgain: n === 0 ? null : function () { start(won ? (lastLevel ? 1 : n + 1) : n); }
+    });
+  }
+
+  /* ---------------------------------------------------------- saving */
+
+  // Only the moment between two swings can be saved; an acorn in the air is saved as it was before the swing.
+  ctx.autosave(function () {
+    if (!S || S.over || ended) return { inProgress: false };
+    var s = S.phase === 0 ? S : rest;
+    if (!s || s.used === 0) return { inProgress: false };
+    return { s: E.snapshot(s), daily: s.level === 0 ? daily : null, elapsed: C.now() - startedAt };
+  });
+
+  /* ---------------------------------------------------------- hud */
+
+  function hud() {
+    if (!S) return;
+    var key = [S.level, S.used, S.best, S.phase, !!landing].join('|');
+    if (cache === key) return;
+    cache = key;
+    var d = S.level === 0;
+    pLevel.label.textContent = d ? C.t('daily') : C.t('acLevel');
+    pLevel.val.textContent = d ? C.t('acDaily') : C.num(S.level) + '/' + C.num(E.LEVELS);
+    pLevel.box.disabled = d;
+    pTarget.label.textContent = d ? C.t('acBest') : C.t('acTarget');
+    pTarget.val.textContent = meters(d ? S.best : course.target);
+    pTries.val.textContent = C.num(Math.min(S.used + (S.over ? 0 : 1), E.TRIES)) + '/' + C.num(E.TRIES);
+    ctx.setStat('score', meters(S.best));
+    go.textContent = S.phase === 0 || landing ? C.t('acToss') : C.t('acSwing');
+    go.disabled = S.over || S.phase > 1;
+  }
+
+  /* ---------------------------------------------------------- drawing */
+
+  function size() {
+    var r = box.getBoundingClientRect(), h = Math.floor(Math.min(r.height, r.width * H / W));
+    h = Math.max(120, h || 0);
+    return { w: Math.round(h * W / H), h: h };
+  }
+  function draw() {
+    if (!S) return;
+    var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var Wp = Math.round(Z.w * dpr), Hp = Math.round(Z.h * dpr);
+    if (canvas.width !== Wp || canvas.height !== Hp) { canvas.width = Wp; canvas.height = Hp; }
+    canvas.style.width = Z.w + 'px'; canvas.style.height = Z.h + 'px';
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.save(); g.scale(Z.w / W, Z.w / W);
+    var a = landing ? { x: landing.x, y: E.R } : S.phase === 0 ? null : { x: S.x, y: S.y };
+    scene(g, cam, a, !landing && S.phase === 1);
+    strip(g, a);
+    g.restore();
+  }
+
+  // Everything on the meadow, seen through a camera: x is the left edge and vh the metres above the ground line.
+  function scene(g, view, acorn, frame) {
+    var s = GROUND / view.vh, left = view.x, i;
+    function X(x) { return (x - left) * s; }
+    function Y(y) { return GROUND - y * s; }
+    var sky = g.createLinearGradient(0, 0, 0, GROUND);
+    sky.addColorStop(0, '#BFE0F2'); sky.addColorStop(1, '#F6EBD3');
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    // far hills and a few trees drift slower than the ground
+    g.fillStyle = '#D9C894';
+    var shift = (left * s * 0.15) % 220;
+    for (i = -1; i < 4; i++) { g.beginPath(); g.ellipse(i * 220 - shift + 60, GROUND + 6, 150, 62, 0, Math.PI, 0); g.fill(); }
+    var tshift = (left * s * 0.3) % 170;
+    for (i = -1; i < 5; i++) tree(g, i * 170 - tshift + 130, GROUND - 2, i % 2 ? 1 : 0.75);
+    g.fillStyle = '#8FA84C'; g.fillRect(0, GROUND, W, H - GROUND);
+    g.fillStyle = '#6E8A34'; g.fillRect(0, GROUND, W, 3);
+    // distance marks
+    var every = view.vh > 24 ? 20 : 10, first = Math.max(every, Math.ceil(left / every) * every);
+    g.font = '700 11px Vazirmatn, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
+    for (i = first; X(i) < W + 20; i += every) {
+      g.fillStyle = '#F6EBD3'; g.fillRect(X(i) - 1, GROUND + 3, 2, 8);
+      g.fillStyle = '#20300A'; g.fillText(C.num(i), X(i), GROUND + 14);
+    }
+    for (i = 0; i < course.items.length; i++) {
+      var it = course.items[i], sx = X(it.x);
+      if (sx < -200 || sx > W + 200) continue;
+      THING[it.k](g, sx, Y(0), s, Y(it.h));
+    }
+    if (course.target && X(course.target) > -40 && X(course.target) < W + 40) flag(g, X(course.target), GROUND, Math.max(46, 3.4 * s));
+    if (X(-1.4) > -100) squirrel(g, X(-1.35), Y(0), s, !acorn);
+    // where the acorn has been
+    g.fillStyle = 'rgba(80,50,10,.35)';
+    for (i = 0; i < trail.length; i++) { g.beginPath(); g.arc(X(trail[i].x), Y(trail[i].y), 2, 0, 6.2832); g.fill(); }
+    if (frame) {
+      var lo = Y(E.ZONE_LO), hi = Y(E.ZONE_HI), mid = Y(E.ZONE_LO + (E.ZONE_HI - E.ZONE_LO) * E.SWEET);
+      g.strokeStyle = '#3C2C04'; g.lineWidth = 2; g.setLineDash([5, 4]);
+      g.strokeRect(X(-0.75), hi, 1.5 * s, lo - hi);
+      g.setLineDash([]);
+      g.beginPath(); g.moveTo(X(-0.75), mid); g.lineTo(X(0.75), mid); g.stroke();
+    }
+    var ax = acorn ? acorn.x : 0, ay = acorn ? acorn.y : E.TOSS_Y;
+    drawAcorn(g, X(ax), Y(ay), Math.max(6, E.R * s));
+    // above the view's top the acorn would be lost, so say how high it is
+    if (Y(ay) < 0) { g.fillStyle = '#3C2C04'; g.beginPath(); g.moveTo(X(ax), 34); g.lineTo(X(ax) - 6, 44); g.lineTo(X(ax) + 6, 44); g.fill(); }
+  }
+
+  function tree(g, x, y, k) {
+    g.fillStyle = '#9A7A4E'; g.fillRect(x - 3 * k, y - 34 * k, 6 * k, 34 * k);
+    g.fillStyle = '#C79A45'; g.beginPath(); g.arc(x, y - 48 * k, 22 * k, 0, 6.2832); g.arc(x - 16 * k, y - 38 * k, 14 * k, 0, 6.2832); g.arc(x + 16 * k, y - 38 * k, 14 * k, 0, 6.2832); g.fill();
+  }
+  var THING = {
+    mushroom: function (g, x, y, s) {
+      var w = Math.max(14, E.WIDTH.mushroom * s), h = Math.max(12, 1.5 * s);
+      g.fillStyle = '#F4E9D2'; g.fillRect(x - w * 0.14, y - h * 0.55, w * 0.28, h * 0.55);
+      g.fillStyle = '#C8362B'; g.beginPath(); g.ellipse(x, y - h * 0.5, w / 2, h * 0.55, 0, Math.PI, 0); g.fill();
+      g.fillStyle = '#FFFFFF';
+      [[-0.22, 0.72], [0.06, 0.9], [0.27, 0.68]].forEach(function (d) { g.beginPath(); g.arc(x + d[0] * w, y - d[1] * h, w * 0.055, 0, 6.2832); g.fill(); });
+    },
+    mud: function (g, x, y, s) {
+      var w = Math.max(16, E.WIDTH.mud * s);
+      g.fillStyle = '#5B3A1E'; g.beginPath(); g.ellipse(x, y + 1, w / 2, Math.max(3, w * 0.09), 0, 0, 6.2832); g.fill();
+      g.fillStyle = '#86603B'; g.beginPath(); g.ellipse(x - w * 0.12, y, w * 0.2, Math.max(1.5, w * 0.03), 0, 0, 6.2832); g.fill();
+    },
+    leaves: function (g, x, y, s) {
+      var w = Math.max(16, E.WIDTH.leaves * s), r = w * 0.13;
+      var at = [[-0.36, 0.5, '#B5541C'], [-0.14, 0.6, '#D98A1F'], [0.1, 0.55, '#A8441A'], [0.33, 0.45, '#C9731D'], [-0.02, 1.4, '#E0A030'], [-0.23, 1.2, '#C25E1B'], [0.2, 1.15, '#D07A20']];
+      at.forEach(function (d) { g.fillStyle = d[2]; g.beginPath(); g.ellipse(x + d[0] * w, y - d[1] * r, r * 1.15, r * 0.75, d[0] * 2, 0, 6.2832); g.fill(); });
+    },
+    dandelion: function (g, x, y, s, top) {
+      var r = Math.max(7, E.PUFF_R * s * 0.6);
+      g.strokeStyle = '#5E7A2A'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x - r, (y + top) / 2, x, top); g.stroke();
+      g.strokeStyle = '#FFFFFF'; g.lineWidth = 1.2;
+      for (var k = 0; k < 14; k++) {
+        var a = k * Math.PI / 7;
+        g.beginPath(); g.moveTo(x, top); g.lineTo(x + Math.cos(a) * r, top + Math.sin(a) * r); g.stroke();
+        g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(x + Math.cos(a) * r, top + Math.sin(a) * r, Math.max(1.5, r * 0.12), 0, 6.2832); g.fill();
+      }
+      g.fillStyle = '#8A6D2F'; g.beginPath(); g.arc(x, top, Math.max(2, r * 0.16), 0, 6.2832); g.fill();
+    }
+  };
+  function flag(g, x, y, h) {
+    g.strokeStyle = '#3C2C04'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - h); g.stroke();
+    g.fillStyle = '#D7263D'; g.beginPath(); g.moveTo(x + 1, y - h); g.lineTo(x + h * 0.55, y - h * 0.82); g.lineTo(x + 1, y - h * 0.64); g.fill();
+  }
+  function drawAcorn(g, x, y, r) {
+    g.fillStyle = '#C07A2C'; g.beginPath(); g.ellipse(x, y + r * 0.15, r * 0.82, r, 0, 0, 6.2832); g.fill();
+    g.fillStyle = '#6B4415'; g.beginPath(); g.ellipse(x, y - r * 0.4, r * 0.98, r * 0.55, 0, Math.PI, 0); g.fill();
+    g.fillRect(x - r * 0.1, y - r * 1.25, r * 0.2, r * 0.4);
+    g.strokeStyle = '#3A2208'; g.lineWidth = 1; g.beginPath(); g.ellipse(x, y + r * 0.15, r * 0.82, r, 0, 0, Math.PI); g.stroke();
+  }
+  // The batter: a squirrel on its hind legs with a stick. The stick goes from over the shoulder through the
+  // hitting zone when it swings.
+  function squirrel(g, x, y, s, holding) {
+    var u = Math.max(9, s);
+    function P(px, py) { return [x + px * u, y - py * u]; }
+    function oval(px, py, rx, ry, rot, col) { g.fillStyle = col; g.beginPath(); var c = P(px, py); g.ellipse(c[0], c[1], rx * u, ry * u, rot, 0, 6.2832); g.fill(); }
+    function path(col, w, pts) {
+      var a = P(pts[0], pts[1]), b = P(pts[2], pts[3]), c = P(pts[4], pts[5]);
+      g.strokeStyle = col; g.lineWidth = w * u; g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo(b[0], b[1], c[0], c[1]); g.stroke();
+    }
+    path('#B45F28', 0.62, [-0.45, 0.35, -2.0, 0.6, -1.45, 1.8]);
+    path('#D9863F', 0.45, [-1.45, 1.8, -1.2, 2.5, -0.75, 2.15]);
+    // between swings the other paw holds the acorn out, so it does not hang in the air
+    if (holding) path('#9C4F1F', 0.18, [-0.1, 1.15, 0.55, 0.65, 1.22, 0.92]);
+    oval(-0.2, 0.14, 0.32, 0.15, 0, '#8E461C');
+    oval(-0.3, 0.95, 0.5, 0.75, -0.15, '#B45F28');
+    oval(-0.16, 0.88, 0.27, 0.5, -0.15, '#F2D9B0');
+    oval(-0.18, 1.95, 0.46, 0.42, 0, '#B45F28');
+    oval(-0.42, 2.38, 0.12, 0.25, -0.35, '#8E461C');
+    oval(-0.08, 2.4, 0.12, 0.25, 0.1, '#B45F28');
+    oval(0.02, 2.02, 0.075, 0.095, 0, '#20120A');
+    oval(0.26, 1.82, 0.09, 0.075, 0, '#4A2410');
+    var t = swingT < 0 ? 0 : swingT, ang = (125 - 190 * t) * Math.PI / 180;
+    var hx = -0.02, hy = 1.3, a0 = P(hx, hy), a1 = P(hx + Math.cos(ang) * 1.45, hy + Math.sin(ang) * 1.45);
+    g.strokeStyle = '#7A5122'; g.lineCap = 'round'; g.lineWidth = 0.17 * u; g.beginPath(); g.moveTo(a0[0], a0[1]); g.lineTo(a1[0], a1[1]); g.stroke();
+    g.lineWidth = 0.27 * u; g.beginPath(); g.moveTo((a0[0] + a1[0] * 2) / 3, (a0[1] + a1[1] * 2) / 3); g.lineTo(a1[0], a1[1]); g.stroke();
+    path('#9C4F1F', 0.2, [-0.45, 1.3, -0.25, 1.0, hx, hy]);
+  }
+  // The whole course at a glance, since the camera shows only a little of it: what is where, the flag and the acorn.
+  function strip(g, acorn) {
+    var x0 = 30, x1 = W - 30, y = 17;
+    var end = course.target ? course.target * 1.25 : 340;
+    function X(m) { return x0 + Math.max(0, Math.min(1, m / end)) * (x1 - x0); }
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(16, 6, W - 32, 24);
+    g.fillStyle = '#6E8A34'; g.fillRect(x0, y + 5, x1 - x0, 2);
+    var col = { mushroom: '#C8362B', mud: '#5B3A1E', leaves: '#D98A1F', dandelion: '#FFFFFF' };
+    for (var i = 0; i < course.items.length; i++) {
+      var it = course.items[i];
+      if (it.x > end) continue;
+      g.fillStyle = col[it.k]; g.strokeStyle = '#3C2C04'; g.lineWidth = 1; g.beginPath();
+      // the two that slow the acorn are flat bars and the two that help it are round, so colour is not the only sign
+      if (it.k === 'mud' || it.k === 'leaves') g.rect(X(it.x) - 5, y + 1, 10, 5);
+      else g.arc(X(it.x), y - (it.k === 'dandelion' ? 4 : 0), 4, 0, 6.2832);
+      g.fill(); g.stroke();
+    }
+    if (course.target) flag(g, X(course.target), y + 7, 16);
+    drawAcorn(g, X(acorn ? acorn.x : 0), y, 6);
+  }
+
+  /* ---------------------------------------------------------- input */
+
+  // On pointerdown, not on click: the swing is timed, and a click only arrives when the finger lifts.
+  function press(ev) {
+    if (ev.button > 0) return;
+    ev.preventDefault();
+    tap();
+  }
+  canvas.addEventListener('pointerdown', press);
+  go.addEventListener('pointerdown', press);
+  // a click with no pointer behind it comes from a keyboard or a screen reader on the focused button
+  go.addEventListener('click', function (ev) { if (ev.detail === 0) tap(); });
+
+  function typing(e) {
+    var tg = e.target, tag = tg && tg.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable);
+  }
+  window.addEventListener('keydown', function (e) {
+    if (!S || typing(e) || document.querySelector('.ch-scrim')) return;
+    if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp') { if (!e.repeat) tap(); }
+    else if (C.keyIs(e, 'l') && S.level) showLevels();
+    else return;
+    e.preventDefault();
+  });
+
+  /* ---------------------------------------------------------- levels */
+
+  function showLevels() {
+    if (!S || !S.level) return;
+    var m = null, list = el('div', { class: 'ac-levels' });
+    E.openLevels(prog).forEach(function (n) {
+      var st = stars[String(n)] || 0, kids = [el('b', { text: C.num(n) })];
+      if (st) {
+        var row = el('span', { class: 'ac-lv__stars' });
+        for (var k = 1; k <= 3; k++) {
+          var ic = C.icon('star', 11);
+          if (k <= st) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+          row.appendChild(ic);
+        }
+        kids.push(row);
+      }
+      var b = el('button', { class: 'ac-lv' + (n === S.level ? ' ac-lv--on' : '') + (st ? ' ac-lv--done' : ''), type: 'button', 'aria-label': C.t('acLevelN', { n: C.num(n) }) }, kids);
+      b.addEventListener('click', function () {
+        if (m) m.close();
+        if (n === S.level && S.used === 0 && !ended) return;
+        if (S.used > 0 && !ended) C.ui.confirm({ title: C.t('acChoose'), body: C.t('resetWarn'), onOk: function () { start(n); } });
+        else start(n);
+      });
+      list.appendChild(b);
+    });
+    m = C.ui.modal({ title: C.t('acChoose'), body: [list], actions: [{ label: C.t('cancel') }] });
+  }
+  pLevel.box.addEventListener('click', showLevels);
+
+  /* ---------------------------------------------------------- lifecycle */
+
+  C.onPause(function () { if (S && !ended) ctx.save(); });
+  C.onResume(function () { last = 0; acc = 0; kick(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && S && !ended) { last = 0; kick(); } });
+
+  /* ---------------------------------------------------------- help */
+
+  function kbRow(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('acT1') }),
+        el('p', { class: 'ch-dim', text: C.t('acT2') }),
+        el('p', { class: 'ch-dim', text: C.t('acT3') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kbRow('Space ↑', C.t('acKSwing')),
+          kbRow('L', C.t('acChoose'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+  function art(inner) {
+    return '<svg viewBox="0 0 200 110" width="100%" direction="ltr" aria-hidden="true"><rect width="200" height="110" rx="10" fill="#E4EEE6"/><path d="M0 94H200V110H0Z" fill="#8FA84C"/>' + inner + '</svg>';
+  }
+  var nut = function (x, y) { return '<ellipse cx="' + x + '" cy="' + (y + 1) + '" rx="6" ry="7" fill="#C07A2C"/><path d="M' + (x - 7) + ' ' + (y - 2) + 'A7 5 0 0 1 ' + (x + 7) + ' ' + (y - 2) + 'Z" fill="#6B4415"/>'; };
+  var batter = '<path d="M26 90Q4 88 16 62Q24 50 34 58" fill="none" stroke="#B45F28" stroke-width="10" stroke-linecap="round"/><ellipse cx="34" cy="78" rx="10" ry="16" fill="#B45F28"/><circle cx="37" cy="57" r="10" fill="#B45F28"/><circle cx="41" cy="55" r="2" fill="#20120A"/><path d="M40 72L68 56" stroke="#7A5122" stroke-width="5" stroke-linecap="round"/>';
+  var frameArt = '<rect x="70" y="36" width="24" height="48" fill="none" stroke="#3C2C04" stroke-width="2" stroke-dasharray="4 3"/><path d="M70 58H94" stroke="#3C2C04" stroke-width="2"/>';
+  var TUT = [
+    { title: C.t('acT1T'), text: C.t('acT1'),
+      art: art(batter + frameArt + nut(82, 24) + '<path d="M106 26V66" stroke="#3C2C04" stroke-width="2"/><path d="M106 72l-5-9h10z" fill="#3C2C04"/>') },
+    { title: C.t('acT2T'), text: C.t('acT2'),
+      art: art(batter + frameArt + nut(82, 58) + '<path d="M90 44Q122 0 176 28" fill="none" stroke="#3C2C04" stroke-width="2.5" stroke-dasharray="4 4"/><path d="M90 70L180 62" fill="none" stroke="#3C2C04" stroke-width="2.5" stroke-dasharray="4 4"/>') },
+    { title: C.t('acT3T'), text: C.t('acT3'),
+      art: art('<path d="M12 70Q40 30 62 80Q96 6 128 56Q150 74 164 86" fill="none" stroke="#3C2C04" stroke-width="2" stroke-dasharray="4 4"/><path d="M50 94a13 12 0 0 1 26 0z" fill="#C8362B"/><ellipse cx="108" cy="94" rx="18" ry="4" fill="#5B3A1E"/><ellipse cx="140" cy="90" rx="10" ry="6" fill="#D98A1F"/><path d="M172 94V30" stroke="#3C2C04" stroke-width="3"/><path d="M173 30L192 37L173 45Z" fill="#D7263D"/>' + nut(14, 68)) }
+  ];
+
+  /* ---------------------------------------------------------- start */
+
+  function restore(sv) {
+    var s = sv && sv.s ? E.restore(sv.s) : null;
+    if (!s || s.used === 0) return false;
+    // the daily keeps to its own day, and a level that is not open yet is not believed
+    if (dailyDate ? s.level !== 0 || sv.daily !== dailyDate : s.level === 0 || E.openLevels(prog).indexOf(s.level) < 0) return false;
+    daily = dailyDate; course = courseFor(s.level); S = s;
+    fresh();
+    startedAt = C.now() - (typeof sv.elapsed === 'number' && sv.elapsed > 0 ? sv.elapsed : 0);
+    hud(); say(C.t('acReady'));
+    return true;
+  }
+  daily = dailyDate;
+  if (!restore(ctx.loadSave())) start(dailyDate ? 0 : Math.min(E.LEVELS, prog.done + 1)); else kick();
+  if (dailyDate && C.stats.dailyDone('acorn', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).acorn;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec.label });
+  }
+  ctx.tutorialIfNew(TUT);
+
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  else window.addEventListener('resize', draw);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  draw();
+})();
+</script>
+</body>
+</html>
