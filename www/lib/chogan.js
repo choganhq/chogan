@@ -6437,7 +6437,7 @@
     // در نوار بازی هم هست چون ناوبری بین منو و بازی تمام‌صفحه را می‌بندد
     var fsBtn = Chogan.fullscreen.button('ch-iconbtn--plain');
     var main = el('main', { class: 'ch-gamemain' + (cfg.scroll ? ' ch-gamemain--scroll' : '') });
-    var root = el('div', { class: 'ch-gameroot' }, [bar, main]);
+    var root = el('div', { class: 'ch-gameroot' + (cfg.rail ? ' ch-gameroot--rail' : '') }, [bar, main]);
 
     var stats = {};
     var saveFn = null;
