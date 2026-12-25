@@ -1,12 +1,14 @@
 'use strict';
 // Gem Flow (#1853): the engine tests do not prove the page. This plays a short run in the real page in
 // headless Chrome with real touch swipes, chosen by the engine from the same saved board, and reads back
-// the result screen and the saved progress.
+// the result screen and the saved progress. Since #1916 Gem Flow is a mode of Gem Rows: the run is
+// seeded the way an old Gem Flow install left it and opened through the old address with ?from=shortcut,
+// so the same play also proves the schema step and the forwarding page in a real browser.
 module.exports = function (T) {
   const { ok, head, fs, path, os, spawnSync, ROOT } = T;
   const http = require('http');
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const html = fs.readFileSync(path.join(ROOT, 'www/games/gemflow/index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'www/games/gemrows/index.html'), 'utf8');
   const E = new Function(html.match(/\/\* ==== ENGINE START ==== \*\/([\s\S]*?)\/\* ==== ENGINE END ==== \*\//)[1] + '\nreturn GemFlowEngineFactory;')()();
 
   const serve = (root, seedOf) => new Promise((resolve) => {
@@ -69,7 +71,7 @@ module.exports = function (T) {
     var m = document.querySelector('.ch-modal');
     if (!m) return null;
     var lit = 0; m.querySelectorAll('svg').forEach(function (s) { if (s.getAttribute('fill') === 'currentColor') lit++; });
-    var prog = JSON.parse(localStorage.getItem('chogan.gemflow.progress') || 'null');
+    var prog = JSON.parse(localStorage.getItem('chogan.gemrows.progress') || 'null');
     var r = m.getBoundingClientRect();
     return { stars: lit, shown: r.width > 0 && r.height > 0, text: m.textContent.replace(/\\s+/g, ' ').slice(0, 120), prog: prog };
   })()`;
@@ -91,7 +93,7 @@ localStorage.setItem('chogan.app.welcomeSeen', 'true');
 localStorage.setItem('chogan.gemflow.tutSeen', 'true');
 localStorage.setItem('chogan.gemflow.session', ${JSON.stringify(saved)});
 localStorage.setItem('chogan.app.settings', JSON.stringify({ lang: 'en', theme: 'light', sfx: false, music: false, haptics: false }));
-location.replace('/games/gemflow/index.html');
+location.replace('/games/gemflow/index.html?from=shortcut');
 </script>`;
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gemflow-play-root-'));
       for (const e of fs.readdirSync(path.join(ROOT, 'www'))) fs.symlinkSync(path.join(ROOT, 'www', e), path.join(root, e));
@@ -99,14 +101,16 @@ location.replace('/games/gemflow/index.html');
       try {
         const res = await session(chrome, srv.address().port, async (c) => {
           await c.send('Page.navigate', { url: 'http://127.0.0.1:' + srv.address().port + '/_seed.html' });
-          for (let i = 0; i < 100 && !(await c.ev("location.pathname.indexOf('/games/gemflow/') === 0 && document.readyState === 'complete' && document.querySelectorAll('.gf-gem').length === 49")); i++) await sleep(100);
+          for (let i = 0; i < 100 && !(await c.ev("location.pathname.indexOf('/games/gemrows/') === 0 && document.readyState === 'complete' && document.querySelectorAll('.gr-gem').length === 49")); i++) await sleep(100);
           await sleep(400);
           const out = { swipes: 0, pips: [], lost: null };
-          const pips = () => c.ev("document.querySelectorAll('.gf-pip').length");
+          out.landed = await c.ev("location.pathname + location.search");
+          out.moved = await c.ev("(function(){var s=JSON.parse(localStorage.getItem('chogan.gemrows.session')||'null');return {flow:s&&s.flow,schema:localStorage.getItem('chogan.app.schema'),tut:!!document.querySelector('.ch-tut__dots'),square:document.querySelector('.gr-wrap').classList.contains('gr-wrap--flow')};})()");
+          const pips = () => c.ev("document.querySelectorAll('.gr-pip').length");
           out.start = await pips();
           const T0 = E.restore(E.snapshot(S));
           out.restored = !!T0;
-          const rect = await c.ev("(function(){var r=document.querySelector('.gf-board').getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};})()");
+          const rect = await c.ev("(function(){var r=document.querySelector('.gr-board').getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};})()");
           while (T0 && !T0.done && out.swipes < 12) {
             // the move with the best first-wave gain, the way a player looks for one
             let best = null, top = -1;
@@ -121,7 +125,7 @@ location.replace('/games/gemflow/index.html');
             out.swipes++;
             // Wait for the cascade to finish: the board must look the same twice, 500 ms apart. The dots
             // alone cannot say it, since a ripple leaves their number as it was.
-            const sig = () => c.ev("(function(){var g=[].slice.call(document.querySelectorAll('.gf-gem'));return g.length+'|'+document.querySelectorAll('.gf-gem--pop').length+'|'+g.map(function(n){return n.style.transform}).join(';')+'|'+document.querySelectorAll('.gf-pip').length+'|'+!!document.querySelector('.ch-modal');})()");
+            const sig = () => c.ev("(function(){var g=[].slice.call(document.querySelectorAll('.gr-gem'));return g.length+'|'+document.querySelectorAll('.gr-gem--pop').length+'|'+g.map(function(n){return n.style.transform}).join(';')+'|'+document.querySelectorAll('.gr-pip').length+'|'+!!document.querySelector('.ch-modal');})()");
             await sleep(350);
             let prev = null, now = await sig();
             for (let i = 0; i < 60 && now !== prev; i++) { prev = now; await sleep(500); now = await sig(); }
@@ -139,12 +143,14 @@ location.replace('/games/gemflow/index.html');
         ok(!res.error && res.value, 'a run was played in the page' + (res.error ? ': ' + res.error : ''));
         if (res.value) {
           const v = res.value;
+          ok(v.landed === '/games/gemrows/index.html?mode=flow&from=shortcut', 'the old Gem Flow shortcut lands on the Gem Flow mode of Gem Rows (' + v.landed + ')');
+          ok(v.moved && v.moved.flow === 1 && Number(v.moved.schema) >= 3 && v.moved.square && !v.moved.tut, 'the old run moved into Gem Rows, on the square board, with no tutorial again (' + JSON.stringify(v.moved) + ')');
           ok(v.restored && v.start === 3, 'the page opened the saved run with its three moves left (' + v.start + ')');
           ok(v.swipes >= 3 && v.lost === null, 'every swipe moved the board as the engine said it would (' + JSON.stringify(v.pips) + ')');
           ok(v.errors.length === 0, 'the run raised no page error (' + v.errors.join(' | ') + ')');
           ok(v.result && v.result.shown && /Run finished/.test(v.result.text), 'the result screen opened (' + JSON.stringify(v.result && v.result.text) + ')');
           ok(v.result && v.result.stars === v.engineStars, 'it shows the stars the engine gives this score (' + (v.result && v.result.stars) + ' of ' + v.engineStars + ')');
-          ok(v.result && v.result.prog && v.result.prog.runs === 1 && v.result.prog.best === v.engineScore && v.engineScore > 0, 'saved progress holds the run and its score (' + JSON.stringify(v.result && v.result.prog) + ' / ' + v.engineScore + ')');
+          ok(v.result && v.result.prog && v.result.prog.runs === 1 && v.result.prog.flow === v.engineScore && v.engineScore > 0, 'saved progress holds the run and its score (' + JSON.stringify(v.result && v.result.prog) + ' / ' + v.engineScore + ')');
         }
       } finally {
         srv.close();
