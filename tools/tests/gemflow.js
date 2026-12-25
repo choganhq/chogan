@@ -1,11 +1,12 @@
 'use strict';
-// Gem Flow (#1853): the endless sibling of Gem Rows. What has to hold is that a run can never
-// dead-end, always ends, and is the same run for the same seed, so a bot plays hundreds of them here.
+// Gem Flow (#1853): the endless sibling of Gem Rows, and a mode of it since #1916 (its engine now
+// ships inside the Gem Rows page). What has to hold is that a run can never dead-end, always ends,
+// and is the same run for the same seed, so a bot plays hundreds of them here.
 module.exports = function (T) {
   const { ok, head, LOCALE_CODES, fs, path, ROOT } = T;
   // The engine source compiled in this realm: inside loadEngine's vm context every Math call goes
   // through the sandbox global and bulk play is many times slower (#1650).
-  const html = fs.readFileSync(path.join(ROOT, 'www/games/gemflow/index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'www/games/gemrows/index.html'), 'utf8');
   const E = new Function(html.match(/\/\* ==== ENGINE START ==== \*\/([\s\S]*?)\/\* ==== ENGINE END ==== \*\//)[1] + '\nreturn GemFlowEngineFactory;')()();
   const standing = (S) => E.runs(S.gem).length;
 
@@ -176,35 +177,37 @@ module.exports = function (T) {
   }
 
   function testGemFlowPage() {
-    head('Gem Flow: page, texts and colour');
+    head('Gem Flow: the mode inside Gem Rows, texts and art (#1916)');
     const keys = [...new Set([...html.matchAll(/C\.t\('([a-zA-Z0-9]+)'/g)].map((m) => m[1]))];
     const own = [...html.matchAll(/^ {6}([a-zA-Z0-9]+): '/gm)].map((m) => m[1]);
     const names = [...new Set(own)];
     const thin = names.filter((k) => own.filter((x) => x === k).length !== LOCALE_CODES.length);
     ok(names.length >= 20 && !thin.length, 'each of the ' + names.length + ' texts is there in every language' + (thin.length ? ' (not: ' + thin.join(',') + ')' : ''));
-    const core = ['best', 'score', 'again', 'help', 'resetWarn', 'keyboard', 'tutorial', 'done', 'share', 'coins', 'time', 'menu'];
+    const flowKeys = ['flow', 'flowHelp', 'flowRules', 'flowSpecials', 'flowTut2', 'flowTut3', 'flowTutText3', 'runN', 'newRun', 'newBoard', 'runDone', 'endNote', 'breakNote', 'played', 'chainBest', 'ripple'];
+    const noFlow = flowKeys.filter((k) => names.indexOf(k) < 0 || keys.indexOf(k) < 0);
+    ok(!noFlow.length, 'the ' + flowKeys.length + ' Gem Flow texts are on the page and used' + (noFlow.length ? ' (not: ' + noFlow.join(',') + ')' : ''));
+    const core = ['best', 'score', 'again', 'help', 'resetWarn', 'keyboard', 'tutorial', 'done', 'share', 'coins', 'time', 'menu', 'cancel'];
     const missing = keys.filter((k) => names.indexOf(k) < 0 && core.indexOf(k) < 0);
     ok(keys.length >= 15 && !missing.length, 'every text the page asks for exists' + (missing.length ? ' (missing: ' + missing.join(',') + ')' : ''));
-    const shapes = [...html.matchAll(/shape: '([^']+)'/g)].map((m) => m[1]);
+    // the mode draws the first COLORS gems of Gem Rows, so those must differ in shape too
+    const shapes = [...html.matchAll(/shape: '([^']+)'/g)].map((m) => m[1]).slice(0, E.COLORS);
     ok(shapes.length === E.COLORS && new Set(shapes).size === E.COLORS, E.COLORS + ' gems, ' + E.COLORS + ' different shapes: colour is not the only difference');
-    ok(!/\bsetInterval\b|performance\.now|\bC\.time\(|localStorage/.test(html.replace(/^\s*\/\/.*$/gm, '')), 'no ticking clock and no direct storage: a run only moves when the player does');
+    const code = html.replace(/^\s*\/\/.*$/gm, '');
+    ok(!/\bsetInterval\b|performance\.now|localStorage/.test(code), 'no ticking clock and no direct storage: a run only moves when the player does');
+    const body = (f) => { const i = code.indexOf('  function ' + f + '('); return i < 0 ? '' : code.slice(i, code.indexOf('\n  }\n', i)); };
+    const flowCode = ['startFlow', 'renderFlow', 'finishFlow'].map(body);
+    ok(flowCode.every((c) => c.length > 80) && !flowCode.some((c) => /\bC\.time\(/.test(c)), 'a Gem Flow run shows no clock');
+    ok(/var R = GemRowsEngineFactory\(\), F = GemFlowEngineFactory\(\)/.test(html), 'the page runs both engines, each on its own board');
+    ok(/saved\.flow \? F\.restore\(saved\.s\) : R\.restore\(saved\.s\)/.test(html) && /return \{ flow: 1, s: F\.snapshot\(S\)/.test(html), 'a run in progress is saved marked flow:1 and restored by the Gem Flow engine');
+    ok(/mode=flow/.test(html) && /prog\.mode === 'flow'/.test(html), 'the page opens on Gem Flow for ?mode=flow and for someone who last played it');
+    ok(/C\.stats\.best\('gemrows', 'flow', r\.score, false\)/.test(html) && /prog\.flow = S\.score/.test(html), 'the best run is kept in the game progress and the shared stats');
+    ['gfl-first', 'gfl-ten', 'gfl-chain', 'gfl-prism'].forEach((a) => ok(html.indexOf("unlock('" + a + "')") > 0, 'the page still unlocks ' + a));
+    ok(/\.gr-wrap\.gr-wrap--flow > \.ch-fit \{ --fit-ar: 1; \}/.test(html), 'the 7×7 board is square, not the 7×8 shape of the levels');
 
-    const g = T.games().find((x) => x.id === 'gemflow');
-    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-    const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
-    const lab = (h) => {
-      const [r, gg, b] = rgb(h).map(lin);
-      const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
-      const x = f((0.4124 * r + 0.3576 * gg + 0.1805 * b) / 0.95047), y = f(0.2126 * r + 0.7152 * gg + 0.0722 * b), z = f((0.0193 * r + 0.1192 * gg + 0.9505 * b) / 1.08883);
-      return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
-    };
-    const lum = (h) => { const [r, gg, b] = rgb(h).map(lin); return 0.2126 * r + 0.7152 * gg + 0.0722 * b; };
-    const others = T.games().filter((x) => x.id !== 'gemflow');
-    const near = others.filter((x) => { const a = lab(g.color), b = lab(x.color); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < (x.cat === g.cat ? 15 : 8); }).map((x) => x.id);
-    ok(!!g && others.length > 50 && !near.length, 'the accent stands apart from the other games' + (near.length ? ' (too near: ' + near.join(',') + ')' : ''));
-    ok(1.05 / (lum(g.color) + 0.05) >= 4.5, 'white text on the accent reads (4.5:1)');
-    ok(new RegExp("accent: '" + g.color + "'").test(html), 'the page uses the menu colour');
-    ok(g.cat === 'puzzle' && g.people === 1 && g.added === g.updated, 'listed as a one-player puzzle');
+    const g = T.games().find((x) => x.id === 'gemrows');
+    ok(!!g && new RegExp("accent: '" + g.color + "'").test(html), 'the page uses the Gem Rows menu colour');
+    ok(!!g && g.cat === 'puzzle' && g.people === 1, 'Gem Rows is listed as a one-player puzzle');
+    ok(!T.games().some((x) => x.id === 'gemflow'), 'Gem Flow is no longer a game of its own in games.json');
   }
 
   return { testGemFlowRuns, testGemFlowRules, testGemFlowPage };

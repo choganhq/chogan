@@ -284,7 +284,7 @@
   // not recognise, never rename a key without it, and never delete what it cannot convert.
   // A save from a newer app than this one (a downgrade, an older F-Droid build) is left
   // alone and not stamped over.
-  var SCHEMA = 2;
+  var SCHEMA = 3;
   var SCHEMA_KEY = NS + '.' + APP + '.schema';
   var MIGRATIONS = [];
   // 1 -> 2 (#1299): the names of players 2 to 4 on one phone lived in each game's own
@@ -322,6 +322,85 @@
     for (var s in found) if (!cleanPlayerName(names[s])) names[s] = found[s];
     settings.playerNames = names;
     io.set(sk, JSON.stringify(settings));
+  };
+  // 2 -> 3 (#1916): Gem Flow became a mode of Gem Rows and its id left the catalogue, so a
+  // Gem Flow player would lose their best score, runs, unfinished run and stats. They move
+  // into Gem Rows: progress.runs and progress.flow (the best run), the run in progress as a
+  // Gem Rows save marked flow:1, the shared stats, and every place the app lists game ids
+  // (pins, hidden games, recent, the day's featured game). Awards keep their own ids (gfl-*)
+  // and coins and the league were never per game, so nothing is lost there. What Gem Rows
+  // already holds wins over Gem Flow's copy; Gem Flow's keys stay for a downgrade.
+  MIGRATIONS[2] = function (io) {
+    function json(k) { var r = io.get(k); if (r == null) return null; try { return JSON.parse(r); } catch (e) { return null; } }
+    function plain(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+    function count(v) { return typeof v === 'number' && v >= 0 && v <= 1e12 ? v : 0; }
+    var FROM = 'gemflow', TO = 'gemrows', A = NS + '.' + APP + '.';
+    function mapIds(list) {
+      var out = [];
+      list.forEach(function (id) { id = id === FROM ? TO : id; if (out.indexOf(id) < 0) out.push(id); });
+      return out;
+    }
+    // 1. progress: runs and best score of Gem Flow, kept beside the levels of Gem Rows
+    var fp = json(NS + '.' + FROM + '.progress');
+    if (plain(fp) && (count(fp.runs) || count(fp.best))) {
+      var tk = NS + '.' + TO + '.progress', tp = json(tk);
+      if (plain(tp) || io.get(tk) == null) {
+        var fresh = !plain(tp);
+        if (fresh) tp = {};
+        tp.runs = Math.max(count(tp.runs), count(fp.runs));
+        tp.flow = Math.max(count(tp.flow), count(fp.best));
+        // someone who only ever played Gem Flow opens on Gem Flow
+        if (fresh) tp.mode = 'flow';
+        io.set(tk, JSON.stringify(tp));
+      }
+    }
+    // 2. an unfinished run (also a daily slot), and the tutorial already seen
+    var pre = NS + '.' + FROM + '.';
+    io.keys().filter(function (k) { return typeof k === 'string' && k.indexOf(pre) === 0; }).forEach(function (k) {
+      var rest = k.slice((NS + '.' + FROM + '.').length), to = NS + '.' + TO + '.' + rest;
+      if (rest !== 'session' && rest.indexOf('session.') !== 0 && rest !== 'tutSeen') return;
+      if (io.get(to) != null) return;
+      if (rest === 'tutSeen') { io.set(to, io.get(k)); return; }
+      var save = json(k);
+      if (!plain(save) || !plain(save.s)) return;
+      save.flow = 1;
+      io.set(to, JSON.stringify(save));
+    });
+    // 3. pinned and hidden games, recent games, the day's featured game
+    var gk = A + 'settings', settings = json(gk);
+    if (plain(settings)) {
+      var changed = false;
+      ['pinned', 'hidden'].forEach(function (n) {
+        if (Array.isArray(settings[n]) && settings[n].indexOf(FROM) >= 0) { settings[n] = mapIds(settings[n]); changed = true; }
+      });
+      if (changed) io.set(gk, JSON.stringify(settings));
+    }
+    var recent = json(A + 'recent');
+    if (Array.isArray(recent) && recent.indexOf(FROM) >= 0) io.set(A + 'recent', JSON.stringify(mapIds(recent)));
+    var pick = json(A + 'dailyPick');
+    if (plain(pick) && pick.id === FROM) { pick.id = TO; io.set(A + 'dailyPick', JSON.stringify(pick)); }
+    // 4. shared stats: plays and time add up, the best run moves to best.flow. Last, because
+    // it is the one write that would count twice if the step ran again after a failure.
+    var sk = A + 'stats', st = json(sk), touched = false;
+    if (plain(st)) {
+      if (plain(st.byGame) && plain(st.byGame[FROM])) {
+        var f = st.byGame[FROM], t = plain(st.byGame[TO]) ? st.byGame[TO] : { plays: 0, wins: 0, timeMs: 0, best: {} };
+        ['plays', 'wins', 'timeMs'].forEach(function (n) { t[n] = count(t[n]) + count(f[n]); });
+        if (!plain(t.best)) t.best = {};
+        if (plain(f.best) && count(f.best.score) && !(count(t.best.flow) >= count(f.best.score))) t.best.flow = count(f.best.score);
+        st.byGame[TO] = t;
+        touched = true;
+      }
+      if (plain(st.daily)) Object.keys(st.daily).forEach(function (d) {
+        var day = st.daily[d];
+        if (plain(day) && day[FROM] && !day[TO]) { day[TO] = day[FROM]; touched = true; }
+      });
+      if (plain(st.days)) Object.keys(st.days).forEach(function (d) {
+        var day = st.days[d];
+        if (plain(day) && Array.isArray(day.g) && day.g.indexOf(FROM) >= 0) { day.g = mapIds(day.g); touched = true; }
+      });
+      if (touched) io.set(sk, JSON.stringify(st));
+    }
   };
   function migrateSaves(io, target, steps) {
     var cur = parseInt(io.get(SCHEMA_KEY), 10);
@@ -2998,6 +3077,8 @@
     { id: 'wu-all', icon: 'trophy' },
     { id: 'wu-gate', icon: 'bolt' },
     { id: 'wu-par', icon: 'star' },
+    { id: 'wu-blink', icon: 'bulb' },
+    { id: 'wu-volt', icon: 'bolt' },
     { id: 'bn-win', icon: 'trophy' },
     { id: 'bn-loop', icon: 'sparkle' },
     { id: 'bn-par', icon: 'star' },
@@ -3068,7 +3149,7 @@
     fr: 'fourrow', pk: 'peak', tr: 'territories', pw: 'pipes', db: 'doubles', sk: 'storekeeper',
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', lp: 'leap', chp: 'critterhop', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
-    nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', gfl: 'gemflow', bm: 'bendmatch', hp: 'hoops', bl: 'ballpit', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
+    nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', gfl: 'gemrows', bm: 'bendmatch', hp: 'hoops', bl: 'ballpit', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
     sw: 'snowrun', bn: 'carrotcode', wu: 'wireup',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
