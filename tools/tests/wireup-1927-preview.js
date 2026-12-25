@@ -26,6 +26,12 @@ module.exports = function (T) {
     let h = G.g0; const idx = 1 * G.w + 4 - 1; // the cell left of L
     h = h.substring(0, idx) + 'w' + h.substring(idx + 1);
     ok(E.joins(G, h, [idx]).length === 1, 'a wire beside the lamp joins the lamp');
+    // voltage levels: the supply, the ground and the probe conduct too, and the first version left them out
+    const V = E.parse(E.VOLT[4]); // the first voltage level with a wire: "S.V.Z" on top
+    const one = (i) => E.joins(V, V.g0.substring(0, i) + 'w' + V.g0.substring(i + 1), [i]).sort((a, b) => a - b).join(',');
+    ok(V.g0.substring(0, 5) === 'S.V.Z' && V.tools.indexOf('w') >= 0, 'voltage level 5 has a wire and its supply, probe and ground where the test expects them');
+    ok(one(1) === '0,2', 'a wire between the supply and the probe joins both, got ' + one(1));
+    ok(one(3) === '2,4', 'a wire between the probe and the ground joins both, got ' + one(3));
     // the page ringing them and keeping a ring-and-mark, not colour alone
     ok(/E\.joins\(L, S\.g, down\.laid\)/.test(html) && /drawJoinPreview\(g, P, c, L\);\s*\n\s*drawCursor/.test(html), 'the page draws the preview from the cells laid in this drag');
     ok(/down\.laid\.push\(t\)/.test(html), 'each cell laid by the drag is remembered');
