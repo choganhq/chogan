@@ -2998,6 +2998,8 @@
     { id: 'wu-all', icon: 'trophy' },
     { id: 'wu-gate', icon: 'bolt' },
     { id: 'wu-par', icon: 'star' },
+    { id: 'wu-blink', icon: 'bulb' },
+    { id: 'wu-volt', icon: 'bolt' },
     { id: 'bn-win', icon: 'trophy' },
     { id: 'bn-loop', icon: 'sparkle' },
     { id: 'bn-par', icon: 'star' },
