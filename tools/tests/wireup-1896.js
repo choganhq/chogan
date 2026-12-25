@@ -177,7 +177,7 @@ module.exports = function (T) {
     const ringRows = ['www', 'wnw', '...'], ringL = mini(ringRows, ['1'], 'wN');
     ok(E.sim(ringL, ringRows.join(''), 0).stable === false && m6.sim(ringL, ringRows.join(''), 0).stable === true, 'an engine that calls a self-feeding NOT stable is caught');
     // a gate that reads from the wrong side
-    const m7 = broken("ins: gi.k === 'N' ? [nb(L, i, (gi.f + 2) % 4)]", "ins: gi.k === 'N' ? [nb(L, i, gi.f)]");
+    const m7 = broken("ins: 'N' === gi.k ? [nb(L, i, (gi.f + 2) % 4)]", "ins: 'N' === gi.k ? [nb(L, i, gi.f)]");
     ok(!refsAll(m7), 'a NOT reading its own output side: the references no longer pass');
     // budget not enforced
     const m8 = broken("if (L.budget && parts(out) > Math.max(L.budget, parts(g))) return { err: 'budget' };", "");
@@ -199,8 +199,8 @@ module.exports = function (T) {
     ok(games.filter((g) => g.id === 'wireup').length === 1, 'it is listed once');
     ok(!!gm && LOCALE_CODES.every((l) => gm.name[l] && gm.summary[l]), 'its name and summary exist in every language');
     ok(LOCALE_CODES.every((l) => games.every((g) => g.id === 'wireup' || g.name[l] !== gm.name[l])), 'no other game has its name in any language');
-    const nm = (html.match(/var NAMES = (\{[^\n]*\});/) || [])[1];
-    const NAMES = nm ? JSON.parse(nm) : {};
+    const nm = (html.match(/\n    name: (\{[^\n]*\}),\n/) || [])[1];
+    const NAMES = nm ? vm.runInNewContext('(' + nm + ')') : {};
     ok(LOCALE_CODES.every((l) => NAMES[l] === gm.name[l]), 'the page names the game exactly as games.json does, in every language');
     // accent: ΔE (CIE76) against games of the same category and the rest, white text contrast
     const rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
@@ -229,8 +229,8 @@ module.exports = function (T) {
     ok(!/document\.|window\./.test(engineSrc), 'the engine block does not touch the page');
     ok(/pointerdown/.test(html) && /pointerup/.test(html) && /touch-action: none/.test(html) && /ArrowLeft/.test(html) && /C\.undoKey/.test(html), 'touch, drag, keyboard and undo are wired');
     // strings: every key in every language, with its {n} / {max} placeholders intact
-    const sm = html.match(/var STRINGS = (\{[\s\S]*?\n  \});/);
-    const S = sm ? JSON.parse(sm[1]) : {};
+    const sm = html.match(/\n    strings: (\{[\s\S]*?\n    \})\n  \}\);/);
+    const S = sm ? vm.runInNewContext('(' + sm[1] + ')') : {};
     const enKeys = Object.keys(S.en || {});
     ok(enKeys.length >= 28 && LOCALE_CODES.every((l) => S[l]), 'the page has its strings (' + enKeys.length + ') for every language');
     const lacking = enKeys.filter((k) => LOCALE_CODES.some((l) => !S[l] || typeof S[l][k] !== 'string' || !S[l][k].trim()));
