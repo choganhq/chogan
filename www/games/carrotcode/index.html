@@ -69,7 +69,24 @@
   .cc-lv--on { border-color: var(--game); }
   .cc-lv--done { background: var(--game-soft); }
   .cc-lv__stars { display: flex; gap: 1px; color: var(--c-gold); direction: ltr; min-height: 11px; }
-  .cc-main:focus-visible, .cc-mini:focus-visible, .cc-tile:focus-visible { outline: 3px solid var(--game, var(--c-accent)); outline-offset: 1px; }
+  /* a line's handle: dragging starts here, so the rest of the row keeps scrolling the panel on a phone */
+  .cc-grip { flex: 0 0 auto; width: 32px; height: 40px; margin-inline-start: 2px; border: 0; background: transparent; color: var(--c-text-dim); cursor: grab; display: inline-flex; align-items: center; justify-content: center; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .cc-row--drag { opacity: .55; }
+  .cc-row--db { box-shadow: 0 -3px 0 var(--game); }
+  .cc-row--da { box-shadow: 0 3px 0 var(--game); }
+  .cc-row--di { outline: 3px dashed var(--game); outline-offset: -2px; }
+  .cc-row--sel { outline: 2px solid var(--game); outline-offset: -1px; }
+  .cc-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px; border-radius: var(--r-sm); background: var(--c-surface-2); border: 1px solid var(--game); flex: 0 0 auto; }
+  .cc-bar__btn { flex: 1 1 0; min-width: 0; border: 0; border-radius: var(--r-sm); background: var(--c-surface); color: var(--c-text); font: inherit; font-weight: 700; font-size: var(--fs-sm); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; min-height: 40px; line-height: 1.15; text-align: center; touch-action: manipulation; box-shadow: var(--sh-1); }
+  .cc-bar__btn:disabled { opacity: .4; cursor: default; }
+  .cc-bar__btn[aria-pressed="true"] { background: var(--game); color: #fff; }
+  .cc-bar__hint { flex: 1 0 100%; font-size: var(--fs-sm); font-weight: 600; color: var(--c-text-dim); text-align: center; }
+  .cc-digits { flex: 1 0 100%; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; direction: ltr; }
+  .cc-digit { min-height: 40px; border: 0; border-radius: var(--r-sm); background: var(--c-surface); color: var(--c-text); font: inherit; font-weight: 800; font-variant-numeric: tabular-nums; cursor: pointer; padding: 0; touch-action: manipulation; box-shadow: var(--sh-1); }
+  .cc-digit[aria-pressed="true"] { background: var(--game); color: #fff; }
+  .cc-tile--pick { outline: 2px dashed var(--game); outline-offset: 1px; }
+  .cc-first { min-height: 36px; border: 2px dashed var(--game); border-radius: var(--r-sm); background: transparent; color: var(--c-text); font: inherit; font-weight: 700; font-size: var(--fs-sm); cursor: pointer; flex: 0 0 auto; touch-action: manipulation; }
+  .cc-main:focus-visible, .cc-mini:focus-visible, .cc-tile:focus-visible, .cc-grip:focus-visible, .cc-bar__btn:focus-visible, .cc-digit:focus-visible, .cc-first:focus-visible { outline: 3px solid var(--game, var(--c-accent)); outline-offset: 1px; }
 </style>
 </head>
 <body>
@@ -82,7 +99,9 @@ function BunnyScriptEngineFactory() {
   // Directions: 0 up, 1 right, 2 down, 3 left. Row y grows downwards.
   var DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
   var DIRCH = { u: 0, r: 1, d: 2, l: 3 };
-  var MAX_REPEAT = 9, MIN_REPEAT = 2, MAX_DEPTH = 3, STEP_CAP = 20000;
+  // Repeat 0 is allowed and does nothing (#1921); the solver only tries counts from SOLVE_MIN, since 0 and 1 never help.
+  // MAX_TOTAL bounds every line including those nested in repeats: the limit counts only top-level lines, so a body is free.
+  var MAX_REPEAT = 9, MIN_REPEAT = 0, SOLVE_MIN = 2, MAX_DEPTH = 3, MAX_TOTAL = 40, STEP_CAP = 20000;
   var CMDS = { F: 1, L: 1, R: 1, J: 1, X: 1 };
 
   // Level rows: '.' lawn, '#' hedge, 'C' carrot, 'u' 'r' 'd' 'l' the rabbit facing that way.
@@ -155,9 +174,12 @@ function BunnyScriptEngineFactory() {
     return { ok: s.m === 0, left: left, halt: s.m === 0 ? null : halt, trace: trace, size: size(prog) };
   }
 
-  function size(prog) {
+  // A script's line count is its top-level rows: a Repeat is one line however much is nested in it (#1921).
+  function size(prog) { return prog.length; }
+  // Every line at any depth, only to bound a saved or built script.
+  function total(prog) {
     var n = 0;
-    for (var i = 0; i < prog.length; i++) n += 1 + (prog[i].c === 'X' ? size(prog[i].b) : 0);
+    for (var i = 0; i < prog.length; i++) n += 1 + (prog[i].c === 'X' ? total(prog[i].b) : 0);
     return n;
   }
   function depth(prog) {
@@ -173,6 +195,8 @@ function BunnyScriptEngineFactory() {
       return Array.isArray(list) && d <= MAX_DEPTH && list.every(function (nd) { return nd && typeof nd === 'object' && (nd.c !== 'X' || shape(nd.b, d + 1)); });
     }
     if (!shape(prog, 0)) return false;
+    // moving lines cannot grow a script past what the page can draw, even with few top-level rows
+    if (total(prog) > MAX_TOTAL) return false;
     function good(list) {
       return list.every(function (nd) {
         if (!nd || typeof nd !== 'object' || !CMDS[nd.c] || lv.cmds.indexOf(nd.c) < 0) return false;
@@ -190,10 +214,17 @@ function BunnyScriptEngineFactory() {
     for (var i = 0; i < n; i++) { var v = Array.isArray(raw) ? raw[i] : 0; out.push(v === 1 || v === 2 || v === 3 ? v : 0); }
     return out;
   }
+  // Saved stars were kept by garden position. When the gardens were reordered (#1921) each one got a `o`: the position
+  // it had before. from[i] is that old position of the garden now at i, or -1 for a garden that did not exist.
+  function migrateStars(raw, from, n) {
+    var old = cleanStars(raw, 37), out = [];
+    for (var i = 0; i < n; i++) out.push(from[i] >= 0 && from[i] < old.length ? old[from[i]] : 0);
+    return out;
+  }
   function stars(sz, par) { return sz <= par ? 3 : sz <= par + 1 ? 2 : 1; }
 
-  // Solver: cheapest script (cost = lines, a repeat line counts as one plus what is inside it) by
-  // Dijkstra over rabbit states. Repeat bodies are tried up to BODY lines. Returns { cost, prog } or null.
+  // Solver: cheapest script (cost = top-level lines, so a repeat costs one whatever its body) by
+  // Dijkstra over rabbit states. Repeat bodies are tried up to BODY lines in all. Returns { cost, prog } or null.
   var BODY = 4, bodyCache = {};
   function bodies(cmds) {
     if (bodyCache[cmds]) return bodyCache[cmds];
@@ -209,9 +240,9 @@ function BunnyScriptEngineFactory() {
           res.push(nx); gen(nx, cost + 1, c);
         });
         if (nest && canLoop) {
-          for (var n = MIN_REPEAT; n <= MAX_REPEAT; n++) {
+          for (var n = SOLVE_MIN; n <= MAX_REPEAT; n++) {
             seqs(cap - cost - 1, false).forEach(function (inner) {
-              if (!inner.length || cost + 1 + size(inner) > cap) return;
+              if (!inner.length || cost + 1 + total(inner) > cap) return;
               res.push(cur.concat([{ c: 'X', n: n, b: inner }]));
             });
           }
@@ -223,7 +254,7 @@ function BunnyScriptEngineFactory() {
     // dedupe by JSON
     var seen = {}, uniq = [];
     out.forEach(function (b) { var k = JSON.stringify(b); if (!seen[k]) { seen[k] = 1; uniq.push(b); } });
-    uniq.sort(function (a, b) { return size(a) - size(b); });
+    uniq.sort(function (a, b) { return total(a) - total(b); });
     return (bodyCache[cmds] = uniq);
   }
 
@@ -235,15 +266,33 @@ function BunnyScriptEngineFactory() {
     var s0 = { x: P.start.x, y: P.start.y, d: P.start.d, m: P.full };
     var seen = {}, buckets = [[{ s: s0, prog: [] }]];
     seen[key(s0)] = 0;
-    // applies a list to a state; returns the end state or null when the rabbit is stopped
-    function applyList(list, s) {
-      for (var i = 0; i < list.length; i++) {
-        var nd = list[i];
-        if (nd.c === 'X') {
-          for (var k = 0; k < nd.n; k++) { s = applyList(nd.b, s); if (!s) return null; if (s.m === 0) return s; }
-        } else { var r = atom(P, s, nd.c); if (r.why) return null; s = r; if (s.m === 0) return s; }
+    // A body is flattened once to a list of plain commands (0 hop, 1 left, 2 right, 3 double hop) and run on bare numbers: the
+    // proof tries about two thousand bodies from every state, and objects made for each try made it three times slower.
+    var flatCache = [];
+    function flatten(list, out) {
+      list.forEach(function (nd) {
+        if (nd.c === 'X') { for (var k = 0; k < nd.n; k++) flatten(nd.b, out); }
+        else out.push(nd.c === 'F' ? 0 : nd.c === 'L' ? 1 : nd.c === 'R' ? 2 : 3);
+      });
+      return out;
+    }
+    var W = P.w, H = P.h, ex, ey, ed, em;
+    // one pass of ops from (x, y, d, m); false when the rabbit is stopped, else the end state is left in ex, ey, ed, em
+    function pass(ops, x, y, d, m) {
+      for (var i = 0; i < ops.length; i++) {
+        var o = ops[i];
+        if (o === 1) { d = (d + 3) & 3; continue; }
+        if (o === 2) { d = (d + 1) & 3; continue; }
+        var mx = x + DX[d], my = y + DY[d], nx = o === 3 ? mx + DX[d] : mx, ny = o === 3 ? my + DY[d] : my;
+        if (mx < 0 || my < 0 || mx >= W || my >= H || nx < 0 || ny < 0 || nx >= W || ny >= H) return false;
+        if (P.wall[ny * W + nx] || (o === 0 && P.wall[my * W + mx])) return false;
+        x = nx; y = ny;
+        var ci = P.cidx[y * W + x];
+        if (ci >= 0) m &= ~(1 << ci);
+        if (m === 0) break;
       }
-      return s;
+      ex = x; ey = y; ed = d; em = m;
+      return true;
     }
     for (var cost = 0; cost <= maxCost; cost++) {
       var bucket = buckets[cost] || [];
@@ -264,15 +313,14 @@ function BunnyScriptEngineFactory() {
         }
         if (canLoop) {
           for (var j = 0; j < bs.length; j++) {
-            var bsz = size(bs[j]);
-            if (cost + 1 + bsz > maxCost) break;
-            // one pass more per step instead of every count from scratch: the tests prove the same pars in a third of the time
-            var ns = s;
+            if (cost + 1 > maxCost) break;
+            // one pass more per step instead of every count from scratch
+            var ops = flatCache[j] || (flatCache[j] = flatten(bs[j], [])), cx = s.x, cy = s.y, cd = s.d, cm = s.m;
             for (var n = 1; n <= MAX_REPEAT; n++) {
-              ns = applyList(bs[j], ns);
-              if (!ns) break;
-              if (n >= MIN_REPEAT) push(cost + 1 + bsz, ns, { c: 'X', n: n, b: bs[j] });
-              if (ns.m === 0) break;
+              if (!pass(ops, cx, cy, cd, cm)) break;
+              cx = ex; cy = ey; cd = ed; cm = em;
+              if (n >= SOLVE_MIN) push(cost + 1, { x: cx, y: cy, d: cd, m: cm }, { c: 'X', n: n, b: bs[j] });
+              if (cm === 0) break;
             }
           }
         }
@@ -281,7 +329,7 @@ function BunnyScriptEngineFactory() {
     return null;
   }
 
-  var api = { parse: parse, validLevel: validLevel, run: run, solve: solve, size: size, depth: depth, validProg: validProg, limit: limit, cleanStars: cleanStars, stars: stars, bodies: bodies, MAX_REPEAT: MAX_REPEAT, MIN_REPEAT: MIN_REPEAT, MAX_DEPTH: MAX_DEPTH, DX: DX, DY: DY };
+  var api = { parse: parse, validLevel: validLevel, run: run, solve: solve, size: size, total: total, depth: depth, validProg: validProg, limit: limit, cleanStars: cleanStars, migrateStars: migrateStars, stars: stars, bodies: bodies, MAX_REPEAT: MAX_REPEAT, MIN_REPEAT: MIN_REPEAT, MAX_DEPTH: MAX_DEPTH, DX: DX, DY: DY };
   if (typeof self !== 'undefined') self.BunnyScriptEngine = api;
   return api;
 }
@@ -297,45 +345,50 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
 
   // Gardens, easiest first. g: rows ('.' lawn, '#' hedge, 'C' carrot, u/r/d/l the rabbit facing
   // that way), cmds: the commands on offer (F hop, L/R turn, J double hop, X repeat), par: the
-  // fewest lines of any script that clears it (tools/tests/carrotcode-1895.js proves both).
+  // fewest top-level lines of any script that clears it, a Repeat counting as one (tools/tests/carrotcode-1895.js
+  // and carrotcode-1921.js prove both). The first ten ramp from open 4x4 to tight 6x6, Double hop arriving at 4 and
+  // Repeat at 7 (#1921). o: the garden's position in the first release's list of 37 (-1: new), so saved stars follow it.
   var LV = [
-    { g: ['r..C', '....', '....', '....'], cmds: 'FLR', par: 3 },
-    { g: ['...r.', '...C.', '.....', '.....'], cmds: 'FLR', par: 2 },
-    { g: ['....', '...r', '....', '...C'], cmds: 'FLR', par: 3 },
-    { g: ['....', '....', '.r..', '...C'], cmds: 'FLR', par: 4 },
-    { g: ['....', '....', '..r.', '.C..'], cmds: 'FLR', par: 4 },
-    { g: ['....', '....', '..C.', '....', '.d..'], cmds: 'FLR', par: 5 },
-    { g: ['u...#', 'CC...', '..#.#', '.....', '....#'], cmds: 'FLR', par: 5 },
-    { g: ['....#', '...lC', '.#.C.', '#....', '....#'], cmds: 'FLR', par: 6 },
-    { g: ['.#..#', '.#..#', '...C.', 'C....', 'r....'], cmds: 'FLR', par: 7 },
-    { g: ['#....', '....#', 'CCC..', '..C..', '..d.#'], cmds: 'FLR', par: 7 },
-    { g: ['#....', '.....', '.....', '#Cl..', '...#C'], cmds: 'FLR', par: 8 },
-    { g: ['...##', '.#d.#', '#...#', '....C', '...C.'], cmds: 'FLR', par: 8 },
-    { g: ['....C.', '...##.', '.##.C.', '###...', '..#.d.', '.#....'], cmds: 'FLRJ', par: 4 },
-    { g: ['......', '#.#...', '......', 'l.#C.C', '#..#..', '......'], cmds: 'FLRJ', par: 5 },
-    { g: ['u.#..', '#.#..', '..##.', 'C..##', 'C#.#.'], cmds: 'FLRJ', par: 5 },
-    { g: ['.#u..#', '#.....', 'C..#..', '..C..#', '#.#.#.'], cmds: 'FLRJ', par: 7 },
-    { g: ['#.l.#', '.#...', '....#', '.....', '###..', '#C.C#'], cmds: 'FLRJ', par: 7 },
-    { g: ['.#d..', '.##..', '..C.C', '...CC', '.....', '#..#.'], cmds: 'FLRJ', par: 7 },
-    { g: ['..#...', '..#.u#', '.#.#C.', '...C#.', '.#....', '.##...'], cmds: 'FLRJ', par: 8 },
-    { g: ['..#...', '#..u..', '...#..', 'C..#..', '...#..', 'C...#.'], cmds: 'FLRJ', par: 8 },
-    { g: ['......', 'C#.#.d', '..#...', '.....#', 'C....C'], cmds: 'FLRJX', par: 5 },
-    { g: ['#....', '#....', '.....', '.C..u', '.C..#', '..C..'], cmds: 'FLRJX', par: 5 },
-    { g: ['CCC..', '..#..', '.....', '.#..C', 'u..C.'], cmds: 'FLRJX', par: 5 },
-    { g: ['.#....', '.#.C..', '.u....', 'C.CC..', '......'], cmds: 'FLRJX', par: 6 },
-    { g: ['.C...#', '......', '......', 'C....d', '...C..'], cmds: 'FLRJX', par: 7 },
-    { g: ['.....C', '..C...', '.....#', '.....d', '##.#..', '.....C'], cmds: 'FLRJX', par: 7 },
-    { g: ['....#.', '...r..', 'CC....', '..#..C', '......', '....#C'], cmds: 'FLRJX', par: 7 },
-    { g: ['#...u', '...##', '.CC.C', '.....', '..C..', '..##.'], cmds: 'FLRJX', par: 7 },
-    { g: ['...#..', '......', '.C#.C.', '...#r.', '..C...', '..#.#.'], cmds: 'FLRJX', par: 6 },
-    { g: ['C.r..#', '......', '..##.C', 'C...#.', '#.#...', '....#.'], cmds: 'FLRJX', par: 7 },
-    { g: ['......', '..u.#.', '#.#...', '#..C.C', '.#...#', '.C....'], cmds: 'FLRJX', par: 7 },
-    { g: ['..#...', '..C.C.', '...#.C', '#C#.##', 'r..#..', '....#.'], cmds: 'FLRJX', par: 7 },
-    { g: ['C#....', '....C.', '##dC..', '#..#..', '..C...', '#...#.'], cmds: 'FLRJX', par: 8 },
-    { g: ['....C#', '.##C.C', '.#....', 'r....C', '.....C', '..##.#'], cmds: 'FLRJX', par: 8 },
-    { g: ['.#.C#.', '#.#.#.', '..#...', '#.#..C', '#.#.d.', '..C...'], cmds: 'FLRJX', par: 9 },
-    { g: ['..##.C', '.#..#.', '#.#..#', 'd.....', 'CC.##.', '.#C...'], cmds: 'FLRJX', par: 9 },
-    { g: ['.C###.', 'C.#C..', '......', '......', '.C#...', 'dC#...'], cmds: 'FLRJX', par: 9 }
+    { g: ['r..C', '....', '....', '....'], cmds: 'FLR', par: 3, o: 0 },
+    { g: ['....', '....', '.r..', '...C'], cmds: 'FLR', par: 4, o: 3 },
+    { g: ['#r...', '.C...', '..C#.', '.....', '.....'], cmds: 'FLR', par: 5, o: -1 },
+    { g: ['C#.#C', '.....', '.....', '..#..', 'u....'], cmds: 'FLRJ', par: 5, o: -1 },
+    { g: ['....#', '..#..', '..C#C', '...l.', '..#..'], cmds: 'FLRJ', par: 5, o: -1 },
+    { g: ['......', '#.#...', '......', 'l.#C.C', '#..#..', '......'], cmds: 'FLRJ', par: 5, o: 13 },
+    { g: ['...#..', '......', '.C#.C.', '...#r.', '..C...', '..#.#.'], cmds: 'FLRJX', par: 2, o: 28 },
+    { g: ['C.r..#', '......', '..##.C', 'C...#.', '#.#...', '....#.'], cmds: 'FLRJX', par: 2, o: 29 },
+    { g: ['..#...', '..C.C.', '...#.C', '#C#.##', 'r..#..', '....#.'], cmds: 'FLRJX', par: 2, o: 31 },
+    { g: ['.#.C#.', '#.#.#.', '..#...', '#.#..C', '#.#.d.', '..C...'], cmds: 'FLRJX', par: 3, o: 34 },
+    { g: ['...r.', '...C.', '.....', '.....'], cmds: 'FLR', par: 2, o: 1 },
+    { g: ['....', '...r', '....', '...C'], cmds: 'FLR', par: 3, o: 2 },
+    { g: ['....', '....', '..r.', '.C..'], cmds: 'FLR', par: 4, o: 4 },
+    { g: ['....', '....', '..C.', '....', '.d..'], cmds: 'FLR', par: 5, o: 5 },
+    { g: ['u...#', 'CC...', '..#.#', '.....', '....#'], cmds: 'FLR', par: 5, o: 6 },
+    { g: ['....#', '...lC', '.#.C.', '#....', '....#'], cmds: 'FLR', par: 6, o: 7 },
+    { g: ['.#..#', '.#..#', '...C.', 'C....', 'r....'], cmds: 'FLR', par: 7, o: 8 },
+    { g: ['#....', '....#', 'CCC..', '..C..', '..d.#'], cmds: 'FLR', par: 7, o: 9 },
+    { g: ['#....', '.....', '.....', '#Cl..', '...#C'], cmds: 'FLR', par: 8, o: 10 },
+    { g: ['...##', '.#d.#', '#...#', '....C', '...C.'], cmds: 'FLR', par: 8, o: 11 },
+    { g: ['....C.', '...##.', '.##.C.', '###...', '..#.d.', '.#....'], cmds: 'FLRJ', par: 4, o: 12 },
+    { g: ['u.#..', '#.#..', '..##.', 'C..##', 'C#.#.'], cmds: 'FLRJ', par: 5, o: 14 },
+    { g: ['.#u..#', '#.....', 'C..#..', '..C..#', '#.#.#.'], cmds: 'FLRJ', par: 7, o: 15 },
+    { g: ['#.l.#', '.#...', '....#', '.....', '###..', '#C.C#'], cmds: 'FLRJ', par: 7, o: 16 },
+    { g: ['.#d..', '.##..', '..C.C', '...CC', '.....', '#..#.'], cmds: 'FLRJ', par: 7, o: 17 },
+    { g: ['..#...', '..#.u#', '.#.#C.', '...C#.', '.#....', '.##...'], cmds: 'FLRJ', par: 8, o: 18 },
+    { g: ['..#...', '#..u..', '...#..', 'C..#..', '...#..', 'C...#.'], cmds: 'FLRJ', par: 8, o: 19 },
+    { g: ['......', 'C#.#.d', '..#...', '.....#', 'C....C'], cmds: 'FLRJX', par: 1, o: 20 },
+    { g: ['#....', '#....', '.....', '.C..u', '.C..#', '..C..'], cmds: 'FLRJX', par: 1, o: 21 },
+    { g: ['CCC..', '..#..', '.....', '.#..C', 'u..C.'], cmds: 'FLRJX', par: 2, o: 22 },
+    { g: ['.#....', '.#.C..', '.u....', 'C.CC..', '......'], cmds: 'FLRJX', par: 2, o: 23 },
+    { g: ['.C...#', '......', '......', 'C....d', '...C..'], cmds: 'FLRJX', par: 2, o: 24 },
+    { g: ['.....C', '..C...', '.....#', '.....d', '##.#..', '.....C'], cmds: 'FLRJX', par: 2, o: 25 },
+    { g: ['....#.', '...r..', 'CC....', '..#..C', '......', '....#C'], cmds: 'FLRJX', par: 2, o: 26 },
+    { g: ['#...u', '...##', '.CC.C', '.....', '..C..', '..##.'], cmds: 'FLRJX', par: 2, o: 27 },
+    { g: ['......', '..u.#.', '#.#...', '#..C.C', '.#...#', '.C....'], cmds: 'FLRJX', par: 2, o: 30 },
+    { g: ['C#....', '....C.', '##dC..', '#..#..', '..C...', '#...#.'], cmds: 'FLRJX', par: 2, o: 32 },
+    { g: ['....C#', '.##C.C', '.#....', 'r....C', '.....C', '..##.#'], cmds: 'FLRJX', par: 3, o: 33 },
+    { g: ['..##.C', '.#..#.', '#.#..#', 'd.....', 'CC.##.', '.#C...'], cmds: 'FLRJX', par: 3, o: 35 },
+    { g: ['.C###.', 'C.#C..', '......', '......', '.C#...', 'dC#...'], cmds: 'FLRJX', par: 2, o: 36 }
   ];
   var N = LV.length;
 
@@ -357,8 +410,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'جای بیشتر نیست: حداکثر {max} خط.',
         bsHedge: 'در خط {n} خرگوش به پرچین خورد.',
         bsEdge: 'در خط {n} خرگوش به لبه‌ی باغ رسید.',
-        bsEmpty: 'خط {n} چیزی برای تکرار ندارد.',
-        bsLeftC: 'باغ پاک نشد. هویج‌های مانده: {n}.',
+        bsEmpty: 'تکرار چیزی برای تکرار ندارد.',
+        bsLeftC: 'باغ پاک نشد، {n} هویج مانده.',
+        bsReplace: 'جایگزین',
+        bsMove: 'جابه‌جایی',
+        bsReplaceHint: 'فرمان تازه را از پایین بزن.',
+        bsMoveHint: 'خطی را بزن که این خط بعد از آن بیاید.',
+        bsFirst: 'به اول',
+        bsGrip: 'برای جابه‌جایی بکش',
+        bsTimes: 'تعداد تکرار',
+        bsRules2: 'روی یک خط بزن تا نوار جایگزین، جابه‌جایی و حذف باز شود. خط را با دستگیره‌اش بکش تا جابه‌جا شود. عدد تکرار را بزن و مقدارش را بگذار؛ ۰ یعنی هیچ کاری نمی‌کند.',
         bsLong: 'اسکریپت بیش از حد طول می‌کشد.',
         bsStopped: 'متوقف شد.',
         bsCleared: 'باغ پاک شد!',
@@ -379,8 +440,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'No room for more: {max} lines at most.',
         bsHedge: 'A hedge stopped the rabbit on line {n}.',
         bsEdge: 'The rabbit reached the garden edge on line {n}.',
-        bsEmpty: 'Line {n} has nothing to repeat.',
-        bsLeftC: 'Garden not cleared. Carrots left: {n}.',
+        bsEmpty: 'Repeat has nothing to repeat.',
+        bsLeftC: 'Garden not cleared, {n} carrots left.',
+        bsReplace: 'Replace',
+        bsMove: 'Move',
+        bsReplaceHint: 'Tap the new command below.',
+        bsMoveHint: 'Tap the line it should go after.',
+        bsFirst: 'To the top',
+        bsGrip: 'Drag to move',
+        bsTimes: 'Repeat count',
+        bsRules2: 'Tap a line to open its bar: Replace, Move or Delete. Drag a line by its handle to move it. Tap a repeat’s count to set it; 0 does nothing.',
         bsLong: 'The script runs for too long.',
         bsStopped: 'Stopped.',
         bsCleared: 'Garden cleared!',
@@ -401,8 +470,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: '放不下了：最多 {max} 行。',
         bsHedge: '兔子在第 {n} 行撞上了树篱。',
         bsEdge: '兔子在第 {n} 行到了花园边缘。',
-        bsEmpty: '第 {n} 行没有可重复的内容。',
-        bsLeftC: '花园还没清完。剩余萝卜：{n}。',
+        bsEmpty: '重复里没有可重复的内容。',
+        bsLeftC: '花园没清完，还剩 {n} 根萝卜。',
+        bsReplace: '替换',
+        bsMove: '移动',
+        bsReplaceHint: '点下面的新指令。',
+        bsMoveHint: '点它应排在其后的那一行。',
+        bsFirst: '移到最前',
+        bsGrip: '拖动以移动',
+        bsTimes: '重复次数',
+        bsRules2: '点一行会出现“替换、移动、删除”栏。拖动行首的手柄可移动该行。点重复块的次数来设置；0 表示什么都不做。',
         bsLong: '脚本运行太久了。',
         bsStopped: '已停止。',
         bsCleared: '花园清完了！',
@@ -423,8 +500,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'Kein Platz mehr: höchstens {max} Zeilen.',
         bsHedge: 'In Zeile {n} stoppte eine Hecke den Hasen.',
         bsEdge: 'In Zeile {n} erreichte der Hase den Gartenrand.',
-        bsEmpty: 'In Zeile {n} gibt es nichts zu wiederholen.',
-        bsLeftC: 'Garten nicht abgeerntet. Übrige Möhren: {n}.',
+        bsEmpty: 'Wiederholen hat nichts zu wiederholen.',
+        bsLeftC: 'Garten nicht abgeerntet, noch {n} Möhren übrig.',
+        bsReplace: 'Ersetzen',
+        bsMove: 'Verschieben',
+        bsReplaceHint: 'Tippe unten auf den neuen Befehl.',
+        bsMoveHint: 'Tippe auf die Zeile, hinter die es kommen soll.',
+        bsFirst: 'Ganz nach oben',
+        bsGrip: 'Zum Verschieben ziehen',
+        bsTimes: 'Anzahl Wiederholungen',
+        bsRules2: 'Tippe auf eine Zeile, um Ersetzen, Verschieben und Löschen zu öffnen. Zieh eine Zeile am Griff, um sie zu verschieben. Tippe auf die Anzahl einer Wiederholung, um sie zu setzen; 0 tut nichts.',
         bsLong: 'Das Skript läuft zu lange.',
         bsStopped: 'Gestoppt.',
         bsCleared: 'Garten abgeerntet!',
@@ -445,8 +530,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'No caben más: {max} líneas como máximo.',
         bsHedge: 'Un seto detuvo al conejo en la línea {n}.',
         bsEdge: 'El conejo llegó al borde del huerto en la línea {n}.',
-        bsEmpty: 'La línea {n} no tiene nada que repetir.',
-        bsLeftC: 'Huerto sin limpiar. Zanahorias que quedan: {n}.',
+        bsEmpty: 'Repetir no tiene nada que repetir.',
+        bsLeftC: 'Huerto sin limpiar, quedan {n} zanahorias.',
+        bsReplace: 'Reemplazar',
+        bsMove: 'Mover',
+        bsReplaceHint: 'Toca abajo la nueva orden.',
+        bsMoveHint: 'Toca la línea después de la cual irá.',
+        bsFirst: 'Al principio',
+        bsGrip: 'Arrastra para mover',
+        bsTimes: 'Número de repeticiones',
+        bsRules2: 'Toca una línea para abrir su barra: Reemplazar, Mover o Borrar. Arrastra una línea por su asa para moverla. Toca el número de una repetición para fijarlo; 0 no hace nada.',
         bsLong: 'El guion tarda demasiado.',
         bsStopped: 'Detenido.',
         bsCleared: '¡Huerto limpio!',
@@ -467,8 +560,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'Nie ma miejsca na więcej: najwyżej {max} wierszy.',
         bsHedge: 'W wierszu {n} żywopłot zatrzymał królika.',
         bsEdge: 'W wierszu {n} królik dotarł do brzegu ogrodu.',
-        bsEmpty: 'Wiersz {n} nie ma czego powtarzać.',
-        bsLeftC: 'Ogród nie jest oczyszczony. Zostało marchewek: {n}.',
+        bsEmpty: 'Powtórz nie ma czego powtarzać.',
+        bsLeftC: 'Ogród nie jest oczyszczony, zostało marchewek: {n}.',
+        bsReplace: 'Zamień',
+        bsMove: 'Przenieś',
+        bsReplaceHint: 'Dotknij poniżej nowego polecenia.',
+        bsMoveHint: 'Dotknij wiersza, po którym ma się znaleźć.',
+        bsFirst: 'Na początek',
+        bsGrip: 'Przeciągnij, by przenieść',
+        bsTimes: 'Liczba powtórzeń',
+        bsRules2: 'Dotknij wiersza, by otworzyć pasek: Zamień, Przenieś, Usuń. Przeciągnij wiersz za uchwyt, by go przenieść. Dotknij liczby powtórzeń, by ją ustawić; 0 nic nie robi.',
         bsLong: 'Skrypt działa zbyt długo.',
         bsStopped: 'Zatrzymano.',
         bsCleared: 'Ogród oczyszczony!',
@@ -489,8 +590,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'Plus de place : {max} lignes au maximum.',
         bsHedge: 'Une haie a arrêté le lapin à la ligne {n}.',
         bsEdge: 'Le lapin a atteint le bord du potager à la ligne {n}.',
-        bsEmpty: 'La ligne {n} n’a rien à répéter.',
-        bsLeftC: 'Potager pas vidé. Carottes restantes : {n}.',
+        bsEmpty: 'Répéter n’a rien à répéter.',
+        bsLeftC: 'Potager pas vidé, il reste {n} carottes.',
+        bsReplace: 'Remplacer',
+        bsMove: 'Déplacer',
+        bsReplaceHint: 'Touche la nouvelle commande en bas.',
+        bsMoveHint: 'Touche la ligne après laquelle la placer.',
+        bsFirst: 'Tout en haut',
+        bsGrip: 'Glisse pour déplacer',
+        bsTimes: 'Nombre de répétitions',
+        bsRules2: 'Touche une ligne pour ouvrir sa barre : Remplacer, Déplacer ou Supprimer. Fais glisser une ligne par sa poignée pour la déplacer. Touche le nombre d’une répétition pour le fixer ; 0 ne fait rien.',
         bsLong: 'Le script tourne trop longtemps.',
         bsStopped: 'Arrêté.',
         bsCleared: 'Potager vidé !',
@@ -511,8 +620,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'لا مكان لمزيد: {max} أسطر على الأكثر.',
         bsHedge: 'أوقف سياجٌ الأرنب عند السطر {n}.',
         bsEdge: 'وصل الأرنب إلى حافة الحديقة عند السطر {n}.',
-        bsEmpty: 'السطر {n} لا يحتوي شيئًا ليُكرَّر.',
-        bsLeftC: 'لم تُنظَّف الحديقة. الجزر المتبقي: {n}.',
+        bsEmpty: 'كرّر ليس فيه ما يُكرَّر.',
+        bsLeftC: 'لم تُنظَّف الحديقة، تبقّى {n} من الجزر.',
+        bsReplace: 'استبدال',
+        bsMove: 'نقل',
+        bsReplaceHint: 'اضغط الأمر الجديد في الأسفل.',
+        bsMoveHint: 'اضغط السطر الذي سيأتي بعده.',
+        bsFirst: 'إلى البداية',
+        bsGrip: 'اسحب للنقل',
+        bsTimes: 'عدد التكرارات',
+        bsRules2: 'اضغط سطرًا ليظهر شريطه: استبدال أو نقل أو حذف. اسحب السطر من مقبضه لنقله. اضغط عدد التكرار لضبطه؛ 0 لا يفعل شيئًا.',
         bsLong: 'السكربت يعمل لوقت طويل جدًا.',
         bsStopped: 'تم الإيقاف.',
         bsCleared: 'نُظّفت الحديقة!',
@@ -533,8 +650,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'और जगह नहीं: अधिकतम {max} पंक्तियाँ।',
         bsHedge: 'पंक्ति {n} पर बाड़ ने खरगोश को रोक दिया।',
         bsEdge: 'पंक्ति {n} पर खरगोश बगीचे के किनारे पहुँच गया।',
-        bsEmpty: 'पंक्ति {n} में दोहराने को कुछ नहीं है।',
-        bsLeftC: 'बगीचा साफ़ नहीं हुआ। बची गाजरें: {n}।',
+        bsEmpty: 'दोहराओ में दोहराने को कुछ नहीं है।',
+        bsLeftC: 'बगीचा साफ़ नहीं हुआ, {n} गाजरें बची हैं।',
+        bsReplace: 'बदलें',
+        bsMove: 'ले जाएँ',
+        bsReplaceHint: 'नीचे से नया कमांड चुनें।',
+        bsMoveHint: 'जिस पंक्ति के बाद रखना है, उसे छुएँ।',
+        bsFirst: 'सबसे ऊपर',
+        bsGrip: 'हिलाने के लिए खींचें',
+        bsTimes: 'दोहराव की संख्या',
+        bsRules2: 'किसी पंक्ति को छुएँ तो उसका बार खुलेगा: बदलें, ले जाएँ या हटाएँ। पंक्ति को उसके हैंडल से खींचकर ले जाएँ। दोहराव की संख्या छूकर तय करें; 0 कुछ नहीं करता।',
         bsLong: 'स्क्रिप्ट बहुत देर तक चलती है।',
         bsStopped: 'रुक गया।',
         bsCleared: 'बगीचा साफ़!',
@@ -555,8 +680,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'Больше не влезает: не более {max} строк.',
         bsHedge: 'В строке {n} кролика остановила изгородь.',
         bsEdge: 'В строке {n} кролик дошёл до края огорода.',
-        bsEmpty: 'В строке {n} нечего повторять.',
-        bsLeftC: 'Огород не убран. Осталось морковок: {n}.',
+        bsEmpty: 'В блоке «Повтор» нечего повторять.',
+        bsLeftC: 'Огород не убран, осталось морковок: {n}.',
+        bsReplace: 'Заменить',
+        bsMove: 'Переместить',
+        bsReplaceHint: 'Нажми новую команду внизу.',
+        bsMoveHint: 'Нажми строку, после которой её поставить.',
+        bsFirst: 'В начало',
+        bsGrip: 'Перетащи, чтобы переместить',
+        bsTimes: 'Число повторов',
+        bsRules2: 'Нажми строку, чтобы открыть её панель: Заменить, Переместить или Удалить. Перетащи строку за ручку, чтобы переместить. Нажми число повторов, чтобы задать его; 0 ничего не делает.',
         bsLong: 'Сценарий выполняется слишком долго.',
         bsStopped: 'Остановлено.',
         bsCleared: 'Огород убран!',
@@ -577,8 +710,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'Não cabe mais: no máximo {max} linhas.',
         bsHedge: 'Uma cerca viva parou o coelho na linha {n}.',
         bsEdge: 'O coelho chegou à beira da horta na linha {n}.',
-        bsEmpty: 'A linha {n} não tem nada para repetir.',
-        bsLeftC: 'Horta não limpa. Cenouras restantes: {n}.',
+        bsEmpty: 'Repetir não tem nada para repetir.',
+        bsLeftC: 'Horta não limpa, restam {n} cenouras.',
+        bsReplace: 'Substituir',
+        bsMove: 'Mover',
+        bsReplaceHint: 'Toque no novo comando abaixo.',
+        bsMoveHint: 'Toque na linha depois da qual ela vai.',
+        bsFirst: 'Para o início',
+        bsGrip: 'Arraste para mover',
+        bsTimes: 'Número de repetições',
+        bsRules2: 'Toque numa linha para abrir a barra: Substituir, Mover ou Apagar. Arraste uma linha pela alça para movê-la. Toque no número de uma repetição para defini-lo; 0 não faz nada.',
         bsLong: 'O roteiro demora demais.',
         bsStopped: 'Parado.',
         bsCleared: 'Horta limpa!',
@@ -599,8 +740,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'Non c’è più posto: al massimo {max} righe.',
         bsHedge: 'Alla riga {n} una siepe ha fermato il coniglio.',
         bsEdge: 'Alla riga {n} il coniglio è arrivato al bordo dell’orto.',
-        bsEmpty: 'La riga {n} non ha nulla da ripetere.',
-        bsLeftC: 'Orto non ripulito. Carote rimaste: {n}.',
+        bsEmpty: 'Ripeti non ha nulla da ripetere.',
+        bsLeftC: 'Orto non ripulito, restano {n} carote.',
+        bsReplace: 'Sostituisci',
+        bsMove: 'Sposta',
+        bsReplaceHint: 'Tocca sotto il nuovo comando.',
+        bsMoveHint: 'Tocca la riga dopo la quale metterla.',
+        bsFirst: 'In cima',
+        bsGrip: 'Trascina per spostare',
+        bsTimes: 'Numero di ripetizioni',
+        bsRules2: 'Tocca una riga per aprire la sua barra: Sostituisci, Sposta o Elimina. Trascina una riga dalla maniglia per spostarla. Tocca il numero di una ripetizione per impostarlo; 0 non fa nulla.',
         bsLong: 'Lo script dura troppo.',
         bsStopped: 'Fermato.',
         bsCleared: 'Orto ripulito!',
@@ -621,8 +770,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'Δεν χωράνε άλλες: το πολύ {max} γραμμές.',
         bsHedge: 'Στη γραμμή {n} ένας φράχτης σταμάτησε το κουνέλι.',
         bsEdge: 'Στη γραμμή {n} το κουνέλι έφτασε στην άκρη του κήπου.',
-        bsEmpty: 'Η γραμμή {n} δεν έχει τίποτα να επαναλάβει.',
-        bsLeftC: 'Ο κήπος δεν καθαρίστηκε. Καρότα που έμειναν: {n}.',
+        bsEmpty: 'Η επανάληψη δεν έχει τίποτα να επαναλάβει.',
+        bsLeftC: 'Ο κήπος δεν καθαρίστηκε, έμειναν {n} καρότα.',
+        bsReplace: 'Αντικατάσταση',
+        bsMove: 'Μετακίνηση',
+        bsReplaceHint: 'Πάτησε από κάτω τη νέα εντολή.',
+        bsMoveHint: 'Πάτησε τη γραμμή μετά την οποία θα μπει.',
+        bsFirst: 'Στην αρχή',
+        bsGrip: 'Σύρε για μετακίνηση',
+        bsTimes: 'Αριθμός επαναλήψεων',
+        bsRules2: 'Πάτησε μια γραμμή για να ανοίξει η μπάρα της: Αντικατάσταση, Μετακίνηση ή Διαγραφή. Σύρε μια γραμμή από τη λαβή για να τη μετακινήσεις. Πάτησε τον αριθμό μιας επανάληψης για να τον ορίσεις· το 0 δεν κάνει τίποτα.',
         bsLong: 'Το σενάριο τρέχει πολύ ώρα.',
         bsStopped: 'Σταμάτησε.',
         bsCleared: 'Ο κήπος καθαρίστηκε!',
@@ -643,8 +800,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
         bsNoRoom: 'No hi cap res més: {max} línies com a molt.',
         bsHedge: 'A la línia {n} una tanca ha aturat el conill.',
         bsEdge: 'A la línia {n} el conill ha arribat a la vora de l’hort.',
-        bsEmpty: 'La línia {n} no té res per repetir.',
-        bsLeftC: 'Hort sense netejar. Pastanagues que queden: {n}.',
+        bsEmpty: 'Repeteix no té res per repetir.',
+        bsLeftC: 'Hort sense netejar, queden {n} pastanagues.',
+        bsReplace: 'Substitueix',
+        bsMove: 'Mou',
+        bsReplaceHint: 'Toca a sota l’ordre nova.',
+        bsMoveHint: 'Toca la línia després de la qual anirà.',
+        bsFirst: 'Al principi',
+        bsGrip: 'Arrossega per moure',
+        bsTimes: 'Nombre de repeticions',
+        bsRules2: 'Toca una línia per obrir la seva barra: Substitueix, Mou o Esborra. Arrossega una línia per la nansa per moure-la. Toca el nombre d’una repetició per fixar-lo; 0 no fa res.',
         bsLong: 'El guió triga massa.',
         bsStopped: 'Aturat.',
         bsCleared: 'Hort net!',
@@ -659,8 +824,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
   });
 
   // stars per garden, one slot for each; a record with another shape is dropped, not repaired
+  // A record from before the gardens were reordered (#1921) has no `ord`: its stars follow the first release's order, so they
+  // are carried to each garden's new place by its `o`. The record keeps v 1, so an older page still reads it as a list.
+  var FROM = LV.map(function (l) { return l.o; });
   var prog = ctx.store.get('prog', null);
-  if (!prog || prog.v !== 1) prog = { v: 1, stars: [] };
+  if (!prog || prog.v !== 1) prog = { v: 1, ord: 2, stars: [] };
+  else if (prog.ord !== 2) { prog = { v: 1, ord: 2, stars: E.migrateStars(prog.stars, FROM, N) }; ctx.store.set('prog', prog); }
   prog.stars = E.cleanStars(prog.stars, N);
   function cleared() { return prog.stars.filter(function (s) { return s > 0; }).length; }
 
@@ -688,6 +857,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
   var RS = null;                // a run: { res, k, t0, p, angs, finished }
   var stopKey = '';             // the line the rabbit stopped on, until the script is edited
   var rowEls = {}, raf = 0, view = null;
+  // sel: the line whose bar is open (a path) or null; mode: '' | 'replace' | 'move' (what the bar's last tap armed);
+  // drag: a handle drag in progress; rowMeta: where every row sits, for the drop place
+  var sel = null, mode = '', drag = null, rowMeta = [];
 
   var cv = el('canvas', { class: 'cc-canvas', role: 'img', 'aria-label': C.t('bsBoard') });
   var box = el('div', { class: 'cc-box' }, [cv]);
@@ -719,14 +891,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
   function locked() { return ended || running(); }
   function snap() { return JSON.stringify({ s: script, c: cur }); }
   function pushUndo() { undoStack.push(snap()); if (undoStack.length > 100) undoStack.shift(); }
-  function edited() {
+  function edited(keep) {
     stopKey = '';
+    if (!keep) { sel = null; mode = ''; }
     renderAll(); ctx.save();
   }
+  function nodeAt(path) { return listAt(path.slice(0, -1))[path[path.length - 1]]; }
+  function startsWith(a, b) { return a.length >= b.length && b.every(function (v, k) { return a[k] === v; }); }
   function room() { return E.size(script) < E.limit(lv); }
 
   function add(c) {
     if (locked()) return;
+    if (mode === 'replace' && sel) { replaceSel(c); return; }
     if (!room()) { C.feedback('bad'); C.ui.toast({ icon: 'close', title: C.t('bsNoRoom', { max: C.num(E.limit(lv)) }) }); return; }
     if (c === 'X' && cur.path.length + 1 >= E.MAX_DEPTH) { C.feedback('bad'); return; }
     pushUndo();
@@ -747,11 +923,45 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
     C.feedback('tap');
     edited();
   }
-  function step(path, d) {
+  function setCount(path, n) {
     if (locked()) return;
-    var parent = path.slice(0, -1), nd = listAt(parent)[path[path.length - 1]], n = nd.n + d;
-    if (n < E.MIN_REPEAT || n > E.MAX_REPEAT) return;
-    pushUndo(); nd.n = n; C.feedback('tap'); edited();
+    var nd = nodeAt(path);
+    if (n < E.MIN_REPEAT || n > E.MAX_REPEAT || n === nd.n) return;
+    pushUndo(); nd.n = n; C.feedback('tap'); edited(true);
+  }
+  function step(path, d) { setCount(path, nodeAt(path).n + d); }
+  // Replace swaps one plain command for another. A Repeat is neither replaced nor put in its place: that would drop or invent its lines.
+  function replaceSel(c) {
+    var nd = sel && nodeAt(sel);
+    if (!nd || nd.c === 'X' || c === 'X') { C.feedback('bad'); return; }
+    if (lv.cmds.indexOf(c) < 0) return;
+    if (nd.c !== c) { pushUndo(); nd.c = c; }
+    C.feedback('tap'); edited();
+  }
+  // Moves a line to place di of the list at dp (indexes as they are before the line is taken out). Refuses a move into its
+  // own lines, past the line limit or the nesting limit; the script is then left exactly as it was.
+  function moveNode(src, dp, di) {
+    if (locked()) return false;
+    if (startsWith(dp, src)) { C.feedback('bad'); return false; }
+    var before = snap(), sp = src.slice(0, -1), si = src[src.length - 1], d2 = dp.slice(), i2 = di;
+    if (startsWith(dp, sp) && dp.length > sp.length && dp[sp.length] > si) d2[sp.length]--;
+    else if (samePath(dp, sp) && di > si) i2--;
+    pushUndo();
+    var node = listAt(sp).splice(si, 1)[0];
+    listAt(d2).splice(i2, 0, node);
+    if (E.size(script) > E.limit(lv) || E.total(script) > E.MAX_TOTAL || E.depth(script) > E.MAX_DEPTH - 1) {
+      var o = JSON.parse(before); script = o.s; cur = o.c; undoStack.pop();
+      C.feedback('bad'); C.ui.toast({ icon: 'close', title: C.t('bsNoRoom', { max: C.num(E.limit(lv)) }) });
+      edited(); return false;
+    }
+    cur = { path: d2, i: i2 + 1 };
+    C.feedback('tap'); edited(); return true;
+  }
+  // Where a move aimed at a row lands: before it, after it, or (a Repeat's lower half, or a tap on it) inside it at the top.
+  function dropFor(m, lower) {
+    if (m.kind === 'end') return { dp: m.base, di: m.i + 1 };
+    if (!lower) return { dp: m.base, di: m.i };
+    return m.rep ? { dp: m.path, di: 0 } : { dp: m.base, di: m.i + 1 };
   }
   function undo() {
     if (locked()) return;
@@ -759,6 +969,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
     var o = JSON.parse(undoStack.pop());
     script = o.s; cur = o.c; C.feedback('tap'); edited();
   }
+  function deleteSel() { if (sel) { var p = sel; remove(p); } }
   function askClear() {
     if (ended || !script.length) return;
     C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { stopRun(); pushUndo(); script = []; cur = { path: [], i: 0 }; RS = null; status.textContent = C.t('bsReady'); edited(); } });
@@ -771,6 +982,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
     if (ended) return;
     if (running()) { stopRun(); status.textContent = C.t('bsStopped'); renderAll(); return; }
     if (!script.length) { C.feedback('bad'); status.textContent = C.t('bsNothing'); return; }
+    sel = null; mode = '';
     var res = E.run(lv, script), angs = [res.trace[0].d];
     for (var i = 1; i < res.trace.length; i++) {
       var dd = (res.trace[i].d - res.trace[i - 1].d + 4) % 4;
@@ -809,19 +1021,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
     draw();
     raf = requestAnimationFrame(frame);
   }
-  function lineNo(path) {
-    // the number a line has in the panel: every command and repeat line, top to bottom
-    var n = 0, found = 0;
-    (function walk(list, base) {
-      for (var i = 0; i < list.length && !found; i++) {
-        n++;
-        var p = base.concat(i);
-        if (samePath(p, path)) { found = n; return; }
-        if (list[i].c === 'X') walk(list[i].b, p);
-      }
-    })(script, []);
-    return found;
-  }
+  // the number a line has in the panel: only top-level rows are numbered, so a line inside a Repeat reports its Repeat's number
+  function lineNo(path) { return path[0] + 1; }
   function endRun() {
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     RS.finished = true; RS.p = 1;
@@ -833,7 +1034,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
       var n = C.num(lineNo(h.path));
       if (h.why === 'hedge') msg = C.t('bsHedge', { n: n }) + ' ' + left;
       else if (h.why === 'edge') msg = C.t('bsEdge', { n: n }) + ' ' + left;
-      else if (h.why === 'empty') msg = C.t('bsEmpty', { n: n });
+      else if (h.why === 'empty') msg = C.t('bsEmpty');
       else if (h.why === 'long') msg = C.t('bsLong');
     }
     status.textContent = msg;
@@ -845,7 +1046,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
   function begin(i) {
     stopRun();
     lv = LV[i]; lv.i = i; P = E.parse(lv);
-    script = []; cur = { path: [], i: 0 }; undoStack = []; ended = false; stopKey = ''; startedAt = C.now();
+    script = []; cur = { path: [], i: 0 }; undoStack = []; ended = false; stopKey = ''; sel = null; mode = ''; startedAt = C.now();
     status.textContent = C.t('bsReady');
     fit.style.setProperty('--fit-ar', 'calc(' + P.w + ' / ' + P.h + ')');
     renderAll(); ctx.save();
@@ -899,29 +1100,84 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
     pal.textContent = '';
     var full = !room();
     lv.cmds.split('').forEach(function (c) {
-      var b = el('button', { class: 'cc-tile' + (c === 'X' ? ' cc-tile--rep' : '') + (full || locked() ? ' cc-tile--off' : ''), type: 'button', 'aria-label': C.t(NAMES[c]) }, [cmdIcon(c, 26), el('span', { text: C.t(NAMES[c]) })]);
+      var b = el('button', { class: 'cc-tile' + (c === 'X' ? ' cc-tile--rep' : '') + (full && mode !== 'replace' || locked() ? ' cc-tile--off' : '') + (mode === 'replace' && c !== 'X' ? ' cc-tile--pick' : ''), type: 'button', 'aria-label': C.t(NAMES[c]) }, [cmdIcon(c, 26), el('span', { text: C.t(NAMES[c]) })]);
       b.addEventListener('click', function () { add(c); });
       pal.appendChild(b);
     });
   }
   function mkRow(cls, kids) { return el('div', { class: 'cc-row' + (cls ? ' ' + cls : ''), role: 'listitem' }, kids); }
+  function gripIcon() {
+    var sp = el('span', { style: { display: 'inline-flex', 'pointer-events': 'none' } });
+    sp.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>';
+    return sp;
+  }
+  function barBtn(label, icon, pressed, fn) {
+    var b = el('button', { class: 'cc-bar__btn', type: 'button', 'aria-pressed': pressed ? 'true' : 'false' }, [C.icon(icon, 18), el('span', { text: label })]);
+    b.addEventListener('click', fn);
+    return b;
+  }
+  // the small bar under the selected line: Replace, Move, Delete, and for a Repeat its count
+  function mkBar(p, nd) {
+    var rep = nd.c === 'X', kids = [];
+    var rb = barBtn(C.t('bsReplace'), 'refresh', mode === 'replace', function () { if (rep) { C.feedback('bad'); return; } mode = mode === 'replace' ? '' : 'replace'; C.feedback('tap'); renderAll(); });
+    if (rep) rb.disabled = true;
+    kids.push(rb,
+      barBtn(C.t('bsMove'), 'grid', mode === 'move', function () { mode = mode === 'move' ? '' : 'move'; C.feedback('tap'); renderAll(); }),
+      barBtn(C.t('bsDelete'), 'trash', false, function () { deleteSel(); }));
+    if (mode === 'replace') kids.push(el('div', { class: 'cc-bar__hint', text: C.t('bsReplaceHint') }));
+    if (mode === 'move') kids.push(el('div', { class: 'cc-bar__hint', text: C.t('bsMoveHint') }));
+    if (rep && !mode) {
+      var dg = el('div', { class: 'cc-digits', role: 'group', 'aria-label': C.t('bsTimes') });
+      for (var k = E.MIN_REPEAT; k <= E.MAX_REPEAT; k++) (function (k) {
+        var d = el('button', { class: 'cc-digit', type: 'button', 'aria-pressed': nd.n === k ? 'true' : 'false', text: C.num(k) });
+        d.addEventListener('click', function () { setCount(p, k); });
+        dg.appendChild(d);
+      })(k);
+      kids.push(dg);
+    }
+    return el('div', { class: 'cc-bar', role: 'group' }, kids);
+  }
   function renderScript() {
-    panel.textContent = ''; rowEls = {};
+    panel.textContent = ''; rowEls = {}; rowMeta = [];
+    var barOk = sel && !locked() && nodeAt(sel);
+    if (!barOk) { sel = null; mode = ''; }
+    if (mode === 'move') {
+      var top = el('button', { class: 'cc-first', type: 'button', text: C.t('bsFirst') });
+      top.addEventListener('click', function () { moveNode(sel, [], 0); });
+      panel.appendChild(top);
+    }
     if (!script.length) panel.appendChild(el('div', { class: 'cc-empty', text: C.t('bsHint0') }));
     var num = 0;
-    function marker(path, i) { if (cur.i === i && samePath(cur.path, path)) panel.appendChild(el('div', { class: 'cc-cur', 'aria-hidden': 'true' })); }
+    function marker(path, i) { if (!mode && cur.i === i && samePath(cur.path, path)) panel.appendChild(el('div', { class: 'cc-cur', 'aria-hidden': 'true' })); }
     (function walk(list, base, depth) {
       for (var i = 0; i < list.length; i++) {
         marker(base, i);
-        var nd = list[i], p = base.concat(i), key = p.join('.'), rep = nd.c === 'X', pad = { 'padding-inline-start': (depth * 16) + 'px' };
-        num++;
+        var nd = list[i], p = base.concat(i), key = p.join('.'), rep = nd.c === 'X';
+        if (!depth) num++;
         var kids = [];
         (function (p, base, i, rep) {
+          var grip = el('button', { class: 'cc-grip', type: 'button', 'aria-label': C.t('bsGrip') }, [gripIcon()]);
+          grip.addEventListener('pointerdown', function (e) { beginDrag(e, grip, p); });
+          grip.addEventListener('keydown', function (e) {
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+            e.preventDefault(); e.stopPropagation();
+            if (e.key === 'ArrowUp' && i > 0) moveNode(p, base, i - 1);
+            else if (e.key === 'ArrowDown' && i < listAt(base).length - 1) moveNode(p, base, i + 2);
+          });
+          kids.push(grip);
           var main = el('button', { class: 'cc-main', type: 'button', 'aria-label': C.t(NAMES[nd.c]) }, [
-            el('span', { class: 'cc-no', text: C.num(num) }), cmdIcon(nd.c, 22), el('span', { text: C.t(NAMES[nd.c]) })]);
+            el('span', { class: 'cc-no', text: depth ? '' : C.num(num) }), cmdIcon(nd.c, 22), el('span', { text: C.t(NAMES[nd.c]) })]);
           main.addEventListener('click', function () {
             if (locked()) return;
+            if (mode === 'move') {
+              if (samePath(sel, p)) { mode = ''; renderAll(); return; }
+              moveNode(sel, dropFor({ kind: 'row', rep: rep, path: p, base: base, i: i }, true).dp, dropFor({ kind: 'row', rep: rep, path: p, base: base, i: i }, true).di);
+              return;
+            }
+            // one tap does both: the next command goes after this line (inside it for a Repeat), and its bar opens or closes
             cur = rep ? { path: p, i: 0 } : { path: base, i: i + 1 };
+            if (sel && samePath(sel, p)) sel = null; else sel = p;
+            mode = '';
             C.feedback('tap'); renderAll();
           });
           kids.push(main);
@@ -936,21 +1192,87 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
           var del = el('button', { class: 'cc-mini', type: 'button', 'aria-label': C.t('bsDelete') }, [C.icon('close', 16)]);
           del.addEventListener('click', function () { remove(p); });
           kids.push(del);
+          rowMeta.push({ kind: 'row', rep: rep, path: p, base: base, i: i });
         })(p, base, i, rep);
         var row = mkRow(rep ? 'cc-row--rep' : '', kids);
+        if (sel && samePath(sel, p)) row.classList.add('cc-row--sel');
         row.style.setProperty('padding-inline-start', (depth * 16) + 'px');
-        panel.appendChild(row); rowEls[key] = row;
+        panel.appendChild(row); rowEls[key] = row; rowMeta[rowMeta.length - 1].el = row;
+        if (sel && samePath(sel, p)) { var bar = mkBar(p, nd); bar.style.setProperty('margin-inline-start', (depth * 16) + 'px'); panel.appendChild(bar); }
         if (rep) {
           walk(nd.b, p, depth + 1);
           var endRow = mkRow('cc-row--end', [el('button', { class: 'cc-main', type: 'button', 'aria-label': C.t('bsEnd') }, [el('span', { class: 'cc-no' }), el('span', { text: C.t('bsEnd') })])]);
           endRow.style.setProperty('margin-inline-start', (depth * 16) + 'px');
-          (function (base, i) { endRow.firstChild.addEventListener('click', function () { if (locked()) return; cur = { path: base, i: i + 1 }; C.feedback('tap'); renderAll(); }); })(base, i);
+          rowMeta.push({ kind: 'end', rep: false, path: p, base: base, i: i, el: endRow });
+          (function (base, i) {
+            endRow.firstChild.addEventListener('click', function () {
+              if (locked()) return;
+              if (mode === 'move') { moveNode(sel, base, i + 1); return; }
+              cur = { path: base, i: i + 1 }; C.feedback('tap'); renderAll();
+            });
+          })(base, i);
           panel.appendChild(endRow);
         }
       }
       marker(base, list.length);
     })(script, [], 0);
     if (stopKey && rowEls[stopKey]) rowEls[stopKey].classList.add('cc-row--stop');
+    // an open bar is taller than a row: bring it into view inside the panel, without scrolling the page
+    var open = panel.querySelector('.cc-bar');
+    if (open) {
+      var owner = open.previousElementSibling;
+      if (open.offsetTop + open.offsetHeight > panel.scrollTop + panel.clientHeight) panel.scrollTop = open.offsetTop + open.offsetHeight - panel.clientHeight + 6;
+      // the line the bar belongs to stays in view above it
+      if (owner && owner.offsetTop < panel.scrollTop) panel.scrollTop = Math.max(0, owner.offsetTop - 4);
+    }
+  }
+
+  /* ----------------------------------------------------- dragging a line */
+
+  // The row under a finger and which half of it: pointer events on the handle, so touch, pen and mouse all work.
+  function dropAt(y) {
+    var best = null;
+    for (var k = 0; k < rowMeta.length; k++) {
+      var m = rowMeta[k], r = m.el.getBoundingClientRect();
+      if (y >= r.top && y < r.bottom) { best = { m: m, lower: y >= (r.top + r.bottom) / 2 }; break; }
+    }
+    if (!best && rowMeta.length) {
+      var f = rowMeta[0].el.getBoundingClientRect(), l = rowMeta[rowMeta.length - 1].el.getBoundingClientRect();
+      if (y < f.top) best = { m: rowMeta[0], lower: false };
+      else if (y >= l.bottom) best = { m: rowMeta[rowMeta.length - 1], lower: true };
+    }
+    if (!best) return null;
+    var d = dropFor(best.m, best.lower);
+    if (startsWith(d.dp, drag.p)) return null;
+    d.el = best.m.el; d.cls = best.m.kind === 'row' && best.m.rep && best.lower ? 'cc-row--di' : best.lower || best.m.kind === 'end' ? 'cc-row--da' : 'cc-row--db';
+    return d;
+  }
+  function clearDrop() { if (drag && drag.mark) { drag.mark.el.classList.remove('cc-row--db', 'cc-row--da', 'cc-row--di'); drag.mark = null; } }
+  function beginDrag(e, grip, p) {
+    if (locked() || (e.button !== undefined && e.button > 0)) return;
+    e.preventDefault();
+    drag = { p: p, id: e.pointerId, mark: null, dest: null, grip: grip };
+    try { grip.setPointerCapture(e.pointerId); } catch (er) { /* a synthetic event has no active pointer */ }
+    rowEls[p.join('.')].classList.add('cc-row--drag');
+    var move = function (ev) {
+      if (!drag || ev.pointerId !== drag.id) return;
+      var pr = panel.getBoundingClientRect();
+      if (ev.clientY < pr.top + 22) panel.scrollTop -= 10; else if (ev.clientY > pr.bottom - 22) panel.scrollTop += 10;
+      var d = dropAt(ev.clientY);
+      clearDrop();
+      drag.dest = d;
+      if (d) { d.el.classList.add(d.cls); drag.mark = d; }
+    };
+    var end = function (ev) {
+      if (!drag || ev.pointerId !== drag.id) return;
+      var d = drag.dest, src = drag.p;
+      grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', end); grip.removeEventListener('pointercancel', end);
+      clearDrop();
+      rowEls[src.join('.')] && rowEls[src.join('.')].classList.remove('cc-row--drag');
+      drag = null;
+      if (ev.type === 'pointerup' && d) moveNode(src, d.dp, d.di);
+    };
+    grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
   }
   var lastRun = null;
   function markRun() {
@@ -1039,8 +1361,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
     view = { c: c, w: Z.w, h: Z.h };
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (var y = 0; y < P.h; y++) for (var x = 0; x < P.w; x++) { g.fillStyle = (x + y) % 2 ? Pl.lawn2 : Pl.lawn; g.fillRect(x * c, y * c, c + 0.5, c + 0.5); }
-    // where a run that did not finish went: dots along its way, kept until the next run or Reset
+    // where a run that did not finish went: a faint line through the cells it crossed with a dot on each, kept until the next run or Reset
     if (RS && RS.finished && !RS.res.ok) {
+      var tt = RS.res.trace;
+      g.strokeStyle = Pl.trail; g.lineWidth = Math.max(2, c * 0.1); g.lineCap = 'round'; g.lineJoin = 'round';
+      g.beginPath();
+      tt.forEach(function (t, k) { var tx = (t.x + 0.5) * c, ty = (t.y + 0.5) * c; if (k) g.lineTo(tx, ty); else g.moveTo(tx, ty); });
+      g.stroke();
       g.fillStyle = Pl.trail;
       RS.res.trace.forEach(function (t) { g.beginPath(); g.arc((t.x + 0.5) * c, (t.y + 0.5) * c, c * 0.07, 0, 6.2832); g.fill(); });
     }
@@ -1114,6 +1441,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
       title: C.t('help'),
       body: [
         el('p', { class: 'ch-dim', text: C.t('bsRules') }),
+        el('p', { class: 'ch-dim', text: C.t('bsRules2') }),
         el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
         el('div', { class: 'ch-list' }, [kb('↑', C.t('bsHop')), kb('←', C.t('bsLeft')), kb('→', C.t('bsRight')), kb('↓', C.t('bsJump')), kb('X', C.t('bsRepeat')),
           kb('Enter', C.t('bsRun') + ' / ' + C.t('bsStop')), kb('Backspace', C.t('bsDelete')), kb('U / Ctrl+Z', C.t('undo'))])
@@ -1148,9 +1476,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BunnyScrip
   // saved after every edit; a script that does not belong to its garden is thrown away
   ctx.autosave(function () {
     if (!lv || ended || !script.length) return { inProgress: false };
-    return { lv: lv.i, script: script, elapsed: C.now() - startedAt };
+    return { ord: 2, lv: lv.i, script: script, elapsed: C.now() - startedAt };
   });
   var saved = ctx.loadSave();
+  // a game saved before the reorder holds the old position of its garden
+  if (saved && saved.ord !== 2 && typeof saved.lv === 'number') saved.lv = FROM.indexOf(saved.lv);
   if (saved && typeof saved.lv === 'number' && saved.lv >= 0 && saved.lv < N && saved.lv % 1 === 0 && E.validProg(LV[saved.lv], saved.script)) {
     begin(saved.lv);
     script = saved.script; cur = { path: [], i: script.length };
