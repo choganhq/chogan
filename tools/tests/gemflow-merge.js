@@ -145,7 +145,7 @@ module.exports = function (T) {
     ok(js.length > 50, 'the page has its forwarding script');
     cases.forEach((c) => { let to = null; try { to = go(c[0], c[1]); } catch (e) { to = 'threw ' + e.message; } ok(to === c[2], 'games/gemflow/' + (c[0] || '') + (c[1] || '') + ' forwards to ' + c[2] + ' (got ' + to + ')'); });
     ok(/<link rel="icon" href="\.\.\/gemrows\/icon\.svg"/.test(stub) && /noindex/.test(stub), 'it shows the Gem Rows icon and is not indexed');
-    ok(/var wantFlow = \/\(\^\|\[\?&\]\)mode=flow\(&\|\$\)\/\.test\(location\.search\.slice\(1\)\)/.test(page), 'Gem Rows opens Gem Flow for mode=flow');
+    ok(/var askedFlow = \/\(\^\|\[\?&\]\)mode=flow\(&\|\$\)\/\.test\(location\.search\.slice\(1\)\);\s*var wantFlow = askedFlow \|\| prog\.mode === 'flow';/.test(page), 'Gem Rows opens Gem Flow for mode=flow');
     ok(!fs.existsSync(path.join(ROOT, 'www/games/gemflow/icon.svg')), 'the old icon is gone, nothing points at it');
 
     const games = T.games();
@@ -168,6 +168,13 @@ module.exports = function (T) {
     const twice = [];
     T.LOCALE_CODES.forEach((l) => { const t = aw.map((x) => x[l]); t.forEach((v, i) => { if (!v || t.indexOf(v) !== i) twice.push(l + ':' + v); }); });
     ok(!twice.length, 'no award title of Gem Rows is used twice in one language' + (twice.length ? ' (' + twice.join(', ') + ')' : ''));
+    // the descriptions name the game Flow now lives in (stems, since some languages inflect the name)
+    const gemRows = { dfa: 'گوهرچین', den: 'Gem Rows', dzh: '宝石连线', dde: 'Edelsteinreihen', des: 'Filas de gemas', dpl: /Rz(ę|ą)d\S* klejnotów/, dfr: 'Rangées de gemmes', dar: 'صفوف الجواهر', dhi: 'रत्न कतार', dru: /Ряд\S* самоцветов/, dpt: 'Fileiras de gemas', dit: 'File di gemme', del: 'Σειρές πετραδιών', dca: 'Files de gemmes' };
+    const gfl = aw.filter((x) => /^gfl-/.test(x.id));
+    const unnamed = [];
+    gfl.forEach((x) => Object.keys(gemRows).forEach((k) => { if (!new RegExp(gemRows[k]).test(x[k] || '')) unnamed.push(x.id + ':' + k); }));
+    ok(gfl.length === 4 && Object.keys(gemRows).length === T.LOCALE_CODES.length && !unnamed.length, 'every Gem Flow award description names Gem Rows in all languages' + (unnamed.length ? ' (' + unnamed.length + ' do not: ' + unnamed.slice(0, 5).join(', ') + ')' : ''));
+    ok(gfl.length === 4 && !/رود گوهر/.test(gfl.find((x) => x.id === 'gfl-first').fa), 'the Persian title of the first run no longer carries the old game name');
   }
 
   return { testGemFlowMigration, testGemFlowOldLinks };
