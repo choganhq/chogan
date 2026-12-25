@@ -36,7 +36,7 @@ module.exports = function (T) {
     const block = (l) => (html.match(new RegExp('\\n      ' + l + ': \\{([\\s\\S]*?)\\n      \\}')) || [])[1] || '';
     const get = (l, k) => { const m = block(l).match(new RegExp('\\b' + k + ": (?:'((?:[^'\\\\]|\\\\.)*)'|\"((?:[^\"\\\\]|\\\\.)*)\")")); return m ? (m[1] !== undefined ? m[1] : m[2]) : null; };
     ok(get('en', 'bsEmpty') === 'Repeat has nothing to repeat.' && get('en', 'bsLeftC') === 'Garden not cleared, {n} carrots left.', 'the English texts are the two sentences');
-    const keys = ['bsEmpty', 'bsLeftC', 'bsReplace', 'bsMove', 'bsReplaceHint', 'bsMoveHint', 'bsFirst', 'bsGrip', 'bsTimes', 'bsRules2'];
+    const keys = ['bsEmpty', 'bsLeftC', 'bsReplace', 'bsMove', 'bsReplaceHint', 'bsMoveHint', 'bsFirst', 'bsGrip', 'bsTimes'];  // bsRules2 was merged into bsRules by #1924
     const bad = [];
     LOCALE_CODES.forEach((l) => keys.forEach((k) => { const v = get(l, k); if (!v || !v.trim()) bad.push(l + ':' + k); }));
     ok(LOCALE_CODES.length === 14 && bad.length === 0, 'all 14 languages have the new strings' + (bad.length ? ' (missing ' + bad.slice(0, 5).join(', ') + ')' : ''));
