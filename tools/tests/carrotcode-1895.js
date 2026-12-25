@@ -41,7 +41,8 @@ module.exports = function (T) {
     go(prog);
     return { left: carrots.size, stopped, x, y, d };
   }
-  const lines = (p) => p.reduce((s, n) => s + 1 + (n.c === 'X' ? lines(n.b) : 0), 0);
+  // #1921: par counts top-level rows, a Repeat is one line
+  const lines = (p) => p.length;
   const F = { c: 'F' }, Lf = { c: 'L' }, Rt = { c: 'R' }, J = { c: 'J' }, X = (n, b) => ({ c: 'X', n, b });
   const level = (g, cmds, par) => ({ g, cmds: cmds || 'FLRJX', par: par || 3 });
 
@@ -66,7 +67,7 @@ module.exports = function (T) {
 
   function testGardens() {
     head('Carrot Code: every garden can be cleared and par is the fewest lines');
-    ok(LV.length === 37, 'thirty-seven gardens (' + LV.length + ')');
+    ok(LV.length === 40, 'forty gardens (' + LV.length + ')');
     ok(LV.every((lv) => E.validLevel(lv)), 'every garden has one rabbit, one to twelve carrots, equal rows');
     ok(new Set(LV.map((l) => l.g.join('/'))).size === LV.length, 'no two gardens are the same');
     ok(solved.every((s) => s.best && s.best.cost === s.lv.par), 'the solver clears every garden in exactly par lines');
@@ -76,7 +77,8 @@ module.exports = function (T) {
     ok(good && replayed === LV.length, 'the referee replays every answer by the rules and eats every carrot (' + replayed + ' scripts)');
     ok(solved.every((s) => s.lv.cmds.indexOf('X') >= 0 || JSON.stringify(s.best.prog).indexOf('"X"') < 0), 'a garden without Repeat is cleared without one');
     ok(solved.every((s) => [...JSON.stringify(s.best.prog).matchAll(/"c":"(\w)"/g)].every((m) => s.lv.cmds.indexOf(m[1]) >= 0)), 'the answers only use the commands the garden offers');
-    ok(LV.every((l, i) => i === 0 || l.par >= 2) && LV[0].par <= 3 && LV[36].par >= 8, 'pars grow from ' + LV[0].par + ' to ' + LV[36].par);
+    // #1921: a Repeat is one line, so the Repeat gardens have small pars and pars no longer grow to the end
+    ok(LV.every((l, i) => i === 0 || l.par >= 1) && LV[0].par <= 3 && Math.max.apply(null, LV.map((l) => l.par)) >= 5, 'pars start at ' + LV[0].par + ' and reach ' + Math.max.apply(null, LV.map((l) => l.par)));
     ok(LV.filter((l) => l.cmds === 'FLR').length >= 6 && LV.some((l) => l.cmds === 'FLRJ') && LV.filter((l) => l.cmds === 'FLRJX').length >= 8, 'Double hop and Repeat are introduced gradually');
     ok(LV.some((l, i) => l.cmds.indexOf('X') >= 0 && solved[i].best.prog.some((n) => n.c === 'X')), 'some garden needs a Repeat in its shortest script, so its award can be won');
     ok(LV.some((l, i) => l.cmds.indexOf('J') >= 0 && JSON.stringify(solved[i].best.prog).indexOf('"J"') >= 0), 'some garden needs a Double hop in its shortest script');
@@ -123,12 +125,12 @@ module.exports = function (T) {
     ok(!r.ok && r.halt === null, 'a script that goes nowhere ends without a halt');
     r = E.run(level(['rC.', '..C'], 'FLRJX', 3), [F, Rt, F, Lf, X(2, [F])]);
     ok(r.ok && r.trace[r.trace.length - 1].x === 2 && r.trace[r.trace.length - 1].y === 1, 'turns and hops combine and the run stops at the last carrot');
-    ok(r.halt === null && E.size([F, X(2, [F, X(2, [F])])]) === 5 && E.depth([F, X(2, [F, X(2, [F])])]) === 2 && E.depth([F]) === 0, 'size counts every line inside repeats, depth counts nesting');
+    ok(r.halt === null && E.size([F, X(2, [F, X(2, [F])])]) === 2 && E.total([F, X(2, [F, X(2, [F])])]) === 5 && E.depth([F, X(2, [F, X(2, [F])])]) === 2 && E.depth([F]) === 0, 'size counts top-level rows (a Repeat is one), total counts every line, depth counts nesting');
     ok(E.limit({ par: 5 }) === 7 && E.stars(5, 5) === 3 && E.stars(6, 5) === 2 && E.stars(7, 5) === 1 && E.stars(2, 5) === 3, 'limit is par plus two; stars at par, one over, beyond');
     const lv = level(['r..C', '....'], 'FLR', 3);
     ok(E.validProg(lv, [F, F, F]) && E.validProg(lv, []) && !E.validProg(lv, [J]) && !E.validProg(lv, [X(2, [F])]) && !E.validProg(lv, [F, F, F, F, F, F]) && !E.validProg(lv, 'F') && !E.validProg(lv, [{ c: 'Z' }]) && !E.validProg(lv, [null]), 'a saved script is accepted only with the garden\'s commands and within its limit');
     const lx = level(['r..C', '....'], 'FLRJX', 3);
-    ok(E.validProg(lx, [X(2, [F])]) && !E.validProg(lx, [X(1, [F])]) && !E.validProg(lx, [X(10, [F])]) && !E.validProg(lx, [X(2.5, [F])]) && !E.validProg(lx, [X(2)]) && !E.validProg(lx, [X(2, [X(2, [X(2, [X(2, [F])])])])]), 'a repeat count is a whole number from two to nine and a body is a list; nesting is bounded');
+    ok(E.validProg(lx, [X(2, [F])]) && E.validProg(lx, [X(1, [F])]) && E.validProg(lx, [X(0, [F])]) && !E.validProg(lx, [X(-1, [F])]) && !E.validProg(lx, [X(10, [F])]) && !E.validProg(lx, [X(2.5, [F])]) && !E.validProg(lx, [X(2)]) && !E.validProg(lx, [X(2, [X(2, [X(2, [X(2, [F])])])])]), 'a repeat count is a whole number from zero to nine and a body is a list; nesting is bounded');
     ok(!E.validLevel(null) && !E.validLevel({ g: ['...'], cmds: 'FLR', par: 1 }) && !E.validLevel({ g: ['rr', 'C.'], cmds: 'FLR', par: 1 }) && !E.validLevel({ g: ['r.', 'C'], cmds: 'FLR', par: 1 }) && !E.validLevel({ g: ['r?', 'C.'], cmds: 'FLR', par: 1 }) && !E.validLevel({ g: ['r.', '..'], cmds: 'FLR', par: 1 }), 'a garden without a rabbit or carrot, with two rabbits, ragged rows or a bad letter is refused');
     const sv = new Array(36).fill(3);
     const cs = E.cleanStars(sv, 37);
