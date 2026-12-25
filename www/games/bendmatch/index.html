@@ -1,0 +1,1059 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/bendmatch/">
+<meta name="theme-color" content="#FBF6EF">
+<title>جور سه‌خط — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .ch-fit > .bm-box { position: relative; aspect-ratio: var(--fit-ar); }
+  .bm-board { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: var(--r-md); background: var(--c-surface-2); direction: ltr; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .bm-tile { position: absolute; margin: 0; padding: 0; box-sizing: border-box; cursor: pointer; background: #FFFCF6; border: 1px solid #E3D8C6; border-radius: 22%; box-shadow: 0 2px 0 #D9CDB8; transition: transform .18s ease-in, opacity .18s; -webkit-tap-highlight-color: transparent; }
+  .bm-tile[hidden] { display: none; }
+  .bm-tile svg { position: absolute; top: 11%; left: 11%; width: 78%; height: 78%; pointer-events: none; overflow: visible; }
+  .bm-tile--sel { background: #E9E0D0; outline: 3px solid #2A2118; outline-offset: -1px; }
+  .bm-tile--hint { outline: 3px solid var(--game); outline-offset: -1px; }
+  .bm-tile--hit { transform: scale(.55); opacity: 0; pointer-events: none; }
+  .bm-lines { position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
+  .bm-cur { position: absolute; z-index: 3; pointer-events: none; box-sizing: border-box; border: 3px dashed var(--c-text); border-radius: 22%; }
+  .bm-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+  .bm-actions { display: flex; justify-content: center; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-2); }
+  .bm-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  .bm-lvls { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); direction: ltr; }
+  .bm-lvls .ch-btn { flex-direction: column; min-height: 56px; padding: var(--s-1); }
+  .bm-lvls small { font-size: .7em; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function BendMatchEngineFactory() {
+  'use strict';
+
+  // Ten boards that grow. Every size has an even cell count, and every board is full at the start.
+  var LEVELS = [
+    { r: 4, c: 4, k: 5 }, { r: 5, c: 4, k: 6 }, { r: 6, c: 4, k: 8 }, { r: 6, c: 5, k: 9 }, { r: 6, c: 6, k: 11 },
+    { r: 7, c: 6, k: 12 }, { r: 8, c: 6, k: 14 }, { r: 9, c: 6, k: 15 }, { r: 8, c: 7, k: 16 }, { r: 10, c: 6, k: 18 }
+  ];
+  var HINTS = 3;
+  var DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+  // The generator's whole state is one number, so a saved board goes on with the same shuffles.
+  function rand(S) {
+    S.rng = (S.rng + 0x6D2B79F5) >>> 0;
+    var t = Math.imul(S.rng ^ (S.rng >>> 15), 1 | S.rng);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function pick(S, n) { return Math.floor(rand(S) * n); }
+  function mix(S, list) {
+    for (var i = list.length - 1; i > 0; i--) { var j = pick(S, i + 1), t = list[i]; list[i] = list[j]; list[j] = t; }
+    return list;
+  }
+
+  // The board sits inside a ring of always-empty squares, so a path may run round the outside of it.
+  // g is that padded grid: 1 where a tile stands, 0 where there is none.
+  function grid(cells, R, C) {
+    var W = C + 2, g = [], i;
+    for (i = 0; i < W * (R + 2); i++) g.push(0);
+    for (i = 0; i < R * C; i++) if (cells[i] >= 0) g[(Math.floor(i / C) + 1) * W + (i % C) + 1] = 1;
+    return g;
+  }
+  function padded(i, C) { return (Math.floor(i / C) + 1) * (C + 2) + (i % C) + 1; }
+
+  // Path from tile a to tile b over empty squares with at most two bends, or null. The search tries
+  // no bend first, then one, then two, so the path shown is always the straightest one.
+  function routeGrid(g, R, C, pa, pb) {
+    var W = C + 2, H = R + 2;
+    function ray(p, d) {
+      var out = [], r = Math.floor(p / W) + d[0], c = (p % W) + d[1];
+      while (r >= 0 && r < H && c >= 0 && c < W) {
+        var q = r * W + c;
+        if (q === pb) { out.push(q); break; }
+        if (g[q]) break;
+        out.push(q);
+        r += d[0]; c += d[1];
+      }
+      return out;
+    }
+    function hits(list) { return list.length > 0 && list[list.length - 1] === pb; }
+    function across(d, e) { return d[0] * e[0] + d[1] * e[1] === 0; }
+    function cell(p) { return { r: Math.floor(p / W) - 1, c: (p % W) - 1 }; }
+    var d1, d2, d3, r1, r2, r3, i, j, p, q;
+    for (d1 = 0; d1 < 4; d1++) if (hits(ray(pa, DIRS[d1]))) return [cell(pa), cell(pb)];
+    for (d1 = 0; d1 < 4; d1++) {
+      r1 = ray(pa, DIRS[d1]);
+      for (i = 0; i < r1.length; i++) {
+        p = r1[i];
+        if (p === pb) break;
+        for (d2 = 0; d2 < 4; d2++) {
+          if (!across(DIRS[d1], DIRS[d2])) continue;
+          if (hits(ray(p, DIRS[d2]))) return [cell(pa), cell(p), cell(pb)];
+        }
+      }
+    }
+    for (d1 = 0; d1 < 4; d1++) {
+      r1 = ray(pa, DIRS[d1]);
+      for (i = 0; i < r1.length; i++) {
+        p = r1[i];
+        if (p === pb) break;
+        for (d2 = 0; d2 < 4; d2++) {
+          if (!across(DIRS[d1], DIRS[d2])) continue;
+          r2 = ray(p, DIRS[d2]);
+          for (j = 0; j < r2.length; j++) {
+            q = r2[j];
+            if (q === pb) break;
+            for (d3 = 0; d3 < 4; d3++) {
+              if (!across(DIRS[d2], DIRS[d3])) continue;
+              r3 = ray(q, DIRS[d3]);
+              if (hits(r3)) return [cell(pa), cell(p), cell(q), cell(pb)];
+            }
+          }
+        }
+      }
+    }
+    return null;
+  }
+  // The same on a plain cell list; a and b are cell numbers
+  function route(cells, R, C, a, b) {
+    if (a === b || a < 0 || b < 0 || a >= R * C || b >= R * C) return null;
+    return routeGrid(grid(cells, R, C), R, C, padded(a, C), padded(b, C));
+  }
+  // Two tiles clear when they show the same thing and a path joins them
+  function link(S, a, b) {
+    if (a === b || a < 0 || b < 0 || a >= S.cells.length || b >= S.cells.length) return null;
+    if (S.cells[a] < 0 || S.cells[a] !== S.cells[b]) return null;
+    return route(S.cells, S.R, S.C, a, b);
+  }
+
+  function movesOf(cells, R, C) {
+    var g = grid(cells, R, C), by = {}, out = [], i, j, k, list;
+    for (i = 0; i < cells.length; i++) if (cells[i] >= 0) (by[cells[i]] = by[cells[i]] || []).push(i);
+    for (k in by) {
+      list = by[k];
+      for (i = 0; i < list.length; i++) for (j = i + 1; j < list.length; j++) {
+        if (routeGrid(g, R, C, padded(list[i], C), padded(list[j], C))) out.push([list[i], list[j]]);
+      }
+    }
+    return out;
+  }
+  function moves(S) { return movesOf(S.cells, S.R, S.C); }
+
+  // Lays the pairs down in reverse: each new pair goes on two squares that a path already joins over the
+  // squares still empty, innermost squares first. Taking the pairs back off in the opposite order is then a
+  // winning line by the real rules, so every board it makes can be cleared. pool lists the squares to fill.
+  function build(S, R, C, pool, kinds) {
+    var cells = [], i, n, g = grid(cells, R, C), left = pool.slice(), order = [];
+    for (i = 0; i < R * C; i++) cells.push(-1);
+    function depth(x) { var r = Math.floor(x / C), c = x % C; return Math.min(r, R - 1 - r, c, C - 1 - c); }
+    for (n = 0; n < kinds.length; n++) {
+      // innermost squares first; a square with no partner left yet is skipped, not a reason to start over
+      var a = -1, ps = [], b, order2 = mix(S, left.slice()).sort(function (x, y) { return depth(y) - depth(x); }), t;
+      for (t = 0; t < order2.length && !ps.length; t++) {
+        a = order2[t];
+        // the deepest partner that connects (ties in random order): the outer ring is left for last, where its
+        // neighbours join along the free border; a random partner strands the last few squares on a big board
+        var cand = mix(S, left.slice()).sort(function (x, y) { return depth(y) - depth(x); });
+        for (i = 0; i < cand.length && !ps.length; i++) {
+          if (cand[i] !== a && routeGrid(g, R, C, padded(a, C), padded(cand[i], C))) ps.push(cand[i]);
+        }
+      }
+      if (!ps.length) return null;
+      b = ps[0];
+      cells[a] = cells[b] = kinds[n];
+      g[padded(a, C)] = g[padded(b, C)] = 1;
+      left.splice(left.indexOf(a), 1);
+      left.splice(left.indexOf(b), 1);
+      order.push([a, b, kinds[n]]);
+    }
+    return { cells: cells, order: order };
+  }
+  // A whole board can always fall back on side-by-side pairs: two neighbours need no path at all.
+  function neighbours(R, C, kinds) {
+    var cells = [], order = [], n = 0, r, c, a, b, i;
+    for (i = 0; i < R * C; i++) cells.push(-1);
+    if (C % 2 === 0) {
+      for (r = 0; r < R; r++) for (c = 0; c < C; c += 2) { a = r * C + c; b = a + 1; cells[a] = cells[b] = kinds[n]; order.push([a, b, kinds[n++]]); }
+    } else {
+      for (c = 0; c < C; c++) for (r = 0; r < R; r += 2) { a = r * C + c; b = a + C; cells[a] = cells[b] = kinds[n]; order.push([a, b, kinds[n++]]); }
+    }
+    return { cells: cells, order: order };
+  }
+  var TRIES = 400;
+  // Fills the pool with the pairs of kinds. fallback is true when the random search never got through.
+  function layout(S, R, C, pool, kinds) {
+    var t, res;
+    for (t = 1; t <= TRIES; t++) {
+      res = build(S, R, C, pool, kinds);
+      if (res) { res.tries = t; res.fallback = false; return res; }
+    }
+    if (pool.length === R * C) { res = neighbours(R, C, kinds); res.tries = TRIES; res.fallback = true; return res; }
+    return null;
+  }
+
+  function kindList(S, k, pairs) {
+    var list = [], i;
+    for (i = 0; i < pairs; i++) list.push(i % k);
+    return mix(S, list);
+  }
+
+  function newBoard(lv, seed) {
+    var L = LEVELS[lv] || LEVELS[0], S, pool = [], i;
+    S = { lv: LEVELS[lv] ? lv : 0, R: L.r, C: L.c, k: L.k, rng: seed >>> 0, cells: [], left: L.r * L.c, hintsLeft: HINTS, hints: 0, shuffles: 0, played: 0, plan: null };
+    for (i = 0; i < L.r * L.c; i++) pool.push(i);
+    var res = layout(S, L.r, L.c, pool, kindList(S, L.k, L.r * L.c / 2));
+    S.cells = res.cells;
+    S.plan = res.fallback ? null : res.order;
+    return S;
+  }
+
+  // Takes a linked pair off the board; returns the path or null and changes nothing
+  function remove(S, a, b) {
+    var path = link(S, a, b);
+    if (!path) return null;
+    S.cells[a] = S.cells[b] = -1;
+    S.left -= 2;
+    S.played++;
+    S.plan = null;
+    return path;
+  }
+
+  // Deals the tiles that are left again, on the same squares. They are laid down by the reverse
+  // method too, so the new deal can always be cleared, whatever came before.
+  function shuffle(S) {
+    var pool = [], count = {}, kinds = [], i, k;
+    for (i = 0; i < S.cells.length; i++) if (S.cells[i] >= 0) { pool.push(i); count[S.cells[i]] = (count[S.cells[i]] || 0) + 1; }
+    if (!pool.length) return false;
+    for (k in count) for (i = 0; i < count[k] / 2; i++) kinds.push(+k);
+    mix(S, kinds);
+    var res = layout(S, S.R, S.C, pool, kinds);
+    if (!res) {
+      // the search never got through: a plain shuffle of the tiles, which the next shuffle can mend
+      var left = mix(S, pool.map(function (x) { return S.cells[x]; }));
+      pool.forEach(function (x, j) { S.cells[x] = left[j]; });
+      S.plan = null;
+    } else {
+      S.cells = res.cells;
+      S.plan = res.order;
+    }
+    S.shuffles++;
+    return true;
+  }
+
+  // After a pair is gone: 'done' when the board is clear, 'shuffled' when no pair could be joined and
+  // the tiles were dealt again, otherwise null
+  function settle(S) {
+    if (S.left === 0) return 'done';
+    if (!moves(S).length) { shuffle(S); return 'shuffled'; }
+    return null;
+  }
+
+  // A pair to show. It prefers one after which another pair can still be joined, so a hint never walks
+  // the player into a dead end.
+  function hint(S) {
+    if (S.hintsLeft <= 0) return null;
+    var list = moves(S), i, m, c, out = null;
+    if (!list.length) return null;
+    for (i = 0; i < list.length && !out; i++) {
+      m = list[i];
+      c = S.cells.slice();
+      c[m[0]] = c[m[1]] = -1;
+      if (S.left === 2 || movesOf(c, S.R, S.C).length) out = m;
+    }
+    out = out || list[0];
+    S.hintsLeft--;
+    S.hints++;
+    return out;
+  }
+
+  // Three stars for at most one helped moment, two for up to three, one for a board cleared with plenty of help
+  function stars(S) {
+    var assists = S.hints + S.shuffles;
+    return assists <= 1 ? 3 : (assists <= 3 ? 2 : 1);
+  }
+
+  var CH = 'abcdefghijklmnopqrstuvwxyz';
+  function snapshot(S) {
+    return { lv: S.lv, c: S.cells.map(function (x) { return x < 0 ? '.' : CH.charAt(x); }).join(''), hl: S.hintsLeft, hu: S.hints, sh: S.shuffles, pl: S.played, rg: S.rng };
+  }
+  // A saved board comes back only if it is whole: right size, kinds in range and in pairs, counts in range
+  function restore(o) {
+    if (!o || typeof o !== 'object' || typeof o.c !== 'string') return null;
+    var L = LEVELS[o.lv];
+    if (!L || o.c.length !== L.r * L.c) return null;
+    var ints = [o.hl, o.hu, o.sh, o.pl, o.rg], i, cells = [], count = {}, left = 0;
+    for (i = 0; i < ints.length; i++) if (typeof ints[i] !== 'number' || ints[i] % 1 !== 0 || ints[i] < 0) return null;
+    if (o.hl > HINTS || o.hl + o.hu !== HINTS || o.sh > 999 || o.pl > L.r * L.c / 2 || o.rg > 4294967295) return null;
+    for (i = 0; i < o.c.length; i++) {
+      var ch = o.c.charAt(i), k = ch === '.' ? -1 : CH.indexOf(ch);
+      if (ch !== '.' && (k < 0 || k >= L.k)) return null;
+      cells.push(k);
+      if (k >= 0) { count[k] = (count[k] || 0) + 1; left++; }
+    }
+    for (var key in count) if (count[key] % 2) return null;
+    if (left === 0 || o.pl * 2 + left !== L.r * L.c) return null;
+    return { lv: o.lv, R: L.r, C: L.c, k: L.k, rng: o.rg >>> 0, cells: cells, left: left, hintsLeft: o.hl, hints: o.hu, shuffles: o.sh, played: o.pl, plan: null };
+  }
+
+  var api = {
+    LEVELS: LEVELS, HINTS: HINTS, newBoard: newBoard, route: route, link: link, moves: moves, movesOf: movesOf, remove: remove,
+    shuffle: shuffle, settle: settle, hint: hint, stars: stars, snapshot: snapshot, restore: restore, layout: layout, kindList: kindList, mix: mix, rand: rand
+  };
+  if (typeof self !== 'undefined') self.BendMatchEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = BendMatchEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan;
+  var E = BendMatchEngineFactory();
+  var el = C.el;
+  C.boot({});
+
+  var STRINGS = {
+    fa: {
+      left: 'کاشی مانده',
+      levelN: 'مرحله‌ی {n}',
+      shuffle: 'بُر زدن',
+      newBoard: 'صفحه‌ی تازه',
+      levelsBtn: 'مرحله‌ها',
+      boardLabel: 'صفحه‌ی کاشی‌ها',
+      hintStart: 'دو کاشی یکسان را لمس کن',
+      noPath: 'مسیری با دو پیچ یا کمتر نیست',
+      noMoves: 'حرکتی نمانده بود، کاشی‌ها بُر خوردند',
+      noHints: 'در این مرحله راهنمایی نمانده',
+      levelDone: 'مرحله تمام شد',
+      allDone: 'همه‌ی مرحله‌ها را زدی. با صفحه‌های تازه ادامه بده.',
+      nextLevel: 'مرحله‌ی بعد',
+      replayLevel: 'همین مرحله دوباره',
+      hintsUsed: 'راهنمایی‌های استفاده‌شده',
+      shufflesUsed: 'بُر زدن‌ها',
+      endNote: 'مرحله با خالی شدن صفحه تمام می‌شود، پس همیشه جای طبیعی برای ایستادن هست.',
+      breakNote: 'سه مرحله بازی کردی. وقت خوبی برای کمی استراحت است.',
+      rules: 'دو کاشی یکسان را لمس کن. اگر مسیری از خانه‌های خالی با حداکثر دو پیچ (سه پاره‌خط راست) آن‌ها را وصل کند، برداشته می‌شوند. مسیر می‌تواند از بیرونِ صفحه هم بگذرد. همه‌ی کاشی‌ها را بردار تا مرحله تمام شود.',
+      tutTitle1: 'جفت کن و وصل کن',
+      tutTitle2: 'راهنمایی و بُر زدن',
+      tutText2: 'هر مرحله سه راهنمایی دارد. اگر هیچ جفتی قابل وصل نباشد، کاشی‌ها خودکار بُر می‌خورند و بعد از بُر خوردن همیشه راه حل هست. راهنمایی و بُر زدن مجانی‌اند، ولی مرحله‌ی بی‌کمک ستاره‌ی بیشتری می‌دهد. بدون ساعت.',
+      kMove: 'جابه‌جایی نشانگر',
+      kPick: 'انتخاب کاشی'
+    },
+    en: {
+      left: 'Tiles left',
+      levelN: 'Level {n}',
+      shuffle: 'Shuffle',
+      newBoard: 'New board',
+      levelsBtn: 'Levels',
+      boardLabel: 'Tile board',
+      hintStart: 'Tap two matching tiles',
+      noPath: 'No path with two bends or fewer',
+      noMoves: 'No moves were left, so the tiles were shuffled',
+      noHints: 'No hints left on this level',
+      levelDone: 'Level clear',
+      allDone: 'Every level cleared. Play on with fresh boards.',
+      nextLevel: 'Next level',
+      replayLevel: 'Play this level again',
+      hintsUsed: 'Hints used',
+      shufflesUsed: 'Shuffles',
+      endNote: 'A level ends when the board is clear, so there is always a natural place to stop.',
+      breakNote: 'Three levels done. A good moment for a break.',
+      rules: 'Tap two matching tiles. They clear when a path over empty squares joins them with at most two bends (three straight lines). The path may run round the outside of the board. Clear every tile to finish the level.',
+      tutTitle1: 'Match and join',
+      tutTitle2: 'Hints and shuffles',
+      tutText2: 'Each level gives you 3 hints. If no pair can be joined, the tiles are shuffled for you, and a shuffle can always be cleared. Hints and shuffles are free, but a level cleared without help earns more stars. No clock.',
+      kMove: 'Move the cursor',
+      kPick: 'Pick a tile'
+    },
+    zh: {
+      left: '剩余方块',
+      levelN: '第 {n} 关',
+      shuffle: '重排',
+      newBoard: '换新棋盘',
+      levelsBtn: '关卡',
+      boardLabel: '方块棋盘',
+      hintStart: '点击两个相同的方块',
+      noPath: '没有转弯不超过两次的路线',
+      noMoves: '没有可连的方块了，已自动重排',
+      noHints: '本关提示已用完',
+      levelDone: '过关',
+      allDone: '所有关卡都通过了，继续玩全新的棋盘吧。',
+      nextLevel: '下一关',
+      replayLevel: '再玩这一关',
+      hintsUsed: '已用提示',
+      shufflesUsed: '重排次数',
+      endNote: '棋盘清空，这一关就结束，所以总有一个自然的停下来的地方。',
+      breakNote: '已经玩了三关，是休息一下的好时机。',
+      rules: '点击两个相同的方块。如果有一条经过空格、最多拐两次弯（三段直线）的路线连接它们，它们就会消除。路线可以绕到棋盘外面。清空所有方块即可过关。',
+      tutTitle1: '配对并连线',
+      tutTitle2: '提示与重排',
+      tutText2: '每关有 3 次提示。如果没有任何一对能连上，方块会自动重排，重排后一定有解。提示和重排不花钱，但不借助它们通关能得到更多星。没有计时。',
+      kMove: '移动光标',
+      kPick: '选择方块'
+    },
+    de: {
+      left: 'Steine übrig',
+      levelN: 'Level {n}',
+      shuffle: 'Mischen',
+      newBoard: 'Neues Brett',
+      levelsBtn: 'Level',
+      boardLabel: 'Steinbrett',
+      hintStart: 'Tippe zwei gleiche Steine an',
+      noPath: 'Kein Weg mit höchstens zwei Knicken',
+      noMoves: 'Kein Zug war mehr möglich, die Steine wurden gemischt',
+      noHints: 'Keine Hinweise mehr in diesem Level',
+      levelDone: 'Level geschafft',
+      allDone: 'Alle Level geschafft. Spiel weiter auf neuen Brettern.',
+      nextLevel: 'Nächstes Level',
+      replayLevel: 'Level noch einmal',
+      hintsUsed: 'Hinweise benutzt',
+      shufflesUsed: 'Mischungen',
+      endNote: 'Ein Level endet, wenn das Brett leer ist, so gibt es immer einen natürlichen Punkt zum Aufhören.',
+      breakNote: 'Drei Level geschafft. Ein guter Moment für eine Pause.',
+      rules: 'Tippe zwei gleiche Steine an. Sie verschwinden, wenn ein Weg über freie Felder mit höchstens zwei Knicken (drei gerade Strecken) sie verbindet. Der Weg darf auch außen um das Brett herumführen. Räume alle Steine ab, um das Level zu beenden.',
+      tutTitle1: 'Paaren und verbinden',
+      tutTitle2: 'Hinweise und Mischen',
+      tutText2: 'Jedes Level gibt dir 3 Hinweise. Lässt sich kein Paar mehr verbinden, werden die Steine für dich gemischt, und nach dem Mischen ist das Brett immer lösbar. Hinweise und Mischen sind kostenlos, aber ein Level ohne Hilfe bringt mehr Sterne. Keine Uhr.',
+      kMove: 'Zeiger bewegen',
+      kPick: 'Stein wählen'
+    },
+    es: {
+      left: 'Fichas',
+      levelN: 'Nivel {n}',
+      shuffle: 'Mezclar',
+      newBoard: 'Tablero nuevo',
+      levelsBtn: 'Niveles',
+      boardLabel: 'Tablero de fichas',
+      hintStart: 'Toca dos fichas iguales',
+      noPath: 'No hay camino con dos giros o menos',
+      noMoves: 'No quedaban jugadas y se mezclaron las fichas',
+      noHints: 'No quedan pistas en este nivel',
+      levelDone: 'Nivel superado',
+      allDone: 'Has superado todos los niveles. Sigue con tableros nuevos.',
+      nextLevel: 'Siguiente nivel',
+      replayLevel: 'Repetir este nivel',
+      hintsUsed: 'Pistas usadas',
+      shufflesUsed: 'Mezclas',
+      endNote: 'Un nivel termina al despejar el tablero, así que siempre hay un buen punto para parar.',
+      breakNote: 'Tres niveles hechos. Buen momento para descansar.',
+      rules: 'Toca dos fichas iguales. Desaparecen si un camino por casillas vacías, con dos giros como máximo (tres tramos rectos), las une. El camino puede rodear el tablero por fuera. Despeja todas las fichas para terminar el nivel.',
+      tutTitle1: 'Empareja y une',
+      tutTitle2: 'Pistas y mezclas',
+      tutText2: 'Cada nivel te da 3 pistas. Si no se puede unir ningún par, las fichas se mezclan solas y tras mezclar siempre hay solución. Las pistas y las mezclas son gratis, pero un nivel sin ayuda da más estrellas. Sin reloj.',
+      kMove: 'Mover el cursor',
+      kPick: 'Elegir ficha'
+    },
+    pl: {
+      left: 'Pozostałe kafelki',
+      levelN: 'Poziom {n}',
+      shuffle: 'Przetasuj',
+      newBoard: 'Nowa plansza',
+      levelsBtn: 'Poziomy',
+      boardLabel: 'Plansza z kafelkami',
+      hintStart: 'Dotknij dwóch takich samych kafelków',
+      noPath: 'Brak drogi z najwyżej dwoma zakrętami',
+      noMoves: 'Nie było ruchu, więc kafelki przetasowano',
+      noHints: 'Na tym poziomie nie ma już podpowiedzi',
+      levelDone: 'Poziom ukończony',
+      allDone: 'Wszystkie poziomy ukończone. Graj dalej na nowych planszach.',
+      nextLevel: 'Następny poziom',
+      replayLevel: 'Zagraj ten poziom jeszcze raz',
+      hintsUsed: 'Użyte podpowiedzi',
+      shufflesUsed: 'Tasowania',
+      endNote: 'Poziom kończy się, gdy plansza jest pusta, więc zawsze jest naturalne miejsce na przerwę.',
+      breakNote: 'Trzy poziomy za tobą. Dobry moment na odpoczynek.',
+      rules: 'Dotknij dwóch takich samych kafelków. Znikają, gdy łączy je droga po pustych polach z najwyżej dwoma zakrętami (trzy proste odcinki). Droga może biec też wokół planszy. Usuń wszystkie kafelki, aby ukończyć poziom.',
+      tutTitle1: 'Dobierz i połącz',
+      tutTitle2: 'Podpowiedzi i tasowanie',
+      tutText2: 'Każdy poziom daje 3 podpowiedzi. Gdy nie da się połączyć żadnej pary, kafelki tasują się same, a po przetasowaniu zawsze jest rozwiązanie. Podpowiedzi i tasowanie są darmowe, ale poziom bez pomocy daje więcej gwiazdek. Bez zegara.',
+      kMove: 'Przesuń kursor',
+      kPick: 'Wybierz kafelek'
+    },
+    fr: {
+      left: 'Tuiles restantes',
+      levelN: 'Niveau {n}',
+      shuffle: 'Mélanger',
+      newBoard: 'Nouveau plateau',
+      levelsBtn: 'Niveaux',
+      boardLabel: 'Plateau de tuiles',
+      hintStart: 'Touchez deux tuiles identiques',
+      noPath: 'Aucun chemin à deux virages ou moins',
+      noMoves: 'Plus aucun coup possible : les tuiles ont été mélangées',
+      noHints: 'Plus d’indice dans ce niveau',
+      levelDone: 'Niveau terminé',
+      allDone: 'Tous les niveaux sont terminés. Continuez sur de nouveaux plateaux.',
+      nextLevel: 'Niveau suivant',
+      replayLevel: 'Rejouer ce niveau',
+      hintsUsed: 'Indices utilisés',
+      shufflesUsed: 'Mélanges',
+      endNote: 'Un niveau s’arrête quand le plateau est vide : il y a toujours un moment naturel pour s’arrêter.',
+      breakNote: 'Trois niveaux faits. C’est le moment de faire une pause.',
+      rules: 'Touchez deux tuiles identiques. Elles disparaissent si un chemin sur des cases vides, avec au plus deux virages (trois segments droits), les relie. Le chemin peut contourner le plateau par l’extérieur. Retirez toutes les tuiles pour finir le niveau.',
+      tutTitle1: 'Associez et reliez',
+      tutTitle2: 'Indices et mélanges',
+      tutText2: 'Chaque niveau offre 3 indices. Si aucune paire ne peut être reliée, les tuiles sont mélangées pour vous, et après un mélange il y a toujours une solution. Les indices et les mélanges sont gratuits, mais un niveau sans aide rapporte plus d’étoiles. Pas de chrono.',
+      kMove: 'Déplacer le curseur',
+      kPick: 'Choisir une tuile'
+    },
+    ar: {
+      left: 'البلاطات المتبقية',
+      levelN: 'المستوى {n}',
+      shuffle: 'خلط',
+      newBoard: 'لوحة جديدة',
+      levelsBtn: 'المستويات',
+      boardLabel: 'لوحة البلاطات',
+      hintStart: 'المس بلاطتين متماثلتين',
+      noPath: 'لا يوجد مسار بمنعطفين أو أقل',
+      noMoves: 'لم تبق حركة فخُلطت البلاطات',
+      noHints: 'لا تلميحات متبقية في هذا المستوى',
+      levelDone: 'اكتمل المستوى',
+      allDone: 'أنهيت كل المستويات. تابع اللعب على لوحات جديدة.',
+      nextLevel: 'المستوى التالي',
+      replayLevel: 'أعد هذا المستوى',
+      hintsUsed: 'التلميحات المستخدمة',
+      shufflesUsed: 'مرات الخلط',
+      endNote: 'ينتهي المستوى عندما تفرغ اللوحة، فيوجد دائمًا موضع طبيعي للتوقف.',
+      breakNote: 'أنهيت ثلاثة مستويات. وقت مناسب لاستراحة.',
+      rules: 'المس بلاطتين متماثلتين. تزولان إذا وصل بينهما مسار عبر خانات فارغة بمنعطفين على الأكثر (ثلاثة مقاطع مستقيمة). يجوز أن يمر المسار حول اللوحة من الخارج. أزل كل البلاطات لتنهي المستوى.',
+      tutTitle1: 'طابق ثم صِل',
+      tutTitle2: 'التلميحات والخلط',
+      tutText2: 'يمنحك كل مستوى 3 تلميحات. إذا تعذّر وصل أي زوج تُخلط البلاطات تلقائيًا، وبعد الخلط يوجد حل دائمًا. التلميحات والخلط مجانيان، لكن المستوى بلا مساعدة يمنح نجومًا أكثر. بلا ساعة.',
+      kMove: 'تحريك المؤشر',
+      kPick: 'اختيار بلاطة'
+    },
+    hi: {
+      left: 'बची टाइलें',
+      levelN: 'स्तर {n}',
+      shuffle: 'फेंटें',
+      newBoard: 'नया बोर्ड',
+      levelsBtn: 'स्तर',
+      boardLabel: 'टाइलों का बोर्ड',
+      hintStart: 'एक जैसी दो टाइलें छुएँ',
+      noPath: 'दो मोड़ या उससे कम वाला कोई रास्ता नहीं',
+      noMoves: 'कोई चाल नहीं बची थी, इसलिए टाइलें फेंट दी गईं',
+      noHints: 'इस स्तर में अब संकेत नहीं बचे',
+      levelDone: 'स्तर पूरा',
+      allDone: 'सारे स्तर पूरे हो गए। नए बोर्डों पर खेलते रहें।',
+      nextLevel: 'अगला स्तर',
+      replayLevel: 'यही स्तर फिर से',
+      hintsUsed: 'इस्तेमाल हुए संकेत',
+      shufflesUsed: 'फेंटना',
+      endNote: 'बोर्ड खाली होते ही स्तर खत्म हो जाता है, इसलिए रुकने की एक स्वाभाविक जगह हमेशा रहती है।',
+      breakNote: 'तीन स्तर हो गए। थोड़ा आराम करने का अच्छा समय है।',
+      rules: 'एक जैसी दो टाइलें छुएँ। अगर खाली खानों से होकर अधिकतम दो मोड़ (तीन सीधी रेखाएँ) वाला रास्ता उन्हें जोड़ता है, तो वे हट जाती हैं। रास्ता बोर्ड के बाहर से भी घूमकर जा सकता है। स्तर पूरा करने के लिए सारी टाइलें हटाएँ।',
+      tutTitle1: 'मिलाएँ और जोड़ें',
+      tutTitle2: 'संकेत और फेंटना',
+      tutText2: 'हर स्तर में 3 संकेत मिलते हैं। कोई जोड़ी न जुड़ सके तो टाइलें अपने आप फेंट दी जाती हैं, और फेंटने के बाद हल हमेशा मौजूद रहता है। संकेत और फेंटना मुफ़्त हैं, पर बिना मदद का स्तर ज़्यादा सितारे देता है। कोई घड़ी नहीं।',
+      kMove: 'कर्सर हिलाएँ',
+      kPick: 'टाइल चुनें'
+    },
+    ru: {
+      left: 'Осталось плиток',
+      levelN: 'Уровень {n}',
+      shuffle: 'Перемешать',
+      newBoard: 'Новое поле',
+      levelsBtn: 'Уровни',
+      boardLabel: 'Поле с плитками',
+      hintStart: 'Коснитесь двух одинаковых плиток',
+      noPath: 'Нет пути не более чем с двумя поворотами',
+      noMoves: 'Ходов не осталось, плитки перемешаны',
+      noHints: 'На этом уровне подсказок больше нет',
+      levelDone: 'Уровень пройден',
+      allDone: 'Все уровни пройдены. Играйте дальше на новых полях.',
+      nextLevel: 'Следующий уровень',
+      replayLevel: 'Сыграть уровень ещё раз',
+      hintsUsed: 'Использовано подсказок',
+      shufflesUsed: 'Перемешиваний',
+      endNote: 'Уровень заканчивается, когда поле пусто, так что всегда есть естественное место, чтобы остановиться.',
+      breakNote: 'Три уровня пройдено. Хороший момент для перерыва.',
+      rules: 'Коснитесь двух одинаковых плиток. Они исчезают, если их соединяет путь по пустым клеткам не более чем с двумя поворотами (три прямых отрезка). Путь может идти и снаружи поля. Уберите все плитки, чтобы пройти уровень.',
+      tutTitle1: 'Находите пары и соединяйте',
+      tutTitle2: 'Подсказки и перемешивание',
+      tutText2: 'На каждом уровне 3 подсказки. Если ни одну пару нельзя соединить, плитки перемешиваются сами, и после перемешивания решение всегда есть. Подсказки и перемешивание бесплатны, но уровень без помощи даёт больше звёзд. Без часов.',
+      kMove: 'Переместить курсор',
+      kPick: 'Выбрать плитку'
+    },
+    pt: {
+      left: 'Peças restantes',
+      levelN: 'Nível {n}',
+      shuffle: 'Embaralhar',
+      newBoard: 'Novo tabuleiro',
+      levelsBtn: 'Níveis',
+      boardLabel: 'Tabuleiro de peças',
+      hintStart: 'Toque em duas peças iguais',
+      noPath: 'Não há caminho com duas curvas ou menos',
+      noMoves: 'Não havia mais jogadas, então as peças foram embaralhadas',
+      noHints: 'Não há mais dicas neste nível',
+      levelDone: 'Nível concluído',
+      allDone: 'Todos os níveis concluídos. Continue com tabuleiros novos.',
+      nextLevel: 'Próximo nível',
+      replayLevel: 'Jogar este nível de novo',
+      hintsUsed: 'Dicas usadas',
+      shufflesUsed: 'Embaralhadas',
+      endNote: 'Um nível termina quando o tabuleiro fica vazio, então sempre há um bom ponto para parar.',
+      breakNote: 'Três níveis feitos. Bom momento para uma pausa.',
+      rules: 'Toque em duas peças iguais. Elas somem se um caminho por casas vazias, com no máximo duas curvas (três trechos retos), as ligar. O caminho pode contornar o tabuleiro por fora. Retire todas as peças para concluir o nível.',
+      tutTitle1: 'Combine e ligue',
+      tutTitle2: 'Dicas e embaralhadas',
+      tutText2: 'Cada nível dá 3 dicas. Se nenhum par puder ser ligado, as peças são embaralhadas por você, e depois de embaralhar sempre há solução. Dicas e embaralhadas são grátis, mas um nível sem ajuda rende mais estrelas. Sem relógio.',
+      kMove: 'Mover o cursor',
+      kPick: 'Escolher peça'
+    },
+    it: {
+      left: 'Tessere rimaste',
+      levelN: 'Livello {n}',
+      shuffle: 'Mescola',
+      newBoard: 'Nuova tavola',
+      levelsBtn: 'Livelli',
+      boardLabel: 'Tavola di tessere',
+      hintStart: 'Tocca due tessere uguali',
+      noPath: 'Nessun percorso con due curve o meno',
+      noMoves: 'Non c’erano più mosse, quindi le tessere sono state mescolate',
+      noHints: 'Nessun suggerimento rimasto in questo livello',
+      levelDone: 'Livello completato',
+      allDone: 'Tutti i livelli completati. Continua con tavole nuove.',
+      nextLevel: 'Livello successivo',
+      replayLevel: 'Rigioca questo livello',
+      hintsUsed: 'Suggerimenti usati',
+      shufflesUsed: 'Mescolate',
+      endNote: 'Un livello finisce quando la tavola è vuota, quindi c’è sempre un buon punto per fermarsi.',
+      breakNote: 'Tre livelli fatti. Buon momento per una pausa.',
+      rules: 'Tocca due tessere uguali. Spariscono se le unisce un percorso su caselle vuote con al massimo due curve (tre tratti rettilinei). Il percorso può girare anche intorno alla tavola. Togli tutte le tessere per finire il livello.',
+      tutTitle1: 'Abbina e collega',
+      tutTitle2: 'Suggerimenti e mescolate',
+      tutText2: 'Ogni livello offre 3 suggerimenti. Se nessuna coppia si può collegare, le tessere vengono mescolate per te, e dopo la mescolata c’è sempre una soluzione. Suggerimenti e mescolate sono gratis, ma un livello senza aiuti dà più stelle. Senza orologio.',
+      kMove: 'Sposta il cursore',
+      kPick: 'Scegli una tessera'
+    },
+    el: {
+      left: 'Πλακίδια που έμειναν',
+      levelN: 'Επίπεδο {n}',
+      shuffle: 'Ανακάτεμα',
+      newBoard: 'Νέο ταμπλό',
+      levelsBtn: 'Επίπεδα',
+      boardLabel: 'Ταμπλό με πλακίδια',
+      hintStart: 'Άγγιξε δύο ίδια πλακίδια',
+      noPath: 'Δεν υπάρχει διαδρομή με δύο στροφές ή λιγότερες',
+      noMoves: 'Δεν έμεινε κίνηση, γι’ αυτό τα πλακίδια ανακατεύτηκαν',
+      noHints: 'Δεν έμειναν υποδείξεις σε αυτό το επίπεδο',
+      levelDone: 'Το επίπεδο τελείωσε',
+      allDone: 'Ολοκλήρωσες όλα τα επίπεδα. Συνέχισε με νέα ταμπλό.',
+      nextLevel: 'Επόμενο επίπεδο',
+      replayLevel: 'Παίξε ξανά αυτό το επίπεδο',
+      hintsUsed: 'Υποδείξεις που χρησιμοποιήθηκαν',
+      shufflesUsed: 'Ανακατέματα',
+      endNote: 'Το επίπεδο τελειώνει όταν αδειάσει το ταμπλό, οπότε υπάρχει πάντα ένα φυσικό σημείο να σταματήσεις.',
+      breakNote: 'Τρία επίπεδα έτοιμα. Καλή στιγμή για ένα διάλειμμα.',
+      rules: 'Άγγιξε δύο ίδια πλακίδια. Εξαφανίζονται όταν τα ενώνει διαδρομή πάνω από άδεια τετράγωνα με το πολύ δύο στροφές (τρία ευθύγραμμα τμήματα). Η διαδρομή μπορεί να περνά και έξω από το ταμπλό. Καθάρισε όλα τα πλακίδια για να τελειώσεις το επίπεδο.',
+      tutTitle1: 'Ταίριαξε και ένωσε',
+      tutTitle2: 'Υποδείξεις και ανακάτεμα',
+      tutText2: 'Κάθε επίπεδο δίνει 3 υποδείξεις. Αν δεν μπορεί να ενωθεί κανένα ζεύγος, τα πλακίδια ανακατεύονται για σένα, και μετά το ανακάτεμα υπάρχει πάντα λύση. Οι υποδείξεις και το ανακάτεμα είναι δωρεάν, αλλά ένα επίπεδο χωρίς βοήθεια δίνει περισσότερα αστέρια. Χωρίς ρολόι.',
+      kMove: 'Μετακίνηση δρομέα',
+      kPick: 'Επιλογή πλακιδίου'
+    },
+    ca: {
+      left: 'Fitxes restants',
+      levelN: 'Nivell {n}',
+      shuffle: 'Barreja',
+      newBoard: 'Tauler nou',
+      levelsBtn: 'Nivells',
+      boardLabel: 'Tauler de fitxes',
+      hintStart: 'Toca dues fitxes iguals',
+      noPath: 'No hi ha cap camí amb dos revolts o menys',
+      noMoves: 'No quedaven jugades i s’han barrejat les fitxes',
+      noHints: 'No queden pistes en aquest nivell',
+      levelDone: 'Nivell superat',
+      allDone: 'Has superat tots els nivells. Continua amb taulers nous.',
+      nextLevel: 'Nivell següent',
+      replayLevel: 'Torna a jugar aquest nivell',
+      hintsUsed: 'Pistes usades',
+      shufflesUsed: 'Barrejades',
+      endNote: 'Un nivell acaba quan el tauler queda buit, així que sempre hi ha un lloc natural per parar.',
+      breakNote: 'Tres nivells fets. Bon moment per descansar.',
+      rules: 'Toca dues fitxes iguals. Desapareixen si les uneix un camí per caselles buides amb com a màxim dos revolts (tres trams rectes). El camí pot voltar el tauler per fora. Treu totes les fitxes per acabar el nivell.',
+      tutTitle1: 'Aparella i uneix',
+      tutTitle2: 'Pistes i barrejades',
+      tutText2: 'Cada nivell et dona 3 pistes. Si no es pot unir cap parella, les fitxes es barregen soles, i després de barrejar sempre hi ha solució. Les pistes i les barrejades són gratis, però un nivell sense ajuda dona més estrelles. Sense rellotge.',
+      kMove: 'Mou el cursor',
+      kPick: 'Tria una fitxa'
+    }
+  };
+
+  var ctx = C.game({
+    id: 'bendmatch',
+    name: { fa: 'جور سه‌خط', en: 'Bend Match', zh: '转弯配对', de: 'Kurvenpaare', es: 'Parejas con giros', pl: 'Pary z zakrętami', fr: 'Paires en virage', ar: 'أزواج المنعطفات', hi: 'मोड़ वाली जोड़ियाँ', ru: 'Пары с поворотами', pt: 'Pares com curvas', it: 'Coppie con curve', el: 'Ζεύγη με στροφές', ca: 'Parelles amb revolts' },
+    accent: '#547875',
+    mood: 'menu',
+    strings: STRINGS
+  });
+  ctx.stat('left', C.t('left'));
+  ctx.stat('hints', C.t('hint'));
+
+  // Nine shapes in six colours: a kind below nine is told by its shape, the second nine also carry a dot,
+  // so no two kinds are told apart by colour alone.
+  var SHAPES = [
+    'M20 4a16 16 0 1 1 0 32 16 16 0 0 1 0-32z',
+    'M9 9h22v22H9z',
+    'M20 5l16 28H4z',
+    'M20 3l15 17-15 17L5 20z',
+    'M20 3l15 8.5v17L20 37 5 28.5v-17z',
+    'M20 3l4.700 11.600 12.500 1-9.500 8.200 3 12.200L20 29.500 9.300 36l3-12.200-9.500-8.200 12.500-1z',
+    'M15 4h10v11h11v10H25v11H15V25H4V15h11z',
+    'M26 4A16 16 0 1 0 26 36 20 20 0 0 1 26 4z',
+    'M20 35C5 24 4 14 11 9c4-3 8-1 9 3 1-4 5-6 9-3 7 5 6 15-9 26z'
+  ];
+  var FILLS = [['#D93A4A', '#7E1420'], ['#1F9D57', '#0D5A30'], ['#2F6FE4', '#163E8C'], ['#F2A81D', '#8A5E00'], ['#8E4FD0', '#4F2288'], ['#12A3A8', '#0A5F63']];
+  function tileArt(k) {
+    var f = FILLS[k % 6];
+    return '<path d="' + SHAPES[k % 9] + '" fill="' + f[0] + '" stroke="' + f[1] + '" stroke-width="2.500" stroke-linejoin="round"/>' +
+      (k >= 9 ? '<circle cx="20" cy="21" r="4.500" fill="#fff" stroke="' + f[1] + '" stroke-width="1.500"/>' : '');
+  }
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function tileSvg(k) {
+    var s = document.createElementNS(SVGNS, 'svg');
+    s.setAttribute('viewBox', '0 0 40 40');
+    s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = tileArt(k);
+    return s;
+  }
+
+  var LAST = E.LEVELS.length - 1;
+  var prog = ctx.store.get('progress', null) || {};
+  if (!Array.isArray(prog.stars)) prog.stars = [];
+  prog.stars = prog.stars.slice(0, E.LEVELS.length).map(function (x) { return x >= 1 && x <= 3 && x % 1 === 0 ? x : 0; });
+  if (!(prog.runs >= 0)) prog.runs = 0;
+  // levels are opened in order: the next one to play is the first with no stars
+  function cleared() { var n = 0; while (n < prog.stars.length && prog.stars[n] > 0) n++; return n; }
+  function totalStars() { return prog.stars.reduce(function (a, b) { return a + b; }, 0); }
+
+  var S = null, busy = false, sel = -1, cur = -1, timers = [], startedAt = 0, sessionLevels = 0, hinted = null, result = null;
+  var tiles = [];
+
+  var top = el('div', { class: 'bm-top' });
+  var status = el('div', { class: 'bm-status', role: 'status' });
+  var board = el('div', { class: 'bm-board', tabindex: '0', role: 'group' });
+  var lines = document.createElementNS(SVGNS, 'svg');
+  lines.setAttribute('class', 'bm-lines');
+  lines.setAttribute('aria-hidden', 'true');
+  var box = el('div', { class: 'bm-box' }, [board]);
+  var cursor = el('div', { class: 'bm-cur' });
+  cursor.hidden = true;
+  var hintBtn = el('button', { class: 'ch-btn ch-btn--soft', type: 'button' }, [C.icon('bulb', 18), el('span', { text: C.t('hint') })]);
+  var shuffleBtn = el('button', { class: 'ch-btn ch-btn--soft', type: 'button' }, [C.icon('refresh', 18), el('span', { text: C.t('shuffle') })]);
+  var actions = el('div', { class: 'bm-actions' }, [hintBtn, shuffleBtn]);
+  var fitEl = el('div', { class: 'ch-fit' }, [box]);
+  var wrap = el('div', { class: 'ch-split bm-wrap' }, [
+    el('div', { class: 'ch-side' }, [el('div', { class: 'ch-above' }, [top])]),
+    fitEl,
+    el('div', { class: 'ch-side' }, [actions, status])
+  ]);
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'grid', label: C.t('levelsBtn'), onClick: showLevels });
+  ctx.button({ icon: 'refresh', label: C.t('newBoard'), onClick: askRestart });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+  function stopTimers() { timers.forEach(clearTimeout); timers = []; }
+  function say(text) { status.textContent = text || ''; }
+  function save() { if (S && S.left > 0) ctx.save(); }
+
+  // One button per square, made once for a level; a tile only changes its picture when a shuffle moves it
+  function build() {
+    var u = 100 / (S.C + 1), v = 100 / (S.R + 1), i, b, r, c;
+    board.textContent = '';
+    tiles = [];
+    fitEl.style.setProperty('--fit-ar', String((S.C + 1) / (S.R + 1)));
+    for (i = 0; i < S.R * S.C; i++) {
+      r = Math.floor(i / S.C); c = i % S.C;
+      b = el('button', { class: 'bm-tile', type: 'button' });
+      b.dataset.i = String(i);
+      b.style.left = ((c + 0.5 + 0.03) * u) + '%';
+      b.style.top = ((r + 0.5 + 0.03) * v) + '%';
+      b.style.width = (u * 0.94) + '%';
+      b.style.height = (v * 0.94) + '%';
+      b.dataset.k = '-1';
+      tiles.push(b);
+      board.appendChild(b);
+    }
+    lines.setAttribute('viewBox', '0 0 ' + (S.C + 1) + ' ' + (S.R + 1));
+    lines.textContent = '';
+    board.appendChild(lines);
+    cursor.style.width = (u) + '%';
+    cursor.style.height = (v) + '%';
+    board.appendChild(cursor);
+    board.setAttribute('aria-label', C.t('boardLabel'));
+  }
+
+  function paint() {
+    for (var i = 0; i < tiles.length; i++) {
+      var b = tiles[i], k = S.cells[i];
+      if (b.dataset.k !== String(k)) {
+        b.dataset.k = String(k);
+        b.textContent = '';
+        if (k >= 0) b.appendChild(tileSvg(k));
+      }
+      b.hidden = k < 0;
+      b.classList.toggle('bm-tile--sel', i === sel);
+      b.classList.toggle('bm-tile--hint', !!hinted && (i === hinted[0] || i === hinted[1]));
+      b.classList.remove('bm-tile--hit');
+      if (k >= 0) b.setAttribute('aria-label', C.t('boardLabel') + ' ' + (k + 1));
+    }
+    drawCursor();
+  }
+
+  function drawCursor() {
+    if (cur < 0 || !S) { cursor.hidden = true; return; }
+    var u = 100 / (S.C + 1), v = 100 / (S.R + 1), r = Math.floor(cur / S.C), c = cur % S.C;
+    cursor.hidden = false;
+    cursor.style.left = ((c + 0.5) * u) + '%';
+    cursor.style.top = ((r + 0.5) * v) + '%';
+  }
+
+  function render() {
+    top.textContent = '';
+    top.appendChild(el('span', { class: 'ch-badge ch-badge--accent', text: C.t('levelN', { n: C.num(S.lv + 1) }) }));
+    if (prog.stars[S.lv]) top.appendChild(el('span', { class: 'ch-badge', text: stars(prog.stars[S.lv]) }));
+    ctx.setStat('left', C.num(S.left));
+    ctx.setStat('hints', C.num(S.hintsLeft));
+    hintBtn.disabled = S.hintsLeft <= 0 || S.left === 0;
+    shuffleBtn.disabled = S.left === 0;
+  }
+  function stars(n) { return new Array(n + 1).join('★') + new Array(4 - n).join('☆'); }
+
+  function begin(lv, saved) {
+    stopTimers();
+    busy = false; sel = -1; hinted = null; cur = -1;
+    S = saved || E.newBoard(lv, Math.floor(Math.random() * 4294967296));
+    startedAt = C.now();
+    if (!saved) ctx.clearSave();
+    build();
+    say(C.t('hintStart'));
+    paint();
+    render();
+  }
+  function startLevel(lv) { begin(Math.max(0, Math.min(LAST, lv)), null); }
+  function touched() { return S && S.left > 0 && (S.played > 0 || S.shuffles > 0 || S.hints > 0); }
+  function guarded(fn) {
+    if (!S || !touched()) { fn(); return; }
+    C.ui.confirm({ title: C.t('newBoard'), body: C.t('resetWarn'), onOk: fn });
+  }
+  function askRestart() { if (S) guarded(function () { startLevel(S.lv); }); }
+
+  /* ------------------------------------------------------------ moves */
+
+  function tap(i) {
+    if (!S || busy || S.left === 0 || S.cells[i] < 0) return;
+    hinted = null;
+    if (sel === i) { sel = -1; paint(); return; }
+    if (sel < 0 || S.cells[sel] !== S.cells[i]) {
+      sel = i;
+      C.feedback('tap');
+      say('');
+      paint();
+      return;
+    }
+    var path = E.link(S, sel, i);
+    if (!path) {
+      say(C.t('noPath'));
+      C.feedback('bad');
+      sel = i;
+      paint();
+      return;
+    }
+    clear(sel, i, path);
+  }
+
+  function drawPath(path) {
+    var pts = path.map(function (p) {
+      // a square off the board sits half way between the board's edge and its first tile
+      var x = p.c < 0 ? 0.25 : (p.c >= S.C ? S.C + 0.75 : p.c + 1), y = p.r < 0 ? 0.25 : (p.r >= S.R ? S.R + 0.75 : p.r + 1);
+      return x + ',' + y;
+    }).join(' ');
+    lines.innerHTML = '<polyline points="' + pts + '" fill="none" stroke="var(--c-surface)" stroke-width=".26" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<polyline points="' + pts + '" fill="none" stroke="var(--game)" stroke-width=".12" stroke-linecap="round" stroke-linejoin="round"/>';
+  }
+
+  function clear(a, b, path) {
+    busy = true;
+    sel = -1;
+    E.remove(S, a, b);
+    C.feedback('good');
+    say('');
+    drawPath(path);
+    tiles[a].classList.add('bm-tile--hit');
+    tiles[b].classList.add('bm-tile--hit');
+    later(function () {
+      lines.textContent = '';
+      var res = E.settle(S);
+      if (res === 'shuffled') { say(C.t('noMoves')); C.feedback('bad'); }
+      busy = false;
+      paint();
+      render();
+      if (res === 'done') { settle(); later(finish, 350); } else save();
+    }, 260);
+  }
+
+  function useHint() {
+    if (!S || busy || S.left === 0) return;
+    if (S.hintsLeft <= 0) { say(C.t('noHints')); return; }
+    var m = E.hint(S);
+    if (!m) return;
+    sel = -1; hinted = m;
+    C.feedback('tap');
+    paint(); render(); save();
+  }
+
+  function doShuffle() {
+    if (!S || busy || S.left === 0) return;
+    E.shuffle(S);
+    sel = -1; hinted = null;
+    C.feedback('tap');
+    say('');
+    paint(); render(); save();
+  }
+  hintBtn.addEventListener('click', useHint);
+  shuffleBtn.addEventListener('click', doShuffle);
+
+  // Progress is written the moment the last pair goes, not when the result is shown
+  function settle() {
+    ctx.clearSave();
+    var n = E.stars(S);
+    result = { stars: n, clean: S.hints === 0 && S.shuffles === 0, elapsed: C.now() - startedAt, lv: S.lv, hints: S.hints, shuffles: S.shuffles };
+    prog.stars[S.lv] = Math.max(prog.stars[S.lv] || 0, n);
+    for (var i = 0; i < prog.stars.length; i++) if (!prog.stars[i]) prog.stars[i] = 0;
+    prog.runs++;
+    ctx.store.set('progress', prog);
+    sessionLevels++;
+  }
+
+  function finish() {
+    var r = result;
+    if (!r) return;
+    result = null;
+    var all = cleared() > LAST;
+    C.stats.best('bendmatch', 'stars', totalStars(), false);
+    C.achievements.unlock('bm-first');
+    if (r.clean) C.achievements.unlock('bm-clean');
+    if (all) C.achievements.unlock('bm-all');
+    var note = all ? C.t('allDone') + ' ' : '';
+    note += sessionLevels % 3 === 0 ? C.t('breakNote') : C.t('endNote');
+    var next = Math.min(LAST, r.lv + 1);
+    ctx.finish({
+      won: true,
+      title: C.t('levelDone'),
+      note: note,
+      stars: r.stars,
+      timeMs: r.elapsed, coins: r.stars, points: r.stars * 4 + r.lv,
+      lines: [
+        { label: C.t('levelN', { n: C.num(r.lv + 1) }), value: stars(r.stars) },
+        { label: C.t('hintsUsed'), value: C.num(r.hints) },
+        { label: C.t('shufflesUsed'), value: C.num(r.shuffles) }
+      ],
+      shareText: C.shareHead() + '\n' + C.t('levelN', { n: C.num(r.lv + 1) }) + ' ' + stars(r.stars),
+      againLabel: r.lv < LAST ? C.t('nextLevel') : C.t('replayLevel'),
+      onAgain: function () { startLevel(next); }
+    });
+  }
+
+  /* ------------------------------------------------------------ input */
+
+  board.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('.bm-tile') : null;
+    if (!b || !b.dataset.i) return;
+    cur = -1;
+    drawCursor();
+    tap(+b.dataset.i);
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.ch-scrim')) return;
+    if (C.keyIs(e, 'r')) { e.preventDefault(); askRestart(); return; }
+    if (C.keyIs(e, 'h')) { e.preventDefault(); useHint(); return; }
+    if (C.keyIs(e, 's')) { e.preventDefault(); doShuffle(); return; }
+    var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    var onControl = e.target && e.target.closest && e.target.closest('button:not(.bm-tile), a, input');
+    if (d) {
+      if (!S || onControl) return;
+      e.preventDefault();
+      if (cur < 0) { cur = Math.floor(S.R / 2) * S.C + Math.floor(S.C / 2); drawCursor(); return; }
+      var x = cur % S.C + d[0], y = Math.floor(cur / S.C) + d[1];
+      if (x < 0 || y < 0 || x >= S.C || y >= S.R) return;
+      cur = y * S.C + x;
+      drawCursor();
+    } else if ((e.key === 'Enter' || e.key === ' ') && cur >= 0 && !onControl) {
+      e.preventDefault();
+      tap(cur);
+    }
+  });
+
+  /* ------------------------------------------------------------ help and levels */
+
+  function showHelp() {
+    var rows = [['↑ ↓ ← →', C.t('kMove')], ['Enter', C.t('kPick')], ['H', C.t('hint')], ['S', C.t('shuffle')], ['R', C.t('newBoard')]];
+    var keys = el('div', { class: 'ch-list' }, rows.map(function (r) {
+      return el('div', { class: 'ch-item' }, [el('span', { class: 'ch-badge', text: r[0] }), el('span', { class: 'ch-item__label', text: r[1] })]);
+    }));
+    var m = C.ui.modal({
+      title: C.t('help'),
+      body: [el('p', { text: C.t('rules') }), el('p', { text: C.t('tutText2') }), el('h3', { text: C.t('keyboard') }), keys,
+        el('button', { class: 'ch-btn ch-btn--soft ch-btn--block', type: 'button', text: C.t('tutorial'), onclick: function () { m.close(); ctx.showTutorial(TUT()); } })],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  function showLevels() {
+    var open = cleared(), grid = el('div', { class: 'bm-lvls' });
+    var m = C.ui.modal({ title: C.t('levelsBtn'), body: [grid], actions: [{ label: C.t('done'), kind: 'primary' }] });
+    E.LEVELS.forEach(function (L, i) {
+      var b = el('button', { class: 'ch-btn ch-btn--soft' + (S && i === S.lv ? ' ch-btn--primary' : ''), type: 'button', 'aria-label': C.t('levelN', { n: C.num(i + 1) }) },
+        [el('b', { text: C.num(i + 1) }), el('small', { text: stars(prog.stars[i] || 0) })]);
+      b.disabled = i > open;
+      b.addEventListener('click', function () { m.close(); guarded(function () { startLevel(i); }); });
+      grid.appendChild(b);
+    });
+  }
+
+  // A little board per tutorial page: two matching tiles and the path that joins them
+  function art(path, extra) {
+    return '<svg viewBox="0 0 160 90" width="160" height="90" aria-hidden="true">' +
+      '<polyline points="' + path + '" fill="none" stroke="var(--game)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' + extra + '</svg>';
+  }
+  function mini(k, x, y) { return '<svg x="' + x + '" y="' + y + '" width="30" height="30" viewBox="0 0 40 40">' + tileArt(k) + '</svg>'; }
+  function TUT() {
+    return [
+      { title: C.t('tutTitle1'), text: C.t('rules'), art: art('25,30 25,12 135,12 135,30', mini(2, 10, 30) + mini(2, 120, 30) + mini(0, 48, 48) + mini(4, 84, 48)) },
+      { title: C.t('tutTitle2'), text: C.t('tutText2'), art: art('', mini(3, 28, 30) + mini(5, 66, 30) + mini(3, 104, 30)) }
+    ];
+  }
+
+  /* ------------------------------------------------------------ start */
+
+  ctx.autosave(function () {
+    if (!S || S.left === 0 || !touched()) return { inProgress: false };
+    return { s: E.snapshot(S) };
+  });
+  C.onPause(save);
+
+  var saved = ctx.loadSave();
+  var back = saved && saved.s ? E.restore(saved.s) : null;
+  if (back) {
+    begin(back.lv, back);
+    // a saved board with no pair left to join is dealt again, as it would have been
+    if (!E.moves(back).length) { E.shuffle(S); paint(); render(); }
+  } else {
+    startLevel(Math.min(LAST, cleared()));
+  }
+  ctx.tutorialIfNew(TUT());
+})();
+</script>
+</body>
+</html>
