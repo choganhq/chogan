@@ -92,7 +92,7 @@ location.replace('/games/ballpit/index.html');
             await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
           };
           const centre = (sel) => c.ev("(function () { var e = document.querySelector(" + JSON.stringify(sel) + "); if (!e) return null; var r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; })()");
-          out.startLabel = await c.ev("document.querySelector('.ch-side > button').textContent");
+          out.startLabel = await c.ev("document.querySelector('.ch-side .bl-lvrow > .ch-btn').textContent");
           // free play first: the arrow key turns gravity up and the ball sticks to the ceiling
           const cv = await centre('.bl-canvas');
           const x0 = cv.x, y0 = cv.y - cv.h * 0.2;
@@ -113,14 +113,14 @@ location.replace('/games/ballpit/index.html');
           await sleep(200);
           out.steelPicked = await c.ev("!!document.querySelectorAll('#app .bl-row .bl-ball, .bl-row .bl-ball')[1].classList.contains('bl-key--pick')");
           // challenge 1 through the level list
-          const lv = await centre('.ch-side > button');
+          const lv = await centre('.ch-side .bl-lvrow > .ch-btn');
           await click(lv.x, lv.y);
           await sleep(400);
           const one = await centre('.bl-lv[aria-label="Level 1"]');
           out.listed = !!one;
           if (one) await click(one.x, one.y);
           await sleep(400);
-          out.label = await c.ev("document.querySelector('.ch-side > button').textContent");
+          out.label = await c.ev("document.querySelector('.ch-side .bl-lvrow > .ch-btn').textContent");
           const cv2 = await centre('.bl-canvas');
           const x1 = cv2.x, y1 = cv2.y - cv2.h * 0.4;
           await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: y1 });
@@ -152,6 +152,84 @@ location.replace('/games/ballpit/index.html');
           ok(v.listed && v.label.indexOf('Level 1') === 0, 'the level list opens challenge 1 (' + v.label + ')');
           ok(v.result && v.result.shown && v.result.stars === 3, 'the result screen opened with three stars (' + JSON.stringify(v.result && { stars: v.result.stars, text: v.result.text }) + ')');
           ok(v.result && v.result.starsSaved && v.result.starsSaved['1'] === 3, 'the saved stars hold challenge 1 with 3 (' + JSON.stringify(v.result && v.result.starsSaved) + ')');
+        }
+      } finally {
+        srv.close();
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+
+    // #1919: the height lines and the ruler can be hidden from the gear. The ruler is read back from the canvas pixels (a tick at
+    // the left edge against the sky beside it), and the choice must survive a reload.
+    async testBallpitGuides() {
+      head('Bounce Lab: the height lines and ruler can be hidden from the gear (#1919)');
+      const chrome = ['google-chrome', 'chromium', 'chromium-browser'].map((c) => spawnSync('bash', ['-c', 'command -v ' + c], { encoding: 'utf8' }).stdout.trim()).find(Boolean);
+      ok(!!chrome, 'Chrome is available to open Bounce Lab');
+      if (!chrome) return;
+      const seedOf = () => `<!doctype html><meta charset="utf-8"><body><script>
+localStorage.clear();
+localStorage.setItem('chogan.app.welcomeSeen', 'true');
+localStorage.setItem('chogan.ballpit.tutSeen', 'true');
+localStorage.setItem('chogan.app.settings', JSON.stringify({ lang: 'en', theme: 'light', sfx: false, music: false, haptics: false }));
+location.replace('/games/ballpit/index.html');
+</script>`;
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ballpit-guides-root-'));
+      for (const e of fs.readdirSync(path.join(ROOT, 'www'))) fs.symlinkSync(path.join(ROOT, 'www', e), path.join(root, e));
+      const srv = await serve(root, seedOf);
+      try {
+        const r = await session(chrome, srv.address().port, async (c) => {
+          const port = srv.address().port;
+          const ready = async () => { for (let i = 0; i < 100 && !(await c.ev("location.pathname.indexOf('/games/ballpit/') === 0 && document.readyState === 'complete' && !!document.querySelector('.bl-canvas')")); i++) await sleep(100); await sleep(500); };
+          await c.send('Page.navigate', { url: 'http://127.0.0.1:' + port + '/_seed.html' });
+          await ready();
+          const click = async (x, y) => {
+            await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+            await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+            await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+          };
+          const centre = (sel) => c.ev("(function () { var e = document.querySelector(" + JSON.stringify(sel) + "); if (!e) return null; var r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+          // the tick at 5 m is 12 units wide; the sky beside it is the same colour in a vertical gradient
+          const TICK = "(function () { var cv = document.querySelector('.bl-canvas'), sc = cv.width / 400, g = cv.getContext('2d'); " +
+            "function px(x, y) { var d = g.getImageData(Math.round(x * sc), Math.round(y * sc), 1, 1).data; return d[0] + d[1] + d[2]; } " +
+            "return Math.abs(px(4, 180.75) - px(30, 180.75)); })()";
+          const out = {};
+          out.tickShown = await c.ev(TICK);
+          out.gearThere = !!(await centre('button[aria-label="Settings"]'));
+          const gear = await centre('button[aria-label="Settings"]');
+          if (gear) await click(gear.x, gear.y);
+          await sleep(400);
+          out.switchThere = !!(await centre('.ch-modal .ch-switch'));
+          const sw = await centre('.ch-modal .ch-switch');
+          out.startsOn = await c.ev("(document.querySelector('.ch-modal .ch-switch') || {}).getAttribute && document.querySelector('.ch-modal .ch-switch').getAttribute('aria-checked')");
+          if (sw) await click(sw.x, sw.y);
+          await sleep(300);
+          out.tickHidden = await c.ev(TICK);
+          out.saved = await c.ev("localStorage.getItem('chogan.ballpit.guides')");
+          await c.send('Page.navigate', { url: 'http://127.0.0.1:' + port + '/games/ballpit/index.html' });
+          await ready();
+          out.tickAfterReload = await c.ev(TICK);
+          const gear2 = await centre('button[aria-label="Settings"]');
+          if (gear2) await click(gear2.x, gear2.y);
+          await sleep(400);
+          out.offAfterReload = await c.ev("(document.querySelector('.ch-modal .ch-switch') || { getAttribute: function () { return null; } }).getAttribute('aria-checked')");
+          const sw2 = await centre('.ch-modal .ch-switch');
+          if (sw2) await click(sw2.x, sw2.y);
+          await sleep(300);
+          out.tickBack = await c.ev(TICK);
+          out.errors = c.errors.slice();
+          return out;
+        });
+        ok(!r.error && r.value, 'the page was opened' + (r.error ? ': ' + r.error : ''));
+        if (r.value) {
+          const v = r.value;
+          ok(v.errors.length === 0, 'Bounce Lab raised no page error (' + v.errors.join(' | ') + ')');
+          ok(v.gearThere && v.switchThere, 'the gear opens a window with a switch');
+          ok(v.startsOn === 'true', 'the lines start shown, as before (' + v.startsOn + ')');
+          ok(v.tickShown > 30, 'the ruler tick is drawn on a first visit (pixel difference ' + v.tickShown + ')');
+          ok(v.tickHidden < 3, 'a real tap on the switch hides the ruler at once (pixel difference ' + v.tickHidden + ')');
+          ok(v.saved === 'false', 'the choice is saved (' + v.saved + ')');
+          ok(v.tickAfterReload < 3 && v.offAfterReload === 'false', 'after a reload the ruler stays hidden and the switch is off (' + v.tickAfterReload + ', ' + v.offAfterReload + ')');
+          ok(v.tickBack > 30, 'switching it on again brings the ruler back (pixel difference ' + v.tickBack + ')');
         }
       } finally {
         srv.close();
