@@ -45,6 +45,11 @@
   .gr-lv--on { border-color: var(--game); }
   .gr-lv--done { background: var(--game-soft); }
   .gr-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+  /* Gem Flow (#1916) plays on 7×7, one row less than the levels */
+  .gr-wrap.gr-wrap--flow > .ch-fit { --fit-ar: 1; }
+  .gr-wrap--flow .gr-cell, .gr-wrap--flow .gr-gem, .gr-wrap--flow .gr-mark { height: 14.2857%; }
+  .gr-meter { display: flex; justify-content: center; align-items: center; gap: 3px; margin-top: var(--s-2); flex-wrap: wrap; min-height: 14px; }
+  .gr-pip { width: 9px; height: 9px; border-radius: 50%; background: var(--game); flex: none; }
 </style>
 </head>
 <body>
@@ -416,11 +421,276 @@ function GemRowsEngineFactory() {
   };
 }
 if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
+// Gem Flow (#1853), a mode of Gem Rows since #1916: its own 7×7 board, beams and prisms and
+// 20-move runs. It stays a separate engine so neither game's rules or saved shape changed.
+function GemFlowEngineFactory() {
+  'use strict';
+
+  var W = 7, H = 7, N = W * H, COLORS = 5;
+  // A beam gem sweeps one line when it is cleared; a prism sweeps every gem of one colour.
+  var ROW = 1, COL = 2, PRISM = 3;
+  // A run is START moves long. A long chain gives one more, but a run never passes CAP moves,
+  // so a session always has an end (#1853).
+  var START = 20, CAP = 36;
+  // stars by score: a player who picks moves at random mostly earns one, a careful one two or three (tools/tests/gemflow.js)
+  var STAR = [3500, 7500, 14000];
+
+  // The generator's whole state is one number, so a saved run goes on with the same gems.
+  function rand(S) {
+    S.rng = (S.rng + 0x6D2B79F5) >>> 0;
+    var t = Math.imul(S.rng ^ (S.rng >>> 15), 1 | S.rng);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function pick(S, n) { return Math.floor(rand(S) * n); }
+
+  function adjacent(a, b) {
+    if (a < 0 || b < 0 || a >= N || b >= N) return false;
+    return Math.abs(a % W - b % W) + Math.abs(Math.floor(a / W) - Math.floor(b / W)) === 1;
+  }
+
+  // every straight run of three or more of one colour
+  function runs(gem) {
+    var out = [], x, y, s, i, cells;
+    for (y = 0; y < H; y++) {
+      for (x = 0; x < W;) {
+        s = x;
+        while (x < W && gem[y * W + x] === gem[y * W + s]) x++;
+        if (x - s >= 3) { cells = []; for (i = s; i < x; i++) cells.push(y * W + i); out.push({ dir: 0, cells: cells }); }
+      }
+    }
+    for (x = 0; x < W; x++) {
+      for (y = 0; y < H;) {
+        s = y;
+        while (y < H && gem[y * W + x] === gem[s * W + x]) y++;
+        if (y - s >= 3) { cells = []; for (i = s; i < y; i++) cells.push(i * W + x); out.push({ dir: 1, cells: cells }); }
+      }
+    }
+    return out;
+  }
+
+  // runs that share a cell are one match: an L or a T is made of two
+  function groups(list) {
+    var out = [];
+    list.forEach(function (r) {
+      var g = { cells: r.cells.slice(), longest: r.cells.length, dirs: [r.dir] };
+      out = out.filter(function (o) {
+        if (!o.cells.some(function (c) { return g.cells.indexOf(c) >= 0; })) return true;
+        o.cells.forEach(function (c) { if (g.cells.indexOf(c) < 0) g.cells.push(c); });
+        g.longest = Math.max(g.longest, o.longest);
+        g.dirs = g.dirs.concat(o.dirs);
+        return false;
+      });
+      out.push(g);
+    });
+    return out;
+  }
+
+  // Five in a line or a bent match leaves a prism. Four leaves a beam across the match:
+  // a horizontal four sweeps its column, a vertical four its row.
+  function madeBy(g) {
+    if (g.longest >= 5 || (g.dirs.indexOf(0) >= 0 && g.dirs.indexOf(1) >= 0)) return PRISM;
+    if (g.longest === 4) return g.dirs[0] === 0 ? COL : ROW;
+    return 0;
+  }
+
+  // what a special takes with it when it goes
+  function reach(S, i, sp) {
+    var x = i % W, y = Math.floor(i / W), out = [], k;
+    if (sp === ROW) { for (k = 0; k < W; k++) out.push(y * W + k); }
+    else if (sp === COL) { for (k = 0; k < H; k++) out.push(k * W + x); }
+    else { for (k = 0; k < N; k++) if (S.gem[k] === S.gem[i]) out.push(k); }
+    return out;
+  }
+
+  // One wave of clearing and falling. `extra` holds cells cleared without a match (a prism or two
+  // specials swapped), `pref` the cells just swapped, where a new special should appear.
+  function wave(S, found, extra, pref, chain) {
+    var mark = [], keep = [], cleared = [], made = [], fired = [], i, k;
+    function add(c) { if (!mark[c] && !keep[c]) { mark[c] = 1; cleared.push(c); } }
+    groups(found).forEach(function (g) {
+      var sp = madeBy(g);
+      if (sp) {
+        var order = pref.concat([g.cells[g.cells.length >> 1]], g.cells), at = -1;
+        for (k = 0; k < order.length && at < 0; k++) {
+          if (g.cells.indexOf(order[k]) >= 0 && !S.sp[order[k]] && !keep[order[k]]) at = order[k];
+        }
+        if (at >= 0) { keep[at] = 1; made.push({ i: at, sp: sp }); }
+      }
+      g.cells.forEach(add);
+    });
+    extra.forEach(add);
+    for (i = 0; i < cleared.length; i++) {
+      var c = cleared[i];
+      if (!S.sp[c]) continue;
+      fired.push({ i: c, sp: S.sp[c] });
+      reach(S, c, S.sp[c]).forEach(add);
+    }
+    var gone = [];
+    cleared.forEach(function (c) { gone.push({ i: c, id: S.id[c], c: S.gem[c] }); });
+    made.forEach(function (m) { S.sp[m.i] = m.sp; });
+    var gain = cleared.length * 10 * chain + made.length * 25;
+    S.score += gain;
+    // gravity, a column at a time; new gems come from above the board
+    var hole = [], born = [];
+    cleared.forEach(function (c) { hole[c] = 1; });
+    for (var x = 0; x < W; x++) {
+      var to = H - 1;
+      for (var y = H - 1; y >= 0; y--) {
+        var from = y * W + x;
+        if (hole[from]) continue;
+        var dst = to * W + x;
+        S.gem[dst] = S.gem[from]; S.sp[dst] = S.sp[from]; S.id[dst] = S.id[from];
+        to--;
+      }
+      for (var y2 = to; y2 >= 0; y2--) {
+        var t = y2 * W + x;
+        S.gem[t] = pick(S, S.colors); S.sp[t] = 0; S.id[t] = S.nid++;
+        born.push({ id: S.id[t], i: t, fall: to + 1 });
+      }
+    }
+    return {
+      chain: chain, gone: gone, fired: fired, made: made, gain: gain, born: born,
+      gem: S.gem.slice(), sp: S.sp.slice(), id: S.id.slice()
+    };
+  }
+
+  function swapCells(S, a, b) {
+    ['gem', 'sp', 'id'].forEach(function (k) { var t = S[k][a]; S[k][a] = S[k][b]; S[k][b] = t; });
+  }
+
+  // would swapping these two do anything
+  function works(S, a, b) {
+    if (!adjacent(a, b)) return false;
+    if (S.sp[a] === PRISM || S.sp[b] === PRISM || (S.sp[a] && S.sp[b])) return true;
+    if (S.gem[a] === S.gem[b]) return false;
+    var g = S.gem, t = g[a], yes;
+    g[a] = g[b]; g[b] = t;
+    yes = runs(g).length > 0;
+    g[b] = g[a]; g[a] = t;
+    return yes;
+  }
+
+  function moves(S) {
+    var out = [];
+    for (var i = 0; i < N; i++) {
+      if (i % W < W - 1 && works(S, i, i + 1)) out.push([i, i + 1]);
+      if (i < N - W && works(S, i, i + W)) out.push([i, i + W]);
+    }
+    return out;
+  }
+
+  // a board with no move left is dealt again from its own gems, at no cost
+  function reshuffle(S) {
+    for (var tries = 0; tries < 200; tries++) {
+      for (var i = N - 1; i > 0; i--) swapCells(S, i, pick(S, i + 1));
+      if (!runs(S.gem).length && moves(S).length) return;
+    }
+    deal(S);
+  }
+
+  // a board with no match standing on it and at least one move to make
+  function deal(S) {
+    do {
+      for (var i = 0; i < N; i++) {
+        var x = i % W, y = Math.floor(i / W), c;
+        do { c = pick(S, S.colors); }
+        while ((x >= 2 && S.gem[i - 1] === c && S.gem[i - 2] === c) || (y >= 2 && S.gem[i - W] === c && S.gem[i - 2 * W] === c));
+        S.gem[i] = c; S.sp[i] = 0; S.id[i] = S.nid++;
+      }
+    } while (!moves(S).length);
+  }
+
+  // Any whole number is a run: the same seed always deals the same board and the same gems after it.
+  function newRun(seed) {
+    var S = {
+      seed: seed >>> 0, colors: COLORS, moves: START, played: 0, score: 0, top: 0, prisms: 0,
+      gem: [], sp: [], id: [], nid: 1, done: null,
+      rng: (Math.imul((seed >>> 0) ^ 0x9E3779B9, 2654435761) + 0x1B873593) >>> 0
+    };
+    for (var i = 0; i < N; i++) { S.gem.push(0); S.sp.push(0); S.id.push(0); }
+    deal(S);
+    return S;
+  }
+
+  // Makes the swap a player asked for. Returns null when it is not a move, else every wave.
+  function swap(S, a, b) {
+    if (S.done || !works(S, a, b)) return null;
+    var seed = [], pa = S.sp[a] === PRISM, pb = S.sp[b] === PRISM;
+    swapCells(S, a, b);
+    if (pa && pb) { for (var i = 0; i < N; i++) seed.push(i); }
+    else if (pa || pb) {
+      // the prism takes the colour of the gem it was swapped with
+      var p = pa ? b : a, q = pa ? a : b;
+      S.gem[p] = S.gem[q];
+      seed.push(p);
+    } else if (S.sp[a] && S.sp[b]) seed.push(a, b);
+    var res = { steps: [], shuffled: false, ripple: false };
+    var found = runs(S.gem);
+    for (var chain = 1; chain <= 60 && (found.length || seed.length); chain++) {
+      res.steps.push(wave(S, found, seed, chain === 1 ? [b, a] : [], chain));
+      seed = [];
+      found = runs(S.gem);
+    }
+    S.moves--; S.played++;
+    S.top = Math.max(S.top, res.steps.length);
+    res.steps.forEach(function (w) { w.made.forEach(function (m) { if (m.sp === PRISM) S.prisms++; }); });
+    if (res.steps.length >= 3 && S.played + S.moves < CAP) { S.moves++; res.ripple = true; }
+    if (S.moves <= 0) S.done = 'end';
+    else if (!moves(S).length) { reshuffle(S); res.shuffled = true; }
+    return res;
+  }
+
+  function stars(S) { return S.score >= STAR[2] ? 3 : (S.score >= STAR[1] ? 2 : (S.score >= STAR[0] ? 1 : 0)); }
+
+  function clone(S) {
+    return {
+      seed: S.seed, colors: S.colors, moves: S.moves, played: S.played, score: S.score, top: S.top, prisms: S.prisms,
+      nid: S.nid, rng: S.rng, done: S.done, gem: S.gem.slice(), sp: S.sp.slice(), id: S.id.slice()
+    };
+  }
+
+  function snapshot(S) {
+    return { sd: S.seed, g: S.gem.join(''), s: S.sp.join(''), mv: S.moves, pl: S.played, sc: S.score, tp: S.top, pr: S.prisms, r: S.rng };
+  }
+
+  // A saved half-played run, or null when anything in it is not a state the game can reach
+  function restore(o) {
+    function whole(v, lo, hi) { return typeof v === 'number' && Math.floor(v) === v && v >= lo && v <= hi; }
+    function digits(t, max) {
+      if (typeof t !== 'string' || t.length !== N) return null;
+      var out = [];
+      for (var i = 0; i < N; i++) {
+        var d = t.charCodeAt(i) - 48;
+        if (d < 0 || d > max) return null;
+        out.push(d);
+      }
+      return out;
+    }
+    if (!o || !whole(o.sd, 0, 4294967295) || !whole(o.r, 0, 4294967295)) return null;
+    var g = digits(o.g, COLORS - 1), s = digits(o.s, PRISM);
+    if (!g || !s || !whole(o.pl, 0, CAP - 1) || !whole(o.mv, 1, CAP - o.pl) || !whole(o.sc, 0, 1e7) || !whole(o.tp, 0, 60) || !whole(o.pr, 0, CAP)) return null;
+    var S = newRun(o.sd);
+    S.gem = g; S.sp = s; S.moves = o.mv; S.played = o.pl; S.score = o.sc; S.top = o.tp; S.prisms = o.pr; S.rng = o.r;
+    S.id = []; for (var i = 0; i < N; i++) S.id.push(i + 1);
+    S.nid = N + 1;
+    if (runs(S.gem).length || !moves(S).length) return null;
+    return S;
+  }
+
+  return {
+    W: W, H: H, N: N, COLORS: COLORS, ROW: ROW, COL: COL, PRISM: PRISM, START: START, CAP: CAP, STAR: STAR,
+    newRun: newRun, swap: swap, works: works, moves: moves, runs: runs, adjacent: adjacent, stars: stars,
+    clone: clone, snapshot: snapshot, restore: restore, reshuffle: reshuffle
+  };
+}
+if (typeof module !== 'undefined') module.exports = GemFlowEngineFactory;
 /* ==== ENGINE END ==== */
 (function () {
   'use strict';
   var C = window.Chogan;
-  var E = GemRowsEngineFactory();
+  // E is the engine of the game on the board: Gem Rows for levels and endless, Gem Flow for runs
+  var R = GemRowsEngineFactory(), F = GemFlowEngineFactory(), E = R;
   var el = C.el;
   C.boot({});
 
@@ -462,7 +732,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'حرکتی نمانده',
       newBest: 'رکورد تازه',
       movesMade: 'حرکت',
-      endlessHelp: 'حالت بی‌پایان حد حرکت ندارد و وقتی حرکتی نماند تمام می‌شود.'
+      endlessHelp: 'حالت بی‌پایان حد حرکت ندارد و وقتی حرکتی نماند تمام می‌شود.',
+      runN: 'دور {n}',
+      newRun: 'دور تازه',
+      newBoard: 'صفحه‌ی تازه',
+      runDone: 'دور تمام شد',
+      endNote: 'هر دور با تمام شدن حرکت‌هایش پایان می‌گیرد، پس همیشه جای طبیعی برای ایستادن هست.',
+      breakNote: 'سه دور بازی کردی. وقت خوبی برای کمی استراحت است.',
+      played: 'حرکت‌های انجام‌شده',
+      chainBest: 'بلندترین زنجیره',
+      ripple: 'موج: یک حرکت اضافه',
+      flowRules: 'دو گوهر کنار هم را جابه‌جا کن تا سه تا یا بیشتر از یک شکل ردیف شوند. هر دور ۲۰ حرکت دارد و هر صفحه از یک بذر تازه ساخته می‌شود، پس می‌توانی دور به دور ادامه بدهی. هرچه می‌توانی امتیاز بگیر؛ ساعتی در کار نیست.',
+      flowSpecials: 'چهار تا در یک ردیف «گوهر پرتو» می‌سازد که وقتی پاک شود کل ستون (از چهارتای افقی) یا کل سطر (از چهارتای عمودی) را می‌روبد. پنج تا در یک ردیف، یا شکل L و T، «منشور» می‌سازد: آن را با هر گوهری جابه‌جا کن تا همه‌ی گوهرهای آن رنگ پاک شوند. زنجیره‌ی سه پاک‌سازی یا بیشتر یک «موج» می‌دهد: یک حرکت اضافه، تا ۳۶ حرکت در هر دور.',
+      flowTut2: 'پرتو و منشور',
+      flowTut3: 'دورهای بی‌پایان',
+      flowTutText3: 'هر دور یک صفحه‌ی تازه است و با تمام شدن حرکت‌ها می‌ایستد. رکوردت را بشکن یا فقط یک دور بازی کن و برو. بدون ساعت، بدون جان، بدون انتظار.',
+      flow: 'رود گوهر',
+      flowHelp: 'رود گوهر: ۲۰ حرکت روی صفحه‌ی تازه‌ی ۷×۷ با گوهرهای پرتو و منشور. از فهرست مرحله‌ها انتخابش کن.'
     },
     en: {
       level: 'Level',
@@ -501,7 +787,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'No moves left',
       newBest: 'New best',
       movesMade: 'Moves',
-      endlessHelp: 'Endless has no move limit and ends when no move is left.'
+      endlessHelp: 'Endless has no move limit and ends when no move is left.',
+      runN: 'Run {n}',
+      newRun: 'New run',
+      newBoard: 'Fresh board',
+      runDone: 'Run finished',
+      endNote: 'A run ends when its moves are used up, so there is always a natural place to stop.',
+      breakNote: 'Three runs done. A good moment for a break.',
+      played: 'Moves played',
+      chainBest: 'Longest chain',
+      ripple: 'Ripple: one extra move',
+      flowRules: 'Swap two neighbouring gems to line up three or more of one shape. A run gives you 20 moves and every board is built fresh from its own seed, so you can play run after run. Score as much as you can; there is no clock.',
+      flowSpecials: 'Four in a row makes a beam gem that sweeps a whole column (from a horizontal four) or row (from a vertical four) when cleared. Five in a row, or an L or T, makes a prism: swap it with any gem to clear every gem of that colour. A chain of three or more clears gives a ripple: one extra move, up to 36 moves in a run.',
+      flowTut2: 'Beams and prisms',
+      flowTut3: 'Runs without end',
+      flowTutText3: 'Each run is a fresh board and stops when its moves are gone. Beat your best, or play one run and leave. No clock, no lives, nothing to wait for.',
+      flow: 'Gem Flow',
+      flowHelp: 'Gem Flow: 20 moves on a fresh 7×7 board, with beam and prism gems. Pick it in the level list.'
     },
     zh: {
       level: '关卡',
@@ -540,7 +842,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: '没有可走的步数了',
       newBest: '新纪录',
       movesMade: '步数',
-      endlessHelp: '无尽模式没有步数限制，没有可走的步数时结束。'
+      endlessHelp: '无尽模式没有步数限制，没有可走的步数时结束。',
+      runN: '第 {n} 轮',
+      newRun: '新一轮',
+      newBoard: '换新棋盘',
+      runDone: '本轮结束',
+      endNote: '步数用完这一轮就结束，所以总有一个自然的停下来的地方。',
+      breakNote: '已经玩了三轮，是休息一下的好时机。',
+      played: '已走步数',
+      chainBest: '最长连锁',
+      ripple: '涟漪：多一步',
+      flowRules: '交换相邻的两颗宝石，让三颗或更多同样形状的宝石排成一线。每轮有 20 步，每个棋盘都由各自的种子新生成，可以一轮接一轮地玩。尽量拿高分；没有计时。',
+      flowSpecials: '四颗连线生成光束宝石：消除时横向四连清除整列，纵向四连清除整行。五颗连线，或 L、T 形，生成棱镜：把它与任意宝石交换，清除该颜色的所有宝石。三次或更多连锁消除会带来一个涟漪：多一步，每轮最多 36 步。',
+      flowTut2: '光束与棱镜',
+      flowTut3: '无尽的轮次',
+      flowTutText3: '每轮都是新棋盘，步数用完就停。可以挑战自己的最高分，也可以只玩一轮就走。没有计时，没有生命，不用等待。',
+      flow: '宝石之流',
+      flowHelp: '宝石之流：在全新的 7×7 棋盘上走 20 步，有光束宝石和棱镜宝石。在关卡列表中选择。'
     },
     de: {
       level: 'Level',
@@ -579,7 +897,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'Kein Zug mehr möglich',
       newBest: 'Neuer Rekord',
       movesMade: 'Züge',
-      endlessHelp: 'Endlos hat kein Zuglimit und endet, wenn kein Zug mehr möglich ist.'
+      endlessHelp: 'Endlos hat kein Zuglimit und endet, wenn kein Zug mehr möglich ist.',
+      runN: 'Runde {n}',
+      newRun: 'Neue Runde',
+      newBoard: 'Neues Brett',
+      runDone: 'Runde beendet',
+      endNote: 'Eine Runde endet, wenn die Züge aufgebraucht sind, so gibt es immer einen natürlichen Punkt zum Aufhören.',
+      breakNote: 'Drei Runden gespielt. Ein guter Moment für eine Pause.',
+      played: 'Gespielte Züge',
+      chainBest: 'Längste Kette',
+      ripple: 'Welle: ein Zug extra',
+      flowRules: 'Tausche zwei benachbarte Steine, um drei oder mehr gleiche in eine Reihe zu bringen. Eine Runde gibt dir 20 Züge, und jedes Brett entsteht neu aus einem eigenen Startwert, du kannst also Runde um Runde spielen. Sammle so viele Punkte wie möglich; es gibt keine Uhr.',
+      flowSpecials: 'Vier in einer Reihe ergeben einen Strahlstein: Beim Auflösen räumt er eine ganze Spalte (bei vier waagerecht) oder Zeile (bei vier senkrecht). Fünf in einer Reihe, oder ein L oder T, ergeben ein Prisma: Tausche es mit einem beliebigen Stein, um alle Steine dieser Farbe zu räumen. Eine Kette aus drei oder mehr Räumungen bringt eine Welle: einen Zug extra, bis zu 36 Züge pro Runde.',
+      flowTut2: 'Strahlen und Prismen',
+      flowTut3: 'Runden ohne Ende',
+      flowTutText3: 'Jede Runde ist ein neues Brett und endet, wenn die Züge weg sind. Schlag deinen Bestwert oder spiel nur eine Runde und geh. Keine Uhr, keine Leben, kein Warten.',
+      flow: 'Edelsteinfluss',
+      flowHelp: 'Edelsteinfluss: 20 Züge auf einem frischen 7×7-Brett, mit Strahlsteinen und Prismen. Wähle ihn in der Levelliste.'
     },
     es: {
       level: 'Nivel',
@@ -618,7 +952,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'No quedan movimientos',
       newBest: 'Nuevo récord',
       movesMade: 'Movimientos',
-      endlessHelp: 'El modo sin fin no tiene límite de movimientos y termina cuando no queda ninguno.'
+      endlessHelp: 'El modo sin fin no tiene límite de movimientos y termina cuando no queda ninguno.',
+      runN: 'Partida {n}',
+      newRun: 'Nueva partida',
+      newBoard: 'Tablero nuevo',
+      runDone: 'Partida terminada',
+      endNote: 'Una partida termina cuando se gastan sus jugadas, así que siempre hay un buen punto para parar.',
+      breakNote: 'Tres partidas hechas. Buen momento para descansar.',
+      played: 'Jugadas hechas',
+      chainBest: 'Cadena más larga',
+      ripple: 'Onda: una jugada extra',
+      flowRules: 'Intercambia dos gemas vecinas para alinear tres o más de la misma forma. Una partida te da 20 jugadas y cada tablero se crea nuevo a partir de su propia semilla, así que puedes jugar una partida tras otra. Consigue los puntos que puedas; no hay reloj.',
+      flowSpecials: 'Cuatro en línea crean una gema rayo: al desaparecer barre una columna entera (si el cuatro es horizontal) o una fila (si es vertical). Cinco en línea, o una L o T, crean un prisma: cámbialo con cualquier gema para quitar todas las gemas de ese color. Una cadena de tres o más limpiezas da una onda: una jugada extra, hasta 36 jugadas por partida.',
+      flowTut2: 'Rayos y prismas',
+      flowTut3: 'Partidas sin fin',
+      flowTutText3: 'Cada partida es un tablero nuevo y se detiene al acabarse las jugadas. Supera tu récord o juega una sola partida y déjalo. Sin reloj, sin vidas, sin esperas.',
+      flow: 'Flujo de gemas',
+      flowHelp: 'Flujo de gemas: 20 jugadas en un tablero nuevo de 7×7, con gemas rayo y prismas. Elígelo en la lista de niveles.'
     },
     pl: {
       level: 'Poziom',
@@ -657,7 +1007,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'Brak ruchów',
       newBest: 'Nowy rekord',
       movesMade: 'Ruchy',
-      endlessHelp: 'Tryb bez końca nie ma limitu ruchów i kończy się, gdy zabraknie ruchów.'
+      endlessHelp: 'Tryb bez końca nie ma limitu ruchów i kończy się, gdy zabraknie ruchów.',
+      runN: 'Runda {n}',
+      newRun: 'Nowa runda',
+      newBoard: 'Nowa plansza',
+      runDone: 'Koniec rundy',
+      endNote: 'Runda kończy się, gdy skończą się ruchy, więc zawsze jest naturalne miejsce na przerwę.',
+      breakNote: 'Trzy rundy za tobą. Dobry moment na odpoczynek.',
+      played: 'Wykonane ruchy',
+      chainBest: 'Najdłuższy łańcuch',
+      ripple: 'Fala: jeden ruch więcej',
+      flowRules: 'Zamień miejscami dwa sąsiednie klejnoty, aby ustawić w linii trzy lub więcej tego samego kształtu. Runda daje 20 ruchów, a każda plansza powstaje od nowa z własnego ziarna, więc możesz grać runda po rundzie. Zdobywaj ile się da punktów; nie ma zegara.',
+      flowSpecials: 'Cztery w linii dają klejnot-promień: po usunięciu zmiata całą kolumnę (przy czwórce poziomej) lub wiersz (przy pionowej). Pięć w linii, albo kształt L lub T, daje pryzmat: zamień go z dowolnym klejnotem, by usunąć wszystkie klejnoty tego koloru. Łańcuch trzech lub więcej usunięć daje falę: jeden ruch więcej, do 36 ruchów w rundzie.',
+      flowTut2: 'Promienie i pryzmaty',
+      flowTut3: 'Rundy bez końca',
+      flowTutText3: 'Każda runda to nowa plansza i kończy się z ostatnim ruchem. Pobij swój rekord albo zagraj jedną rundę i odejdź. Bez zegara, bez żyć, bez czekania.',
+      flow: 'Strumień klejnotów',
+      flowHelp: 'Strumień klejnotów: 20 ruchów na świeżej planszy 7×7, z klejnotami-promieniami i pryzmatami. Wybierz go z listy poziomów.'
     },
     fr: {
       level: 'Niveau',
@@ -696,7 +1062,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'Plus aucun coup possible',
       newBest: 'Nouveau record',
       movesMade: 'Coups',
-      endlessHelp: 'Le mode sans fin n\'a pas de limite de coups et s\'arrête quand il n\'y a plus de coup.'
+      endlessHelp: 'Le mode sans fin n\'a pas de limite de coups et s\'arrête quand il n\'y a plus de coup.',
+      runN: 'Partie {n}',
+      newRun: 'Nouvelle partie',
+      newBoard: 'Nouveau plateau',
+      runDone: 'Partie terminée',
+      endNote: 'Une partie s’arrête quand ses coups sont épuisés : il y a toujours un moment naturel pour s’arrêter.',
+      breakNote: 'Trois parties jouées. C’est le moment de faire une pause.',
+      played: 'Coups joués',
+      chainBest: 'Plus longue chaîne',
+      ripple: 'Onde : un coup de plus',
+      flowRules: 'Échangez deux gemmes voisines pour aligner trois gemmes ou plus de la même forme. Une partie offre 20 coups et chaque plateau est créé à neuf à partir de sa propre graine : vous pouvez enchaîner les parties. Marquez un maximum de points ; il n’y a pas de chrono.',
+      flowSpecials: 'Quatre alignées créent une gemme rayon : en disparaissant, elle balaie une colonne entière (pour quatre à l’horizontale) ou une ligne (à la verticale). Cinq alignées, ou un L ou un T, créent un prisme : échangez-le avec une gemme pour retirer toutes les gemmes de cette couleur. Une chaîne de trois effacements ou plus donne une onde : un coup de plus, jusqu’à 36 coups par partie.',
+      flowTut2: 'Rayons et prismes',
+      flowTut3: 'Des parties sans fin',
+      flowTutText3: 'Chaque partie est un plateau neuf et s’arrête quand les coups sont épuisés. Battez votre record, ou jouez une partie et partez. Pas de chrono, pas de vies, rien à attendre.',
+      flow: 'Flux de gemmes',
+      flowHelp: 'Flux de gemmes : 20 coups sur un plateau 7×7 tout neuf, avec des gemmes rayon et des prismes. Choisissez-le dans la liste des niveaux.'
     },
     ar: {
       level: 'المرحلة',
@@ -735,7 +1117,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'لا توجد حركات متبقية',
       newBest: 'رقم قياسي جديد',
       movesMade: 'الحركات',
-      endlessHelp: 'الوضع بلا نهاية بلا حد للحركات وينتهي عندما لا تبقى حركة.'
+      endlessHelp: 'الوضع بلا نهاية بلا حد للحركات وينتهي عندما لا تبقى حركة.',
+      runN: 'الجولة {n}',
+      newRun: 'جولة جديدة',
+      newBoard: 'لوحة جديدة',
+      runDone: 'انتهت الجولة',
+      endNote: 'تنتهي الجولة عند نفاد حركاتها، فيوجد دائمًا موضع طبيعي للتوقف.',
+      breakNote: 'أنهيت ثلاث جولات. وقت مناسب لاستراحة.',
+      played: 'الحركات المنفَّذة',
+      chainBest: 'أطول سلسلة',
+      ripple: 'موجة: حركة إضافية',
+      flowRules: 'بدّل جوهرتين متجاورتين لتصطف ثلاث جواهر أو أكثر من الشكل نفسه. تمنحك الجولة 20 حركة وتُبنى كل لوحة من جديد من بذرتها الخاصة، فيمكنك اللعب جولة بعد جولة. اجمع أكبر عدد ممكن من النقاط؛ لا يوجد ساعة.',
+      flowSpecials: 'أربع في صف تصنع جوهرة شعاع: عند إزالتها تكنس عمودًا كاملًا (من أربع أفقية) أو صفًا كاملًا (من أربع عمودية). خمس في صف، أو شكل L أو T، تصنع منشورًا: بدّله مع أي جوهرة لتزيل كل جواهر ذلك اللون. سلسلة من ثلاث إزالات أو أكثر تمنح موجة: حركة إضافية، حتى 36 حركة في الجولة.',
+      flowTut2: 'أشعة ومناشير',
+      flowTut3: 'جولات بلا نهاية',
+      flowTutText3: 'كل جولة لوحة جديدة وتتوقف عند نفاد الحركات. حطّم رقمك القياسي أو العب جولة واحدة وارحل. لا ساعة ولا أرواح ولا انتظار.',
+      flow: 'تدفق الجواهر',
+      flowHelp: 'تدفق الجواهر: 20 حركة على لوحة جديدة 7×7 مع جواهر الشعاع والمنشور. اختره من قائمة المراحل.'
     },
     hi: {
       level: 'स्तर',
@@ -774,7 +1172,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'कोई चाल नहीं बची',
       newBest: 'नया रिकॉर्ड',
       movesMade: 'चालें',
-      endlessHelp: 'अंतहीन मोड में चालों की सीमा नहीं है, और कोई चाल न बचने पर खेल खत्म हो जाता है।'
+      endlessHelp: 'अंतहीन मोड में चालों की सीमा नहीं है, और कोई चाल न बचने पर खेल खत्म हो जाता है।',
+      runN: 'दौर {n}',
+      newRun: 'नया दौर',
+      newBoard: 'नया बोर्ड',
+      runDone: 'दौर पूरा हुआ',
+      endNote: 'चालें ख़त्म होते ही दौर पूरा हो जाता है, इसलिए रुकने की एक स्वाभाविक जगह हमेशा रहती है।',
+      breakNote: 'तीन दौर हो गए। थोड़े आराम का अच्छा समय है।',
+      played: 'चली गई चालें',
+      chainBest: 'सबसे लंबी शृंखला',
+      ripple: 'लहर: एक चाल अतिरिक्त',
+      flowRules: 'दो पड़ोसी रत्न बदलकर एक ही आकार के तीन या अधिक एक कतार में लाएँ। एक दौर में 20 चालें मिलती हैं और हर बोर्ड अपने बीज से नया बनता है, इसलिए आप दौर पर दौर खेल सकते हैं। जितने हो सकें उतने अंक बनाएँ; कोई घड़ी नहीं है।',
+      flowSpecials: 'चार एक कतार में हों तो किरण रत्न बनता है: हटते समय वह पूरा स्तंभ (क्षैतिज चार से) या पूरी पंक्ति (ऊर्ध्वाधर चार से) साफ़ करता है। पाँच एक कतार में, या L या T आकार, प्रिज़्म बनाते हैं: उसे किसी भी रत्न से बदलें तो उस रंग के सारे रत्न हट जाते हैं। तीन या अधिक सफ़ाइयों की शृंखला एक लहर देती है: एक अतिरिक्त चाल, एक दौर में अधिकतम 36 चालें।',
+      flowTut2: 'किरणें और प्रिज़्म',
+      flowTut3: 'अंतहीन दौर',
+      flowTutText3: 'हर दौर नया बोर्ड है और चालें ख़त्म होने पर रुक जाता है। अपना सर्वश्रेष्ठ तोड़ें, या एक दौर खेलकर चल दें। न घड़ी, न जानें, न इंतज़ार।',
+      flow: 'रत्न प्रवाह',
+      flowHelp: 'रत्न प्रवाह: नए 7×7 बोर्ड पर 20 चालें, किरण रत्न और प्रिज़्म के साथ। इसे स्तरों की सूची में चुनें।'
     },
     ru: {
       level: 'Уровень',
@@ -813,7 +1227,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'Ходов не осталось',
       newBest: 'Новый рекорд',
       movesMade: 'Ходы',
-      endlessHelp: 'В бесконечном режиме нет лимита ходов, он заканчивается, когда ходов не остаётся.'
+      endlessHelp: 'В бесконечном режиме нет лимита ходов, он заканчивается, когда ходов не остаётся.',
+      runN: 'Раунд {n}',
+      newRun: 'Новый раунд',
+      newBoard: 'Новое поле',
+      runDone: 'Раунд окончен',
+      endNote: 'Раунд заканчивается, когда кончаются ходы, так что всегда есть естественное место остановиться.',
+      breakNote: 'Три раунда позади. Хороший момент для перерыва.',
+      played: 'Сделано ходов',
+      chainBest: 'Самая длинная цепочка',
+      ripple: 'Волна: ещё один ход',
+      flowRules: 'Меняйте местами соседние самоцветы, чтобы выстроить в ряд три и больше одной формы. В раунде 20 ходов, и каждое поле создаётся заново из своего зерна, так что можно играть раунд за раундом. Набирайте как можно больше очков; часов нет.',
+      flowSpecials: 'Четыре в ряд создают самоцвет-луч: при исчезновении он сметает весь столбец (после горизонтальной четвёрки) или всю строку (после вертикальной). Пять в ряд, а также Г- или Т-образная фигура создают призму: поменяйте её с любым самоцветом, и исчезнут все самоцветы этого цвета. Цепочка из трёх и более очисток даёт волну: ещё один ход, до 36 ходов за раунд.',
+      flowTut2: 'Лучи и призмы',
+      flowTut3: 'Раунды без конца',
+      flowTutText3: 'Каждый раунд — новое поле, и он останавливается, когда кончаются ходы. Побейте свой рекорд или сыграйте один раунд и уходите. Без часов, без жизней, без ожидания.',
+      flow: 'Поток самоцветов',
+      flowHelp: 'Поток самоцветов: 20 ходов на новом поле 7×7, с самоцветами-лучами и призмами. Выберите его в списке уровней.'
     },
     pt: {
       level: 'Fase',
@@ -852,7 +1282,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'Sem jogadas restantes',
       newBest: 'Novo recorde',
       movesMade: 'Jogadas',
-      endlessHelp: 'O modo sem fim não tem limite de jogadas e termina quando não resta nenhuma.'
+      endlessHelp: 'O modo sem fim não tem limite de jogadas e termina quando não resta nenhuma.',
+      runN: 'Rodada {n}',
+      newRun: 'Nova rodada',
+      newBoard: 'Tabuleiro novo',
+      runDone: 'Rodada concluída',
+      endNote: 'Uma rodada termina quando as jogadas acabam, então sempre há um ponto natural para parar.',
+      breakNote: 'Três rodadas feitas. Bom momento para uma pausa.',
+      played: 'Jogadas feitas',
+      chainBest: 'Maior sequência',
+      ripple: 'Onda: uma jogada extra',
+      flowRules: 'Troque duas gemas vizinhas para alinhar três ou mais da mesma forma. Uma rodada dá 20 jogadas e cada tabuleiro nasce novo de uma semente própria, então você pode jogar rodada após rodada. Faça o máximo de pontos; não há relógio.',
+      flowSpecials: 'Quatro em linha criam uma gema raio: ao sair, varre uma coluna inteira (de um quatro horizontal) ou uma linha (de um vertical). Cinco em linha, ou um L ou T, criam um prisma: troque-o com qualquer gema para limpar todas as gemas daquela cor. Uma sequência de três ou mais limpezas dá uma onda: uma jogada extra, até 36 jogadas por rodada.',
+      flowTut2: 'Raios e prismas',
+      flowTut3: 'Rodadas sem fim',
+      flowTutText3: 'Cada rodada é um tabuleiro novo e para quando as jogadas acabam. Supere seu recorde ou jogue uma rodada e vá embora. Sem relógio, sem vidas, sem espera.',
+      flow: 'Fluxo de gemas',
+      flowHelp: 'Fluxo de gemas: 20 jogadas num tabuleiro novo de 7×7, com gemas raio e prismas. Escolha-o na lista de níveis.'
     },
     it: {
       level: 'Livello',
@@ -891,7 +1337,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'Nessuna mossa rimasta',
       newBest: 'Nuovo record',
       movesMade: 'Mosse',
-      endlessHelp: 'La modalità senza fine non ha limite di mosse e finisce quando non resta nessuna mossa.'
+      endlessHelp: 'La modalità senza fine non ha limite di mosse e finisce quando non resta nessuna mossa.',
+      runN: 'Partita {n}',
+      newRun: 'Nuova partita',
+      newBoard: 'Tavola nuova',
+      runDone: 'Partita finita',
+      endNote: 'Una partita finisce quando le mosse sono esaurite, quindi c’è sempre un punto naturale in cui fermarsi.',
+      breakNote: 'Tre partite fatte. Un buon momento per una pausa.',
+      played: 'Mosse fatte',
+      chainBest: 'Catena più lunga',
+      ripple: 'Onda: una mossa in più',
+      flowRules: 'Scambia due gemme vicine per allinearne tre o più della stessa forma. Una partita dà 20 mosse e ogni tavola nasce nuova da un proprio seme, così puoi giocare una partita dopo l’altra. Fai più punti che puoi; non c’è orologio.',
+      flowSpecials: 'Quattro in fila creano una gemma raggio: quando sparisce spazza un’intera colonna (da un quattro orizzontale) o riga (da uno verticale). Cinque in fila, o una L o una T, creano un prisma: scambialo con una gemma qualsiasi per togliere tutte le gemme di quel colore. Una catena di tre o più eliminazioni dà un’onda: una mossa in più, fino a 36 mosse a partita.',
+      flowTut2: 'Raggi e prismi',
+      flowTut3: 'Partite senza fine',
+      flowTutText3: 'Ogni partita è una tavola nuova e si ferma quando le mosse finiscono. Batti il tuo record o gioca una sola partita e vai. Niente orologio, niente vite, niente attese.',
+      flow: 'Flusso di gemme',
+      flowHelp: 'Flusso di gemme: 20 mosse su una tavola nuova 7×7, con gemme raggio e prismi. Sceglilo nell’elenco dei livelli.'
     },
     el: {
       level: 'Πίστα',
@@ -930,7 +1392,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'Δεν έμειναν κινήσεις',
       newBest: 'Νέο ρεκόρ',
       movesMade: 'Κινήσεις',
-      endlessHelp: 'Το ατέλειωτο δεν έχει όριο κινήσεων και τελειώνει όταν δεν μένει καμία κίνηση.'
+      endlessHelp: 'Το ατέλειωτο δεν έχει όριο κινήσεων και τελειώνει όταν δεν μένει καμία κίνηση.',
+      runN: 'Γύρος {n}',
+      newRun: 'Νέος γύρος',
+      newBoard: 'Νέο ταμπλό',
+      runDone: 'Ο γύρος τελείωσε',
+      endNote: 'Ο γύρος τελειώνει όταν εξαντληθούν οι κινήσεις, οπότε υπάρχει πάντα φυσικό σημείο να σταματήσεις.',
+      breakNote: 'Τρεις γύροι έγιναν. Καλή στιγμή για διάλειμμα.',
+      played: 'Κινήσεις που έγιναν',
+      chainBest: 'Μεγαλύτερη αλυσίδα',
+      ripple: 'Κύμα: μία κίνηση παραπάνω',
+      flowRules: 'Άλλαξε θέση σε δύο γειτονικά πετράδια για να βάλεις σε σειρά τρία ή περισσότερα ίδιου σχήματος. Ο γύρος δίνει 20 κινήσεις και κάθε ταμπλό φτιάχνεται από την αρχή από τον δικό του σπόρο, οπότε μπορείς να παίζεις γύρο τον γύρο. Κέρδισε όσους πόντους μπορείς· δεν υπάρχει ρολόι.',
+      flowSpecials: 'Τέσσερα στη σειρά φτιάχνουν πετράδι ακτίνας: όταν φεύγει σαρώνει ολόκληρη στήλη (από οριζόντιο τέσσερα) ή γραμμή (από κάθετο). Πέντε στη σειρά ή σχήμα Γ και Τ φτιάχνουν πρίσμα: άλλαξέ το με οποιοδήποτε πετράδι για να καθαρίσουν όλα τα πετράδια του χρώματος. Μια αλυσίδα τριών ή περισσότερων καθαρισμάτων δίνει κύμα: μία κίνηση παραπάνω, έως 36 κινήσεις ανά γύρο.',
+      flowTut2: 'Ακτίνες και πρίσματα',
+      flowTut3: 'Γύροι χωρίς τέλος',
+      flowTutText3: 'Κάθε γύρος είναι νέο ταμπλό και σταματά όταν τελειώσουν οι κινήσεις. Σπάσε το ρεκόρ σου ή παίξε έναν γύρο και φύγε. Χωρίς ρολόι, χωρίς ζωές, χωρίς αναμονή.',
+      flow: 'Ροή πετραδιών',
+      flowHelp: 'Ροή πετραδιών: 20 κινήσεις σε νέο ταμπλό 7×7, με πετράδια ακτίνας και πρίσματα. Διάλεξέ τη στη λίστα επιπέδων.'
     },
     ca: {
       level: 'Nivell',
@@ -969,7 +1447,23 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       noMovesLeft: 'No queden moviments',
       newBest: 'Nou rècord',
       movesMade: 'Moviments',
-      endlessHelp: 'El mode sense fi no té límit de moviments i acaba quan no en queda cap.'
+      endlessHelp: 'El mode sense fi no té límit de moviments i acaba quan no en queda cap.',
+      runN: 'Partida {n}',
+      newRun: 'Partida nova',
+      newBoard: 'Tauler nou',
+      runDone: 'Partida acabada',
+      endNote: 'Una partida acaba quan se n’esgoten els moviments, així que sempre hi ha un lloc natural per parar.',
+      breakNote: 'Tres partides fetes. Bon moment per descansar.',
+      played: 'Moviments fets',
+      chainBest: 'Cadena més llarga',
+      ripple: 'Ona: un moviment extra',
+      flowRules: 'Intercanvia dues gemmes veïnes per alinear-ne tres o més de la mateixa forma. Una partida et dona 20 moviments i cada tauler es crea de nou a partir de la seva pròpia llavor, així que pots jugar partida rere partida. Fes tants punts com puguis; no hi ha rellotge.',
+      flowSpecials: 'Quatre en línia creen una gemma raig: en desaparèixer escombra una columna sencera (d’un quatre horitzontal) o una fila (d’un de vertical). Cinc en línia, o una L o T, creen un prisma: intercanvia’l amb qualsevol gemma per treure totes les gemmes d’aquell color. Una cadena de tres o més neteges dona una ona: un moviment extra, fins a 36 moviments per partida.',
+      flowTut2: 'Raigs i prismes',
+      flowTut3: 'Partides sense fi',
+      flowTutText3: 'Cada partida és un tauler nou i s’atura quan s’acaben els moviments. Supera el teu rècord o juga una sola partida i marxa. Sense rellotge, sense vides, sense esperes.',
+      flow: 'Flux de gemmes',
+      flowHelp: 'Flux de gemmes: 20 moviments en un tauler nou de 7×7, amb gemmes raig i prismes. Tria’l a la llista de nivells.'
     }
   };
 
@@ -993,11 +1487,18 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
   ];
   var SPARK_ART = '<path d="M20 9l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#fff" stroke="#3A2B00" stroke-width="1.5" stroke-linejoin="round"/>';
   var CROSS_ART = '<path d="M16.500 8h7v8.5H32v7h-8.500V32h-7v-8.500H8v-7h8.500z" fill="#fff" stroke="#3A2B00" stroke-width="1.5" stroke-linejoin="round"/>';
-  function gemArt(c, sp) {
+  // Gem Flow's specials: a beam shows the way it sweeps; a prism is a white diamond with a hole
+  var BEAM_ROW = '<path d="M7 20l6-6v4h14v-4l6 6-6 6v-4H13v4z" fill="#fff" stroke="#14213D" stroke-width="1.5" stroke-linejoin="round"/>';
+  var BEAM_COL = '<path d="M20 7l6 6h-4v14h4l-6 6-6-6h4V13h-4z" fill="#fff" stroke="#14213D" stroke-width="1.5" stroke-linejoin="round"/>';
+  var PRISM_ART = '<path d="M20 7l11 13-11 13L9 20z" fill="#fff" stroke="#14213D" stroke-width="1.5" stroke-linejoin="round"/><path d="M20 15l5 5-5 5-5-5z" fill="#14213D"/>';
+  // the two engines number their specials alike (1, 2, ...), so the mode decides which art a number means
+  function gemArt(c, sp, flow) {
     var g = GEMS[c];
+    if (flow === undefined) flow = E === F;
     return '<path d="' + g.shape + '" fill="' + g.fill + '" stroke="' + g.edge + '" stroke-width="2.5" stroke-linejoin="round"/>' +
       '<path d="' + g.facet + '" fill="#fff" opacity=".28"/>' +
-      (sp === E.SPARK ? SPARK_ART : (sp === E.CROSS ? CROSS_ART : ''));
+      (flow ? (sp === F.ROW ? BEAM_ROW : (sp === F.COL ? BEAM_COL : (sp === F.PRISM ? PRISM_ART : '')))
+        : (sp === R.SPARK ? SPARK_ART : (sp === R.CROSS ? CROSS_ART : '')));
   }
   var SVGNS = 'http://www.w3.org/2000/svg';
   function gemSvg(c, sp) {
@@ -1009,19 +1510,24 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
   }
 
   var prog = ctx.store.get('progress', null) || {};
-  if (!(prog.unlocked >= 1 && prog.unlocked <= E.COUNT)) prog.unlocked = 1;
+  if (!(prog.unlocked >= 1 && prog.unlocked <= R.COUNT)) prog.unlocked = 1;
   if (!(prog.endless >= 0 && prog.endless <= 1e7)) prog.endless = 0;
   if (!prog.stars || typeof prog.stars !== 'object') prog.stars = {};
+  // Gem Flow: runs played and the best run score (moved here from Gem Flow's own progress by the core, #1916)
+  if (!(prog.runs >= 0 && prog.runs <= 1e7)) prog.runs = 0;
+  if (!(prog.flow >= 0 && prog.flow <= 1e7)) prog.flow = 0;
 
-  var S = null, busy = false, sel = -1, cur = -1, timers = [], startedAt = 0, spent = 0;
+  var S = null, busy = false, sel = -1, cur = -1, timers = [], startedAt = 0, spent = 0, sessionRuns = 0;
   var nodes = {}, shown = null;
 
   var top = el('div', { class: 'gr-top' });
   var goalRow = el('div', { class: 'gr-goals' });
+  var meter = el('div', { class: 'gr-meter', 'aria-hidden': 'true' });
+  meter.hidden = true;
   var status = el('div', { class: 'gr-status', role: 'status' });
   var board = el('div', { class: 'gr-board', tabindex: '0', role: 'group' });
   var floor = [];
-  for (var i = 0; i < E.N; i++) {
+  for (var i = 0; i < R.N; i++) {
     var cell = el('div', { class: 'gr-cell' });
     cell.style.transform = place(i % E.W, Math.floor(i / E.W));
     floor.push(cell);
@@ -1032,12 +1538,12 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
   board.appendChild(mark);
 
   var wrap = el('div', { class: 'ch-split gr-wrap' }, [
-    el('div', { class: 'ch-side' }, [el('div', { class: 'ch-above' }, [top, goalRow])]),
+    el('div', { class: 'ch-side' }, [el('div', { class: 'ch-above' }, [top, goalRow, meter])]),
     el('div', { class: 'ch-fit' }, [el('div', { class: 'gr-box' }, [board])]),
     el('div', { class: 'ch-side' }, [status])
   ]);
   ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
-  ctx.button({ icon: 'refresh', label: C.t('restartLevel'), onClick: askRestart });
+  var restartBtn = ctx.button({ icon: 'refresh', label: C.t('restartLevel'), onClick: askRestart });
   ctx.main.appendChild(wrap);
   ctx.mount();
 
@@ -1051,7 +1557,8 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     return n;
   }
   function look(n, c, sp) {
-    var key = c + '.' + sp;
+    // the mode is part of the key: a node kept across a mode change must not keep a spark where a beam is
+    var key = (E === F ? 'f' : 'r') + c + '.' + sp;
     if (n._look === key) return;
     n._look = key;
     n.textContent = '';
@@ -1078,9 +1585,28 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     shown = b;
   }
   function drawMoss(moss) {
-    for (var i = 0; i < E.N; i++) {
-      var cls = 'gr-cell' + (moss[i] ? ' gr-cell--m' + moss[i] : '');
+    for (var i = 0; i < floor.length; i++) {
+      var cls = 'gr-cell' + (moss && moss[i] ? ' gr-cell--m' + moss[i] : '');
       if (floor[i].className !== cls) floor[i].className = cls;
+    }
+  }
+  // Puts the board in the shape of the engine S belongs to. The 7×8 floor keeps its last row hidden for 7×7.
+  function useMode() {
+    var flow = !!(S && S.flow);
+    E = flow ? F : R;
+    for (var i = 0; i < floor.length; i++) floor[i].hidden = i >= E.N;
+    if (wrap.classList.contains('gr-wrap--flow') !== flow) {
+      wrap.classList.toggle('gr-wrap--flow', flow);
+      ctx.main.dispatchEvent(new Event('ch-refit'));
+    }
+    goalRow.hidden = flow;
+    meter.hidden = !flow;
+    var label = flow ? C.t('newBoard') : C.t('restartLevel');
+    restartBtn.setAttribute('aria-label', label);
+    restartBtn.title = label;
+    if (flow !== (prog.mode === 'flow')) {
+      if (flow) prog.mode = 'flow'; else delete prog.mode;
+      ctx.store.set('progress', prog);
     }
   }
   function drawMark() {
@@ -1092,6 +1618,7 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
   function redraw() {
     stopTimers();
     busy = false; sel = -1;
+    useMode();
     draw(S);
     drawMoss(S.moss);
     drawMark();
@@ -1099,15 +1626,12 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
 
   function render() {
     top.textContent = '';
-    var lvText = S.endless ? C.t('endless') : C.t('levelN', { n: C.num(S.level) }) + ' / ' + C.num(E.COUNT);
-    var lb = el('button', { class: 'ch-badge ch-badge--accent gr-lvbtn', type: 'button', title: C.t('chooseLevel'),
-      'aria-label': lvText + ' — ' + C.t('chooseLevel') },
-      [el('span', { text: lvText }), C.icon('grid', 14)]);
-    lb.addEventListener('click', showLevels);
-    top.appendChild(lb);
+    if (S.flow) { renderFlow(); return; }
+    var lvText = S.endless ? C.t('endless') : C.t('levelN', { n: C.num(S.level) }) + ' / ' + C.num(R.COUNT);
+    top.appendChild(modeBadge(lvText));
     top.appendChild(el('span', { class: 'ch-badge', text: C.t('score') + ' ' + C.num(S.score) }));
     goalRow.textContent = '';
-    E.goals(S).forEach(function (g) {
+    R.goals(S).forEach(function (g) {
       var icon, text, label;
       if (g.type === 'col') { icon = gemSvg(g.colour, 0); text = C.num(g.left); label = C.t(GEMS[g.colour].key); }
       else if (g.type === 'moss') { icon = el('span', { class: 'gr-moss' }); text = C.num(g.left); label = C.t('moss'); }
@@ -1122,24 +1646,55 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     board.setAttribute('aria-label', C.t('boardLabel'));
   }
 
+  function modeBadge(text) {
+    var lb = el('button', { class: 'ch-badge ch-badge--accent gr-lvbtn', type: 'button', title: C.t('chooseLevel'),
+      'aria-label': text + ' — ' + C.t('chooseLevel') },
+      [el('span', { text: text }), C.icon('grid', 14)]);
+    lb.addEventListener('click', showLevels);
+    return lb;
+  }
+  function renderFlow() {
+    top.appendChild(modeBadge(C.t('flow') + ' · ' + C.t('runN', { n: C.num(prog.runs + 1) })));
+    top.appendChild(el('span', { class: 'ch-badge', text: C.t('score') + ' ' + C.num(S.score) }));
+    top.appendChild(el('span', { class: 'ch-badge', text: C.t('best') + ' ' + C.num(Math.max(prog.flow, S.score)) }));
+    goalRow.textContent = '';
+    // one dot per move still to play, so the end of the run is always in view
+    meter.textContent = '';
+    for (var k = 0; k < S.moves; k++) meter.appendChild(el('span', { class: 'gr-pip' }));
+    statBox.querySelector('span').textContent = C.t('movesLeft');
+    ctx.setStat('moves', S.moves);
+    board.setAttribute('aria-label', C.t('boardLabel'));
+  }
+
   function say(text) { status.textContent = text || ''; }
 
   function save() { if (S && !S.done) ctx.save(); }
 
   function start(level) {
     stopTimers();
-    S = level ? E.newLevel(level) : E.newEndless(Math.floor(Math.random() * 4294967296));
+    S = level ? R.newLevel(level) : R.newEndless(Math.floor(Math.random() * 4294967296));
     cur = -1; spent = 0; startedAt = C.now();
     ctx.clearSave();
     say(C.t('hintStart'));
     redraw();
     render();
   }
-  function touched() { return S && !S.done && (S.endless ? S.made > 0 : S.moves < S.limit); }
+  function startFlow() {
+    stopTimers();
+    S = F.newRun(Math.floor(Math.random() * 4294967296));
+    S.flow = true;
+    cur = -1; spent = 0; startedAt = C.now();
+    ctx.clearSave();
+    say(C.t('hintStart'));
+    redraw();
+    render();
+  }
+  function touched() { return S && !S.done && (S.flow ? S.played > 0 : (S.endless ? S.made > 0 : S.moves < S.limit)); }
   function askRestart() {
     if (!S) return;
-    if (!touched()) { start(S.level); return; }
-    C.ui.confirm({ title: C.t('restartLevel'), body: C.t('resetWarn'), onOk: function () { start(S.level); } });
+    var again = S.flow ? startFlow : function () { start(S.level); };
+    if (!touched()) { again(); return; }
+    C.ui.confirm({ title: S.flow ? C.t('newBoard') : C.t('restartLevel'), body: C.t('resetWarn'), onOk: again });
   }
 
   /* ------------------------------------------------------------ moves */
@@ -1152,7 +1707,7 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     var still = C.ui.reduceMotion();
     var idA = S.id[a], idB = S.id[b];
     var startBoard = { gem: S.gem.slice(), sp: S.sp.slice(), id: S.id.slice() };
-    var moss = S.moss.slice();
+    var moss = S.moss ? S.moss.slice() : null;
     var res = E.swap(S, a, b);
     if (!res) {
       // not a move: the two gems step towards each other and back
@@ -1186,8 +1741,7 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       w.fired.forEach(flash);
       if (w.chain > 1) say(C.t('chain', { n: C.num(w.chain) }));
       C.audio.sfx(w.made.length || w.fired.length ? 'coin' : 'tap');
-      w.moss.forEach(function (i) { moss[i]--; });
-      drawMoss(moss);
+      if (moss) { w.moss.forEach(function (i) { moss[i]--; }); drawMoss(moss); }
       later(function () {
         w.born.forEach(function (bn) {
           var el_ = node(bn.id), x = bn.i % E.W, y = Math.floor(bn.i / E.W);
@@ -1206,7 +1760,11 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
 
   function flash(f) {
     var x = f.i % E.W, y = Math.floor(f.i / E.W), boxes = [];
-    if (f.sp === E.SPARK) boxes.push([x - 1, y - 1, 3, 3]);
+    if (S && S.flow) {
+      if (f.sp === F.ROW) boxes.push([0, y + .35, E.W, .3]);
+      else if (f.sp === F.COL) boxes.push([x + .35, 0, .3, E.H]);
+      else boxes.push([x - .5, y - .5, 2, 2]);
+    } else if (f.sp === R.SPARK) boxes.push([x - 1, y - 1, 3, 3]);
     else { boxes.push([0, y + .35, E.W, .3]); boxes.push([x + .35, 0, .3, E.H]); }
     boxes.forEach(function (r) {
       var d = el('div', { class: 'gr-flash' });
@@ -1222,6 +1780,14 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     busy = false;
     render();
     drawMark();
+    if (S.flow) {
+      if (res.ripple) say(C.t('ripple'));
+      else if (res.shuffled) say(C.t('shuffled'));
+      if (res.steps.length >= 5) C.achievements.unlock('gfl-chain');
+      if (res.steps.some(function (w) { return w.made.some(function (m) { return m.sp === F.PRISM; }); })) C.achievements.unlock('gfl-prism');
+      if (S.done) later(finish, 250);
+      return;
+    }
     if (res.shuffled) say(C.t('shuffled'));
     if (res.steps.length > 3) C.achievements.unlock('gmr-chain');
     if (res.steps.some(function (w) { return w.made.length; })) C.achievements.unlock('gmr-special');
@@ -1233,6 +1799,15 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
   function settle() {
     var elapsed = spent + C.now() - startedAt, level = S.level;
     ctx.clearSave();
+    if (S.flow) {
+      var best = S.score > prog.flow;
+      result = { flow: true, score: S.score, stars: F.stars(S), best: best && prog.runs > 0, elapsed: elapsed };
+      prog.runs++;
+      if (best) prog.flow = S.score;
+      ctx.store.set('progress', prog);
+      sessionRuns++;
+      return;
+    }
     result = { level: level, elapsed: elapsed, won: S.done === 'win', stars: 0 };
     if (S.endless) {
       result.endless = true;
@@ -1241,11 +1816,11 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       return;
     }
     if (!result.won) return;
-    result.stars = E.stars(S);
+    result.stars = R.stars(S);
     var old = prog.stars[level] || 0;
     result.first = !old;
     if (result.stars > old) prog.stars[level] = result.stars;
-    if (level < E.COUNT && prog.unlocked <= level) prog.unlocked = level + 1;
+    if (level < R.COUNT && prog.unlocked <= level) prog.unlocked = level + 1;
     ctx.store.set('progress', prog);
   }
 
@@ -1255,7 +1830,8 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     var r = result;
     if (!r) return;
     result = null;
-    var level = r.level, coins = 0, points = 0, last = level === E.COUNT;
+    if (r.flow) { finishFlow(r); return; }
+    var level = r.level, coins = 0, points = 0, last = level === R.COUNT;
     var shownTime = C.time(r.elapsed);
     if (r.endless) {
       // a small payout that grows with the score and stops at five coins, like a replayed level
@@ -1287,14 +1863,14 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       C.stats.best('gemrows', 'level', level, false);
       C.achievements.unlock('gmr-win');
       if (cleared() >= 18) C.achievements.unlock('gmr-half');
-      if (cleared() >= E.COUNT) C.achievements.unlock('gmr-all');
+      if (cleared() >= R.COUNT) C.achievements.unlock('gmr-all');
     }
     var lines = [
       { label: C.t('level'), value: C.num(level) },
       { label: C.t('score'), value: C.num(S.score) },
       { label: C.t('time'), value: shownTime }
     ];
-    var end = r.won && last && cleared() >= E.COUNT;
+    var end = r.won && last && cleared() >= R.COUNT;
     ctx.finish({
       won: r.won,
       title: r.won ? (end ? C.t('allDone') : C.t('levelClear')) : C.t('outOfMoves'),
@@ -1307,12 +1883,37 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
     });
   }
 
+  function finishFlow(r) {
+    var coins = r.stars, points = coins * 4;
+    C.stats.best('gemrows', 'flow', r.score, false);
+    C.achievements.unlock('gfl-first');
+    if (prog.runs >= 10) C.achievements.unlock('gfl-ten');
+    var note = r.best ? C.t('newBest') + '. ' : '';
+    note += sessionRuns % 3 === 0 ? C.t('breakNote') : C.t('endNote');
+    ctx.finish({
+      won: r.stars > 0,
+      title: C.t('runDone'),
+      note: note,
+      stars: r.stars,
+      timeMs: r.elapsed, coins: coins, points: points,
+      lines: [
+        { label: C.t('score'), value: C.num(r.score) },
+        { label: C.t('best'), value: C.num(prog.flow) },
+        { label: C.t('played'), value: C.num(S.played) },
+        { label: C.t('chainBest'), value: C.num(S.top) }
+      ],
+      shareText: C.shareHead() + '\n' + C.t('flow') + ' · ' + C.t('runN', { n: C.num(prog.runs) }) + '\n' + C.t('score') + ' ' + C.num(r.score),
+      againLabel: C.t('newRun'),
+      onAgain: startFlow
+    });
+  }
+
   /* ------------------------------------------------------------ levels */
 
   function showLevels() {
     if (!S || busy) return;
     var m = null, list = el('div', { class: 'gr-levels' }), on = null;
-    for (var L = 1; L <= E.COUNT; L++) list.appendChild(levelButton(L));
+    for (var L = 1; L <= R.COUNT; L++) list.appendChild(levelButton(L));
     var endBtn = el('button', { class: 'ch-btn ch-btn--soft ch-btn--block gr-endless', type: 'button' }, [
       el('span', { text: C.t('endless') + (prog.endless ? ' · ' + C.t('best') + ' ' + C.num(prog.endless) : '') })]);
     endBtn.addEventListener('click', function () {
@@ -1320,6 +1921,14 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
       if (S.endless && !S.done) return;
       if (!touched()) { start(0); return; }
       C.ui.confirm({ title: C.t('endless'), body: C.t('resetWarn'), onOk: function () { start(0); } });
+    });
+    var flowBtn = el('button', { class: 'ch-btn ch-btn--soft ch-btn--block gr-endless gr-flowbtn', type: 'button' }, [
+      el('span', { text: C.t('flow') + (prog.flow ? ' · ' + C.t('best') + ' ' + C.num(prog.flow) : '') })]);
+    flowBtn.addEventListener('click', function () {
+      if (m) m.close();
+      if (S.flow && !S.done) return;
+      if (!touched()) { startFlow(); return; }
+      C.ui.confirm({ title: C.t('flow'), body: C.t('resetWarn'), onOk: startFlow });
     });
     function levelButton(L) {
       var st = prog.stars[L] || 0, kids = [el('b', { text: C.num(L) })];
@@ -1333,20 +1942,20 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
         kids.push(row);
       } else if (L > prog.unlocked) kids.push(C.icon('lock', 12));
       var b = el('button', {
-        class: 'gr-lv' + (L === S.level && !S.endless ? ' gr-lv--on' : '') + (st ? ' gr-lv--done' : ''),
+        class: 'gr-lv' + (L === S.level && !S.endless && !S.flow ? ' gr-lv--on' : '') + (st ? ' gr-lv--done' : ''),
         type: 'button', 'aria-label': C.t('levelN', { n: C.num(L) })
       }, kids);
       b.disabled = L > prog.unlocked;
-      if (L === S.level && !S.endless) on = b;
+      if (L === S.level && !S.endless && !S.flow) on = b;
       b.addEventListener('click', function () {
         if (m) m.close();
-        if (L === S.level && !S.endless && !S.done) return;
+        if (L === S.level && !S.endless && !S.flow && !S.done) return;
         if (!touched()) { start(L); return; }
         C.ui.confirm({ title: C.t('chooseLevel'), body: C.t('resetWarn'), onOk: function () { start(L); } });
       });
       return b;
     }
-    m = C.ui.modal({ title: C.t('chooseLevel'), body: [el('p', { class: 'ch-dim', text: C.t('endlessNote') }), endBtn, list], actions: [{ label: C.t('cancel') }] });
+    m = C.ui.modal({ title: C.t('chooseLevel'), body: [el('p', { class: 'ch-dim', text: C.t('endlessNote') }), endBtn, flowBtn, list], actions: [{ label: C.t('cancel') }] });
     if (on && on.scrollIntoView) setTimeout(function () { on.scrollIntoView({ block: 'center' }); }, 60);
   }
 
@@ -1418,24 +2027,31 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
   /* ------------------------------------------------------------ help */
 
   function showHelp() {
-    var rows = [['↑ ↓ ← →', C.t('kMove')], ['Enter', C.t('kPick')], ['R', C.t('restartLevel')]];
+    var flow = !!(S && S.flow);
+    var rows = [['↑ ↓ ← →', C.t('kMove')], ['Enter', C.t('kPick')], ['R', flow ? C.t('newBoard') : C.t('restartLevel')]];
     var keys = el('div', { class: 'ch-list' }, rows.map(function (r) {
       return el('div', { class: 'ch-item' }, [el('span', { class: 'ch-badge', text: r[0] }), el('span', { class: 'ch-item__label', text: r[1] })]);
     }));
     var m = C.ui.modal({
       title: C.t('help'),
-      body: [el('p', { text: C.t('rules') }), el('p', { text: C.t('specials') }), el('p', { text: C.t('endlessHelp') }), el('h3', { text: C.t('keyboard') }), keys,
-        el('button', { class: 'ch-btn ch-btn--soft ch-btn--block', type: 'button', text: C.t('tutorial'), onclick: function () { m.close(); ctx.showTutorial(TUT()); } })],
+      body: (flow ? [el('p', { text: C.t('flowRules') }), el('p', { text: C.t('flowSpecials') })]
+        : [el('p', { text: C.t('rules') }), el('p', { text: C.t('specials') }), el('p', { text: C.t('endlessHelp') }), el('p', { text: C.t('flowHelp') })]).concat([el('h3', { text: C.t('keyboard') }), keys,
+        el('button', { class: 'ch-btn ch-btn--soft ch-btn--block', type: 'button', text: C.t('tutorial'), onclick: function () { m.close(); ctx.showTutorial(TUT()); } })]),
       actions: [{ label: C.t('done'), kind: 'primary' }]
     });
   }
 
-  function art(items) {
+  function art(items, flow) {
     return '<svg viewBox="0 0 160 80" width="160" height="80" aria-hidden="true">' + items.map(function (g) {
-      return '<svg x="' + g[2] + '" y="' + g[3] + '" width="36" height="36" viewBox="0 0 40 40">' + gemArt(g[0], g[1]) + '</svg>';
+      return '<svg x="' + g[2] + '" y="' + g[3] + '" width="36" height="36" viewBox="0 0 40 40">' + gemArt(g[0], g[1], !!flow) + '</svg>';
     }).join('') + '</svg>';
   }
   function TUT() {
+    if (S && S.flow) return [
+      { title: C.t('tutTitle1'), text: C.t('flowRules'), art: art([[0, 0, 8, 22], [0, 0, 46, 22], [2, 0, 84, 22], [0, 0, 122, 22]], true) },
+      { title: C.t('flowTut2'), text: C.t('flowSpecials'), art: art([[1, F.ROW, 30, 22], [4, F.PRISM, 94, 22]], true) },
+      { title: C.t('flowTut3'), text: C.t('flowTutText3'), art: art([[3, 0, 30, 22], [2, 0, 94, 22]], true) }
+    ];
     return [
       { title: C.t('tutTitle1'), text: C.t('rules'), art: art([[0, 0, 8, 22], [0, 0, 46, 22], [2, 0, 84, 22], [0, 0, 122, 22]]) },
       { title: C.t('tutTitle2'), text: C.t('specials'), art: art([[1, 1, 30, 22], [4, 2, 94, 22]]) },
@@ -1446,19 +2062,26 @@ if (typeof module !== 'undefined') module.exports = GemRowsEngineFactory;
   /* ------------------------------------------------------------ start */
 
   ctx.autosave(function () {
-    if (!S || S.done || (S.endless ? !S.made : S.moves === S.limit)) return { inProgress: false };
-    return { s: E.snapshot(S), ms: spent + C.now() - startedAt };
+    if (!S || S.done || (S.flow ? !S.played : (S.endless ? !S.made : S.moves === S.limit))) return { inProgress: false };
+    // a Gem Flow run is marked, since the two engines save boards of different sizes
+    if (S.flow) return { flow: 1, s: F.snapshot(S), ms: spent + C.now() - startedAt };
+    return { s: R.snapshot(S), ms: spent + C.now() - startedAt };
   });
   C.onPause(save);
 
   var saved = ctx.loadSave();
-  var back = saved && saved.s ? E.restore(saved.s) : null;
-  if (back && (back.endless || back.level <= prog.unlocked)) {
+  var back = saved && saved.s ? (saved.flow ? F.restore(saved.s) : R.restore(saved.s)) : null;
+  if (back && saved.flow) back.flow = true;
+  // games/gemflow/ (old links and home-screen shortcuts) sends ?mode=flow; a Gem Flow player opens on Flow
+  var wantFlow = /(^|[?&])mode=flow(&|$)/.test(location.search.slice(1)) || prog.mode === 'flow';
+  if (back && (back.flow || back.endless || back.level <= prog.unlocked)) {
     S = back;
     spent = saved.ms > 0 ? saved.ms : 0;
     startedAt = C.now();
     redraw();
     render();
+  } else if (wantFlow) {
+    startFlow();
   } else {
     // after the last level is won, the page opens on the last one again
     start(prog.unlocked);
