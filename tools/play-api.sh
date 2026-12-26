@@ -89,6 +89,13 @@ for t in d.get("tracks",[]):
     print("track %-12s %s" % (t["track"], " ".join(rel) or "(no releases)"))'
   call DELETE "$BASE/edits/$EDIT" >/dev/null
   echo "Edit $EDIT deleted; nothing changed"
+  # «completed» on a track only says what was asked for: production showed completed:87
+  # while Play served a build eight releases older (#1672). The lifecycle state says
+  # whether it is in review, rejected, waiting to be published or really out.
+  for t in production alpha; do
+    echo "lifecycle $t:"
+    call GET "$BASE/tracks/$t/releases"; echo
+  done
   exit 0
 fi
 
