@@ -22,7 +22,7 @@ module.exports = function ({ ok, head, fs, path, ROOT, LOCALE_CODES }) {
         ok(sw.includes("'./lib/origins/" + lang + ".js'"), lang + ': the file works offline');
       }
       const core = fs.readFileSync(path.join(ROOT, 'www', 'lib', 'chogan.js'), 'utf8');
-      ok(/o\.title === Chogan\.t\('helpT'\)\) originSection\(box\)/.test(core), 'the core adds the section to a help window');
+      ok(/o\.title === Chogan\.t\('helpT'\)\)\) originSection\(box\)/.test(core), 'the core adds the section to a help window');
       // the core finds a help window by its title, so a game titling it otherwise would get none
       const untitled = ids.filter((id) => !/title:\s*(C|Chogan)\.t\('helpT?'\)/.test(fs.readFileSync(path.join(ROOT, 'www', 'games', id, 'index.html'), 'utf8')));
       ok(!untitled.length, 'every game has a help window the core knows' + (untitled.length ? ': ' + untitled.join(', ') : ''));
