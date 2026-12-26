@@ -33,8 +33,9 @@ module.exports = function (T) {
       n++;
       const low = [];
       // Ocean is pinned by tools/tests/sudoku-themes.js (#851, owner 2026-11-20): light Ocean
-      // keeps its pale frame, given and peer shading, dark Ocean its frame and selection
-      const keep = name === 'ocean light' ? ['cell/peer', 'cell/given-bg', 'frame/cell contrast'] : name === 'ocean dark' ? ['same/sel', 'frame/cell contrast'] : [];
+      // keeps its pale frame (its shadings gain by saturation, not darkness), dark Ocean its
+      // frame and selection
+      const keep = name === 'ocean light' ? ['frame/cell contrast'] : name === 'ocean dark' ? ['same/sel', 'frame/cell contrast'] : [];
       const min = (what, val, lim) => { if (!(val >= lim) && !keep.includes(what)) low.push(what + ' ' + val.toFixed(1) + ' < ' + lim); };
       min('cell/peer', dE(v.cell, v.peer), 12);
       min('cell/same', dE(v.cell, v.same), 12);
@@ -53,9 +54,16 @@ module.exports = function (T) {
     const c = sets.find((s) => s[0] === 'contrast light');
     ok(!!c && c[2].sel === '#FFD000' && c[2].peer === '#FFF6CC', 'the high-contrast theme is unchanged');
 
-    // a bigger board: the margin around the game area is 4px, and digits fill more of the cell
-    ok(/\.ch-gamemain \{ padding: var\(--s-1\) calc\(var\(--s-1\) \+ var\(--safe-r\)\) var\(--s-1\) calc\(var\(--s-1\) \+ var\(--safe-l\)\); \}/.test(style),
-      'the game area has a 4px margin so the board takes the width of a phone');
+    // a bigger board: 2px from the screen's edges, and in a wide window the game bar stands
+    // at the side so the board has the whole height
+    ok(/\.ch-gamemain \{ padding: var\(--s-1\) calc\(2px \+ var\(--safe-r\)\) var\(--s-1\) calc\(2px \+ var\(--safe-l\)\); \}/.test(style),
+      'the board keeps only 2px from the sides of a phone');
+    const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.css'), 'utf8');
+    ok(/@media \(min-aspect-ratio: 3\/2\) \{\s*\.ch-gameroot\.ch-gameroot--rail \{ flex-direction: row;/.test(core) && /\.ch-gameroot--rail \.ch-gamebar \{\s*flex-direction: column;/.test(core)
+      && /\n    rail: true,/.test(html) && /cfg\.rail \? ' ch-gameroot--rail'/.test(fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8')),
+      'in a wide window the game bar stands beside the board');
+    ok(/@media \(max-width: 420px\) and \(max-height: 700px\) \{\s*\.sd-top \{[^}]*flex-wrap: nowrap;/.test(style) && /class: 'ch-badge sd-count'/.test(html),
+      'on a short phone the level row stays on one line');
     const fs1 = (style.match(/\.sd-cell \{[^}]*?font-size: max\(15px, ([0-9.]+)cqi\)/) || [])[1];
     ok(parseFloat(fs1) >= 6, 'digits fill at least 6% of the board width (' + fs1 + 'cqi)');
   }
