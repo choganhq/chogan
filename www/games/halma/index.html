@@ -1,0 +1,1271 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/halma/">
+<meta name="theme-color" content="#FBF6EF">
+<title>دامای چینی — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The seat colours and their marks tell the armies apart; they stay the same in both themes. */
+  :root { --hl-c0: #D63C41; --hl-c1: #2F6FDE; --hl-c2: #1E8C5E; --hl-c3: #E8A317; --hl-wood: #F1E2C4; --hl-hole: #B89F74; }
+  :root[data-theme="dark"] { --hl-wood: #3B3226; --hl-hole: #17120D; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --hl-wood: #3B3226; --hl-hole: #17120D; } }
+  .hl-top { display: flex; gap: var(--s-2); align-items: center; justify-content: center; width: 100%; max-width: 560px; }
+  .hl-top .ch-badge { flex: 0 1 auto; min-width: 0; }
+  .hl-top .ch-iconbtn { flex: 0 0 auto; }
+  .hl-top .ch-tap { border: 0; font: inherit; font-size: var(--fs-sm); font-weight: 700; min-height: 44px; padding-inline: var(--s-4); cursor: pointer; }
+  .ch-fit > .hl-boardbox { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  .hl-canvas { display: block; touch-action: manipulation; cursor: pointer; }
+  .hl-players { width: 100%; max-width: 560px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+  .hl-players--one { grid-template-columns: minmax(0, 1fr); }
+  .hl-player {
+    display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 6px 10px;
+    background: var(--c-surface); border: 2px solid transparent; border-radius: var(--r-md); box-shadow: var(--sh-1);
+  }
+  .hl-player--on { border-color: var(--pc); box-shadow: var(--sh-2); }
+  .hl-player svg { flex: 0 0 22px; width: 22px; height: 22px; }
+  .hl-player__name { flex: 1; min-width: 0; font-weight: 700; font-size: var(--fs-sm); line-height: 1.2; overflow-wrap: break-word; }
+  .hl-player__n { flex: 0 0 auto; font-size: var(--fs-xs); color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
+  .hl-status { width: 100%; max-width: 560px; min-height: 2.6em; margin: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 700; font-size: var(--fs-sm); color: var(--c-text-dim); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+// Chinese Checkers (#1928): the 121-hole star in cube coordinates, pure so the tests can
+// play whole games. No DOM; chance only through the rnd the caller passes.
+function HalmaEngineFactory() {
+  'use strict';
+  var R = 4, ROW = 0.8660254;
+  var cells = [], index = {};
+  // the star is two triangles laid over each other
+  for (var z = -2 * R; z <= 2 * R; z++) {
+    for (var x = -2 * R; x <= 2 * R; x++) {
+      var y = -x - z;
+      if ((x >= -R && y >= -R && z >= -R) || (x <= R && y <= R && z <= R)) {
+        index[x + ',' + z] = cells.length;
+        cells.push({ x: x, y: y, z: z, X: x + z / 2, Y: z * ROW, arm: -1, depth: 0 });
+      }
+    }
+  }
+  var N = cells.length;
+  // the six points, clockwise from the bottom one; arm i faces arm (i + 3) % 6
+  var ARM = [['z', 1], ['x', -1], ['y', 1], ['z', -1], ['x', 1], ['y', -1]];
+  cells.forEach(function (c) {
+    ARM.forEach(function (a, i) {
+      var v = c[a[0]] * a[1];
+      if (v > R) { c.arm = i; c.depth = v; }
+    });
+  });
+  var DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
+  var near = cells.map(function (c) {
+    return DIRS.map(function (d) {
+      var j = index[(c.x + d[0]) + ',' + (c.z + d[1])];
+      return j === undefined ? -1 : j;
+    });
+  });
+  var far = near.map(function (l) { return l.map(function (j, d) { return j < 0 ? -1 : near[j][d]; }); });
+  var dist = cells.map(function (a) {
+    return cells.map(function (b) { return (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.z - b.z)) / 2; });
+  });
+
+  // the holes of a point, the tip first, so the six-peg game uses the three rows at the tip
+  function camp(arm, n) {
+    var list = [];
+    for (var i = 0; i < N; i++) if (cells[i].arm === arm) list.push(i);
+    list.sort(function (a, b) { return cells[b].depth - cells[a].depth || a - b; });
+    return list.slice(0, n);
+  }
+
+  var ARMS = { 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4] };
+  var PEGS = [10, 6];
+
+  function targetArm(s, seat) { return (s.arms[seat] + 3) % 6; }
+
+  function newGame(players, pegs) {
+    if (!ARMS[players]) players = 2;
+    if (PEGS.indexOf(pegs) < 0) pegs = 10;
+    var s = { players: players, pegs: pegs, arms: ARMS[players].slice(), board: [], turn: 0, winner: -1, moves: [], seen: [] };
+    for (var i = 0; i < N; i++) s.board.push(-1);
+    s.arms.forEach(function (arm, seat) {
+      camp(arm, pegs).forEach(function (j) { s.board[j] = seat; });
+    });
+    for (var seat = 0; seat < players; seat++) s.seen.push({});
+    s.targets = s.arms.map(function (a) { return camp((a + 3) % 6, pegs); });
+    return s;
+  }
+
+  // Every hole the peg on `from` can end on: one step, or any chain of jumps over a single
+  // neighbouring peg of any colour. Returns { hole: [from, ..., hole] }.
+  function reach(board, from) {
+    var out = {}, seat = board[from], d, j;
+    if (seat < 0) return out;
+    for (d = 0; d < 6; d++) {
+      j = near[from][d];
+      if (j >= 0 && board[j] < 0) out[j] = [from, j];
+    }
+    board[from] = -1; // the moving peg is no stepping stone for itself
+    var queue = [[from]], done = {};
+    done[from] = 1;
+    while (queue.length) {
+      var path = queue.shift(), at = path[path.length - 1];
+      for (d = 0; d < 6; d++) {
+        var over = near[at][d], to = far[at][d];
+        if (to < 0 || board[over] < 0 || board[to] >= 0 || done[to]) continue;
+        done[to] = 1;
+        var next = path.concat(to);
+        if (!out[to] || out[to].length > next.length) out[to] = next;
+        queue.push(next);
+      }
+    }
+    board[from] = seat;
+    return out;
+  }
+
+  function movesOf(s, seat) {
+    var list = [];
+    for (var i = 0; i < N; i++) {
+      if (s.board[i] !== seat) continue;
+      var r = reach(s.board, i);
+      for (var k in r) list.push({ from: i, to: +k, path: r[k] });
+    }
+    return list;
+  }
+
+  // Won when every hole of the point across is taken and at least one of the pegs there is
+  // yours: a rival who leaves pegs at home must not be able to stop the game from ending.
+  function won(s, seat) {
+    var mine = 0, t = s.targets[seat];
+    for (var i = 0; i < t.length; i++) {
+      var v = s.board[t[i]];
+      if (v < 0) return false;
+      if (v === seat) mine++;
+    }
+    return mine > 0;
+  }
+
+  function homeCount(s, seat) {
+    return s.targets[seat].filter(function (j) { return s.board[j] === seat; }).length;
+  }
+
+  function pegsOf(board, seat) {
+    var list = [];
+    for (var i = 0; i < N; i++) if (board[i] === seat) list.push(i);
+    return list;
+  }
+
+  function play(s, from, to) {
+    if (s.winner >= 0 || !(from >= 0 && from < N) || s.board[from] !== s.turn) return false;
+    var path = reach(s.board, from)[to];
+    if (!path) return false;
+    var seat = s.turn;
+    s.board[to] = seat;
+    s.board[from] = -1;
+    s.moves.push([from, to]);
+    var key = pegsOf(s.board, seat).join('.');
+    s.seen[seat][key] = (s.seen[seat][key] || 0) + 1;
+    // the mover first; a move can also fill the last hole of somebody else's point
+    for (var k = 0; k < s.players; k++) {
+      var who = (seat + k) % s.players;
+      if (won(s, who)) { s.winner = who; return true; }
+    }
+    for (var n = 1; n <= s.players; n++) {
+      var t = (seat + n) % s.players;
+      if (movesOf(s, t).length) { s.turn = t; break; }
+    }
+    return true;
+  }
+
+  // A game is its list of moves, so a damaged save cannot put pegs where the rules never could.
+  function replay(players, pegs, moves) {
+    if (!ARMS[players] || PEGS.indexOf(pegs) < 0 || !Array.isArray(moves)) return null;
+    var s = newGame(players, pegs);
+    for (var i = 0; i < moves.length; i++) {
+      var m = moves[i];
+      if (!Array.isArray(m) || !play(s, m[0], m[1])) return null;
+    }
+    return s;
+  }
+
+  /* ---------------------------------------------------------------- bot */
+
+  // cheapest way to give every hole its own peg (Hungarian, rows <= columns)
+  function assign(cost, rows, cols) {
+    var u = [], v = [], p = [], way = [], i, j;
+    for (i = 0; i <= rows; i++) u[i] = 0;
+    for (j = 0; j <= cols; j++) { v[j] = 0; p[j] = 0; }
+    for (i = 1; i <= rows; i++) {
+      p[0] = i;
+      var j0 = 0, minv = [], used = [];
+      for (j = 0; j <= cols; j++) { minv[j] = 1e9; used[j] = false; }
+      do {
+        used[j0] = true;
+        var i0 = p[j0], delta = 1e9, j1 = 0;
+        for (j = 1; j <= cols; j++) {
+          if (used[j]) continue;
+          var cur = cost[i0 - 1][j - 1] - u[i0] - v[j];
+          if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+          if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+        }
+        for (j = 0; j <= cols; j++) {
+          if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta;
+        }
+        j0 = j1;
+      } while (p[j0] !== 0);
+      do { var prev = way[j0]; p[j0] = p[prev]; j0 = prev; } while (j0);
+    }
+    return -v[0];
+  }
+
+  // How far a seat still is: every free hole of its point is matched with one peg. The square
+  // term makes one straggler dearer than several pegs a step short, so none is left behind.
+  function cost(s, seat) {
+    var t = s.targets[seat], pegs = pegsOf(s.board, seat), tip = t[0], arrived = 0, i;
+    for (i = 0; i < pegs.length; i++) if (dist[pegs[i]][tip] <= 4) arrived++;
+    var holes = t;
+    // a rival's peg in the point only stops counting once our own army is there; early on
+    // the whole point is full of rivals and must still pull the pegs across the board
+    if (arrived * 2 >= s.pegs) {
+      var free = t.filter(function (j) { return s.board[j] < 0 || s.board[j] === seat; });
+      if (free.length) holes = free;
+    }
+    var m = holes.map(function (h) {
+      return pegs.map(function (p) { var d = dist[p][h]; return d + 0.06 * d * d; });
+    });
+    return assign(m, holes.length, pegs.length);
+  }
+
+  function tryMove(s, m, fn) {
+    var seat = s.board[m.from];
+    s.board[m.to] = seat; s.board[m.from] = -1;
+    var v = fn(seat);
+    s.board[m.from] = seat; s.board[m.to] = -1;
+    return v;
+  }
+
+  // Easy looks one move ahead and is often careless; medium also looks for the best move it
+  // could make after this one. Both mark a position they have already had, more each time it
+  // comes back, so a bot cannot walk the same two steps for ever.
+  function botMove(s, level, rnd) {
+    var seat = s.turn, list = movesOf(s, seat);
+    if (!list.length) return null;
+    var easy = level !== 'medium';
+    var now = cost(s, seat), noise = now > 14 ? (easy ? 5 : 0.3) : (easy ? 1.2 : 0.05);
+    var scored = list.map(function (m) {
+      return tryMove(s, m, function () {
+        if (won(s, seat)) return { m: m, v: -1e9, c: 0, again: 0 };
+        var c = cost(s, seat);
+        var again = s.seen[seat][pegsOf(s.board, seat).join('.')] || 0;
+        return { m: m, v: c, c: c, again: again };
+      });
+    });
+    scored.sort(function (a, b) { return a.v - b.v; });
+    if (!easy && scored[0].v > -1e9) {
+      scored = scored.slice(0, 10);
+      scored.forEach(function (e) {
+        e.v = tryMove(s, e.m, function () {
+          var best = e.c;
+          movesOf(s, seat).forEach(function (n) {
+            // a jump of two rows or fewer cannot beat the best found: skip the matching
+            var t = s.targets[seat][0];
+            if (dist[n.to][t] >= dist[n.from][t]) return;
+            var c = tryMove(s, n, function () { return cost(s, seat); });
+            if (c < best) best = c;
+          });
+          return 0.6 * best + 0.4 * e.c;
+        });
+      });
+    }
+    var pick = null, low = Infinity;
+    scored.forEach(function (e) {
+      var v = e.v + e.again * e.again * 6 + rnd() * noise;
+      if (v < low) { low = v; pick = e.m; }
+    });
+    return pick;
+  }
+
+  return {
+    N: N, cells: cells, near: near, ARMS: ARMS, PEGS: PEGS, LEVELS: ['easy', 'medium'],
+    camp: camp, dist: dist, targetArm: targetArm, newGame: newGame, reach: reach, moves: movesOf,
+    won: won, homeCount: homeCount, play: play, replay: replay, cost: cost, botMove: botMove
+  };
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = HalmaEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, E = HalmaEngineFactory(), el = C.el;
+  var ACCENT = '#6058FC';
+  C.boot({});
+  var ctx = C.game({
+    id: 'halma',
+    name: { fa: 'دامای چینی', en: 'Chinese Checkers', zh: '中国跳棋', de: 'Sternhalma', es: 'Damas chinas', pl: 'Warcaby chińskie', fr: 'Dames chinoises', ar: 'الداما الصينية', hi: 'चाइनीज़ चेकर्स', ru: 'Китайские шашки', pt: 'Damas chinesas', it: 'Dama cinese', el: 'Κινέζικη ντάμα', ca: 'Dames xineses' },
+    accent: ACCENT,
+    mood: 'dots',
+    strings: {
+      fa: {
+        hlPlayers: '{n} نفر',
+        hlPlayerN: 'بازیکن {n}',
+        hlBot: 'ربات {n}',
+        hlBots: 'ربات: {n}',
+        hlNoBots: 'بدون ربات',
+        hlPegs: '{n} مهره',
+        hlOptions: 'تنظیم بازی',
+        hlTurnOf: 'نوبت {n}',
+        hlYourTurn: 'نوبت توست',
+        hlPick: 'یکی از مهره‌هایت را انتخاب کن',
+        hlTo: 'حالا خانه‌ی مقصد را بزن',
+        hlThinking: 'فکر می‌کند…',
+        hlWinner: 'برنده: {n}',
+        hlTurns: 'نوبت‌ها',
+        hlHome: 'مهره‌های رسیده',
+        hlLeap: 'بلندترین پرش پیاپی',
+        hlReset: 'دست فعلی تمام می‌شود.',
+        hlBoard: 'صفحه‌ی ستاره‌ای دامای چینی',
+        hlKCursor: 'جابه‌جایی نشانگر',
+        hlKGo: 'انتخاب و حرکت',
+        hlKCancel: 'لغو انتخاب',
+        hlRules: 'قاعده‌ها: هر بازیکن مهره‌هایش را از یک پرِ ستاره به پرِ روبه‌رو می‌برد. در هر نوبت یک مهره حرکت می‌کند: یا یک قدم به خانه‌ی خالیِ کنارش، یا از روی یک مهره‌ی چسبیده (از هر رنگی) به خانه‌ی خالیِ پشتش. پرش‌ها را می‌شود پشت هم ادامه داد و هیچ مهره‌ای از صفحه برداشته نمی‌شود. اولین کسی که پرِ روبه‌رو را پر کند برنده است. اگر حریف مهره‌ای آنجا جا گذاشته باشد، وقتی همه‌ی خانه‌ها پر باشند و بقیه‌اش مال تو باشد، باز هم برده‌ای.',
+        hlT1: 'تا آن سرِ ستاره',
+        hlD1: 'همه‌ی مهره‌هایت را به پرِ روبه‌رو برسان. روی مهره بزن تا خانه‌هایی که می‌تواند برود روشن شود.',
+        hlT2: 'قدم یا پرش',
+        hlD2: 'یک قدم به خانه‌ی کناری، یا پرش پیاپی از روی مهره‌ها. فقط خانه‌ی آخر را بزن.',
+        hlT3: 'راه را نمی‌شود بست',
+        hlD3: 'اگر مهره‌ی حریف در پرِ مقصدت ماند، کافی است همه‌ی خانه‌های دیگرش مال تو باشد.'
+      },
+      en: {
+        hlPlayers: '{n} players',
+        hlPlayerN: 'Player {n}',
+        hlBot: 'Bot {n}',
+        hlBots: 'Bots: {n}',
+        hlNoBots: 'No bots',
+        hlPegs: '{n} pegs',
+        hlOptions: 'Game options',
+        hlTurnOf: 'Turn: {n}',
+        hlYourTurn: 'Your move',
+        hlPick: 'Choose one of your pegs',
+        hlTo: 'Now tap where it goes',
+        hlThinking: 'Thinking…',
+        hlWinner: 'Winner: {n}',
+        hlTurns: 'Turns',
+        hlHome: 'Pegs home',
+        hlLeap: 'Longest jump chain',
+        hlReset: 'The game in progress will end.',
+        hlBoard: 'Chinese Checkers star board',
+        hlKCursor: 'Move the cursor',
+        hlKGo: 'Choose and move',
+        hlKCancel: 'Drop the choice',
+        hlRules: 'Rules: each player takes their pegs from one point of the star to the point across. A turn moves one peg: either one step to an empty neighbouring hole, or a jump over one neighbouring peg (any colour) to the empty hole right behind it. Jumps can be chained and no peg is ever taken off. The first to fill the point across wins. If a rival has left pegs there, you still win once every hole of that point is taken and all the rest are yours.',
+        hlT1: 'Cross the star',
+        hlD1: 'Bring all your pegs to the point across. Tap a peg to light up the holes it can reach.',
+        hlT2: 'Step or jump',
+        hlD2: 'One step to a neighbouring hole, or a chain of jumps over pegs. Just tap where it ends.',
+        hlT3: 'No blocking the door',
+        hlD3: 'If a rival peg stays in your goal point, filling every other hole of it wins.'
+      },
+      zh: {
+        hlPlayers: '{n} 人',
+        hlPlayerN: '玩家 {n}',
+        hlBot: '电脑 {n}',
+        hlBots: '电脑：{n}',
+        hlNoBots: '不加电脑',
+        hlPegs: '{n} 枚棋子',
+        hlOptions: '对局设置',
+        hlTurnOf: '轮到：{n}',
+        hlYourTurn: '轮到你了',
+        hlPick: '选一枚你的棋子',
+        hlTo: '再点它要去的孔',
+        hlThinking: '思考中…',
+        hlWinner: '胜者：{n}',
+        hlTurns: '回合',
+        hlHome: '到家的棋子',
+        hlLeap: '最长连跳',
+        hlReset: '当前这局将结束。',
+        hlBoard: '中国跳棋星形棋盘',
+        hlKCursor: '移动光标',
+        hlKGo: '选择并走子',
+        hlKCancel: '取消选择',
+        hlRules: '规则：每位玩家把棋子从星形的一个角搬到对面的角。每回合走一枚：走到相邻的空孔，或跳过一枚相邻的棋子（颜色不限）落到它正后方的空孔。可以连续跳，棋子不会被吃掉。最先占满对面角的人获胜。如果对手把棋子留在那里，只要该角的孔全部占满且其余都是你的，也算获胜。',
+        hlT1: '穿过星盘',
+        hlD1: '把你的棋子全部送到对面的角。点一枚棋子，可到达的孔会亮起。',
+        hlT2: '走一步或跳',
+        hlD2: '走到相邻的孔，或连续跳过棋子。只需点终点。',
+        hlT3: '堵门没有用',
+        hlD3: '对手的棋子赖在你的目标角里时，占满其余的孔即可获胜。'
+      },
+      de: {
+        hlPlayers: '{n} Spieler',
+        hlPlayerN: 'Spieler {n}',
+        hlBot: 'Bot {n}',
+        hlBots: 'Bots: {n}',
+        hlNoBots: 'Ohne Bots',
+        hlPegs: '{n} Figuren',
+        hlOptions: 'Spieloptionen',
+        hlTurnOf: 'Am Zug: {n}',
+        hlYourTurn: 'Du bist dran',
+        hlPick: 'Wähle eine deiner Figuren',
+        hlTo: 'Jetzt das Ziel antippen',
+        hlThinking: 'Überlegt…',
+        hlWinner: 'Sieger: {n}',
+        hlTurns: 'Züge',
+        hlHome: 'Figuren im Ziel',
+        hlLeap: 'Längste Sprungkette',
+        hlReset: 'Die laufende Partie endet.',
+        hlBoard: 'Sternbrett für Sternhalma',
+        hlKCursor: 'Cursor bewegen',
+        hlKGo: 'Wählen und ziehen',
+        hlKCancel: 'Auswahl aufheben',
+        hlRules: 'Regeln: Jeder bringt seine Figuren von einer Sternspitze zur gegenüberliegenden. Pro Zug bewegt sich eine Figur: ein Schritt auf ein freies Nachbarloch oder ein Sprung über eine benachbarte Figur (egal welcher Farbe) auf das freie Loch dahinter. Sprünge lassen sich aneinanderreihen, nichts wird geschlagen. Wer zuerst die Spitze gegenüber füllt, gewinnt. Hat ein Gegner dort Figuren zurückgelassen, gewinnst du trotzdem, sobald alle Löcher besetzt sind und die übrigen dir gehören.',
+        hlT1: 'Quer durch den Stern',
+        hlD1: 'Bring alle Figuren in die Spitze gegenüber. Tippe eine Figur an, um ihre Ziele zu sehen.',
+        hlT2: 'Schritt oder Sprung',
+        hlD2: 'Ein Schritt zum Nachbarloch oder eine Sprungkette über Figuren. Tippe nur das Ende an.',
+        hlT3: 'Blockieren hilft nicht',
+        hlD3: 'Bleibt eine gegnerische Figur in deinem Ziel, gewinnst du, wenn alle anderen Löcher dir gehören.'
+      },
+      es: {
+        hlPlayers: '{n} jugadores',
+        hlPlayerN: 'Jugador {n}',
+        hlBot: 'Bot {n}',
+        hlBots: 'Bots: {n}',
+        hlNoBots: 'Sin bots',
+        hlPegs: '{n} fichas',
+        hlOptions: 'Opciones de partida',
+        hlTurnOf: 'Turno: {n}',
+        hlYourTurn: 'Te toca',
+        hlPick: 'Elige una de tus fichas',
+        hlTo: 'Ahora toca adónde va',
+        hlThinking: 'Pensando…',
+        hlWinner: 'Gana: {n}',
+        hlTurns: 'Turnos',
+        hlHome: 'Fichas en casa',
+        hlLeap: 'Cadena de saltos más larga',
+        hlReset: 'La partida en curso terminará.',
+        hlBoard: 'Tablero de estrella de damas chinas',
+        hlKCursor: 'Mover el cursor',
+        hlKGo: 'Elegir y mover',
+        hlKCancel: 'Quitar la elección',
+        hlRules: 'Reglas: cada jugador lleva sus fichas de una punta de la estrella a la punta de enfrente. En cada turno se mueve una ficha: un paso a un hueco vecino libre, o un salto sobre una ficha vecina (de cualquier color) al hueco libre justo detrás. Los saltos se pueden encadenar y no se come nada. Gana quien primero llene la punta de enfrente. Si un rival dejó fichas allí, ganas igual cuando todos los huecos estén ocupados y el resto sean tuyos.',
+        hlT1: 'Cruza la estrella',
+        hlD1: 'Lleva todas tus fichas a la punta de enfrente. Toca una ficha para ver adónde llega.',
+        hlT2: 'Paso o salto',
+        hlD2: 'Un paso al hueco vecino, o una cadena de saltos. Toca solo el destino.',
+        hlT3: 'Bloquear no sirve',
+        hlD3: 'Si queda una ficha rival en tu meta, ganas llenando todos los demás huecos.'
+      },
+      pl: {
+        hlPlayers: '{n} graczy',
+        hlPlayerN: 'Gracz {n}',
+        hlBot: 'Bot {n}',
+        hlBots: 'Boty: {n}',
+        hlNoBots: 'Bez botów',
+        hlPegs: '{n} pionków',
+        hlOptions: 'Opcje gry',
+        hlTurnOf: 'Ruch: {n}',
+        hlYourTurn: 'Twój ruch',
+        hlPick: 'Wybierz swój pionek',
+        hlTo: 'Teraz dotknij celu',
+        hlThinking: 'Myśli…',
+        hlWinner: 'Wygrywa: {n}',
+        hlTurns: 'Tury',
+        hlHome: 'Pionki u celu',
+        hlLeap: 'Najdłuższy ciąg skoków',
+        hlReset: 'Trwająca gra się skończy.',
+        hlBoard: 'Gwiaździsta plansza warcabów chińskich',
+        hlKCursor: 'Przesuń kursor',
+        hlKGo: 'Wybierz i rusz',
+        hlKCancel: 'Anuluj wybór',
+        hlRules: 'Zasady: każdy przenosi swoje pionki z jednego ramienia gwiazdy na przeciwległe. W turze rusza się jeden pionek: o krok na wolne sąsiednie pole albo skokiem przez sąsiedni pionek (dowolnego koloru) na wolne pole tuż za nim. Skoki można łączyć w ciąg, niczego się nie bije. Wygrywa ten, kto pierwszy zapełni ramię naprzeciwko. Jeśli rywal zostawił tam pionki, i tak wygrywasz, gdy wszystkie pola są zajęte, a reszta jest twoja.',
+        hlT1: 'Przez całą gwiazdę',
+        hlD1: 'Przeprowadź wszystkie pionki na przeciwległe ramię. Dotknij pionka, by zobaczyć, dokąd dojdzie.',
+        hlT2: 'Krok albo skok',
+        hlD2: 'Krok na sąsiednie pole albo ciąg skoków. Dotknij tylko końca.',
+        hlT3: 'Blokada nie działa',
+        hlD3: 'Gdy pionek rywala zostaje w twoim celu, wystarczy zająć wszystkie inne pola.'
+      },
+      fr: {
+        hlPlayers: '{n} joueurs',
+        hlPlayerN: 'Joueur {n}',
+        hlBot: 'Robot {n}',
+        hlBots: 'Robots : {n}',
+        hlNoBots: 'Sans robot',
+        hlPegs: '{n} pions',
+        hlOptions: 'Options de partie',
+        hlTurnOf: 'Tour : {n}',
+        hlYourTurn: 'À toi',
+        hlPick: 'Choisis un de tes pions',
+        hlTo: 'Touche maintenant sa destination',
+        hlThinking: 'Réfléchit…',
+        hlWinner: 'Gagnant : {n}',
+        hlTurns: 'Tours',
+        hlHome: 'Pions arrivés',
+        hlLeap: 'Plus longue chaîne de sauts',
+        hlReset: 'La partie en cours sera terminée.',
+        hlBoard: 'Plateau en étoile des dames chinoises',
+        hlKCursor: 'Déplacer le curseur',
+        hlKGo: 'Choisir et jouer',
+        hlKCancel: 'Annuler le choix',
+        hlRules: 'Règles : chacun amène ses pions d’une branche de l’étoile à la branche opposée. À chaque tour un pion bouge : d’un pas vers un trou voisin libre, ou en sautant un pion voisin (de n’importe quelle couleur) vers le trou libre juste derrière. Les sauts s’enchaînent et rien n’est pris. Le premier qui remplit la branche d’en face gagne. Si un adversaire y a laissé des pions, tu gagnes quand même dès que tous les trous sont occupés et que les autres sont à toi.',
+        hlT1: 'Traverser l’étoile',
+        hlD1: 'Amène tous tes pions sur la branche d’en face. Touche un pion pour voir où il peut aller.',
+        hlT2: 'Pas ou saut',
+        hlD2: 'Un pas vers un trou voisin, ou une chaîne de sauts. Touche seulement l’arrivée.',
+        hlT3: 'Bloquer ne sert à rien',
+        hlD3: 'Si un pion adverse reste dans ton but, remplir tous les autres trous suffit.'
+      },
+      ar: {
+        hlPlayers: '{n} لاعبين',
+        hlPlayerN: 'اللاعب {n}',
+        hlBot: 'الروبوت {n}',
+        hlBots: 'الروبوتات: {n}',
+        hlNoBots: 'بلا روبوتات',
+        hlPegs: '{n} قطع',
+        hlOptions: 'خيارات اللعبة',
+        hlTurnOf: 'الدور: {n}',
+        hlYourTurn: 'دورك',
+        hlPick: 'اختر إحدى قطعك',
+        hlTo: 'الآن المس المكان الذي تذهب إليه',
+        hlThinking: 'يفكر…',
+        hlWinner: 'الفائز: {n}',
+        hlTurns: 'الأدوار',
+        hlHome: 'القطع الواصلة',
+        hlLeap: 'أطول سلسلة قفز',
+        hlReset: 'ستنتهي اللعبة الحالية.',
+        hlBoard: 'لوحة الداما الصينية النجمية',
+        hlKCursor: 'تحريك المؤشر',
+        hlKGo: 'اختيار وتحريك',
+        hlKCancel: 'إلغاء الاختيار',
+        hlRules: 'القواعد: ينقل كل لاعب قطعه من رأس في النجمة إلى الرأس المقابل. في كل دور تتحرك قطعة واحدة: خطوة إلى حفرة مجاورة فارغة، أو قفزة فوق قطعة مجاورة (بأي لون) إلى الحفرة الفارغة خلفها. يمكن تتابع القفزات ولا تُؤخذ أي قطعة. يفوز أول من يملأ الرأس المقابل. وإن ترك خصم قطعًا هناك، تفوز أيضًا حين تمتلئ كل الحفر ويكون الباقي لك.',
+        hlT1: 'اعبر النجمة',
+        hlD1: 'أوصل كل قطعك إلى الرأس المقابل. المس قطعة لترى أين تصل.',
+        hlT2: 'خطوة أو قفزة',
+        hlD2: 'خطوة إلى حفرة مجاورة، أو سلسلة قفزات. المس النهاية فقط.',
+        hlT3: 'لا فائدة من الحجز',
+        hlD3: 'إذا بقيت قطعة خصم في هدفك، يكفي أن تملأ باقي حفره.'
+      },
+      hi: {
+        hlPlayers: '{n} खिलाड़ी',
+        hlPlayerN: 'खिलाड़ी {n}',
+        hlBot: 'बॉट {n}',
+        hlBots: 'बॉट: {n}',
+        hlNoBots: 'बिना बॉट',
+        hlPegs: '{n} गोटियाँ',
+        hlOptions: 'खेल विकल्प',
+        hlTurnOf: 'बारी: {n}',
+        hlYourTurn: 'तुम्हारी बारी',
+        hlPick: 'अपनी कोई गोटी चुनो',
+        hlTo: 'अब जहाँ जाना है वहाँ छुओ',
+        hlThinking: 'सोच रहा है…',
+        hlWinner: 'विजेता: {n}',
+        hlTurns: 'बारियाँ',
+        hlHome: 'पहुँची गोटियाँ',
+        hlLeap: 'सबसे लंबी छलांग-कड़ी',
+        hlReset: 'चल रहा खेल खत्म हो जाएगा।',
+        hlBoard: 'चाइनीज़ चेकर्स का तारा बोर्ड',
+        hlKCursor: 'कर्सर खिसकाएँ',
+        hlKGo: 'चुनें और चलें',
+        hlKCancel: 'चुनाव हटाएँ',
+        hlRules: 'नियम: हर खिलाड़ी अपनी गोटियाँ तारे के एक कोने से सामने वाले कोने तक ले जाता है। एक बारी में एक गोटी चलती है: पास के खाली छेद में एक कदम, या पास की किसी भी रंग की गोटी के ऊपर से कूदकर ठीक पीछे के खाली छेद में। छलांगें एक के बाद एक जोड़ी जा सकती हैं और कोई गोटी हटाई नहीं जाती। जो सामने का कोना पहले भरे वह जीतता है। यदि विरोधी ने वहाँ गोटियाँ छोड़ी हों, तो सभी छेद भर जाने पर और बाकी तुम्हारे होने पर भी तुम जीतते हो।',
+        hlT1: 'तारे के पार',
+        hlD1: 'सारी गोटियाँ सामने के कोने तक पहुँचाओ। गोटी छुओ तो पहुँच वाले छेद चमकेंगे।',
+        hlT2: 'कदम या छलांग',
+        hlD2: 'पास के छेद में एक कदम, या छलांगों की कड़ी। बस आखिरी छेद छुओ।',
+        hlT3: 'रास्ता रोकना बेकार',
+        hlD3: 'विरोधी की गोटी तुम्हारे लक्ष्य में रह जाए तो बाकी सारे छेद भरना काफी है।'
+      },
+      ru: {
+        hlPlayers: 'Игроков: {n}',
+        hlPlayerN: 'Игрок {n}',
+        hlBot: 'Бот {n}',
+        hlBots: 'Боты: {n}',
+        hlNoBots: 'Без ботов',
+        hlPegs: 'Фишек: {n}',
+        hlOptions: 'Настройки игры',
+        hlTurnOf: 'Ход: {n}',
+        hlYourTurn: 'Твой ход',
+        hlPick: 'Выбери свою фишку',
+        hlTo: 'Теперь коснись, куда ей идти',
+        hlThinking: 'Думает…',
+        hlWinner: 'Победитель: {n}',
+        hlTurns: 'Ходы',
+        hlHome: 'Фишки дома',
+        hlLeap: 'Самая длинная серия прыжков',
+        hlReset: 'Текущая партия закончится.',
+        hlBoard: 'Звёздная доска китайских шашек',
+        hlKCursor: 'Двигать курсор',
+        hlKGo: 'Выбрать и пойти',
+        hlKCancel: 'Отменить выбор',
+        hlRules: 'Правила: каждый переводит свои фишки из одного луча звезды в противоположный. За ход двигается одна фишка: шаг в соседнюю пустую лунку или прыжок через соседнюю фишку (любого цвета) в пустую лунку сразу за ней. Прыжки можно соединять в серию, фишки не снимаются. Побеждает тот, кто первым заполнит луч напротив. Если соперник оставил там фишки, ты всё равно побеждаешь, когда все лунки заняты, а остальные — твои.',
+        hlT1: 'Через всю звезду',
+        hlD1: 'Приведи все фишки в луч напротив. Коснись фишки, чтобы увидеть, куда она дойдёт.',
+        hlT2: 'Шаг или прыжок',
+        hlD2: 'Шаг в соседнюю лунку или серия прыжков. Коснись только конца.',
+        hlT3: 'Запереть не выйдет',
+        hlD3: 'Если чужая фишка осталась в твоей цели, достаточно занять все остальные лунки.'
+      },
+      pt: {
+        hlPlayers: '{n} jogadores',
+        hlPlayerN: 'Jogador {n}',
+        hlBot: 'Bot {n}',
+        hlBots: 'Bots: {n}',
+        hlNoBots: 'Sem bots',
+        hlPegs: '{n} peças',
+        hlOptions: 'Opções do jogo',
+        hlTurnOf: 'Vez: {n}',
+        hlYourTurn: 'Sua vez',
+        hlPick: 'Escolha uma das suas peças',
+        hlTo: 'Agora toque para onde ela vai',
+        hlThinking: 'Pensando…',
+        hlWinner: 'Vencedor: {n}',
+        hlTurns: 'Turnos',
+        hlHome: 'Peças em casa',
+        hlLeap: 'Maior sequência de saltos',
+        hlReset: 'A partida em andamento vai terminar.',
+        hlBoard: 'Tabuleiro em estrela das damas chinesas',
+        hlKCursor: 'Mover o cursor',
+        hlKGo: 'Escolher e jogar',
+        hlKCancel: 'Desfazer a escolha',
+        hlRules: 'Regras: cada jogador leva suas peças de uma ponta da estrela à ponta oposta. Em cada vez move-se uma peça: um passo para uma casa vizinha vazia, ou um salto sobre uma peça vizinha (de qualquer cor) para a casa vazia logo atrás. Os saltos podem ser encadeados e nada é capturado. Vence quem encher primeiro a ponta oposta. Se um adversário deixou peças lá, você vence mesmo assim quando todas as casas estiverem ocupadas e o resto for seu.',
+        hlT1: 'Atravesse a estrela',
+        hlD1: 'Leve todas as peças até a ponta oposta. Toque numa peça para ver aonde ela chega.',
+        hlT2: 'Passo ou salto',
+        hlD2: 'Um passo para a casa vizinha, ou uma sequência de saltos. Toque só no destino.',
+        hlT3: 'Bloquear não adianta',
+        hlD3: 'Se uma peça adversária ficar no seu alvo, basta ocupar todas as outras casas.'
+      },
+      it: {
+        hlPlayers: '{n} giocatori',
+        hlPlayerN: 'Giocatore {n}',
+        hlBot: 'Bot {n}',
+        hlBots: 'Bot: {n}',
+        hlNoBots: 'Senza bot',
+        hlPegs: '{n} pedine',
+        hlOptions: 'Opzioni di gioco',
+        hlTurnOf: 'Turno: {n}',
+        hlYourTurn: 'Tocca a te',
+        hlPick: 'Scegli una tua pedina',
+        hlTo: 'Ora tocca dove va',
+        hlThinking: 'Sta pensando…',
+        hlWinner: 'Vince: {n}',
+        hlTurns: 'Turni',
+        hlHome: 'Pedine arrivate',
+        hlLeap: 'Catena di salti più lunga',
+        hlReset: 'La partita in corso finirà.',
+        hlBoard: 'Tavoliere a stella della dama cinese',
+        hlKCursor: 'Muovi il cursore',
+        hlKGo: 'Scegli e muovi',
+        hlKCancel: 'Annulla la scelta',
+        hlRules: 'Regole: ognuno porta le proprie pedine da una punta della stella a quella opposta. A ogni turno si muove una pedina: un passo in un buco vicino libero, oppure un salto sopra una pedina vicina (di qualsiasi colore) nel buco libero subito dietro. I salti si possono concatenare e non si cattura nulla. Vince chi riempie per primo la punta opposta. Se un avversario vi ha lasciato pedine, vinci comunque quando tutti i buchi sono occupati e gli altri sono tuoi.',
+        hlT1: 'Attraversa la stella',
+        hlD1: 'Porta tutte le pedine nella punta opposta. Tocca una pedina per vedere dove arriva.',
+        hlT2: 'Passo o salto',
+        hlD2: 'Un passo nel buco vicino, o una catena di salti. Tocca solo l’arrivo.',
+        hlT3: 'Bloccare non serve',
+        hlD3: 'Se una pedina avversaria resta nella tua meta, basta occupare tutti gli altri buchi.'
+      },
+      el: {
+        hlPlayers: '{n} παίκτες',
+        hlPlayerN: 'Παίκτης {n}',
+        hlBot: 'Μποτ {n}',
+        hlBots: 'Μποτ: {n}',
+        hlNoBots: 'Χωρίς μποτ',
+        hlPegs: '{n} πιόνια',
+        hlOptions: 'Ρυθμίσεις παιχνιδιού',
+        hlTurnOf: 'Σειρά: {n}',
+        hlYourTurn: 'Σειρά σου',
+        hlPick: 'Διάλεξε ένα πιόνι σου',
+        hlTo: 'Τώρα άγγιξε πού θα πάει',
+        hlThinking: 'Σκέφτεται…',
+        hlWinner: 'Νικητής: {n}',
+        hlTurns: 'Γύροι',
+        hlHome: 'Πιόνια στον στόχο',
+        hlLeap: 'Μεγαλύτερη αλυσίδα πηδημάτων',
+        hlReset: 'Η παρτίδα που παίζεται θα τελειώσει.',
+        hlBoard: 'Ταμπλό-αστέρι της κινέζικης ντάμας',
+        hlKCursor: 'Μετακίνηση δρομέα',
+        hlKGo: 'Επιλογή και κίνηση',
+        hlKCancel: 'Ακύρωση επιλογής',
+        hlRules: 'Κανόνες: κάθε παίκτης μεταφέρει τα πιόνια του από μια άκρη του αστεριού στην απέναντι. Σε κάθε σειρά κινείται ένα πιόνι: ένα βήμα σε διπλανή άδεια τρύπα ή πήδημα πάνω από διπλανό πιόνι (οποιουδήποτε χρώματος) στην άδεια τρύπα ακριβώς πίσω του. Τα πηδήματα ενώνονται σε αλυσίδα και τίποτα δεν αιχμαλωτίζεται. Κερδίζει όποιος γεμίσει πρώτος την απέναντι άκρη. Αν ένας αντίπαλος άφησε εκεί πιόνια, κερδίζεις και πάλι όταν όλες οι τρύπες είναι πιασμένες και οι υπόλοιπες είναι δικές σου.',
+        hlT1: 'Διάσχισε το αστέρι',
+        hlD1: 'Φέρε όλα τα πιόνια στην απέναντι άκρη. Άγγιξε ένα πιόνι για να δεις πού φτάνει.',
+        hlT2: 'Βήμα ή πήδημα',
+        hlD2: 'Ένα βήμα στη διπλανή τρύπα ή αλυσίδα πηδημάτων. Άγγιξε μόνο το τέλος.',
+        hlT3: 'Το μπλόκο δεν πιάνει',
+        hlD3: 'Αν μείνει αντίπαλο πιόνι στον στόχο σου, αρκεί να πιάσεις όλες τις άλλες τρύπες.'
+      },
+      ca: {
+        hlPlayers: '{n} jugadors',
+        hlPlayerN: 'Jugador {n}',
+        hlBot: 'Bot {n}',
+        hlBots: 'Bots: {n}',
+        hlNoBots: 'Sense bots',
+        hlPegs: '{n} fitxes',
+        hlOptions: 'Opcions de partida',
+        hlTurnOf: 'Torn: {n}',
+        hlYourTurn: 'Et toca',
+        hlPick: 'Tria una de les teves fitxes',
+        hlTo: 'Ara toca on va',
+        hlThinking: 'Pensant…',
+        hlWinner: 'Guanya: {n}',
+        hlTurns: 'Torns',
+        hlHome: 'Fitxes a casa',
+        hlLeap: 'Cadena de salts més llarga',
+        hlReset: 'La partida en curs s’acabarà.',
+        hlBoard: 'Tauler d’estrella de les dames xineses',
+        hlKCursor: 'Moure el cursor',
+        hlKGo: 'Triar i moure',
+        hlKCancel: 'Desfer la tria',
+        hlRules: 'Regles: cada jugador porta les seves fitxes d’una punta de l’estrella a la punta del davant. A cada torn es mou una fitxa: un pas a un forat veí buit, o un salt per sobre d’una fitxa veïna (de qualsevol color) al forat buit de just darrere. Els salts es poden encadenar i no es menja res. Guanya qui primer ompli la punta del davant. Si un rival hi ha deixat fitxes, guanyes igualment quan tots els forats estiguin ocupats i la resta siguin teus.',
+        hlT1: 'Travessa l’estrella',
+        hlD1: 'Porta totes les fitxes a la punta del davant. Toca una fitxa per veure on arriba.',
+        hlT2: 'Pas o salt',
+        hlD2: 'Un pas al forat veí, o una cadena de salts. Toca només el final.',
+        hlT3: 'Bloquejar no serveix',
+        hlD3: 'Si queda una fitxa rival al teu objectiu, n’hi ha prou d’omplir els altres forats.'
+      }
+    }
+  });
+
+  var LEVELS = E.LEVELS;
+  var prefs = ctx.store.get('prefs', null) || {};
+  if (E.ARMS[prefs.players] === undefined) prefs.players = 2;
+  if (!(prefs.bots >= 0 && prefs.bots < prefs.players)) prefs.bots = 1;
+  if (E.PEGS.indexOf(prefs.pegs) < 0) prefs.pegs = 10;
+  if (LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium');
+
+  var G = null, sel = -1, cursor = -1, kbOn = false, aiTimer = null, raf = 0, anim = null, spots = [], unit = 0;
+
+  function isBot(seat) { return seat >= G.s.players - G.bots; }
+  function humans() { return G.s.players - G.bots; }
+  function pname(seat) {
+    if (isBot(seat)) return C.t('hlBot', { n: C.num(seat + 1) });
+    if (seat === 0) return C.state.profile.name || (G.bots === G.s.players - 1 ? C.t('you') : C.t('hlPlayerN', { n: C.num(1) }));
+    return C.players.name(seat + 1) || C.t('hlPlayerN', { n: C.num(seat + 1) });
+  }
+  function options() { return { players: G.s.players, bots: G.bots, pegs: G.s.pegs, level: G.level }; }
+  // two people facing each other over one phone
+  function twoPeople() { return G.s.players === 2 && G.bots === 0; }
+
+  var top = el('div', { class: 'hl-top ch-above' });
+  var rivalRow = el('div', { class: 'hl-players hl-players--one ch-above' });
+  var playersRow = el('div', { class: 'hl-players' });
+  var statusEl = el('p', { class: 'hl-status', 'aria-live': 'polite' });
+  var cv = el('canvas', { class: 'hl-canvas', role: 'img' });
+  cv.setAttribute('aria-label', C.t('hlBoard'));
+  var boardBox = el('div', { class: 'hl-boardbox' }, [cv]);
+  // 12 holes wide and 16 rows of √3/2, plus a hole of margin
+  var W = 13.2, H = 15.06;
+  ctx.main.appendChild(el('div', { class: 'ch-split' }, [
+    el('div', { class: 'ch-fit', style: { '--fit-ar': String(W / H) } }, [boardBox]),
+    el('div', { class: 'ch-side' }, [top, rivalRow, playersRow, statusEl])
+  ]));
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  var undoBtn = ctx.button({ icon: 'undo', label: C.t('undo'), onClick: undo });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: settings });
+  ctx.mount();
+
+  /* --------------------------------------------------------------- draw */
+
+  function colors() {
+    var cs = getComputedStyle(document.documentElement);
+    var v = function (k, f) { return cs.getPropertyValue(k).trim() || f; };
+    return {
+      c: [v('--hl-c0', '#D63C41'), v('--hl-c1', '#2F6FDE'), v('--hl-c2', '#1E8C5E'), v('--hl-c3', '#E8A317')],
+      wood: v('--hl-wood', '#F1E2C4'), hole: v('--hl-hole', '#B89F74'), text: v('--c-text', '#2B2118')
+    };
+  }
+  function px(i, u) { var c = E.cells[i]; return { x: (c.X + W / 2) * u, y: (c.Y + H / 2) * u }; }
+
+  // One shape per seat, so the pegs differ without colour: dot, triangle, square, cross.
+  function mark(g, seat, x, y, r) {
+    g.fillStyle = g.strokeStyle = seat === 3 ? '#3A2A00' : '#FFFFFF';
+    g.beginPath();
+    if (seat === 0) { g.arc(x, y, r * 0.34, 0, 2 * Math.PI); g.fill(); }
+    else if (seat === 1) { g.moveTo(x, y - r * 0.52); g.lineTo(x + r * 0.48, y + r * 0.32); g.lineTo(x - r * 0.48, y + r * 0.32); g.closePath(); g.fill(); }
+    else if (seat === 2) { g.fillRect(x - r * 0.33, y - r * 0.33, r * 0.66, r * 0.66); }
+    else {
+      g.lineWidth = r * 0.24; g.lineCap = 'round';
+      g.moveTo(x - r * 0.34, y - r * 0.34); g.lineTo(x + r * 0.34, y + r * 0.34);
+      g.moveTo(x + r * 0.34, y - r * 0.34); g.lineTo(x - r * 0.34, y + r * 0.34);
+      g.stroke();
+    }
+  }
+  function peg(g, col, seat, x, y, r) {
+    g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI);
+    g.fillStyle = col.c[seat]; g.fill();
+    g.lineWidth = Math.max(1, r * 0.14); g.strokeStyle = 'rgba(0,0,0,.35)'; g.stroke();
+    mark(g, seat, x, y, r);
+  }
+
+  // v: { s, col, sel, targets, last, cursor, fly }
+  function paintBoard(g, u, v) {
+    var s = v.s, col = v.col, i, p;
+    // the star itself: two triangles a little wider than the outer holes
+    g.fillStyle = col.wood;
+    [1, -1].forEach(function (d) {
+      var cx = W / 2 * u, cy = H / 2 * u, k = 8 * 0.866 + 0.75;
+      g.beginPath();
+      g.moveTo(cx, cy - d * k * u); g.lineTo(cx + k * 0.866 * u, cy + d * k / 2 * u); g.lineTo(cx - k * 0.866 * u, cy + d * k / 2 * u);
+      g.closePath(); g.fill();
+    });
+    // each army's home and goal carry its colour, faintly
+    var tint = {};
+    s.arms.forEach(function (arm, seat) {
+      E.camp(arm, s.pegs).forEach(function (j) { tint[j] = seat; });
+    });
+    var goal = {};
+    s.targets[s.turn].forEach(function (j) { goal[j] = true; });
+    for (i = 0; i < E.N; i++) {
+      p = px(i, u);
+      g.beginPath(); g.arc(p.x, p.y, u * 0.24, 0, 2 * Math.PI);
+      g.fillStyle = col.hole; g.fill();
+      if (tint[i] !== undefined) {
+        g.globalAlpha = 0.35; g.beginPath(); g.arc(p.x, p.y, u * 0.44, 0, 2 * Math.PI);
+        g.fillStyle = col.c[tint[i]]; g.fill(); g.globalAlpha = 1;
+      }
+      // where the player to move is heading
+      if (goal[i] && s.winner < 0) {
+        g.beginPath(); g.arc(p.x, p.y, u * 0.44, 0, 2 * Math.PI);
+        g.lineWidth = Math.max(1.5, u * 0.07); g.strokeStyle = col.c[s.turn]; g.stroke();
+      }
+    }
+    if (v.last) {
+      g.beginPath();
+      v.last.forEach(function (j, n) { var q = px(j, u); if (n) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); });
+      g.lineWidth = u * 0.1; g.globalAlpha = 0.4; g.strokeStyle = col.text; g.lineCap = g.lineJoin = 'round'; g.stroke(); g.globalAlpha = 1;
+    }
+    for (i = 0; i < E.N; i++) {
+      if (s.board[i] < 0 || (v.fly && v.fly.to === i)) continue;
+      p = px(i, u);
+      peg(g, col, s.board[i], p.x, p.y, u * (i === v.sel ? 0.46 : 0.4));
+    }
+    if (v.sel >= 0) {
+      p = px(v.sel, u);
+      g.beginPath(); g.arc(p.x, p.y, u * 0.55, 0, 2 * Math.PI);
+      g.lineWidth = Math.max(2, u * 0.11); g.strokeStyle = col.text; g.stroke();
+    }
+    if (v.targets) {
+      Object.keys(v.targets).forEach(function (j) {
+        var q = px(+j, u);
+        g.beginPath(); g.arc(q.x, q.y, u * 0.34, 0, 2 * Math.PI);
+        g.globalAlpha = 0.45; g.fillStyle = col.c[s.turn]; g.fill(); g.globalAlpha = 1;
+        g.setLineDash([u * 0.18, u * 0.12]); g.lineWidth = Math.max(1.5, u * 0.09); g.strokeStyle = col.text; g.stroke(); g.setLineDash([]);
+      });
+    }
+    if (v.fly) peg(g, col, v.fly.seat, v.fly.x, v.fly.y, u * 0.46);
+    if (v.cursor >= 0) {
+      p = px(v.cursor, u);
+      g.lineWidth = Math.max(2, u * 0.1); g.strokeStyle = col.text;
+      g.strokeRect(p.x - u * 0.55, p.y - u * 0.55, u * 1.1, u * 1.1);
+    }
+  }
+
+  function flyAt(u, now) {
+    var t = (now - anim.t0) / anim.step, n = Math.floor(t);
+    if (n >= anim.path.length - 1) return null;
+    var a = px(anim.path[n], u), b = px(anim.path[n + 1], u), f = Math.max(0, t - n);
+    return { seat: anim.seat, to: anim.path[anim.path.length - 1], x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f - Math.sin(Math.PI * f) * u * 0.5 };
+  }
+
+  function draw() {
+    if (!G) return;
+    var maxW = boardBox.clientWidth || 360, maxH = boardBox.clientHeight || maxW * H / W;
+    var u = Math.min(maxW / W, maxH / H), w = Math.floor(W * u), h = Math.floor(H * u), dpr = window.devicePixelRatio || 1;
+    unit = u;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+      cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    }
+    var g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    var human = !G.done && !isBot(G.s.turn);
+    paintBoard(g, u, {
+      s: G.s, col: colors(), sel: sel, targets: human && sel >= 0 ? E.reach(G.s.board, sel) : null,
+      last: G.last, cursor: kbOn && human ? cursor : -1, fly: anim ? flyAt(u, C.now()) : null
+    });
+  }
+
+  function animate(path, seat) {
+    cancelAnimationFrame(raf);
+    anim = null;
+    if (C.ui.reduceMotion()) { draw(); return 0; }
+    // a long chain must not hold the game up
+    var step = Math.min(160, 800 / (path.length - 1));
+    anim = { path: path, seat: seat, step: step, t0: C.now() };
+    var frame = function () {
+      if (!anim) return;
+      if (C.now() - anim.t0 >= step * (path.length - 1)) anim = null;
+      draw();
+      if (anim) raf = requestAnimationFrame(frame);
+    };
+    frame();
+    return step * (path.length - 1);
+  }
+
+  /* -------------------------------------------------------------- panel */
+
+  function seatIcon(seat) {
+    var ink = seat === 3 ? '#3A2A00' : '#fff';
+    var shape = [
+      '<circle cx="11" cy="11" r="3.6" fill="' + ink + '"/>',
+      '<path d="M11 5.8l4.8 8.4H6.2z" fill="' + ink + '"/>',
+      '<path d="M7.6 7.6h6.8v6.8H7.6z" fill="' + ink + '"/>',
+      '<path d="M7.6 7.6l6.8 6.8M14.4 7.6l-6.8 6.8" stroke="' + ink + '" stroke-width="2.4" stroke-linecap="round"/>'
+    ][seat];
+    return '<svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="10.5" fill="var(--hl-c' + seat + ')"/>' + shape + '</svg>';
+  }
+
+  function card(seat) {
+    var box = el('div', {
+      class: 'hl-player' + (G.s.turn === seat && !G.done ? ' hl-player--on' : ''),
+      style: { '--pc': 'var(--hl-c' + seat + ')' }
+    }, [
+      el('span', { html: seatIcon(seat), style: { display: 'flex' } }),
+      el('span', { class: 'hl-player__name', text: pname(seat) }),
+      el('span', { class: 'hl-player__n', text: C.num(E.homeCount(G.s, seat)) + '/' + C.num(G.s.pegs) })
+    ]);
+    if (seat > 0 && !isBot(seat)) C.ui.renamable(box, seat + 1, { placeholder: C.t('hlPlayerN', { n: C.num(seat + 1) }), onDone: render });
+    return box;
+  }
+
+  function render() {
+    if (!G) return;
+    top.innerHTML = '';
+    var bots = G.bots ? C.t('hlBots', { n: C.num(G.bots) }) + ' · ' + C.t(G.level) : C.t('hlNoBots');
+    top.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: C.ui.asReading(settings), text: C.t('hlPlayers', { n: C.num(G.s.players) }) + ' · ' + bots }));
+    var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+    gear.addEventListener('click', C.ui.asReading(settings));
+    top.appendChild(gear);
+    rivalRow.innerHTML = ''; playersRow.innerHTML = '';
+    var two = twoPeople();
+    rivalRow.style.display = two ? '' : 'none';
+    playersRow.classList.toggle('hl-players--one', two);
+    if (two) { rivalRow.appendChild(card(1)); playersRow.appendChild(card(0)); }
+    else for (var seat = 0; seat < G.s.players; seat++) playersRow.appendChild(card(seat));
+    C.faceToFace.apply(rivalRow, ctx.store, two);
+    statusEl.textContent = statusText();
+    if (undoBtn) undoBtn.disabled = !canUndo();
+    draw();
+  }
+
+  function statusText() {
+    var s = G.s;
+    if (G.done) return humans() === 1 && s.winner === 0 ? C.t('won') : C.t('hlWinner', { n: pname(s.winner) });
+    if (isBot(s.turn)) return pname(s.turn) + ' · ' + C.t('hlThinking');
+    var who = humans() === 1 ? C.t('hlYourTurn') : C.t('hlTurnOf', { n: pname(s.turn) });
+    return who + ' · ' + C.t(sel >= 0 ? 'hlTo' : 'hlPick');
+  }
+
+  /* --------------------------------------------------------------- play */
+
+  function stop() {
+    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+    cancelAnimationFrame(raf);
+    anim = null;
+  }
+
+  function maybeBot(wait) {
+    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+    if (!G || G.done || !isBot(G.s.turn)) return;
+    aiTimer = setTimeout(function () {
+      aiTimer = null;
+      var m = E.botMove(G.s, G.level, Math.random);
+      if (m) move(m.from, m.to);
+    }, 420 + (wait || 0));
+  }
+
+  function move(from, to) {
+    var seat = G.s.turn, path = E.reach(G.s.board, from)[to], bot = isBot(seat);
+    if (!path || !E.play(G.s, from, to)) return false;
+    sel = -1;
+    G.last = path;
+    if (!bot) {
+      G.leap = Math.max(G.leap, path.length - 1);
+      // a step is two holes too, so only real jumps count
+      if (path.length > 5) C.achievements.unlock('hl-leap');
+    }
+    C.feedback('place');
+    var ms = animate(path, seat);
+    if (G.s.winner >= 0) { finish(ms); return true; }
+    render();
+    ctx.save();
+    maybeBot(ms);
+    return true;
+  }
+
+  // Against bots, undo goes back to the last turn of a person; between people, one move.
+  function undoCount() {
+    var n = G.s.moves.length, k = 1;
+    while (k <= n) {
+      var t = E.replay(G.s.players, G.s.pegs, G.s.moves.slice(0, n - k));
+      if (t && !isBot(t.turn)) return k;
+      k++;
+    }
+    return 0;
+  }
+  function canUndo() { return !!G && !G.done && G.s.moves.length > 0; }
+  function undo() {
+    if (!canUndo()) return;
+    var k = undoCount();
+    if (!k) return;
+    stop();
+    G.s = E.replay(G.s.players, G.s.pegs, G.s.moves.slice(0, G.s.moves.length - k));
+    sel = -1; G.last = null;
+    C.feedback('tap');
+    render();
+    ctx.save();
+    maybeBot();
+  }
+
+  // The keyboard starts on the mover's leading peg: a cursor left in the goal made the first
+  // move a walk across the whole star.
+  function startCursor(s) {
+    var tip = s.targets[s.turn][0], best = 0, bestD = Infinity;
+    E.moves(s, s.turn).forEach(function (m) {
+      var d = E.dist[m.from][tip];
+      if (d < bestD) { bestD = d; best = m.from; }
+    });
+    return best;
+  }
+
+  function newGame(o) {
+    stop();
+    prefs = { players: o.players, bots: o.bots, pegs: o.pegs, level: o.level };
+    ctx.store.set('prefs', prefs);
+    G = { s: E.newGame(o.players, o.pegs), bots: o.bots, level: o.level, done: false, last: null, leap: 0, startedAt: C.now() };
+    sel = -1; cursor = startCursor(G.s); kbOn = false;
+    ctx.clearSave();
+    render();
+    maybeBot();
+  }
+
+  /* ------------------------------------------------------------- result */
+
+  function cardPaint() {
+    var s = G.s, col = colors();
+    return function (g, width, height) {
+      var u = Math.min(width / W, height / H);
+      g.translate((width - W * u) / 2, (height - H * u) / 2);
+      paintBoard(g, u, { s: s, col: col, sel: -1, targets: null, last: null, cursor: -1, fly: null });
+    };
+  }
+
+  function finish(wait) {
+    G.done = true;
+    var s = G.s, w = s.winner, vsBots = G.bots > 0, won = vsBots ? !isBot(w) : null;
+    render();
+    var base = vsBots ? ({ easy: 5, medium: 12 }[G.level]) + (s.players - 2) * 3 + (s.pegs === 10 ? 4 : 0) : 8;
+    var coins = Math.max(2, Math.round(won ? base : base * 0.35));
+    var points = Math.max(3, Math.round(won ? base * 4 : base * 1.2));
+    // awards are for beating bots alone: a second person at the table could simply give way
+    if (vsBots && won && humans() === 1) {
+      C.achievements.unlock('hl-win');
+      if (G.bots === 3) C.achievements.unlock('hl-table');
+    }
+    ctx.clearSave();
+    var title = humans() === 1 && vsBots ? (won ? C.t('won') : C.t('lost')) : C.t('hlWinner', { n: pname(w) });
+    var again = options();
+    var data = {
+      won: won,
+      title: title,
+      note: s.arms.map(function (a, seat) { return pname(seat) + ' ' + C.num(E.homeCount(s, seat)) + '/' + C.num(s.pegs); }).join(' · '),
+      timeMs: C.now() - G.startedAt, coins: coins, points: points,
+      lines: [
+        { label: C.t('hlTurns'), value: C.num(Math.ceil(s.moves.length / s.players)) },
+        { label: C.t('hlLeap'), value: C.num(G.leap) }
+      ],
+      shareText: C.shareHead() + '\n' + title,
+      paint: cardPaint(),
+      onAgain: function () { newGame(again); }
+    };
+    var game = G;
+    // long enough to see the last peg arrive before the card covers it
+    setTimeout(function () { if (G === game) ctx.finish(data); }, (wait || 0) + 600);
+  }
+
+  /* -------------------------------------------------------------- saves */
+
+  // Only the moves: the position is replayed from them, so a damaged save cannot put pegs
+  // where the rules never could.
+  ctx.autosave(function () {
+    if (!G || G.done || !G.s.moves.length) return { inProgress: false };
+    return {
+      g: { players: G.s.players, pegs: G.s.pegs, bots: G.bots, level: G.level, leap: G.leap, elapsed: C.now() - G.startedAt, moves: G.s.moves }
+    };
+  });
+  function restore(v) {
+    if (!v || LEVELS.indexOf(v.level) < 0 || !(v.bots >= 0 && v.bots < v.players)) return false;
+    var s = E.replay(v.players, v.pegs, v.moves);
+    if (!s || s.winner >= 0 || !s.moves.length) return false;
+    G = { s: s, bots: v.bots, level: v.level, done: false, last: null, leap: Number(v.leap) || 0, startedAt: C.now() - (Number(v.elapsed) || 0) };
+    cursor = startCursor(s);
+    return true;
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  function pick(i) {
+    if (!G || G.done || isBot(G.s.turn)) return;
+    if (sel >= 0 && E.reach(G.s.board, sel)[i]) { move(sel, i); return; }
+    if (G.s.board[i] === G.s.turn) { sel = sel === i ? -1 : i; C.feedback('tap'); }
+    else sel = -1;
+    statusEl.textContent = statusText();
+    draw();
+  }
+
+  cv.addEventListener('pointerdown', function (e) {
+    if (!G || G.done || isBot(G.s.turn) || !unit) return;
+    var r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    // only holes that mean something are candidates, so a near miss still lands
+    var reach = sel >= 0 ? E.reach(G.s.board, sel) : {}, best = -1, bestD = unit * 0.85;
+    for (var i = 0; i < E.N; i++) {
+      if (G.s.board[i] !== G.s.turn && !reach[i]) continue;
+      var p = px(i, unit), d = Math.hypot(p.x - x, p.y - y);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    e.preventDefault();
+    kbOn = false;
+    if (best >= 0) pick(best);
+    else if (sel >= 0) { sel = -1; statusEl.textContent = statusText(); draw(); }
+  });
+
+  // arrows walk the holes: along a row, or to the nearest hole of the next row
+  function step(from, key) {
+    var a = E.cells[from], best = from, bestV = Infinity;
+    E.cells.forEach(function (b, i) {
+      var dx = b.X - a.X, dy = b.Y - a.Y, v;
+      if (key === 'ArrowLeft' || key === 'ArrowRight') {
+        if (Math.abs(dy) > 0.1 || (key === 'ArrowLeft' ? dx > -0.1 : dx < 0.1)) return;
+        v = Math.abs(dx);
+      } else {
+        if (key === 'ArrowUp' ? dy > -0.1 : dy < 0.1) return;
+        v = Math.abs(dy) * 20 + Math.abs(dx);
+      }
+      if (v < bestV) { bestV = v; best = i; }
+    });
+    return best;
+  }
+
+  window.addEventListener('keydown', function (e) {
+    if (!G || G.done || document.querySelector('.ch-scrim') || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (isBot(G.s.turn)) return;
+    var k = e.key;
+    if (k.indexOf('Arrow') === 0) {
+      e.preventDefault();
+      if (kbOn) cursor = step(cursor, k);
+      kbOn = true;
+      draw();
+    } else if ((k === ' ' || k === 'Enter') && kbOn) {
+      if (e.target && e.target.tagName === 'BUTTON') return;
+      e.preventDefault();
+      pick(cursor);
+    } else if (k === 'Escape' && sel >= 0) {
+      e.preventDefault();
+      sel = -1; statusEl.textContent = statusText(); draw();
+    }
+  });
+
+  // the board follows its slot, which changes with the window and the side column
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(boardBox);
+  else window.addEventListener('resize', function () { draw(); });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { draw(); });
+  }
+  C.onPause(function () { stop(); draw(); });
+  C.onResume(function () { if (G && !G.done) maybeBot(); });
+
+  /* ----------------------------------------------------------- settings */
+
+  function settings() {
+    var o = G ? options() : prefs, body = el('div', { class: 'ch-col', style: { gap: 'var(--s-3)', 'align-items': 'center' } });
+    o = { players: o.players, bots: o.bots, pegs: o.pegs, level: o.level };
+    function rows() {
+      body.innerHTML = '';
+      body.appendChild(C.ui.segmented([2, 3, 4].map(function (n) { return { value: n, label: C.t('hlPlayers', { n: C.num(n) }) }; }),
+        o.players, function (v) { o.players = v; if (o.bots >= v) o.bots = v - 1; rows(); }));
+      var counts = [];
+      for (var n = 0; n < o.players; n++) counts.push({ value: n, label: n ? C.t('hlBots', { n: C.num(n) }) : C.t('hlNoBots') });
+      body.appendChild(C.ui.segmented(counts, o.bots, function (v) { o.bots = v; rows(); }));
+      if (o.bots) body.appendChild(C.ui.segmented(LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), o.level, function (v) { o.level = v; }));
+      body.appendChild(C.ui.segmented(E.PEGS.map(function (p) { return { value: p, label: C.t('hlPegs', { n: C.num(p) }) }; }), o.pegs, function (v) { o.pegs = v; }));
+      if (o.players === 2 && o.bots === 0) body.appendChild(C.faceToFace.row(ctx.store, function () { render(); }));
+      if (G && !G.done && G.s.moves.length) body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('hlReset') }));
+    }
+    rows();
+    C.ui.modal({
+      title: C.t('hlOptions'), closeButton: true, body: [body],
+      actions: [{ label: C.t('cancel') }, { label: C.t('start'), kind: 'primary', onClick: function () { newGame(o); } }]
+    });
+  }
+
+  /* --------------------------------------------------------------- help */
+
+  // a row of pegs and holes: the tutorial's drawings
+  function art(kind) {
+    var s = '<svg viewBox="0 0 220 110" width="100%" aria-hidden="true">';
+    function hole(x, y) { s += '<circle cx="' + x + '" cy="' + y + '" r="7" fill="var(--hl-hole)"/>'; }
+    function pc(x, y, c) { s += '<circle cx="' + x + '" cy="' + y + '" r="13" fill="var(--hl-c' + c + ')"/><circle cx="' + x + '" cy="' + y + '" r="4" fill="#fff"/>'; }
+    var i;
+    if (kind === 1) {
+      // a small star, with room between the pegs: the drawing's own, not the board's scale
+      s += '<g fill="var(--hl-wood)"><path d="M110 2l46 79H64z"/><path d="M110 108L64 29h92z"/></g>';
+      [[110, 16], [101, 32], [119, 32]].forEach(function (p) { hole(p[0], p[1]); });
+      [[101, 78], [119, 78], [110, 94]].forEach(function (p) { s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="8" fill="var(--hl-c0)"/><circle cx="' + p[0] + '" cy="' + p[1] + '" r="2.5" fill="#fff"/>'; });
+      s += '<path d="M110 66V44m-7 7l7-7 7 7" fill="none" stroke="var(--c-text)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';
+    } else if (kind === 2) {
+      for (i = 0; i < 6; i++) hole(25 + i * 34, 70);
+      pc(25, 70, 0); pc(59, 70, 1); pc(127, 70, 2);
+      s += '<path d="M25 52Q59 4 93 52Q127 4 161 52" fill="none" stroke="var(--c-text)" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round"/>';
+    } else {
+      var tri = [[110, 18], [93, 48], [127, 48], [76, 78], [110, 78], [144, 78]];
+      tri.forEach(function (p, n) { hole(p[0], p[1]); pc(p[0], p[1], n === 0 ? 1 : 0); });
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('hlT1'), text: C.t('hlD1'), art: art(1) },
+    { title: C.t('hlT2'), text: C.t('hlD2'), art: art(2) },
+    { title: C.t('hlT3'), text: C.t('hlD3'), art: art(3) }
+  ];
+
+  function kb(k, what) {
+    return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]);
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('hlRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kb('← ↑ → ↓', C.t('hlKCursor')), kb('Space / Enter', C.t('hlKGo')), kb('Esc', C.t('hlKCancel')), kb('U / Ctrl+Z', C.t('undo'))
+        ])
+      ],
+      actions: [
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('done'), kind: 'primary' }
+      ]
+    });
+  }
+
+  /* -------------------------------------------------------------- start */
+
+  var saved = ctx.loadSave();
+  if (saved && saved.g && restore(saved.g)) { render(); maybeBot(); }
+  else newGame(prefs);
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>

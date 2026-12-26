@@ -13,7 +13,7 @@ module.exports = function (T) {
   // motorush keeps its level as prefs.diff.
   const WORD = ['aadupuli', 'airhockey', 'apiary', 'backgammon', 'basra', 'battleship', 'bowling', 'carrom', 'chain', 'checkers',
     'circuit', 'corners', 'corridor', 'crazyeights', 'darts', 'dicelands', 'dominoes', 'dots', 'durak',
-    'eightball', 'football', 'fourfold', 'fourrow', 'ginrummy', 'go', 'gomoku', 'gorillas', 'hex',
+    'eightball', 'football', 'halma', 'fourfold', 'fourrow', 'ginrummy', 'go', 'gomoku', 'gorillas', 'hex',
     'hillrider', 'hillside', 'hnefatafl', 'hokm', 'hues', 'junglechess', 'koikoi', 'latrunculi', 'linkup', 'ludo', 'mancala', 'morris', 'motorush', 'pachisi',
     'muncher', 'nainjaune', 'pasur', 'peak', 'pingpong', 'pushout', 'reversi', 'senet', 'shelem',
     'snooker', 'speed', 'tanks', 'tictactoe', 'ur', 'wrigglers', 'yote', 'yut'];
