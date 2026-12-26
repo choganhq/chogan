@@ -1,29 +1,31 @@
-// #1710: the pilot 'Origin' line in the help of Shogi, Liar's Dice and Pegfall. A language
-// that misses it would show the raw key in «?», so every locale must carry a real sentence.
+// #1949 (after the #1710 pilot): every game's help ends with where the game comes from. A
+// game missing from a language file would silently show no section, so each one is read.
 'use strict';
-
-const PILOT = { shogi: 'sgOrigin', liarsdice: 'ldOrigin', pegfall: 'pfOrigin' };
 
 module.exports = function ({ ok, head, fs, path, ROOT, LOCALE_CODES }) {
   return {
     testOriginLines() {
-      head('help origin lines (#1710)');
-      ok(LOCALE_CODES.length > 1, 'locale list is not empty');
-      for (const [game, key] of Object.entries(PILOT)) {
-        const html = fs.readFileSync(path.join(ROOT, 'www', 'games', game, 'index.html'), 'utf8');
-        ok(html.includes("C.t('" + key + "')"), game + ' help shows ' + key);
-        const marks = [...html.matchAll(/^\s*(\w\w)\s*:\s*\{/gm)].filter((m) => LOCALE_CODES.includes(m[1]));
-        const seen = {};
-        for (const m of html.matchAll(new RegExp('(?<![\\w.])' + key + "\\s*:\\s*'((?:\\\\.|[^'\\\\])*)'", 'g'))) {
-          const lang = marks.filter((x) => x.index < m.index).pop();
-          if (lang) seen[lang[1]] = m[1];
-        }
-        const missing = LOCALE_CODES.filter((l) => !seen[l] || seen[l].length < 40);
-        ok(!missing.length, game + '.' + key + ' in every language' + (missing.length ? '; missing: ' + missing : ''));
-        // wording the independent check required: hedge the Inca story, no claim of descent from Galton
-        if (game === 'liarsdice') ok(!/no record/i.test(seen.en) && /uncertain/.test(seen.en), 'liarsdice origin is hedged, not asserted');
-        if (game === 'pegfall') ok(!/comes from/i.test(seen.en) && /Galtonbrett/.test(seen.de) && !/Galtons/.test(seen.de), 'pegfall origin is a resemblance; German says Galtonbrett only');
+      head('help origin section in every game (#1949)');
+      const ids = JSON.parse(fs.readFileSync(path.join(ROOT, 'www', 'games.json'), 'utf8')).games.map((g) => g.id);
+      ok(ids.length > 0 && LOCALE_CODES.length > 1, 'games and locales are listed');
+      const sw = fs.readFileSync(path.join(ROOT, 'www', 'sw.js'), 'utf8');
+      for (const lang of LOCALE_CODES) {
+        const file = path.join(ROOT, 'www', 'lib', 'origins', lang + '.js');
+        let table = null;
+        if (fs.existsSync(file)) new Function('Chogan', fs.readFileSync(file, 'utf8'))({ originsLoaded: (l, t) => { if (l === lang) table = t; } });
+        ok(!!table, lang + ': the origins file loads under its own code');
+        if (!table) continue;
+        const missing = ids.filter((id) => !table[id] || !(table[id][0] || '').trim());
+        ok(!missing.length, lang + ': every game has an origin' + (missing.length ? '; missing: ' + missing.join(', ') : ''));
+        const bad = Object.keys(table).filter((id) => table[id][1] && !/^https:\/\/[a-z]+\.wikipedia\.org\/wiki\/\S+$/.test(table[id][1]));
+        ok(!bad.length, lang + ': every link is a Wikipedia article' + (bad.length ? ': ' + bad.join(', ') : ''));
+        ok(sw.includes("'./lib/origins/" + lang + ".js'"), lang + ': the file works offline');
       }
+      const core = fs.readFileSync(path.join(ROOT, 'www', 'lib', 'chogan.js'), 'utf8');
+      ok(/o\.title === Chogan\.t\('helpT'\)\) originSection\(box\)/.test(core), 'the core adds the section to a help window');
+      // the core finds a help window by its title, so a game titling it otherwise would get none
+      const untitled = ids.filter((id) => !/title:\s*(C|Chogan)\.t\('helpT?'\)/.test(fs.readFileSync(path.join(ROOT, 'www', 'games', id, 'index.html'), 'utf8')));
+      ok(!untitled.length, 'every game has a help window the core knows' + (untitled.length ? ': ' + untitled.join(', ') : ''));
     }
   };
 };

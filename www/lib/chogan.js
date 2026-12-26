@@ -663,7 +663,7 @@
       name: 'نام', country: 'کشور', optional: 'اختیاری',
       hint: 'راهنمایی', hints: 'راهنمایی', notEnoughCoins: 'سکه کافی نداری', hintUsed: 'راهنمایی گرفتی',
       coinsEarned: 'سکه گرفتی', playToEarn: 'یک دور بازی کن تا سکه بگیری',
-      keyboard: 'کیبورد', difficulty: 'سختی',
+      originT: 'خاستگاه', wikipedia: 'ویکی‌پدیا', keyboard: 'کیبورد', difficulty: 'سختی',
       fullscreen: 'تمام‌صفحه', exitFullscreen: 'خروج از تمام‌صفحه',
       easy: 'آسان', medium: 'متوسط', hard: 'سخت', expert: 'خبره',
       today: 'امروز', dailyDone: 'امروز را زدی', dailyOpen: 'هنوز نزدی',
@@ -716,7 +716,7 @@
       name: 'Name', country: 'Country', optional: 'optional',
       hint: 'Hint', hints: 'Hints', notEnoughCoins: 'Not enough coins', hintUsed: 'Hint used',
       coinsEarned: 'coins earned', playToEarn: 'Play a round to earn coins',
-      keyboard: 'Keyboard', difficulty: 'Difficulty',
+      originT: 'Origin', wikipedia: 'Wikipedia', keyboard: 'Keyboard', difficulty: 'Difficulty',
       fullscreen: 'Fullscreen', exitFullscreen: 'Exit fullscreen',
       easy: 'Easy', medium: 'Medium', hard: 'Hard', expert: 'Expert',
       today: 'Today', dailyDone: 'Done today', dailyOpen: 'Not played yet',
@@ -769,7 +769,7 @@
       name: 'Nazwa', country: 'Kraj', optional: 'opcjonalnie',
       hint: 'Wskazówka', hints: 'Wskazówki', notEnoughCoins: 'Za mało monet', hintUsed: 'Użyto wskazówki',
       coinsEarned: 'zdobyte monety', playToEarn: 'Zagraj rundę, aby zdobyć monety',
-      keyboard: 'Klawiatura', difficulty: 'Poziom trudności',
+      originT: 'Pochodzenie', wikipedia: 'Wikipedia', keyboard: 'Klawiatura', difficulty: 'Poziom trudności',
       fullscreen: 'Pełny ekran', exitFullscreen: 'Zamknij pełny ekran',
       easy: 'Łatwy', medium: 'Średni', hard: 'Trudny', expert: 'Ekspert',
       today: 'Dzisiaj', dailyDone: 'Ukończone dzisiaj', dailyOpen: 'Jeszcze niegrane',
@@ -822,7 +822,7 @@
       name: 'Nom', country: 'Pays', optional: 'facultatif',
       hint: 'Indice', hints: 'Indices', notEnoughCoins: 'Pas assez de pièces', hintUsed: 'Indice utilisé',
       coinsEarned: 'pièces gagnées', playToEarn: 'Joue une partie pour gagner des pièces',
-      keyboard: 'Clavier', difficulty: 'Difficulté',
+      originT: 'Origine', wikipedia: 'Wikipédia', keyboard: 'Clavier', difficulty: 'Difficulté',
       fullscreen: 'Plein écran', exitFullscreen: 'Quitter le plein écran',
       easy: 'Facile', medium: 'Moyen', hard: 'Difficile', expert: 'Expert',
       today: 'Aujourd’hui', dailyDone: 'Fait aujourd’hui', dailyOpen: 'Pas encore joué',
@@ -875,7 +875,7 @@
       name: 'الاسم', country: 'البلد', optional: 'اختياري',
       hint: 'تلميح', hints: 'التلميحات', notEnoughCoins: 'لا تكفي العملات', hintUsed: 'استُخدم تلميح',
       coinsEarned: 'عملة مكتسبة', playToEarn: 'العب جولة لتربح عملات',
-      keyboard: 'لوحة المفاتيح', difficulty: 'الصعوبة',
+      originT: 'الأصل', wikipedia: 'ويكيبيديا', keyboard: 'لوحة المفاتيح', difficulty: 'الصعوبة',
       fullscreen: 'ملء الشاشة', exitFullscreen: 'الخروج من ملء الشاشة',
       easy: 'سهل', medium: 'متوسط', hard: 'صعب', expert: 'خبير',
       today: 'اليوم', dailyDone: 'أُنجز اليوم', dailyOpen: 'لم يُلعب بعد',
@@ -928,7 +928,7 @@
       name: 'नाम', country: 'देश', optional: 'वैकल्पिक',
       hint: 'संकेत', hints: 'संकेत', notEnoughCoins: 'सिक्के कम हैं', hintUsed: 'संकेत लिया',
       coinsEarned: 'सिक्के मिले', playToEarn: 'सिक्के कमाने के लिए एक दौर खेलें',
-      keyboard: 'कीबोर्ड', difficulty: 'कठिनाई',
+      originT: 'उत्पत्ति', wikipedia: 'विकिपीडिया', keyboard: 'कीबोर्ड', difficulty: 'कठिनाई',
       fullscreen: 'पूरी स्क्रीन', exitFullscreen: 'पूरी स्क्रीन से बाहर',
       easy: 'आसान', medium: 'मध्यम', hard: 'कठिन', expert: 'विशेषज्ञ',
       today: 'आज', dailyDone: 'आज पूरा किया', dailyOpen: 'अभी नहीं खेला',
@@ -981,7 +981,7 @@
       name: 'Имя', country: 'Страна', optional: 'необязательно',
       hint: 'Подсказка', hints: 'Подсказки', notEnoughCoins: 'Не хватает монет', hintUsed: 'Подсказка использована',
       coinsEarned: 'получено монет', playToEarn: 'Сыграйте партию, чтобы получить монеты',
-      keyboard: 'Клавиатура', difficulty: 'Сложность',
+      originT: 'Происхождение', wikipedia: 'Википедия', keyboard: 'Клавиатура', difficulty: 'Сложность',
       fullscreen: 'Во весь экран', exitFullscreen: 'Выйти из полноэкранного режима',
       easy: 'Легко', medium: 'Средне', hard: 'Сложно', expert: 'Эксперт',
       today: 'Сегодня', dailyDone: 'Сегодня пройдено', dailyOpen: 'Ещё не сыграно',
@@ -1034,7 +1034,7 @@
       name: 'Nome', country: 'País', optional: 'opcional',
       hint: 'Dica', hints: 'Dicas', notEnoughCoins: 'Moedas insuficientes', hintUsed: 'Dica usada',
       coinsEarned: 'moedas ganhas', playToEarn: 'Jogue uma partida para ganhar moedas',
-      keyboard: 'Teclado', difficulty: 'Dificuldade',
+      originT: 'Origem', wikipedia: 'Wikipédia', keyboard: 'Teclado', difficulty: 'Dificuldade',
       fullscreen: 'Tela cheia', exitFullscreen: 'Sair da tela cheia',
       easy: 'Fácil', medium: 'Médio', hard: 'Difícil', expert: 'Especialista',
       today: 'Hoje', dailyDone: 'Feito hoje', dailyOpen: 'Ainda não jogado',
@@ -1087,7 +1087,7 @@
       name: 'Nome', country: 'Paese', optional: 'facoltativo',
       hint: 'Suggerimento', hints: 'Suggerimenti', notEnoughCoins: 'Monete insufficienti', hintUsed: 'Suggerimento usato',
       coinsEarned: 'monete guadagnate', playToEarn: 'Gioca una partita per guadagnare monete',
-      keyboard: 'Tastiera', difficulty: 'Difficoltà',
+      originT: 'Origine', wikipedia: 'Wikipedia', keyboard: 'Tastiera', difficulty: 'Difficoltà',
       fullscreen: 'Schermo intero', exitFullscreen: 'Esci da schermo intero',
       easy: 'Facile', medium: 'Medio', hard: 'Difficile', expert: 'Esperto',
       today: 'Oggi', dailyDone: 'Fatta oggi', dailyOpen: 'Non ancora giocata',
@@ -1140,7 +1140,7 @@
       name: 'Όνομα', country: 'Χώρα', optional: 'προαιρετικό',
       hint: 'Υπόδειξη', hints: 'Υποδείξεις', notEnoughCoins: 'Δεν φτάνουν τα κέρματα', hintUsed: 'Χρησιμοποιήθηκε υπόδειξη',
       coinsEarned: 'κέρματα κερδισμένα', playToEarn: 'Παίξε έναν γύρο για να κερδίσεις κέρματα',
-      keyboard: 'Πληκτρολόγιο', difficulty: 'Δυσκολία',
+      originT: 'Προέλευση', wikipedia: 'Βικιπαίδεια', keyboard: 'Πληκτρολόγιο', difficulty: 'Δυσκολία',
       fullscreen: 'Πλήρης οθόνη', exitFullscreen: 'Έξοδος από πλήρη οθόνη',
       easy: 'Εύκολο', medium: 'Μέτριο', hard: 'Δύσκολο', expert: 'Έμπειρος',
       today: 'Σήμερα', dailyDone: 'Έγινε σήμερα', dailyOpen: 'Δεν παίχτηκε ακόμα',
@@ -1193,7 +1193,7 @@
       name: '名字', country: '国家', optional: '可选',
       hint: '提示', hints: '提示', notEnoughCoins: '金币不足', hintUsed: '已使用提示',
       coinsEarned: '获得金币', playToEarn: '玩一局即可获得金币',
-      keyboard: '键盘', difficulty: '难度',
+      originT: '起源', wikipedia: '维基百科', keyboard: '键盘', difficulty: '难度',
       fullscreen: '全屏', exitFullscreen: '退出全屏',
       easy: '简单', medium: '中等', hard: '困难', expert: '专家',
       today: '今天', dailyDone: '今天已完成', dailyOpen: '还没玩',
@@ -1246,7 +1246,7 @@
       name: 'Name', country: 'Land', optional: 'optional',
       hint: 'Tipp', hints: 'Tipps', notEnoughCoins: 'Nicht genug Münzen', hintUsed: 'Tipp genutzt',
       coinsEarned: 'Münzen verdient', playToEarn: 'Spiel eine Runde, um Münzen zu verdienen',
-      keyboard: 'Tastatur', difficulty: 'Schwierigkeit',
+      originT: 'Herkunft', wikipedia: 'Wikipedia', keyboard: 'Tastatur', difficulty: 'Schwierigkeit',
       fullscreen: 'Vollbild', exitFullscreen: 'Vollbild beenden',
       easy: 'Leicht', medium: 'Mittel', hard: 'Schwer', expert: 'Experte',
       today: 'Heute', dailyDone: 'Heute erledigt', dailyOpen: 'Noch nicht gespielt',
@@ -1299,7 +1299,7 @@
       name: 'Nombre', country: 'País', optional: 'opcional',
       hint: 'Pista', hints: 'Pistas', notEnoughCoins: 'No tienes monedas suficientes', hintUsed: 'Pista usada',
       coinsEarned: 'monedas ganadas', playToEarn: 'Juega una partida para ganar monedas',
-      keyboard: 'Teclado', difficulty: 'Dificultad',
+      originT: 'Origen', wikipedia: 'Wikipedia', keyboard: 'Teclado', difficulty: 'Dificultad',
       fullscreen: 'Pantalla completa', exitFullscreen: 'Salir de pantalla completa',
       easy: 'Fácil', medium: 'Media', hard: 'Difícil', expert: 'Experto',
       today: 'Hoy', dailyDone: 'Hecho hoy', dailyOpen: 'Aún sin jugar',
@@ -1352,7 +1352,7 @@
       name: 'Nom', country: 'País', optional: 'opcional',
       hint: 'Pista', hints: 'Pistes', notEnoughCoins: 'No tens prou monedes', hintUsed: 'Pista usada',
       coinsEarned: 'monedes guanyades', playToEarn: 'Juga una partida per guanyar monedes',
-      keyboard: 'Teclat', difficulty: 'Dificultat',
+      originT: 'Origen', wikipedia: 'Viquipèdia', keyboard: 'Teclat', difficulty: 'Dificultat',
       fullscreen: 'Pantalla completa', exitFullscreen: 'Surt de pantalla completa',
       easy: 'Fàcil', medium: 'Mitjana', hard: 'Difícil', expert: 'Expert',
       today: 'Avui', dailyDone: 'Fet avui', dailyOpen: 'Encara sense jugar',
@@ -5035,6 +5035,33 @@
   }, true);
   ui.openingPress = function () { return clickDue ? presses : null; };
 
+  // #1949: where the game comes from, as its own section at the end of every game's help. The
+  // texts are a file per language under lib/origins/, read only when help is first opened.
+  var originGame = null, originData = {}, originWait = {};
+  var originBase = (document.currentScript && document.currentScript.src || '').replace(/chogan\.js([?#].*)?$/, '');
+  Chogan.originsLoaded = function (lang, table) { originData[lang] = table; };
+  function originSection(box) {
+    var id = originGame, lang = state.settings.lang;
+    var slot = el('div', { class: 'ch-origin' });
+    box.appendChild(slot);
+    function fill() {
+      var row = originData[lang] && originData[lang][id];
+      if (!row || slot.firstChild) return;
+      slot.appendChild(el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: Chogan.t('originT') }));
+      slot.appendChild(el('p', { class: 'ch-dim', text: row[0] }));
+      if (row[1]) slot.appendChild(el('a', { href: row[1], target: '_blank', rel: 'noopener', text: Chogan.t('wikipedia') }));
+    }
+    if (originData[lang]) { fill(); return; }
+    (originWait[lang] = originWait[lang] || []).push(fill);
+    if (originWait[lang].length > 1) return;
+    var sc = document.createElement('script');
+    sc.src = originBase + 'origins/' + lang + '.js';
+    sc.onload = function () { originWait[lang].forEach(function (f) { f(); }); originWait[lang] = null; };
+    // offline on a first visit the section is simply left out; the next opening tries again
+    sc.onerror = function () { originWait[lang] = null; sc.parentNode.removeChild(sc); };
+    document.head.appendChild(sc);
+  }
+
   ui.modal = function (o) {
     // #1446: Tile Tunes' tiles kept falling behind its settings window. A gear window pauses the
     // game like help does: most games title it with the core's «settings», a few with their own
@@ -5059,6 +5086,8 @@
       var list = Array.isArray(o.body) ? o.body : [o.body];
       list.forEach(function (b) { box.appendChild(typeof b === 'string' ? el('p', { class: 'ch-dim', text: b }) : b); });
     }
+    // Shogi titles its help with its own «helpT», as it does its settings
+    if (originGame && (o.title === Chogan.t('help') || o.title === Chogan.t('helpT'))) originSection(box);
     var closed = false;
     var watcher = null;
     var entry = { run: o.onBack || ((o.dismissable !== false || o.closeButton) ? function () { close('escape'); } : null) };
@@ -6348,6 +6377,7 @@
   /* ==================================================== پوسته‌ی بازی */
 
   Chogan.game = function (cfg) {
+    originGame = cfg.id;
     var store = Chogan.storage(cfg.id);
     // before anything below or in the game writes a key for it (#1248)
     var newcomer = Chogan.startNewcomer(cfg.id);
