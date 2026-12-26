@@ -21,6 +21,7 @@ module.exports = function (T) {
   // games that name easy/medium/hard but are not an opponent level, or already start on Easy
   const LEFT = {
     chess: 'its bot already starts on Easy (PREFS0)',
+    'tower-defence': 'no opponent; Easy is chosen behind the gear, the normal run stays the default (#1947)',
     mastermind: 'puzzle size, no opponent',
     sudoku: 'puzzle difficulty, no opponent',
     mathdoku: 'puzzle difficulty, no opponent',
