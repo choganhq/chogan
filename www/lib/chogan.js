@@ -5040,7 +5040,9 @@
   var originGame = null, originData = {}, originWait = {};
   var originBase = (document.currentScript && document.currentScript.src || '').replace(/chogan\.js([?#].*)?$/, '');
   Chogan.originsLoaded = function (lang, table) { originData[lang] = table; };
-  function originSection(box) {
+  ui.originSection = function (box, heading) {
+    // Shogi titles its help with its own «helpT», as it does its settings
+    if (!originGame || (heading !== Chogan.t('help') && heading !== Chogan.t('helpT'))) return;
     var id = originGame, lang = state.settings.lang;
     var slot = el('div', { class: 'ch-origin' });
     box.appendChild(slot);
@@ -5060,7 +5062,7 @@
     // offline on a first visit the section is simply left out; the next opening tries again
     sc.onerror = function () { originWait[lang] = null; sc.parentNode.removeChild(sc); };
     document.head.appendChild(sc);
-  }
+  };
 
   ui.modal = function (o) {
     // #1446: Tile Tunes' tiles kept falling behind its settings window. A gear window pauses the
@@ -5086,8 +5088,8 @@
       var list = Array.isArray(o.body) ? o.body : [o.body];
       list.forEach(function (b) { box.appendChild(typeof b === 'string' ? el('p', { class: 'ch-dim', text: b }) : b); });
     }
-    // Shogi titles its help with its own «helpT», as it does its settings
-    if (originGame && (o.title === Chogan.t('help') || o.title === Chogan.t('helpT'))) originSection(box);
+    // a method, not a local: the tests run this function on its own
+    if (ui.originSection) ui.originSection(box, o.title);
     var closed = false;
     var watcher = null;
     var entry = { run: o.onBack || ((o.dismissable !== false || o.closeButton) ? function () { close('escape'); } : null) };
