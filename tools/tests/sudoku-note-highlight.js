@@ -43,9 +43,17 @@ module.exports = function (T) {
     ok(s40[v - 1].cls === 'sd-note--same' && s40[v - 1].text === String(v), 'the note of the selected digit is marked (' + JSON.stringify(s40[v - 1]) + ')');
     ok(s40[other - 1].cls === '' && s80[other - 1].cls === '', 'other notes stay plain');
     ok(s40.filter((k) => k.cls).length === 1 && s80.every((k) => !k.cls), 'nothing else is marked');
+    // fill run holds v while the player taps a given `other` on the board (#1966)
+    box.fillDigit = v; box.selected = grid.indexOf(other);
+    vm.runInContext('paint();', box);
+    const want = [v, other].map((d) => d - 1);
+    const last = (c) => { const g = cells[c].kids.filter((k) => k.cls === 'sd-notes').pop(); return g.kids.map((k, i) => (k.cls ? i : -1)).filter((i) => i >= 0); };
+    ok(String(last(40)) === String(want.slice().sort((a, b) => a - b)), 'fill run marks the held digit and the tapped one (' + last(40) + ')');
     const rule = (html.match(/\.sd-notes \.sd-note--same \{([^}]*)\}/) || [])[1] || '';
     ok(/color: var\(--sd-mark\)/.test(rule) && /font-weight: 900/.test(rule) && !/background/.test(rule),
       'a marked note is bold in orange, with no background (#874 keeps notes ink only)');
+    // colours mode: the marked shape takes the orange outline too
+    ok(!/\.sd-notes span:has\(\.sd-tok\) \{/.test(html), 'the plain-note ink does not override a marked colour shape');
     // the orange has to be readable on every cell shading of every theme (#1966)
     const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
       .map((x) => x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))
