@@ -98,6 +98,7 @@ Chogan.originsLoaded('ca', {
   "nimble": ["Creat per a Chogan al voltant del càlcul mental: fer comptes de cap, sense paper ni calculadora, cosa que també es fa en competició.", "https://ca.wikipedia.org/wiki/C%C3%A0lcul_mental"],
   "nonogram": ["Inventat al Japó cap al 1987 per l’editora gràfica Non Ishida i, de manera independent, pel creador de trencaclosques Tetsuya Nishio.", "https://en.wikipedia.org/wiki/Nonogram"],
   "numberdrop": ["Creat per a Chogan, de la família dels trencaclosques d'aparellar fitxes, amb origen en els videojocs de puzle dels anys vuitanta.", "https://en.wikipedia.org/wiki/Tile-matching_video_game"],
+  "orchard": ["Creat per a Chogan. Pertany a la família dels jocs de taula de compravenda de propietats; un dels primers va ser The Landlord’s Game, patentat per Elizabeth Magie el 1904.", "https://ca.wikipedia.org/wiki/El_joc_del_propietari"],
   "pachinko": ["Una versió del pachinko japonès. Les màquines van néixer als anys 1920 com a joguina infantil i cap al 1930 a Nagoya van esdevenir un passatemps d'adults.", "https://ca.wikipedia.org/wiki/Pachinko"],
   "pachisi": ["El pachisi va néixer a l'Índia antiga i es juga en un tauler en forma de creu. El nom ve de l'hindi «vint-i-cinc», la puntuació més alta d'una tirada.", "https://ca.wikipedia.org/wiki/Pachisi"],
   "pairs": ["Un joc de memòria clàssic, que se sol jugar amb cartes, conegut també com a Concentration, Memory, Pelmanism o Pexeso.", "https://ca.wikipedia.org/wiki/Memorama"],
