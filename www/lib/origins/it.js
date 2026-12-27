@@ -129,7 +129,7 @@ Chogan.originsLoaded('it', {
   "snakes": ["Scale e serpenti viene dall'India antica, dove si chiamava Moksha Patam e trasmetteva lezioni morali. Arrivò nel Regno Unito negli anni 1890.", "https://it.wikipedia.org/wiki/Scale_e_serpenti"],
   "snooker": ["Lo snooker nacque tra gli ufficiali dell'esercito britannico in India nella seconda metà dell'Ottocento. L'ufficiale Neville Chamberlain ne definì le prime regole nel 1882.", "https://it.wikipedia.org/wiki/Snooker"],
   "snowrun": ["Creato per Chogan ispirandosi al genere endless runner: si avanza sempre schivando ostacoli. I giochi di sci usarono quest'idea tra la fine degli anni Settanta e i primi Ottanta.", "https://it.wikipedia.org/wiki/Endless_runner"],
-  "sortingyard": ["Fatto per Chogan. Le mosse vengono dal rompicapo delle palline da smistare, in cui ogni provetta deve restare di un solo colore."],
+  "sortingyard": ["Un gioco di smistamento di contenitori: riempi ogni contenitore di un solo colore."],
   "speed": ["Gioco di carte per due in cui si fa a gara a liberarsi di tutte le carte. È simile al gioco Spit.", "https://en.wikipedia.org/wiki/Speed_(card_game)"],
   "spider": ["Questo solitario a due mazzi è nato nel 1949. Il nome viene dalle otto zampe del ragno, come le otto pile da riempire per vincere.", "https://it.wikipedia.org/wiki/Spider_(gioco)"],
   "spinner": ["Creato per Chogan: un piccolo strumento da compagnia che estrae un nome a caso e tiene i punti."],

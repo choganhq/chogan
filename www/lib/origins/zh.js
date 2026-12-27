@@ -129,7 +129,7 @@ Chogan.originsLoaded('zh', {
   "snakes": ["蛇梯棋起源于古印度，原名“Moksha Patam”，蕴含道德教诲，19世纪90年代传入英国。", "https://zh.wikipedia.org/wiki/%E8%9B%87%E6%A2%AF%E6%A3%8B"],
   "snooker": ["斯诺克于19世纪下半叶起源于驻印度的英国陆军军官之间。军官内维尔·张伯伦于1882年敲定了它的第一套规则。", "https://zh.wikipedia.org/wiki/%E6%96%AF%E8%AF%BA%E5%85%8B"],
   "snowrun": ["为Chogan制作，借鉴“无尽跑酷”类型：不断前进并躲避障碍。1970年代末到1980年代初的滑雪游戏就用过这一思路。", "https://en.wikipedia.org/wiki/Endless_runner"],
-  "sortingyard": ["为 Chogan 制作。玩法来自彩球分类谜题：每根管子最后只能剩一种颜色。"],
+  "sortingyard": ["一款容器分拣游戏：让每个容器只装一种颜色。"],
   "speed": ["双人纸牌游戏，比谁先把手中的牌全部出完，与Spit类似。", "https://en.wikipedia.org/wiki/Speed_(card_game)"],
   "spider": ["这种使用两副牌的接龙游戏诞生于1949年。名称来自蜘蛛的八条腿，对应获胜时必须填满的八个基础牌堆。", "https://en.wikipedia.org/wiki/Spider_(solitaire)"],
   "spinner": ["为Chogan制作：一个聚会小工具，可随机抽选名字并记录分数。"],

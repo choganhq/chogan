@@ -129,7 +129,7 @@ Chogan.originsLoaded('fr', {
   "snakes": ["Serpents et échelles vient de l'Inde ancienne, où il s'appelait Moksha Patam et portait des leçons morales. Il est arrivé au Royaume-Uni dans les années 1890.", "https://fr.wikipedia.org/wiki/Serpents_et_%C3%A9chelles"],
   "snooker": ["Le snooker est né chez des officiers de l'armée britannique en Inde dans la seconde moitié du XIXe siècle. L'officier Neville Chamberlain en a fixé les premières règles en 1882.", "https://fr.wikipedia.org/wiki/Snooker"],
   "snowrun": ["Créé pour Chogan en s'inspirant du genre « endless runner » : on avance sans cesse en évitant les obstacles. Des jeux de ski utilisaient cette idée à la fin des années 1970 et au début des années 1980.", "https://en.wikipedia.org/wiki/Endless_runner"],
-  "sortingyard": ["Fait pour Chogan. Ses coups viennent du casse-tête du tri de billes, où chaque tube doit finir d’une seule couleur."],
+  "sortingyard": ["Un jeu de tri de conteneurs : remplis chaque conteneur d’une seule couleur."],
   "speed": ["Jeu de cartes à deux de la famille des jeux de défausse : il faut se débarrasser de ses cartes le premier. Il ressemble au Spit.", "https://fr.wikipedia.org/wiki/Vitesse_(jeu)"],
   "spider": ["Cette réussite à deux jeux est née en 1949. Son nom vient des huit pattes de l'araignée, comme les huit piles à remplir pour gagner.", "https://fr.wikipedia.org/wiki/Spider_(jeu)"],
   "spinner": ["Créé pour Chogan : un petit outil de soirée qui tire un nom au hasard et note les scores."],

@@ -129,7 +129,7 @@ Chogan.originsLoaded('pt', {
   "snakes": ["Cobras e escadas vem da Índia antiga, onde era o Moksha Patam, um jogo com lições morais. Chegou ao Reino Unido na década de 1890.", "https://pt.wikipedia.org/wiki/Cobras_e_Escadas"],
   "snooker": ["O snooker surgiu entre oficiais do Exército Britânico na Índia na segunda metade do século XIX. O oficial Neville Chamberlain finalizou as primeiras regras em 1882.", "https://pt.wikipedia.org/wiki/Sinuca_inglesa"],
   "snowrun": ["Feito para o Chogan, inspirado no género endless runner: avança-se sempre, desviando de obstáculos. Jogos de esqui usaram essa ideia no fim dos anos 1970 e início dos 1980.", "https://pt.wikipedia.org/wiki/Jogo_eletr%C3%B4nico_de_corrida_intermin%C3%A1vel"],
-  "sortingyard": ["Feito para o Chogan. As jogadas vêm do quebra-cabeça de separar bolinhas, em que cada tubo termina com uma só cor."],
+  "sortingyard": ["Um jogo de separar contêineres: encha cada contêiner com uma só cor."],
   "speed": ["Jogo de cartas para dois em que se corre para ficar sem cartas primeiro. É parecido com o jogo Spit.", "https://en.wikipedia.org/wiki/Speed_(card_game)"],
   "spider": ["Esta paciência de dois baralhos surgiu em 1949. O nome vem das oito patas da aranha, como os oito montes que é preciso preencher para ganhar.", "https://pt.wikipedia.org/wiki/Paci%C3%AAncia_Spider"],
   "spinner": ["Criado para o Chogan: uma pequena ferramenta de convívio que sorteia um nome e guarda os pontos."],
