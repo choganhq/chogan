@@ -129,6 +129,7 @@ Chogan.originsLoaded('en', {
   "snakes": ["Snakes and Ladders comes from ancient India, where it was Moksha Patam, a game with moral lessons. It was brought to the United Kingdom in the 1890s.", "https://en.wikipedia.org/wiki/Snakes_and_ladders"],
   "snooker": ["Snooker began among British Army officers in India in the second half of the 19th century. Its first set of rules was finalised by officer Neville Chamberlain in 1882.", "https://en.wikipedia.org/wiki/Snooker"],
   "snowrun": ["Made for Chogan, drawing on the endless runner genre: you keep moving forward and dodge obstacles. Skiing video games used this idea in the late 1970s and early 1980s.", "https://en.wikipedia.org/wiki/Endless_runner"],
+  "sortingyard": ["Made for Chogan. Its moves come from the ball sort puzzle, in which every tube has to end up in one colour."],
   "speed": ["A two-player card game of the shedding family, where you race to get rid of all your cards. It is similar to the game Spit.", "https://en.wikipedia.org/wiki/Speed_(card_game)"],
   "spider": ["This two-deck solitaire originated in 1949. Its name comes from a spider's eight legs, for the eight foundation piles that must be filled to win.", "https://en.wikipedia.org/wiki/Spider_(solitaire)"],
   "spinner": ["Made for Chogan: a small party tool that picks a name at random and keeps the scores."],

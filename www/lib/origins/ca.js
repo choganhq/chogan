@@ -129,6 +129,7 @@ Chogan.originsLoaded('ca', {
   "snakes": ["Serps i escales ve de l'Índia antiga, on era el Moksha Patam, un joc amb lliçons morals. Va arribar al Regne Unit a la dècada de 1890.", "https://ca.wikipedia.org/wiki/Serps_i_escales"],
   "snooker": ["El snooker va néixer entre oficials de l'exèrcit britànic a l'Índia a la segona meitat del segle XIX. L'oficial Neville Chamberlain en va fixar les primeres regles el 1882.", "https://ca.wikipedia.org/wiki/Snooker"],
   "snowrun": ["Creat per a Chogan inspirant-se en el gènere endless runner: avances sense parar esquivant obstacles. Els jocs d'esquí van fer servir aquesta idea a finals dels setanta i principis dels vuitanta.", "https://en.wikipedia.org/wiki/Endless_runner"],
+  "sortingyard": ["Fet per a Chogan. Les jugades vénen del trencaclosques d’ordenar boles, en què cada tub ha d’acabar d’un sol color."],
   "speed": ["Joc de cartes per a dos en què es competeix per desfer-se primer de totes les cartes. S’assembla al joc Spit.", "https://en.wikipedia.org/wiki/Speed_(card_game)"],
   "spider": ["Aquest solitari de dues baralles va néixer el 1949. El nom ve de les vuit potes de l'aranya, com les vuit piles que cal omplir per guanyar.", "https://en.wikipedia.org/wiki/Spider_(solitaire)"],
   "spinner": ["Creat per a Chogan: una petita eina per a trobades que tria un nom a l'atzar i porta la puntuació."],

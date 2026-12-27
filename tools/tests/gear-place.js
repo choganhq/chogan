@@ -7,7 +7,10 @@ module.exports = function (T) {
   const { ok, head, fs, path, ROOT } = T;
 
   // a full-screen scene with no row above it: the bar is its only place
-  const BAR_ONLY = { petgame: 'a full-screen scene with no row under the game bar' };
+  const BAR_ONLY = {
+    petgame: 'a full-screen scene with no row under the game bar',
+    sortingyard: 'a scene that fills the page, with no row under the game bar'
+  };
 
   function testGearPlace() {
     head('Settings gear: one place in every game (#1558)');
