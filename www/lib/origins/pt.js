@@ -120,6 +120,7 @@ Chogan.originsLoaded('pt', {
   "shelem": ["O shelem é um jogo de cartas iraniano. O nome vem do francês chelem («slam»). Pode estar ligado ao jogo americano Rook, mas não é claro de que jogo deriva.", "https://en.wikipedia.org/wiki/Shelem"],
   "shogi": ["O shogi, o xadrez japonês, deriva do chaturanga indiano. A menção mais antiga geralmente aceite está num texto japonês de 1058–1064.", "https://pt.wikipedia.org/wiki/Shogi"],
   "sideshooter": ["Feito para o Chogan, no gênero shoot 'em up, estabelecido em 1978 pelo sucesso de arcade Space Invaders.", "https://pt.wikipedia.org/wiki/Shoot_%27em_up"],
+  "signalbox": ["A sinalização ferroviária formou-se na Grã-Bretanha do século XIX: os semáforos de braço passaram a ser usados na década de 1840, e depois o intertravamento mecânico uniu desvios e sinais para impedir rotas conflitantes.", "https://en.wikipedia.org/wiki/Railway_signalling"],
   "simon": ["Repetir uma sequência cada vez maior de luzes e sons ficou famoso com um brinquedo eletrónico de Ralph H. Baer e Howard J. Morrison, lançado em 1978.", "https://pt.wikipedia.org/wiki/Genius_(jogo)"],
   "sittuyin": ["O sittuyin, ou xadrez birmanês, foi criado em Mianmar. Descende diretamente do jogo indiano chaturanga, que lá chegou no século VIII.", "https://pt.wikipedia.org/wiki/Sittuyin"],
   "sliding": ["Vem do puzzle do 15. Diz-se que Noyes Chapman, chefe de correios no estado de Nova Iorque, mostrou um precursor já em 1874; em 1880 era uma febre nos EUA.", "https://pt.wikipedia.org/wiki/O_jogo_do_15"],
