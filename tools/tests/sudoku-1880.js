@@ -1,5 +1,5 @@
 'use strict';
-// #1880: Sudoku gets two options behind the gear. "Fill run" keeps a pad digit selected so each
+// #1880: Sudoku gets two options (buttons in the tool row since #1960). "Fill run" keeps a pad digit selected so each
 // tap on a cell writes it; "Snapshots" saves the board any number of times and restores any of
 // them. The page is loaded in real headless Chrome and driven through its buttons, then read back
 // from the cells and from the saved game, never from timers.
@@ -7,7 +7,7 @@ module.exports = function (T) {
   const { ok, head, fs, path, os, spawnSync, ROOT, LOCALE_CODES } = T;
   const http = require('http');
   const html = fs.readFileSync(path.join(ROOT, 'www/games/sudoku/index.html'), 'utf8');
-  const KEYS = ['fillRun', 'fillRunHint', 'snapshots', 'snapSave', 'snapList', 'snapSaved', 'snapRestored', 'snapRestoredSub', 'snapNone', 'snapDel', 'snapRestore'];
+  const KEYS = ['fillRun', 'fillRunHint', 'snapshots', 'snapSave', 'snapSaved', 'snapRestored', 'snapRestoredSub', 'snapNone', 'snapDel', 'snapRestore'];
   const seed = () => `<!doctype html><meta charset="utf-8"><body><script>
 localStorage.clear();
 localStorage.setItem('chogan.app.welcomeSeen', 'true');
@@ -37,9 +37,10 @@ location.replace('/games/sudoku/index.html');
     var empties = function () { return cells().filter(function (c) { return !c.classList.contains('sd-cell--given') && !c.textContent.trim().replace(/[1-9]/g, '') && !/[1-9]/.test(c.textContent); }); };
     var txt = function (c) { return c.textContent.trim(); };
     var save = function () { return JSON.parse(localStorage.getItem('chogan.sudoku.session') || 'null'); };
-    var openGear = async function () { document.querySelector('.sd-gear').click(); await tick(); };
+    var tool = function (name) { return [].slice.call(document.querySelectorAll('.sd-tool')).filter(function (b) { return b.textContent.indexOf(name) === 0; })[0]; };
+    var openSnaps = async function () { var t = tool('Snapshots'); if (t) t.click(); await tick(); };
+    var restores = function () { return [].slice.call(document.querySelectorAll('.ch-scrim button')).filter(function (b) { return b.textContent === 'Restore'; }); };
     var btn = function (label) { return [].slice.call(document.querySelectorAll('.ch-scrim button')).filter(function (b) { return b.textContent.indexOf(label) === 0; })[0]; };
-    var sw = function () { return document.querySelector('.ch-scrim .ch-switch, .ch-scrim [role=switch]'); };
     var done = async function () { var s = document.querySelectorAll('.ch-scrim'); var b = s[s.length - 1].querySelectorAll('.ch-modal__actions button'); b[b.length - 1].click(); await tick(); await tick(); await tick(); };
 
     // --- Fill run is off until switched on: a pad tap writes into the selected cell as before
@@ -49,12 +50,10 @@ location.replace('/games/sudoku/index.html');
     out.offPressed = pads()[4].getAttribute('aria-pressed');
     e0[0].click(); await tick();
 
-    // --- switch it on in the gear
-    await openGear();
-    var rows = [].slice.call(document.querySelectorAll('.ch-scrim .ch-item')).filter(function (r) { return r.textContent.indexOf('Fill run') === 0; });
-    out.hasFillRow = rows.length === 1;
-    if (rows.length) { var s = rows[0].querySelector('[role=switch], .ch-switch, button, input'); s.click(); await tick(); }
-    await done();
+    // --- switch it on with its button in the tool row
+    var fr = tool('Fill run');
+    out.hasFillButton = !!fr;
+    if (fr) { fr.click(); await tick(); }
     out.prefOn = (JSON.parse(localStorage.getItem('chogan.sudoku.prefs') || '{}')).fillRun === true;
 
     // --- a digit stays selected: three taps on three empty cells write the same digit
@@ -80,26 +79,25 @@ location.replace('/games/sudoku/index.html');
 
     // --- snapshots: save, change, save again, restore the first
     var before = cells().map(txt).join('|'), mistakesBefore = save() && save().s.mistakes;
-    await openGear();
-    out.hasSnapRow = !!btn('Save') && !!btn('Restore…');
-    out.restoreDisabledFirst = btn('Restore…').disabled;
-    btn('Save').click(); await tick();
-    out.restoreEnabled = btn('Restore…').disabled === false;
+    await openSnaps();
+    out.hasSave = !!btn('Save');
+    out.emptyFirst = restores().length === 0 && /No snapshots yet/.test(document.querySelector('.ch-scrim').textContent);
+    if (btn('Save')) btn('Save').click(); await tick();
+    out.listedAtOnce = restores().length === 1 && !/No snapshots yet/.test(document.querySelector('.ch-scrim').textContent);
     await done();
     pads()[6].click(); await tick();                       // fill run on again
     var more = empties().slice(0, 4);
     for (var j = 0; j < more.length; j++) { more[j].click(); await tick(); }
     var mid = cells().map(txt).join('|');
     out.changed = mid !== before;
-    await openGear();
+    await openSnaps();
     btn('Save').click(); await tick(); btn('Save').click(); await tick(); btn('Save').click(); await tick();
     await done();
     out.savedCount = save() && save().s.snaps && save().s.snaps.length;
     out.numbers = save() && save().s.snaps && save().s.snaps.map(function (x) { return x.n; });
     // open the list and restore the oldest (last row, newest first)
-    await openGear();
-    btn('Restore…').click(); await tick(); await tick();
-    var restoreBtns = [].slice.call(document.querySelectorAll('.ch-scrim button')).filter(function (b) { return b.textContent === 'Restore'; });
+    await openSnaps();
+    var restoreBtns = restores();
     out.listRows = restoreBtns.length;
     var undoBefore = save().s.undo.length;
     restoreBtns[restoreBtns.length - 1].click(); await new Promise(function (r) { setTimeout(r, 300); });
@@ -114,8 +112,7 @@ location.replace('/games/sudoku/index.html');
     document.querySelector('.sd-tool:nth-child(3)').click(); await tick();
     out.undoBrings = cells().map(txt).join('|') === mid;
     // delete one from the list
-    await openGear();
-    btn('Restore…').click(); await tick(); await tick();
+    await openSnaps();
     var dels = [].slice.call(document.querySelectorAll('.ch-scrim button[aria-label=Delete]'));
     dels[0].click(); await tick();
     out.afterDelete = save().s.snaps.length;
@@ -130,7 +127,7 @@ location.replace('/games/sudoku/index.html');
     let ws = null;
     try {
       const portFile = path.join(prof, 'DevToolsActivePort');
-      for (let i = 0; i < 600 && !fs.existsSync(portFile); i++) await sleep(100);
+      for (let i = 0; i < 600 && !(fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').includes('\n')); i++) await sleep(100);
       if (!fs.existsSync(portFile)) return { error: 'Chrome did not open its debugging port' };
       const dport = fs.readFileSync(portFile, 'utf8').split('\n')[0];
       const list = await (await fetch('http://127.0.0.1:' + dport + '/json/list')).json();
@@ -185,7 +182,7 @@ location.replace('/games/sudoku/index.html');
         ok(!!o && !o.__error, 'the driver script finished' + (o && o.__error ? ': ' + o.__error : ''));
         if (!o || o.__error) return;
         ok(o.offWrites === true && o.offPressed === null, 'with the option off a pad tap writes the digit as before and nothing stays pressed');
-        ok(o.hasFillRow === true, 'the gear has a Fill run row');
+        ok(o.hasFillButton === true, 'the tool row has a Fill run button');
         ok(o.prefOn === true, 'switching it on is saved in the prefs');
         ok(o.pressed === 'true', 'tapping a pad digit leaves it pressed');
         ok(JSON.stringify(o.filled) === '["7","7","7"]', 'three taps on three cells write the same digit (' + JSON.stringify(o.filled) + ')');
@@ -193,8 +190,8 @@ location.replace('/games/sudoku/index.html');
         ok(o.cleared === true, 'a second tap on a cell that holds the digit clears it');
         ok(o.givenKept === true, 'a given cell is never written');
         ok(o.offAgain === null && o.noWriteAfterOff === true, 'tapping the digit again turns the run off and cells stop being written');
-        ok(o.hasSnapRow === true, 'the gear has a Snapshots row with Save and Restore');
-        ok(o.restoreDisabledFirst === true && o.restoreEnabled === true, 'Restore is disabled with no snapshot and enabled after the first');
+        ok(o.hasSave === true, 'the Snapshots button opens a dialog with Save');
+        ok(o.emptyFirst === true && o.listedAtOnce === true, 'the list says it is empty, and a saved snapshot shows in it at once');
         ok(o.changed === true, 'the board changed between the snapshots');
         ok(o.savedCount === 4 && JSON.stringify(o.numbers) === '[1,2,3,4]', 'four snapshots are kept in the save, numbered in order (' + JSON.stringify(o.numbers) + ')');
         ok(o.listRows === 4, 'the list shows every snapshot (' + o.listRows + ')');

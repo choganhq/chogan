@@ -14,6 +14,10 @@
      are the game's own tokens and stay the same in both themes. */
   :root { --lu-c0: #E5484D; --lu-c1: #23A26D; --lu-c2: #E8A317; --lu-c3: #2F6FDE; }
   .lu-top { display: flex; gap: var(--s-2); flex-wrap: wrap; justify-content: center; width: 100%; max-width: 560px; }
+  /* the gear stays beside the badge: a long badge breaks its own text instead */
+  .lu-top--gear { flex-wrap: nowrap; align-items: center; }
+  .lu-top--gear .ch-tap { flex: 0 1 auto; min-width: 0; }
+  .lu-top--gear .ch-iconbtn { flex: 0 0 auto; }
   .lu-top .ch-tap { border: 0; font: inherit; font-size: var(--fs-sm); font-weight: 700; min-height: 44px; padding-inline: var(--s-4); cursor: pointer; }
   .lu-players { width: 100%; max-width: 560px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-2); }
   /* beside the board two cards in a row cut "Spieler 1" (#1343) */
@@ -96,6 +100,32 @@ function LudoEngineFactory() {
   // the colours sit opposite each other, as on a real board.
   var SEATS = { 2: [0, 2], 3: [0, 1, 2], 4: [0, 1, 2, 3] };
 
+  // Flying chess (#1956), an option: the loop's squares take the four colours in turn, so a
+  // colour's own squares are its positions 2, 6, ... 50. FLY_FROM is where its dashed line
+  // starts and FLY_TO where it ends; the line crosses the opposite colour's home column at
+  // CROSS. These are the numbers of the Chinese board, which has the same 52 squares.
+  var JUMP = 4, FLY_FROM = 18, FLY_TO = 30, CROSS = 55;
+  function tileColour(sq) { return (sq + 2) % 4; }
+  function ownTile(p) { return p >= 0 && p < LAST && p % 4 === 2; }
+
+  // Where a roll takes a token. steps: every position it is drawn on; stops: the positions
+  // it touches down on, where it captures; cross: it flew over the opposite home column.
+  function route(p, roll, fly) {
+    if (p < 0) return { steps: [0], stops: [0], cross: false };
+    var to = p + roll, steps = [], stops = [to], cross = false;
+    for (var q = p + 1; q <= to; q++) steps.push(q);
+    function leap(t) { to = t; steps.push(t); stops.push(t); }
+    if (fly && ownTile(to)) {
+      if (to === FLY_FROM) { cross = true; leap(FLY_TO); leap(to + JUMP); }
+      else {
+        leap(to + JUMP);
+        // a token that jumped onto the line flies too, and stops there
+        if (to === FLY_FROM) { cross = true; leap(FLY_TO); }
+      }
+    }
+    return { steps: steps, stops: stops, cross: cross };
+  }
+
   function square(c, p) { return p >= 0 && p <= LAST ? (13 * c + p) % LOOP : -1; }
   function isSafe(sq) { return SAFE.indexOf(sq) >= 0; }
 
@@ -113,21 +143,27 @@ function LudoEngineFactory() {
   }
 
   // tokens: 2 for the quick game, 4 for the full one
-  function newGame(players, tokens) {
+  // fly: the flying chess rules. The field is there only when they are on, so a normal
+  // game is saved exactly as before and an older save, which lacks it, stays normal.
+  function newGame(players, tokens, fly) {
     var seats = SEATS[players], pos = [];
     for (var i = 0; i < seats.length; i++) {
       var t = [];
       for (var k = 0; k < tokens; k++) t.push(-1);
       pos.push(t);
     }
-    return { colours: seats.slice(), tokens: tokens, pos: pos, turn: 0, sixes: 0, winner: -1, rolls: 0 };
+    var S = { colours: seats.slice(), tokens: tokens, pos: pos, turn: 0, sixes: 0, winner: -1, rolls: 0 };
+    if (fly) S.fly = true;
+    return S;
   }
 
   function copy(S) {
-    return {
+    var N = {
       colours: S.colours.slice(), tokens: S.tokens, pos: S.pos.map(function (t) { return t.slice(); }),
       turn: S.turn, sixes: S.sixes, winner: S.winner, rolls: S.rolls
     };
+    if (S.fly) N.fly = true;
+    return N;
   }
 
   function canMove(S, k, roll) {
@@ -168,24 +204,27 @@ function LudoEngineFactory() {
     return N;
   }
 
+  // Whether colour c, taking this way, sends home a token of colour e standing at p
+  function hits(c, way, e, p) {
+    if (way.cross && e === (c + 2) % 4 && p === CROSS) return true;
+    var sq = square(e, p);
+    if (sq < 0 || isSafe(sq)) return false;
+    return way.stops.some(function (q) { return square(c, q) === sq; });
+  }
+
   // Moves token k by the roll. Returns the new state, the cells the token steps
   // through (for the animation), who was sent home, and whether the player
   // rolls again: after a six, a capture, or a token reaching home.
   function play(S, k, roll) {
     if (S.winner >= 0 || !canMove(S, k, roll) || (roll === 6 && S.sixes === 2)) return null;
-    var N = copy(S), me = N.turn, c = N.colours[me], p = N.pos[me][k], steps = [];
-    var to = p < 0 ? 0 : p + roll;
-    if (p < 0) steps.push(0);
-    else for (var q = p + 1; q <= to; q++) steps.push(q);
+    var N = copy(S), me = N.turn, c = N.colours[me], way = route(N.pos[me][k], roll, N.fly), steps = way.steps;
+    var to = steps[steps.length - 1];
     N.pos[me][k] = to;
     var captured = [];
-    var sq = square(c, to);
-    if (sq >= 0 && !isSafe(sq)) {
-      for (var s = 0; s < N.colours.length; s++) {
-        if (s === me) continue;
-        for (var j = 0; j < N.tokens; j++) {
-          if (square(N.colours[s], N.pos[s][j]) === sq) { N.pos[s][j] = -1; captured.push({ seat: s, k: j }); }
-        }
+    for (var s = 0; s < N.colours.length; s++) {
+      if (s === me) continue;
+      for (var j = 0; j < N.tokens; j++) {
+        if (hits(c, way, N.colours[s], N.pos[s][j])) { N.pos[s][j] = -1; captured.push({ seat: s, k: j }); }
       }
     }
     var home = to === HOME;
@@ -214,6 +253,24 @@ function LudoEngineFactory() {
     }
     return n;
   }
+  // The same for a token of the player at position p. With jumps and flights an enemy
+  // reaches squares more than six ahead, so every roll it could throw is followed.
+  function danger(S, me, p) {
+    var c = S.colours[me];
+    if (!S.fly) return threats(S, me, square(c, p));
+    var n = 0;
+    for (var s = 0; s < S.colours.length; s++) {
+      if (s === me) continue;
+      for (var j = 0; j < S.tokens; j++) {
+        var e = S.pos[s][j];
+        if (e < 0) continue;
+        for (var d = 1; d <= 6 && e + d <= HOME; d++) {
+          if (hits(S.colours[s], route(e, d, true), c, p)) { n++; break; }
+        }
+      }
+    }
+    return n;
+  }
 
   // The worth of moving token k for the player to move. medium weighs captures,
   // reaching home, leaving base and progress; hard also avoids landing where an
@@ -227,9 +284,9 @@ function LudoEngineFactory() {
     if (to > LAST) v += 18;
     v += to * 0.4;
     if (level === 'hard') {
-      var after = r.state, sq = square(c, to), from = square(c, p);
-      v -= threats(after, me, sq) * 22;
-      v += threats(S, me, from) * 16;
+      var after = r.state, sq = square(c, to);
+      v -= danger(after, me, to) * 22;
+      v += danger(S, me, p) * 16;
       if (isSafe(sq)) v += 12;
       if (r.again) v += 6;
     } else if (isSafe(square(c, to))) v += 8;
@@ -262,6 +319,7 @@ function LudoEngineFactory() {
   var api = {
     TRACK: TRACK, SAFE: SAFE, SEATS: SEATS, LAST: LAST, HOME: HOME, square: square, isSafe: isSafe, cell: cell,
     newGame: newGame, copy: copy, canMove: canMove, moves: moves, dead: dead, pass: pass, play: play,
+    route: route, tileColour: tileColour, FLY_FROM: FLY_FROM, FLY_TO: FLY_TO, danger: danger,
     threats: threats, think: think, roll: roll
   };
   if (typeof self !== 'undefined') self.LudoEngine = api;
@@ -285,6 +343,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
     mood: 'menu',
     strings: {
       fa: {
+        luFly: 'قانون منچ چینی', luFlyHint: 'پرش روی رنگ خودی و پرواز روی خط‌چین',
+        luFlyRules: 'از چرخ‌دنده برای بازی تازه روشن می‌شود. هر خانه رنگی دارد. مهره‌ای که روی رنگ خودش بنشیند به خانه‌ی بعدیِ همان رنگ می‌پرد. اگر تاس آن را به سر خط‌چینِ رنگ خودش برساند، از روی خط پرواز می‌کند و یک بار دیگر هم می‌پرد؛ اگر با پرش به آنجا رسیده باشد، پرواز می‌کند و همان‌جا می‌ماند. هر جا فرود بیاید مهره‌ی حریف را می‌زند، مگر روی خانه‌های امن؛ پرواز، مهره‌ای را هم که در ستون خانه زیر خط‌چین باشد می‌زند. در پیچ ورود به ستون خانه پرشی نیست.',
         players: 'بازیکن', vsBots: 'با ربات', people: 'چند نفره', you: 'تو', playerN: 'بازیکن {n}', bot: 'ربات',
         quick: 'سریع، ۲ مهره', full: 'کامل، ۴ مهره', newMatch: 'دست تازه', resetWarn: 'دست فعلی تمام می‌شود. ادامه؟',
         boardLabel: 'صفحه‌ی منچ', roll: 'تاس بریز', rolling: 'تاس می‌چرخد…', pick: 'یک مهره را انتخاب کن',
@@ -299,6 +359,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutTitle3: 'برو خانه', tutText3: 'بعد از یک دور، مهره از ستون رنگ خودش به وسط می‌رود. اولین کسی که همه‌ی مهره‌هایش را برساند می‌برد.'
       },
       en: {
+        luFly: 'Flying chess rules', luFlyHint: 'Jump on your own colour, fly along the dashed line',
+        luFlyRules: 'Turn this on for a new game with the gear. Every square has a colour. A token that lands on its own colour jumps ahead to the next square of that colour. If the roll takes it to the start of its own dashed line, it flies along the line and then jumps once more; if a jump took it there, it flies and stops. It captures wherever it touches down, except on safe squares, and a flight also captures a token under the line in the home column it crosses. There is no jump from the square where a token turns into its home column.',
         players: 'players', vsBots: 'Versus bots', people: 'Pass and play', you: 'You', playerN: 'Player {n}', bot: 'Bot',
         quick: 'Quick, 2 tokens', full: 'Full, 4 tokens', newMatch: 'New game', resetWarn: 'This ends the current game. Continue?',
         boardLabel: 'Ludo board', roll: 'Roll the die', rolling: 'Rolling…', pick: 'Pick a token',
@@ -313,6 +375,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutTitle3: 'Go home', tutText3: 'After one lap a token turns up its own colour to the middle. The first to bring all their tokens home wins.'
       },
       pl: {
+        luFly: 'Zasady latających szachów', luFlyHint: 'Skok na własnym kolorze i lot wzdłuż przerywanej linii',
+        luFlyRules: 'Włącz tę opcję dla nowej gry pod kołem zębatym. Każde pole ma kolor. Pionek, który stanie na swoim kolorze, przeskakuje na następne pole tego koloru. Jeśli rzut doprowadzi go na początek jego przerywanej linii, leci wzdłuż niej, a potem skacze jeszcze raz; jeśli trafił tam skokiem, leci i się zatrzymuje. Zbija wszędzie, gdzie ląduje, z wyjątkiem bezpiecznych pól, a lot zbija też pionek stojący pod linią na torze do domku, który ona przecina. Z pola, na którym pionek skręca do domku, nie ma skoku.',
         players: 'gracze', vsBots: 'Przeciwko botom', people: 'Podaj i graj', you: 'Ty', playerN: 'Gracz {n}', bot: 'Bot',
         quick: 'Szybka, 2 pionki', full: 'Pełna, 4 pionki', newMatch: 'Nowa gra', resetWarn: 'To zakończy obecną grę. Kontynuować?',
         boardLabel: 'Plansza do Ludo', roll: 'Rzuć kostką', rolling: 'Rzucanie…', pick: 'Wybierz pionek',
@@ -327,6 +391,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutTitle3: 'Idź do domku', tutText3: 'Po okrążeniu planszy pionek skręca w tor swojego koloru prowadzący do środka. Wygrywa ten, kto jako pierwszy wprowadzi wszystkie swoje pionki do domku.'
       },
       fr: {
+        luFly: 'Règles des échecs volants', luFlyHint: 'Saute sur ta couleur, vole le long des pointillés',
+        luFlyRules: 'À activer pour une nouvelle partie avec la roue dentée. Chaque case a une couleur. Un pion qui tombe sur sa couleur saute à la case suivante de cette couleur. Si le dé l’amène au début de sa ligne pointillée, il vole le long de la ligne puis saute encore une fois ; s’il y est arrivé par un saut, il vole et s’arrête. Il prend partout où il se pose, sauf sur les cases sûres, et un vol prend aussi un pion placé sous la ligne dans la colonne d’arrivée qu’elle traverse. Pas de saut depuis la case où un pion tourne vers son arrivée.',
         players: 'joueurs', vsBots: 'Contre des robots', people: 'Chacun son tour', you: 'Toi', playerN: 'Joueur {n}', bot: 'Robot',
         quick: 'Rapide, 2 pions', full: 'Complète, 4 pions', newMatch: 'Nouvelle partie', resetWarn: 'La partie en cours va s’arrêter. Continuer ?',
         boardLabel: 'Plateau des petits chevaux', roll: 'Lance le dé', rolling: 'Lancer…', pick: 'Choisis un pion',
@@ -341,6 +407,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutTitle3: 'Rentrer', tutText3: 'Après un tour, un pion monte sa propre couleur jusqu’au centre. Le premier à ramener tous ses pions gagne.'
       },
       ar: {
+        luFly: 'قواعد الشطرنج الطائر', luFlyHint: 'اقفز على لونك وطِر على الخط المتقطع',
+        luFlyRules: 'فعّلها للعبة جديدة من زر الترس. لكل مربع لون. القطعة التي تقف على لونها تقفز إلى المربع التالي من اللون نفسه. إذا أوصلتها الرمية إلى بداية خطها المتقطع طارت على طوله ثم قفزت مرة أخرى؛ وإذا وصلت إليه بقفزة طارت وتوقفت. تأسر حيثما هبطت، إلا في المربعات الآمنة، والطيران يأسر أيضًا القطعة الواقفة تحت الخط في ممر البيت الذي يعبره. لا قفز من المربع الذي تنعطف عنده القطعة إلى ممر بيتها.',
         players: 'لاعبين', vsBots: 'ضد الروبوتات', people: 'على جهاز واحد', you: 'أنت', playerN: 'اللاعب {n}', bot: 'الروبوت',
         quick: 'سريعة، قطعتان', full: 'كاملة، 4 قطع', newMatch: 'لعبة جديدة', resetWarn: 'سينهي هذا اللعبة الحالية. هل تتابع؟',
         boardLabel: 'لوح اللودو', roll: 'ارمِ النرد', rolling: 'يُرمى…', pick: 'اختر قطعة',
@@ -355,6 +423,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutTitle3: 'عُد إلى البيت', tutText3: 'بعد دورة كاملة تصعد القطعة في ممر لونها إلى الوسط. أول من يوصل كل قطعه إلى البيت يفوز.'
       },
       hi: {
+        luFly: 'उड़ान शतरंज के नियम', luFlyHint: 'अपने रंग पर छलाँग, टूटी रेखा पर उड़ान',
+        luFlyRules: 'इसे गियर से नए खेल के लिए चालू करें। हर ख़ाने का एक रंग है। अपने रंग पर उतरी गोटी उसी रंग के अगले ख़ाने पर छलाँग लगाती है। अगर पासा उसे अपनी टूटी रेखा की शुरुआत पर पहुँचाए, तो वह रेखा पर उड़ती है और फिर एक बार और छलाँग लगाती है; अगर वह छलाँग से वहाँ पहुँची, तो उड़कर रुक जाती है। वह जहाँ भी उतरे वहाँ विरोधी को काटती है, सुरक्षित ख़ानों को छोड़कर; उड़ान घर के जिस रास्ते को पार करती है, उसमें रेखा के नीचे खड़ी गोटी भी कटती है। जिस ख़ाने से गोटी अपने घर के रास्ते में मुड़ती है, वहाँ से छलाँग नहीं लगती।',
         players: 'खिलाड़ी', vsBots: 'बॉट से', people: 'बारी-बारी', you: 'आप', playerN: 'खिलाड़ी {n}', bot: 'बॉट',
         quick: 'तेज़, 2 गोटियाँ', full: 'पूरा, 4 गोटियाँ', newMatch: 'नया खेल', resetWarn: 'इससे मौजूदा खेल ख़त्म हो जाएगा। जारी रखें?',
         boardLabel: 'लूडो बोर्ड', roll: 'पासा फेंकें', rolling: 'पासा घूम रहा है…', pick: 'एक गोटी चुनें',
@@ -369,6 +439,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutTitle3: 'घर जाएँ', tutText3: 'एक चक्कर के बाद गोटी अपने रंग के रास्ते से बीच की ओर मुड़ती है। जो पहले सारी गोटियाँ घर पहुँचाए, वह जीतता है।'
       },
       ru: {
+        luFly: 'Правила летающих шахмат', luFlyHint: 'Прыжок на своём цвете, полёт по пунктиру',
+        luFlyRules: 'Включается для новой игры под шестерёнкой. У каждой клетки есть цвет. Фишка, вставшая на свой цвет, прыгает на следующую клетку этого цвета. Если бросок привёл её к началу своей пунктирной линии, она летит по линии и затем прыгает ещё раз; если она попала туда прыжком, то летит и останавливается. Она сбивает везде, где приземляется, кроме безопасных клеток, а полёт сбивает и фишку под линией на дорожке к дому, которую он пересекает. С клетки, где фишка сворачивает к дому, прыжка нет.',
         players: 'игрока', vsBots: 'Против ботов', people: 'По очереди', you: 'Вы', playerN: 'Игрок {n}', bot: 'Бот',
         quick: 'Быстрая, 2 фишки', full: 'Полная, 4 фишки', newMatch: 'Новая игра', resetWarn: 'Текущая игра закончится. Продолжить?',
         boardLabel: 'Поле лудо', roll: 'Бросить кубик', rolling: 'Бросаем…', pick: 'Выберите фишку',
@@ -383,6 +455,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutTitle3: 'Домой', tutText3: 'Пройдя круг, фишка сворачивает на дорожку своего цвета к центру. Побеждает тот, кто первым приведёт домой все фишки.'
       },
       pt: {
+        luFly: 'Regras do xadrez voador', luFlyHint: 'Salte na sua cor, voe pela linha tracejada',
+        luFlyRules: 'Ative para um novo jogo na engrenagem. Cada casa tem uma cor. Um peão que cai na própria cor salta para a próxima casa dessa cor. Se o dado o leva ao início da sua linha tracejada, ele voa pela linha e depois salta mais uma vez; se chegou lá com um salto, voa e para. Ele captura onde quer que pouse, exceto nas casas seguras, e o voo também captura um peão que esteja sob a linha na coluna de chegada que ela cruza. Não há salto na casa em que o peão vira para a sua chegada.',
         players: 'jogadores', vsBots: 'Contra robôs', people: 'No mesmo celular', you: 'Você', playerN: 'Jogador {n}', bot: 'Robô',
         quick: 'Rápido, 2', full: 'Completo, 4', newMatch: 'Novo jogo', resetWarn: 'Isso encerra a partida atual. Continuar?',
         boardLabel: 'Tabuleiro de ludo', roll: 'Lançar o dado', rolling: 'Lançando…', pick: 'Escolha um peão',
@@ -397,6 +471,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutTitle3: 'Chegue ao fim', tutText3: 'Depois de uma volta, o peão sobe pela sua cor até o meio. Vence quem levar todos os peões à chegada primeiro.'
       },
       it: {
+        luFly: 'Regole degli scacchi volanti', luFlyHint: 'Salta sul tuo colore, vola lungo il tratteggio',
+        luFlyRules: 'Attivale per una nuova partita con l’ingranaggio. Ogni casella ha un colore. Una pedina che finisce sul proprio colore salta alla casella successiva di quel colore. Se il dado la porta all’inizio della sua linea tratteggiata, vola lungo la linea e poi salta ancora una volta; se ci è arrivata con un salto, vola e si ferma. Mangia ovunque atterri, tranne sulle caselle sicure, e il volo mangia anche una pedina sotto la linea nella colonna d’arrivo che attraversa. Non si salta dalla casella in cui la pedina svolta verso il proprio arrivo.',
         players: 'giocatori', vsBots: 'Contro i bot', people: 'Stesso telefono', you: 'Tu', playerN: 'Giocatore {n}', bot: 'Bot',
         quick: 'Rapida, 2 pedine', full: 'Completa, 4 pedine', newMatch: 'Nuova partita', resetWarn: 'Così chiudi la partita in corso. Continuare?',
         boardLabel: 'Tabellone del Ludo', roll: 'Tira il dado', rolling: 'Lancio…', pick: 'Scegli una pedina',
@@ -411,6 +487,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutTitle3: 'Torna a casa', tutText3: 'Dopo un giro, la pedina risale il proprio colore fino al centro. Vince chi porta per primo tutte le pedine all’arrivo.'
       },
       el: {
+        luFly: 'Κανόνες ιπτάμενου σκακιού', luFlyHint: 'Άλμα στο χρώμα σου, πτήση στη διακεκομμένη',
+        luFlyRules: 'Ενεργοποίησέ τους για νέο παιχνίδι από το γρανάζι. Κάθε τετράγωνο έχει χρώμα. Ένα πιόνι που πατά στο χρώμα του πηδά στο επόμενο τετράγωνο του ίδιου χρώματος. Αν η ζαριά το φέρει στην αρχή της δικής του διακεκομμένης γραμμής, πετά κατά μήκος της και μετά πηδά άλλη μια φορά· αν έφτασε εκεί με άλμα, πετά και σταματά. Αιχμαλωτίζει όπου προσγειώνεται, εκτός από τα ασφαλή τετράγωνα, και η πτήση αιχμαλωτίζει και ένα πιόνι κάτω από τη γραμμή, στη στήλη προς το σπίτι που διασχίζει. Δεν υπάρχει άλμα από το τετράγωνο όπου το πιόνι στρίβει προς το σπίτι του.',
         players: 'παίκτες', vsBots: 'Ενάντια σε μποτ', people: 'Παιχνίδι με παράδοση', you: 'Εσύ', playerN: 'Παίκτης {n}', bot: 'Μποτ',
         quick: 'Γρήγορο, 2 πιόνια', full: 'Πλήρες, 4 πιόνια', newMatch: 'Νέο παιχνίδι', resetWarn: 'Αυτό τερματίζει το τρέχον παιχνίδι. Συνέχεια;',
         boardLabel: 'Ταμπλό Γκρινιάρη', roll: 'Ρίξε το ζάρι', rolling: 'Το ζάρι κυλά…', pick: 'Διάλεξε πιόνι',
@@ -425,6 +503,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutTitle3: 'Πήγαινε σπίτι', tutText3: 'Μετά από έναν γύρο, ένα πιόνι στρίβει στο δικό του χρώμα προς το κέντρο. Κερδίζει όποιος πρώτος φέρει όλα του τα πιόνια σπίτι.'
       },
       ca: {
+        luFly: 'Regles dels escacs voladors', luFlyHint: 'Salta al teu color, vola per la línia discontínua',
+        luFlyRules: 'Activa-les per a una partida nova amb l’engranatge. Cada casella té un color. Una fitxa que cau al seu color salta a la casella següent d’aquest color. Si el dau la porta al començament de la seva línia discontínua, vola per la línia i després salta un cop més; si hi ha arribat amb un salt, vola i s’atura. Captura allà on aterra, excepte a les caselles segures, i el vol també captura una fitxa que sigui sota la línia, a la columna de casa que travessa. No hi ha salt des de la casella on la fitxa gira cap a casa seva.',
         players: 'jugadors', vsBots: 'Contra bots', people: 'Passa i juga', you: 'Tu', playerN: 'Jugador {n}', bot: 'Bot',
         quick: 'Ràpid, 2 fitxes', full: 'Complet, 4 fitxes', newMatch: 'Nova partida',
         resetWarn: 'Això acabarà la partida actual. Vols continuar?', boardLabel: 'Tauler de parxís', roll: 'Llença el dau',
@@ -442,6 +522,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutText3: 'Després d’una volta una fitxa puja pel seu color cap al centre. Guanya qui porta primer totes les fitxes a casa.'
       },
       zh: {
+        luFly: '跳子与飞行规则', luFlyHint: '停在同色格可跳子，沿虚线可飞行',
+        luFlyRules: '点齿轮，在新一局中开启。棋盘每格都有颜色。棋子停在自己颜色的格子上，就跳到前方下一个同色格。若掷骰正好走到自己颜色虚线的起点，就沿虚线飞过去，再跳一次；若是跳到虚线起点的，飞过去后就不再移动。每次落地都会吃掉该格上的对手棋子，安全格除外；飞行还会吃掉停在虚线所穿过的回家跑道格上的对手棋子。拐进自己跑道的那一格不再跳子。',
         players: '名玩家', vsBots: '对战电脑', people: '轮流对战', you: '你', playerN: '玩家{n}', bot: '电脑',
         quick: '快速，2枚棋子', full: '完整，4枚棋子', newMatch: '新一局', resetWarn: '将结束当前对局，是否继续？',
         boardLabel: '飞行棋棋盘', roll: '掷骰子', rolling: '掷骰中…', pick: '选择一枚棋子',
@@ -456,6 +538,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutTitle3: '回家', tutText3: '绕一圈后，棋子沿自己颜色的跑道走进中间。先让全部棋子到家的人获胜。'
       },
       de: {
+        luFly: 'Flugschach-Regeln', luFlyHint: 'Auf der eigenen Farbe springen, an der gestrichelten Linie fliegen',
+        luFlyRules: 'Schalte sie für eine neue Partie über das Zahnrad ein. Jedes Feld hat eine Farbe. Landet eine Figur auf ihrer eigenen Farbe, springt sie zum nächsten Feld dieser Farbe. Bringt der Wurf sie an den Anfang ihrer gestrichelten Linie, fliegt sie die Linie entlang und springt danach noch einmal; kam sie durch einen Sprung dorthin, fliegt sie und bleibt stehen. Sie schlägt überall, wo sie aufsetzt, außer auf sicheren Feldern, und ein Flug schlägt auch eine Figur, die unter der Linie auf der gekreuzten Zielgeraden steht. Vom Feld, an dem eine Figur zu ihrem Ziel abbiegt, wird nicht gesprungen.',
         players: 'Spieler', vsBots: 'Gegen Bots', people: 'Reihum', you: 'Du', playerN: 'Spieler {n}', bot: 'Bot',
         quick: 'Schnell, 2 Figuren', full: 'Voll, 4 Figuren', newMatch: 'Neue Partie', resetWarn: 'Die aktuelle Partie endet. Weiter?',
         boardLabel: 'Ludo-Brett', roll: 'Würfeln', rolling: 'Würfelt…', pick: 'Wähle eine Figur',
@@ -470,6 +554,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         tutTitle3: 'Ab ins Ziel', tutText3: 'Nach einer Runde läuft eine Figur über ihre Farbe in die Mitte. Wer zuerst alle Figuren ins Ziel bringt, gewinnt.'
       },
       es: {
+        luFly: 'Reglas del ajedrez volador', luFlyHint: 'Salta en tu color, vuela por la línea discontinua',
+        luFlyRules: 'Actívalas para una partida nueva con el engranaje. Cada casilla tiene un color. Una ficha que cae en su propio color salta a la siguiente casilla de ese color. Si el dado la lleva al inicio de su línea discontinua, vuela por ella y luego salta una vez más; si llegó allí con un salto, vuela y se detiene. Come allí donde aterriza, salvo en las casillas seguras, y el vuelo también come una ficha que esté bajo la línea en la columna de meta que cruza. No hay salto desde la casilla en la que una ficha gira hacia su meta.',
         players: 'jugadores', vsBots: 'Contra bots', people: 'Por turnos', you: 'Tú', playerN: 'Jugador {n}', bot: 'Bot',
         quick: 'Rápida, 2 fichas', full: 'Completa, 4 fichas', newMatch: 'Nueva partida', resetWarn: 'Esto termina la partida actual. ¿Seguir?',
         boardLabel: 'Tablero de ludo', roll: 'Tirar el dado', rolling: 'Tirando…', pick: 'Elige una ficha',
@@ -489,7 +575,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
   var params = new URLSearchParams(location.search);
   var dailyDate = params.get('daily');
   var LEVELS = ['easy', 'medium', 'hard'];
-  var prefs = ctx.store.get('prefs', { players: 2, mode: 'bots', level: ctx.firstLevel('medium'), tokens: 2 });
+  var prefs = ctx.store.get('prefs', { players: 2, mode: 'bots', level: ctx.firstLevel('medium'), tokens: 2, fly: false });
   if ([2, 3, 4].indexOf(prefs.players) < 0) prefs.players = 2;
   if (prefs.mode !== 'bots' && prefs.mode !== 'people') prefs.mode = 'bots';
   if (LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium');
@@ -549,17 +635,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
       tokens: daily ? 2 : o.tokens, daily: daily, phase: 'roll', roll: 0, msg: '',
       captures: 0, myRolls: 0, startedAt: C.now(), done: false
     };
-    G.s = E.newGame(G.players, G.tokens);
+    // the daily game is the same for everyone, so it keeps the normal rules
+    G.s = E.newGame(G.players, G.tokens, !daily && o.fly);
     if (!daily) {
-      prefs.players = o.players; prefs.mode = o.mode; prefs.level = o.level; prefs.tokens = o.tokens;
+      prefs.players = o.players; prefs.mode = o.mode; prefs.level = o.level; prefs.tokens = o.tokens; prefs.fly = !!o.fly;
       ctx.store.set('prefs', prefs);
     }
     render();
     save();
     startTurn();
   }
-  function current() { return { players: G.players, mode: G.mode, level: G.level, tokens: G.tokens }; }
-  function fromPrefs() { return { players: prefs.players, mode: prefs.mode, level: prefs.level, tokens: prefs.tokens }; }
+  function current() { return { players: G.players, mode: G.mode, level: G.level, tokens: G.tokens, fly: !!G.s.fly }; }
+  function fromPrefs() { return { players: prefs.players, mode: prefs.mode, level: prefs.level, tokens: prefs.tokens, fly: !!prefs.fly }; }
 
   function isBot(seat) { return G.mode === 'bots' && seat !== 0; }
   function stop() { if (timer) { clearTimeout(timer); timer = null; } }
@@ -642,10 +729,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
     (function next() {
       if (!anim) return;
       if (anim.i < anim.steps.length - 1) {
+        var gap = anim.steps[anim.i + 1] - anim.steps[anim.i], ms = step;
         anim.i++;
+        anim.leap = null;
+        if (gap > 1) {
+          // a jump or a flight: the token glides there instead of vanishing from its square
+          ms = C.ui.reduceMotion() ? 200 : gap > 4 ? 620 : 320;
+          if (!C.ui.reduceMotion()) anim.leap = { t0: performance.now(), ms: ms - 40 };
+        }
         C.feedback('place');
         draw();
-        later(next, step);
+        if (anim.leap) kick();
+        later(next, ms);
         return;
       }
       var before = anim.from;
@@ -684,6 +779,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
 
   function finish() {
     stop();
+    G.shown = true;
     var vsBots = G.mode === 'bots', w = G.s.winner, won = vsBots ? w === 0 : true;
     var base = vsBots ? ({ easy: 5, medium: 10, hard: 18 }[G.level] || 10) + (G.players - 2) * 3 + (G.tokens === 4 ? 4 : 0) : 8;
     var coins = Math.max(2, Math.round(won && vsBots ? base : base * 0.35)) + (G.daily ? 8 : 0);
@@ -691,8 +787,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
     if (vsBots && won) {
       C.achievements.unlock('lu-win');
       if (G.level === 'hard') C.achievements.unlock('lu-hard');
-      // Fewest rolls of your own in a quick win against bots
-      if (G.tokens === 2) C.stats.best('ludo', 'rolls', G.myRolls, true);
+      // Fewest rolls of your own in a quick win against bots.
+      // Jumps and flights need fewer rolls, so that game would spoil the record.
+      if (G.tokens === 2 && !G.s.fly) C.stats.best('ludo', 'rolls', G.myRolls, true);
     }
     if (G.daily) {
       var first = C.stats.daily('ludo', G.daily, { label: won ? C.t('won') + ' · ' + C.num(G.myRolls) : C.t('lost'), win: won });
@@ -772,6 +869,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         body.appendChild(C.ui.segmented(LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), o.level, function (v) { o.level = v; }));
       }
       body.appendChild(C.ui.segmented([{ value: 2, label: C.t('quick') }, { value: 4, label: C.t('full') }], o.tokens, function (v) { o.tokens = v; }));
+      var sw = C.ui.switch(o.fly, function (v) { o.fly = v; });
+      sw.setAttribute('aria-label', C.t('luFly'));
+      body.appendChild(el('div', { class: 'ch-item', style: { width: '100%', 'flex-wrap': 'nowrap' } }, [
+        el('div', { class: 'ch-item__label', style: { flex: '1 1 0' } }, [el('div', { text: C.t('luFly') }), el('div', { class: 'ch-xs ch-dim', text: C.t('luFlyHint') })]), sw
+      ]));
       if (G && G.s.rolls && !G.done) body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('resetWarn') }));
     }
     rows();
@@ -831,6 +933,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
     return [q[0] + 0.5, q[1] + 0.5];
   }
 
+  // The dashed line of flying chess with its arrow, on a white edge so it also shows
+  // over the other colour's home column
+  function flightLine(g, u, a, b, color) {
+    var x0 = (a[0] + 0.5) * u, y0 = (a[1] + 0.5) * u, x1 = (b[0] + 0.5) * u, y1 = (b[1] + 0.5) * u;
+    var len = Math.hypot(x1 - x0, y1 - y0), dx = (x1 - x0) / len, dy = (y1 - y0) / len, h = u * 0.34;
+    var bx = x1 - dx * h, by = y1 - dy * h;
+    [['#FFFFFF', u * 0.26], [color, u * 0.13]].forEach(function (p, i) {
+      g.strokeStyle = p[0]; g.fillStyle = p[0]; g.lineWidth = p[1]; g.lineJoin = 'round';
+      g.setLineDash(i ? [u * 0.22, u * 0.13] : []);
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(bx, by); g.stroke();
+      g.setLineDash([]);
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(bx - dy * h * 0.7, by + dx * h * 0.7); g.lineTo(bx + dy * h * 0.7, by - dx * h * 0.7); g.closePath();
+      if (!i) { g.lineWidth = u * 0.13; g.stroke(); }
+      g.fill();
+      g.beginPath(); g.arc(x0, y0, u * (i ? 0.13 : 0.2), 0, Math.PI * 2); g.fill();
+    });
+  }
+
   function paintBoard(g, W, o, col) {
     var u = W / 15, s = o.s;
     g.fillStyle = col.bg;
@@ -858,9 +978,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
       for (var c2 = 0; c2 < 4; c2++) if (i === 13 * c2) colour = c2;
       g.fillStyle = colour >= 0 ? col.c[colour] : col.cell;
       g.fillRect(q[0] * u, q[1] * u, u, u);
+      if (s.fly) {
+        // flying chess: every square shows whose jump square it is; a start square is one
+        // too, so its owner's colour shrinks to a badge inside it
+        var tc = E.tileColour(i);
+        if (colour >= 0) { g.fillStyle = col.cell; g.fillRect(q[0] * u, q[1] * u, u, u); }
+        g.fillStyle = tint(col.c[tc], s.colours.indexOf(tc) >= 0 ? 0.6 : 0.2);
+        g.fillRect(q[0] * u, q[1] * u, u, u);
+        if (colour >= 0) {
+          g.fillStyle = col.c[colour];
+          C.rrect(g, (q[0] + 0.14) * u, (q[1] + 0.14) * u, u * 0.72, u * 0.72, u * 0.2);
+          g.fill();
+        }
+      }
       g.strokeStyle = col.line;
       g.strokeRect(q[0] * u, q[1] * u, u, u);
-      if (E.SAFE.indexOf(i) >= 0 && colour < 0) star(g, (q[0] + 0.5) * u, (q[1] + 0.5) * u, u * 0.32, col.dim);
+      if (E.SAFE.indexOf(i) >= 0 && colour < 0) star(g, (q[0] + 0.5) * u, (q[1] + 0.5) * u, u * 0.32, s.fly ? col.text : col.dim);
       if (colour >= 0) star(g, (q[0] + 0.5) * u, (q[1] + 0.5) * u, u * 0.3, 'rgba(255,255,255,.75)');
     });
     for (c = 0; c < 4; c++) {
@@ -882,6 +1015,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
       g.closePath();
       g.fillStyle = col.c[c]; g.fill();
     }
+    if (s.fly) s.colours.forEach(function (fc) { flightLine(g, u, E.cell(fc, E.FLY_FROM), E.cell(fc, E.FLY_TO), col.c[fc]); });
     // tokens; several on one cell sit side by side and a little smaller
     var list = [];
     for (var seat = 0; seat < s.colours.length; seat++) {
@@ -889,6 +1023,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
         var pp = s.pos[seat][k];
         if (o.anim && o.anim.seat === seat && o.anim.k === k) pp = o.anim.steps[o.anim.i];
         var at = tokenAt(s, seat, k, pp), fl = null;
+        if (o.anim && o.anim.leap && o.anim.seat === seat && o.anim.k === k) {
+          var lt = Math.max(0, Math.min(1, ((o.now || 0) - o.anim.leap.t0) / o.anim.leap.ms));
+          if (lt < 1) {
+            var f0 = tokenAt(s, seat, k, o.anim.steps[o.anim.i - 1]), le = lt * lt * (3 - 2 * lt);
+            list.push({ seat: seat, k: k, p: pp, x: f0[0] + (at[0] - f0[0]) * le, y: f0[1] + (at[1] - f0[1]) * le, key: '', flying: true });
+            continue;
+          }
+        }
         if (o.fly) for (var fi = 0; fi < o.fly.length; fi++) if (o.fly[fi].seat === seat && o.fly[fi].k === k) fl = o.fly[fi];
         if (fl) { list.push({ seat: seat, k: k, p: pp, x: fl.x, y: fl.y, key: '', flying: true }); continue; }
         list.push({ seat: seat, k: k, p: pp, x: at[0], y: at[1], key: pp >= 0 && pp < E.HOME ? at[0] + ',' + at[1] : '' });
@@ -953,7 +1095,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
   function loop() {
     raf = 0;
     draw();
-    if (G && G.phase === 'choose' && !C.ui.reduceMotion() && !document.hidden) raf = requestAnimationFrame(loop);
+    if (G && (G.phase === 'choose' || (anim && anim.leap)) && !C.ui.reduceMotion() && !document.hidden) raf = requestAnimationFrame(loop);
   }
   function kick() { if (!raf) raf = requestAnimationFrame(loop); }
 
@@ -1005,6 +1147,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
 
   function drawTop() {
     top.innerHTML = '';
+    top.classList.toggle('lu-top--gear', !G.daily);
     if (G.daily) {
       top.appendChild(el('span', { class: 'ch-badge ch-badge--accent' },
         [C.icon('calendar', 14), el('span', { text: C.t('dailyLudo') + ' — ' + C.num(G.daily) })]));
@@ -1013,7 +1156,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
     }
     var o = current();
     var parts = [C.num(o.players) + ' ' + C.t('players'), o.mode === 'bots' ? C.t('vsBots') + ' · ' + C.t(o.level) : C.t('people'), C.t(o.tokens === 2 ? 'quick' : 'full')];
-    top.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: askNew, text: parts.join(' · ') }));
+    top.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: C.ui.asReading(askNew), text: parts.join(' · ') }));
+    var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+    gear.addEventListener('click', C.ui.asReading(askNew));
+    top.appendChild(gear);
   }
 
   function drawBar() {
@@ -1096,7 +1242,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
   // thrown again, before anyone has seen it.
   C.onPause(function () { stop(); });
   C.onResume(function () {
-    if (!G || G.done) return;
+    if (!G) return;
+    // the gear opened just after the last move stopped the timer that shows the result
+    if (G.done) { if (!G.shown) later(finish, 200); return; }
     if (G.phase === 'choose') { kick(); return; }
     anim = null;
     die.classList.remove('lu-die--roll');
@@ -1114,6 +1262,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
       title: C.t('help'),
       body: [
         el('p', { class: 'ch-dim', text: C.t('rules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('luFly') }),
+        el('p', { class: 'ch-dim', text: C.t('luFlyRules') }),
         el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
         el('div', { class: 'ch-list' }, [
           kb('Space / R', C.t('rollKey')), kb('← → / Tab', C.t('pickKey')), kb('Space / Enter', C.t('moveKey'))
