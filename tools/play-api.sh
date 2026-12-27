@@ -24,6 +24,8 @@
 # Env: PLAY_SERVICE_ACCOUNT_JSON (the key file's content), PLAY_PACKAGE
 #   (default io.github.choganhq.chogan), PLAY_API (base URL, overridable for tests),
 #   PLAY_TOKEN (skip the OAuth exchange; tests only).
+# upload (except to internal), listing and promote refuse while another release is in
+# review; PLAY_REPLACE_REVIEW=1 overrides.
 # Exit 0: done. Exit 1: the API refused or returned something unexpected.
 # Exit 2: cannot run (missing input or tool).
 set -euo pipefail
@@ -99,7 +101,29 @@ for t in d.get("tracks",[]):
   exit 0
 fi
 
+# A new submission cancels the review of the one before it. Releasing every day or two
+# meant 1.10.0 to 1.16.0 never reached anyone (#1953). PLAY_REPLACE_REVIEW=1 is for a
+# fix urgent enough to start the wait again.
+# keep_review [versionCode that may be in review]
+keep_review() {
+  [ "${PLAY_REPLACE_REVIEW:-}" = 1 ] && return 0
+  local t releases waiting
+  for t in production alpha; do
+    releases=$(call GET "$BASE/tracks/$t/releases")
+    waiting=$(printf '%s' "$releases" | python3 -c '
+import json,sys
+for r in json.load(sys.stdin).get("releases",[]):
+    codes=[str(a.get("versionCode")) for a in r.get("activeArtifacts",[])]
+    if r.get("releaseLifecycleState","").endswith("_IN_REVIEW") and sys.argv[1] not in codes:
+        print(r.get("releaseName") or ",".join(codes))' "${1:-}")
+    [ -z "$waiting" ] && continue
+    call DELETE "$BASE/edits/$EDIT" >/dev/null
+    fail "$waiting is still in review on $t; sending something now would cancel that review; nothing changed"
+  done
+}
+
 if [ "$mode" = listing ]; then
+  keep_review
   dir="${2:-}"
   [ -d "$dir" ] || { call DELETE "$BASE/edits/$EDIT" >/dev/null; cannot "metadata folder '$dir' missing"; }
   langs=()
@@ -164,6 +188,8 @@ sys.exit(0 if ok else 1)' "$vc"; then
     call DELETE "$BASE/edits/$EDIT" >/dev/null
     fail "versionCode $vc is not a completed release on $from; nothing changed"
   fi
+  # The same build waiting on alpha is what this promotes
+  keep_review "$vc"
   python3 - "$dir" "$vc" > "$WORK/release.json" <<'PY' || bail "could not build the release notes for versionCode $vc"
 import json, sys, pathlib
 d, vc = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -186,6 +212,9 @@ aab="${2:-}"; track="${3:-}"; vc="${4:-}"; status="${5:-draft}"
 [[ "$track" =~ ^[a-z][a-z0-9:_-]*$ ]] || cannot "invalid track '$track'"
 [[ "$vc" =~ ^[0-9]+$ ]] || cannot "versionCode must be a number, got '$vc'"
 [[ "$status" =~ ^(draft|completed)$ ]] || cannot "status must be draft or completed, got '$status'"
+
+# Internal testing is not reviewed
+[ "$track" = internal ] || keep_review
 
 got=$(call POST "/upload$BASE/edits/$EDIT/bundles?uploadType=media" \
   -H 'Content-Type: application/octet-stream' --data-binary "@$aab" | json "['versionCode']")

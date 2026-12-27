@@ -7752,6 +7752,7 @@ function testPlayApi() {
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
   const PKG = 'io.github.choganhq.chogan';
   let calls = [], tokenOk = null, failOn = null, bundleVc = '17';
+  let reviewing = null;
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
@@ -7784,7 +7785,7 @@ function testPlayApi() {
       if (req.method === 'POST' && /^\/upload.*\/E1\/listings\/[a-zA-Z-]+\/[a-zA-Z]+\?uploadType=media$/.test(req.url)) return send(200, { image: {} });
       if (req.method === 'PATCH' && req.url === base + '/E1/details') return send(200, JSON.parse(body.toString()));
       if (req.method === 'GET' && req.url === base + '/E1/listings') return send(200, { listings: [{ language: 'en-GB' }, { language: 'en-US' }, { language: 'fa' }] });
-      if (req.method === 'GET' && /\/tracks\/(production|alpha)\/releases$/.test(req.url)) return send(200, { releases: [{ releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_IN_REVIEW' }] });
+      if (req.method === 'GET' && /\/tracks\/(production|alpha)\/releases$/.test(req.url)) return send(200, { releases: reviewing ? [{ releaseName: 'r' + reviewing, activeArtifacts: [{ versionCode: Number(reviewing) }], releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_IN_REVIEW' }] : [] });
       send(404, { error: { message: 'unexpected ' + req.method + ' ' + req.url } });
     });
   });
@@ -7801,6 +7802,7 @@ function testPlayApi() {
     const sa = JSON.stringify({ client_email: 'ci@chogan-play.iam.gserviceaccount.com', private_key: pem, token_uri: origin + '/token' });
     const env = { PLAY_SERVICE_ACCOUNT_JSON: sa, PLAY_API: origin };
 
+    reviewing = '16';
     let r = await run(['check'], env);
     ok(r.code === 0 && tokenOk === true, 'check: a JWT signed with the service account key is accepted (' + r.code + ')');
     ok(calls.length === 5 && calls.every((c) => c.auth === 'Bearer tok-123'), 'check: five calls, all with the token');
@@ -7808,6 +7810,21 @@ function testPlayApi() {
     // #1953: a track said «completed» for eight releases that never left Google's review.
     ok(/lifecycle production:[\s\S]*IN_REVIEW[\s\S]*lifecycle alpha:/.test(r.out), 'check: the lifecycle state of each release is printed');
     ok(/track internal/.test(r.out), 'check: the tracks are printed');
+
+    // #1953: each new submission cancelled the review before it, so nothing was published.
+    const sent = () => calls.some((c) => c.u.indexOf('/upload/') === 0 || c.m === 'PUT' || c.u.endsWith(':commit'));
+    for (const args of [['upload', aab, 'alpha', '17'], ['listing', tmp], ['promote', 'alpha', '17', tmp]]) {
+      r = await run(args, env);
+      ok(r.code === 1 && /still in review/.test(r.out) && !sent(), args[0] + ': refused while another release is in review (' + r.code + ')');
+    }
+    r = await run(['upload', aab, 'alpha', '17'], Object.assign({ PLAY_REPLACE_REVIEW: '1' }, env));
+    ok(r.code === 0 && sent(), 'upload: the override sends anyway (' + r.code + ')');
+    r = await run(['upload', aab, 'internal', '17'], env);
+    ok(r.code === 0, 'upload: internal testing is not reviewed, so not refused (' + r.code + ')');
+    reviewing = '17';
+    r = await run(['promote', 'alpha', '17', tmp], env);
+    ok(!/still in review/.test(r.out), 'promote: the same build in review on alpha is not a reason to refuse');
+    reviewing = null;
 
     r = await run(['upload', aab, 'internal', '17'], env);
     const up = calls.find((c) => c.u.indexOf('/upload/') === 0);
