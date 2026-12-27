@@ -16,7 +16,7 @@ module.exports = function (T) {
     const zero = new Array(81).fill(0);
     const sb = {
       S: { grid: zero.slice(), puzzle: zero.slice(), solution: zero.slice(), hinted: {}, mistakes: 3 },
-      prefs: { showErrors: false }, selected: -1, noteMode: false, cells, pads: [], cageHtml: [], hintBtn: {},
+      prefs: { showErrors: false }, selected: -1, noteMode: false, cells, pads: [], cageHtml: [], hintBtn: {}, fillDigit: 0, fillBtn: { setAttribute() {} },
       E: { conflicts: () => ({}), wrongCells: () => ({}), killerConflicts: () => ({}) },
       ctx: { stat: () => boxEl, setStat: (k, v) => { shown[k] = v; } },
       C: { t: (k) => k, num: String },
