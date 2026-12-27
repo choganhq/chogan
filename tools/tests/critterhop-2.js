@@ -310,7 +310,7 @@ location.replace('/games/critterhop/index.html');
     let ws = null, out = null, err = null;
     try {
       const portFile = path.join(prof, 'DevToolsActivePort');
-      for (let i = 0; i < 600 && !fs.existsSync(portFile); i++) await sleep(100);
+      for (let i = 0; i < 600 && !(fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').includes('\n')); i++) await sleep(100);
       if (!fs.existsSync(portFile)) throw new Error('Chrome did not open its debugging port');
       const dport = fs.readFileSync(portFile, 'utf8').split('\n')[0];
       const list = await (await fetch('http://127.0.0.1:' + dport + '/json/list')).json();
