@@ -89,6 +89,11 @@
   .fd-player > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fd-player.fd-turn { background: var(--game-soft, var(--c-accent-soft)); border-color: var(--game, var(--c-accent)); }
   .fd-player.fd-turn .fd-score__l { color: var(--c-text); }
+  /* four boxes in a line cut "Player 1" to the same stub four times (#1965) */
+  .fd-multi > .fd-players.fd-two { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fd-players.fd-two > .fd-player { padding-block: 0; min-height: 0; }
+  .fd-two .fd-score__l, .fd-two .fd-score__v { line-height: 1.2; }
+  .fd-two .fd-score__v { font-size: var(--fs-md, 1rem); }
   /* a 240px side column is too narrow for four boxes in a line */
   .fd-across .fd-multi > .fd-players { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fd-turnline { display: block; color: var(--c-text); }
@@ -438,7 +443,7 @@ if (typeof module !== 'undefined') module.exports = FiveDiceEngineFactory;
         fdTutAT: 'Un esempio', fdTutA: 'Mettiamo che escano tre 4. Tienili e rilancia gli altri due; potrebbero uscire altri 4.',
         fdTutBT: 'Righe speciali', fdTutB: 'Le combinazioni valgono punti fissi: full (tre di un numero, due di un altro) 25, quattro in fila 30, cinque in fila 40, tutti e cinque uguali 50.',
         fdTut3T: '13 turni', fdTut3: 'Riempi tutte le 13 righe. Con 63 o più nelle prime sei ottieni un bonus di 35.',
-        fdPlayersT: 'Giocatori', fdTurn: 'Turno: {n}', fdWon: 'Vittoria: {n}', fdTie: 'Pari: {n}', fdSep: ', ', fdAnd: ' e ', fdMultiRules: 'Da due a quattro persone possono giocare sullo stesso dispositivo (scegli quante con il pulsante a ingranaggio): si gioca a turno, ognuno con la sua scheda, e vince il totale più alto. Le partite in più persone non contano per record e obiettivi. Tocca un nome per cambiarlo.'
+        fdPlayersT: 'Giocatori', fdTurn: 'Tocca a {n}', fdWon: 'Vittoria: {n}', fdTie: 'Pari: {n}', fdSep: ', ', fdAnd: ' e ', fdMultiRules: 'Da due a quattro persone possono giocare sullo stesso dispositivo (scegli quante con il pulsante a ingranaggio): si gioca a turno, ognuno con la sua scheda, e vince il totale più alto. Le partite in più persone non contano per record e obiettivi. Tocca un nome per cambiarlo.'
       },
       el: {
         fdOnes: 'Άσοι', fdTwos: 'Δυάρια', fdThrees: 'Τριάρια', fdFours: 'Τεσσάρια', fdFives: 'Πεντάρια', fdSixes: 'Εξάρια',
@@ -535,6 +540,7 @@ if (typeof module !== 'undefined') module.exports = FiveDiceEngineFactory;
   var S = null, startedAt = 0, ended = false;
   var handing = false, handTimer = 0;   // the moment between one player's row and the next's dice
   var finishTimer = 0;
+  var resultDue = false;
 
   /* --------------------------------------------------------------- view */
 
@@ -570,8 +576,9 @@ if (typeof module !== 'undefined') module.exports = FiveDiceEngineFactory;
   var scores = el('div', { class: 'fd-scores ch-above' }, [box(C.t('fdRound'), roundV), box(C.t('score'), scoreV), box(C.t('best'), bestV)]);
   var status = el('div', { class: 'fd-status', role: 'status', 'aria-live': 'polite' });
 
+  function typedName(p) { return p === 0 ? C.state.profile.name : C.players.name(p + 1); }
   function playerName(p) {
-    return (p === 0 ? C.state.profile.name : C.players.name(p + 1)) || C.t('pnSeat', { n: C.num(p + 1) });
+    return typedName(p) || C.t('pnSeat', { n: C.num(p + 1) });
   }
   // seat 1 is the profile's name; the others can be renamed by a tap, in every game at once
   var chips = [0, 1, 2, 3].map(function (p) {
@@ -650,11 +657,11 @@ if (typeof module !== 'undefined') module.exports = FiveDiceEngineFactory;
     chips.forEach(function (c, p) {
       c.b.hidden = !multi || p >= S.players;
       if (c.b.hidden) return;
-      c.name.textContent = playerName(p);
       c.v.textContent = C.num(E.total(S.sheets[p]));
       c.b.classList.toggle('fd-turn', !ended && p === who);
       if (!ended && p === who) c.b.setAttribute('aria-current', 'true'); else c.b.removeAttribute('aria-current');
     });
+    fitNames();
     top.innerHTML = '';
     if (S.daily) top.appendChild(el('span', { class: 'ch-badge ch-badge--accent' }, [C.icon('calendar', 14), el('span', { text: C.t('fdDaily') + ' — ' + C.num(S.daily) })]));
     var hint = ended || handing ? '' : S.rolls === 0 ? C.t('fdHintRoll') : S.rolls < E.ROLLS ? C.t('fdHintHold') : C.t('fdHintPick');
@@ -706,6 +713,27 @@ if (typeof module !== 'undefined') module.exports = FiveDiceEngineFactory;
   relayout();
   if (window.ResizeObserver) new ResizeObserver(fitSize).observe(table); else window.addEventListener('resize', fitSize);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSize);
+
+  // 2x2 when a name does not fit its box; if a seat nobody named still does not, its number
+  // alone, which is never cut and still tells the four apart. A typed name may be cut.
+  function fitNames() {
+    if (!S || !S.players) return;
+    var shown = chips.slice(0, S.players);
+    var cut = function (c) { return c.name.scrollWidth > c.name.clientWidth; };
+    players.classList.remove('fd-two');
+    shown.forEach(function (c, p) { c.name.textContent = playerName(p); });
+    if (!shown.some(cut)) return;
+    players.classList.add('fd-two');
+    shown.forEach(function (c, p) { if (!typedName(p) && cut(c)) c.name.textContent = C.num(p + 1); });
+  }
+  var namesWidth = 0;
+  function refitNames() {
+    if (scores.clientWidth === namesWidth) return;
+    namesWidth = scores.clientWidth;
+    requestAnimationFrame(fitNames);
+  }
+  if (window.ResizeObserver) new ResizeObserver(refitNames).observe(scores); else window.addEventListener('resize', refitNames);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitNames);
 
   /* ------------------------------------------------------------- game */
 
@@ -776,6 +804,8 @@ if (typeof module !== 'undefined') module.exports = FiveDiceEngineFactory;
     else go();
   }
   function openSettings() {
+    // a solo result on its way would open over a shared game started here
+    if (resultDue) return;
     var pick = S.players || 1;
     var seg = C.ui.segmented([1, 2, 3, 4].map(function (n) { return { value: n, label: C.num(n) }; }), pick, function (v) { pick = v; });
     C.ui.modal({
@@ -860,7 +890,12 @@ if (typeof module !== 'undefined') module.exports = FiveDiceEngineFactory;
       finishTimer = setTimeout(function () { C.feedback('win'); C.ui.confetti(); showStandings(); }, C.ui.reduceMotion() ? 200 : 700);
       return;
     }
-    handTimer = setTimeout(function () { handing = false; render(); rollBtn.focus({ preventScroll: true }); }, 1200);
+    handTimer = setTimeout(function () {
+      handing = false;
+      render();
+      // not from under a window opened in the meantime: Enter would roll behind it
+      if (!document.querySelector('.ch-scrim')) rollBtn.focus({ preventScroll: true });
+    }, 1200);
   }
 
   function finishGame() {
@@ -884,7 +919,9 @@ if (typeof module !== 'undefined') module.exports = FiveDiceEngineFactory;
     lines.push({ label: C.t('fdPrevBest'), value: prev ? C.num(prev) : '–' });
     var note = isBest ? C.t('fdNewBest') : tot < prev ? C.t('fdBelow', { d: C.num(prev - tot) }) : null;
     var day = S.daily;
+    resultDue = true;
     setTimeout(function () {
+      resultDue = false;
       ctx.finish({
         won: true, title: C.t('fdDoneT'), note: note, timeMs: C.now() - startedAt, coins: coins, points: points,
         lines: lines,

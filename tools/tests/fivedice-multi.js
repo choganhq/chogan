@@ -1,6 +1,79 @@
 'use strict';
 module.exports = function (T) {
-  const { ok, head, loadEngine, rng, fs, path, ROOT, LOCALE_CODES } = T;
+  const { ok, head, loadEngine, rng, fs, path, os, spawnSync, ROOT, LOCALE_CODES } = T;
+  const http = require('http');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // ?lang= &players= and, for a solo game one row from the end, &last=1
+  const seed = (q) => {
+    const lang = q.get('lang') || 'en', players = Number(q.get('players') || 1);
+    const sheet = 'ones twos threes fours fives sixes three four full small large yacht chance'.split(' ').reduce((o, c) => { o[c] = c === 'chance' ? null : 0; return o; }, {});
+    const last = { inProgress: true, at: 1, dice: [1, 2, 3, 4, 5], held: [false, false, false, false, false], rolls: 1, round: 12, sheet, seed: 5, daily: null, elapsed: 0 };
+    return `<!doctype html><meta charset="utf-8"><body><script>
+localStorage.clear();
+localStorage.setItem('chogan.app.welcomeSeen', 'true');
+localStorage.setItem('chogan.fivedice.tutSeen', 'true');
+localStorage.setItem('chogan.app.settings', JSON.stringify({ lang: '${lang}', theme: 'light', sfx: false, music: false, haptics: false }));
+localStorage.setItem('chogan.fivedice.prefs', JSON.stringify({ players: ${players} }));
+${q.get('last') ? `localStorage.setItem('chogan.fivedice.session', '${JSON.stringify(last)}');` : ''}
+location.replace('/games/fivedice/index.html');
+</script>`;
+  };
+
+  // one Chrome for all the sizes and languages; fn gets open(query, width, height) and ev(script)
+  async function withChrome(fn) {
+    const chrome = ['google-chrome', 'chromium', 'chromium-browser'].map((c) => spawnSync('bash', ['-c', 'command -v ' + c], { encoding: 'utf8' }).stdout.trim()).find(Boolean);
+    ok(!!chrome, 'Chrome is available to play the page');
+    if (!chrome) return;
+    const root = path.join(ROOT, 'www');
+    const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+    const srv = http.createServer((req, res) => {
+      const url = new URL(req.url, 'http://x'), u = decodeURIComponent(url.pathname);
+      if (u === '/_seed.html') { res.setHeader('content-type', 'text/html'); res.end(seed(url.searchParams)); return; }
+      const f = path.join(root, u.endsWith('/') ? u + 'index.html' : u);
+      if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; res.end(); return; }
+      res.setHeader('content-type', types[path.extname(f)] || 'application/octet-stream');
+      res.end(fs.readFileSync(f));
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'fivedice-multi-'));
+    const child = require('child_process').spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + prof,
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--disable-background-networking', '--disable-component-update',
+      '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
+    let ws = null;
+    try {
+      const portFile = path.join(prof, 'DevToolsActivePort');
+      for (let i = 0; i < 600 && !(fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').includes('\n')); i++) await sleep(100);
+      const list = await (await fetch('http://127.0.0.1:' + fs.readFileSync(portFile, 'utf8').split('\n')[0] + '/json/list')).json();
+      ws = new WebSocket(list.find((t) => t.type === 'page').webSocketDebuggerUrl);
+      await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+      const pending = {}; let id = 0;
+      ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pending[d.id]) pending[d.id](d); };
+      const send = (method, params) => new Promise((r) => { pending[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
+      const ev = async (expression) => {
+        const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+        if (!r.result || r.result.exceptionDetails) throw new Error('page: ' + JSON.stringify(r.result && r.result.exceptionDetails && r.result.exceptionDetails.exception.description));
+        return r.result.result.value;
+      };
+      const open = async (query, width, height) => {
+        await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        await send('Page.navigate', { url: 'about:blank' });
+        await send('Page.navigate', { url: 'http://127.0.0.1:' + srv.address().port + '/_seed.html?' + query });
+        for (let i = 0; i < 100 && !(await ev("location.pathname.indexOf('/games/fivedice/') === 0 && document.readyState === 'complete' && !!document.querySelector('.fd-row')").catch(() => false)); i++) await sleep(50);
+        await ev('document.fonts.ready.then(function () { return new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(r, 60); }); }); }); })');
+      };
+      await fn(open, ev);
+    } catch (e) {
+      ok(false, 'the driver finished: ' + ((e && e.message) || e));
+    } finally {
+      if (ws) ws.close();
+      child.kill();
+      await sleep(300);
+      fs.rmSync(prof, { recursive: true, force: true });
+      srv.close();
+    }
+  }
+  const click = (q) => `document.querySelector('${q}').click()`;
 
   // #1965: a player asked to play Five Dice with two or more people. 2-4 share one device,
   // each with their own sheet; the solo game, its save and its records stay as they were.
@@ -76,5 +149,46 @@ module.exports = function (T) {
     ok(LOCALE_CODES.every((l) => { const m = html.match(new RegExp('\\n      ' + l + ': \\{([\\s\\S]*?)\\n      \\}')); return !!m && /fdMultiRules: '/.test(m[1]) && /fdTurn: '[^']*\{n\}/.test(m[1]) && /fdWon: '[^']*\{n\}/.test(m[1]) && /fdTie: '[^']*\{n\}/.test(m[1]); }),
       'the new strings are in all ' + LOCALE_CODES.length + ' languages');
   }
-  return { testFiveDiceMulti };
+  const NAMES = `(function () {
+    var l = [].slice.call(document.querySelectorAll('.fd-player .fd-score__l'));
+    var m = document.querySelector('.ch-gamemain');
+    return { names: l.map(function (e) { return e.textContent; }), cut: l.filter(function (e) { return e.scrollWidth > e.clientWidth; }).length, over: m.scrollHeight - m.clientHeight };
+  })()`;
+
+  async function testFiveDiceMultiPlay() {
+    head('Five Dice: shared game played in Chrome (#1965)');
+    await withChrome(async (open, ev) => {
+      // a window opened while the row is still shown keeps the keyboard
+      for (const win of ['.fd-gear', null]) {
+        await open('players=2', 390, 780);
+        await ev(click('.fd-roll'));
+        await ev(click('.fd-row:not([disabled])'));
+        if (win) await ev(click(win));
+        await sleep(1500);
+        const onRoll = await ev("document.activeElement === document.querySelector('.fd-roll')");
+        if (win) ok(!onRoll && await ev("!!document.querySelector('.ch-scrim')"), 'with the settings open, the next turn does not take the focus to Roll');
+        else ok(onRoll, 'with no window open, the next turn puts the focus on Roll');
+      }
+      // the last solo row is written, then two players are asked for before the result card
+      await open('last=1', 390, 780);
+      await ev(click('.fd-row:not([disabled])'));
+      await ev(click('.fd-gear'));
+      await ev("(function () { var b = document.querySelectorAll('.ch-scrim .ch-seg button')[1]; if (!b) return; b.click(); [].slice.call(document.querySelectorAll('.ch-scrim button')).pop().click(); })()");
+      await sleep(1500);
+      const r = await ev("({ multi: !!document.querySelector('.fd-multi'), win: !!document.querySelector('.ch-scrim'), plays: Object.keys(localStorage).some(function (k) { return localStorage.getItem(k).indexOf('\\x22fivedice\\x22:{\\x22plays\\x22:1') >= 0; }) })");
+      ok(!(r.multi && r.win), 'the solo result never opens over a shared game');
+      ok(r.win && r.plays, 'the solo game is still recorded and shown');
+
+      for (const [w, h] of [[320, 560], [360, 700], [390, 780], [667, 375]]) {
+        const bad = [];
+        for (const lang of LOCALE_CODES) {
+          await open('players=4&lang=' + lang, w, h);
+          const o = await ev(NAMES);
+          if (o.names.length !== 4 || o.cut || new Set(o.names).size !== 4 || o.over > 0) bad.push(lang + ' ' + JSON.stringify(o));
+        }
+        ok(!bad.length, w + 'x' + h + ': the four default names are whole and differ, in all ' + LOCALE_CODES.length + ' languages (' + bad.join('; ') + ')');
+      }
+    });
+  }
+  return { testFiveDiceMulti, testFiveDiceMultiPlay };
 };
