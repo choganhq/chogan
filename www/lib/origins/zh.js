@@ -120,6 +120,7 @@ Chogan.originsLoaded('zh', {
   "shelem": ["Shelem是一种伊朗纸牌游戏，名称来自法语chelem（大满贯）。它可能与美国游戏Rook有关联，但究竟源自哪种游戏尚不清楚。", "https://en.wikipedia.org/wiki/Shelem"],
   "shogi": ["将棋即日本象棋，源自印度的恰图兰卡。普遍认可的最早记载见于1058至1064年间的一部日本文献。", "https://zh.wikipedia.org/wiki/%E6%97%A5%E6%9C%AC%E5%B0%86%E6%A3%8B"],
   "sideshooter": ["为Chogan制作的清版射击游戏。这一类型由1978年的热门街机游戏《太空侵略者》确立。", "https://zh.wikipedia.org/wiki/%E6%B8%85%E7%89%88%E5%B0%84%E5%87%BB%E6%B8%B8%E6%88%8F"],
+  "signalbox": ["铁路信号系统成形于19世纪的英国：臂板信号机自1840年代起投入使用，后来的机械联锁把道岔与信号机绑在一起，使相互冲突的进路无法同时开通。", "https://zh.wikipedia.org/wiki/%E9%90%B5%E8%B7%AF%E8%A8%8A%E8%99%9F"],
   "simon": ["复述越来越长的灯光与音调序列，因Ralph H. Baer和Howard J. Morrison发明的电子玩具而出名，它于1978年在纽约发布。", "https://en.wikipedia.org/wiki/Simon_(game)"],
   "sittuyin": ["缅甸象棋（Sittuyin）诞生于缅甸，是印度棋戏恰图兰卡的直系后代，后者于8世纪传入缅甸。", "https://zh.wikipedia.org/wiki/%E7%B7%AC%E7%94%B8%E8%B1%A1%E6%A3%8B"],
   "sliding": ["它源自“数字华容道”（15拼图）。据说纽约州的邮政局长诺伊斯·查普曼早在1874年就向人展示过它的雏形；1880年它在美国风靡一时。", "https://zh.wikipedia.org/wiki/%E6%95%B8%E5%AD%97%E6%8E%A8%E7%9B%A4%E9%81%8A%E6%88%B2"],
