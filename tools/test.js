@@ -7784,6 +7784,7 @@ function testPlayApi() {
       if (req.method === 'POST' && /^\/upload.*\/E1\/listings\/[a-zA-Z-]+\/[a-zA-Z]+\?uploadType=media$/.test(req.url)) return send(200, { image: {} });
       if (req.method === 'PATCH' && req.url === base + '/E1/details') return send(200, JSON.parse(body.toString()));
       if (req.method === 'GET' && req.url === base + '/E1/listings') return send(200, { listings: [{ language: 'en-GB' }, { language: 'en-US' }, { language: 'fa' }] });
+      if (req.method === 'GET' && /\/tracks\/(production|alpha)\/releases$/.test(req.url)) return send(200, { releases: [{ releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_IN_REVIEW' }] });
       send(404, { error: { message: 'unexpected ' + req.method + ' ' + req.url } });
     });
   });
@@ -7802,8 +7803,10 @@ function testPlayApi() {
 
     let r = await run(['check'], env);
     ok(r.code === 0 && tokenOk === true, 'check: a JWT signed with the service account key is accepted (' + r.code + ')');
-    ok(calls.length === 3 && calls.every((c) => c.auth === 'Bearer tok-123'), 'check: three calls, all with the token');
-    ok(calls.length === 3 && calls[2].m === 'DELETE', 'check: the edit is deleted, nothing is committed');
+    ok(calls.length === 5 && calls.every((c) => c.auth === 'Bearer tok-123'), 'check: five calls, all with the token');
+    ok(calls.length === 5 && calls[2].m === 'DELETE' && calls.slice(3).every((c) => c.m === 'GET'), 'check: the edit is deleted, nothing is committed');
+    // #1953: a track said «completed» for eight releases that never left Google's review.
+    ok(/lifecycle production:[\s\S]*IN_REVIEW[\s\S]*lifecycle alpha:/.test(r.out), 'check: the lifecycle state of each release is printed');
     ok(/track internal/.test(r.out), 'check: the tracks are printed');
 
     r = await run(['upload', aab, 'internal', '17'], env);
