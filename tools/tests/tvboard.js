@@ -56,7 +56,7 @@ fetch('/games.json').then(function (r) { return r.json(); }).then(function (d) {
     try {
       const portFile = path.join(prof, 'DevToolsActivePort');
       // a cold Chrome on a fresh CI runner needed more than the old 10 s on two pushes to main (#1594)
-      for (let i = 0; i < 600 && !fs.existsSync(portFile); i++) await sleep(100);
+      for (let i = 0; i < 600 && !(fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').includes('\n')); i++) await sleep(100);
       if (!fs.existsSync(portFile)) return { error: 'Chrome did not open its debugging port (stderr: ' + errText.replace(/\s+/g, ' ') + ')' };
       const dport = fs.readFileSync(portFile, 'utf8').split('\n')[0];
       const list = await (await fetch('http://127.0.0.1:' + dport + '/json/list')).json();
