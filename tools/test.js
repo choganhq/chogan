@@ -9821,7 +9821,7 @@ function testCardSpeed() {
   };
   for (const g of Object.keys(paced)) {
     const html = fs.readFileSync(path.join(ROOT, 'www/games', g, 'index.html'), 'utf8');
-    ok(/cardSpeed: true,/.test(html) && /C\.cards\.speed(Row|Gear)\(\)/.test(html) && paced[g].every((x) => html.indexOf(x) >= 0), g + ': opts in, shows the speed behind its gear, and paces its bots and holds');
+    ok(/cardSpeed: true,/.test(html) && /C\.cards\.(speedRow|speedGear|deckGear)\(/.test(html) && paced[g].every((x) => html.indexOf(x) >= 0), g + ': opts in, shows the speed behind its gear, and paces its bots and holds');
   }
 }
 

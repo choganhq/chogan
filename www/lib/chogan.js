@@ -463,6 +463,7 @@
     slimBar: false,      // a thinner bar on top of the games, for small screens (#1671)
     cardBack: 'carpet',  // carpet | termeh, shared by every card game (#181)
     cardSpeed: 'normal', // slow | normal | fast: the pace of every card game (#425)
+    fourColor: false,    // clubs green and diamonds blue in every card game, for eyes that cannot tell the suits' shapes apart (#1954)
     pinned: [],          // game ids pinned to the top of the menu, in pin order (#193)
     hidden: [],          // game ids the player hid from the menu; search still finds them (#1839)
     colors: 'default',   // one of COLOR_THEMES, the app's colour theme (#875)
@@ -624,7 +625,7 @@
       appName: 'چوگان', home: 'خانه', daily: 'روزانه', league: 'لیگ',
       achievements: 'دستاوردها', profile: 'پروفایل', settings: 'تنظیمات',
       play: 'بازی', resume: 'ادامه', newGame: 'بازی تازه', again: 'دوباره',
-      cardBack: 'پشت کارت', backCarpet: 'قالی', backTermeh: 'ترمه', cardSpeed: 'سرعت بازی', speedSlow: 'آرام', speedNormal: 'معمولی', speedFast: 'تند',
+      cardBack: 'پشت کارت', backCarpet: 'قالی', backTermeh: 'ترمه', cardSpeed: 'سرعت بازی', speedSlow: 'آرام', speedNormal: 'معمولی', speedFast: 'تند', fourColor: 'ورق چهاررنگ',
       faceToFace: 'روبه‌رو', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'بازیکن یک',
       menu: 'منو', back: 'بازگشت', undo: 'برگرداندن', close: 'بستن', cancel: 'انصراف', result: 'نتیجه', seeBoard: 'دیدن صفحه‌ی بازی',
@@ -677,7 +678,7 @@
       appName: 'Chogan', home: 'Home', daily: 'Daily', league: 'League',
       achievements: 'Awards', profile: 'Profile', settings: 'Settings',
       play: 'Play', resume: 'Resume', newGame: 'New game', again: 'Again',
-      cardBack: 'Card back', backCarpet: 'Carpet', backTermeh: 'Termeh', cardSpeed: 'Speed', speedSlow: 'Slow', speedNormal: 'Normal', speedFast: 'Fast',
+      cardBack: 'Card back', backCarpet: 'Carpet', backTermeh: 'Termeh', cardSpeed: 'Speed', speedSlow: 'Slow', speedNormal: 'Normal', speedFast: 'Fast', fourColor: 'Four-colour deck',
       faceToFace: 'Face to face', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Player 1',
       menu: 'Menu', back: 'Back', undo: 'Undo', close: 'Close', cancel: 'Cancel', result: 'Result', seeBoard: 'See the board',
@@ -730,7 +731,7 @@
       appName: 'Chogan', home: 'Główna', daily: 'Dziennie', league: 'Liga',
       achievements: 'Osiągnięcia', profile: 'Profil', settings: 'Ustawienia',
       play: 'Graj', resume: 'Wznów', newGame: 'Nowa gra', again: 'Jeszcze raz',
-      cardBack: 'Rewers karty', backCarpet: 'Dywan', backTermeh: 'Termeh', cardSpeed: 'Prędkość', speedSlow: 'Wolno', speedNormal: 'Normalnie', speedFast: 'Szybko',
+      cardBack: 'Rewers karty', backCarpet: 'Dywan', backTermeh: 'Termeh', cardSpeed: 'Prędkość', speedSlow: 'Wolno', speedNormal: 'Normalnie', speedFast: 'Szybko', fourColor: 'Talia czterokolorowa',
       faceToFace: 'Twarzą w twarz', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Gracz 1',
       menu: 'Menu', back: 'Wstecz', undo: 'Cofnij', close: 'Zamknij', cancel: 'Anuluj', result: 'Wynik', seeBoard: 'Zobacz planszę',
@@ -783,7 +784,7 @@
       appName: 'Chogan', home: 'Accueil', daily: 'Défi', league: 'Ligue',
       achievements: 'Trophées', profile: 'Profil', settings: 'Réglages',
       play: 'Jouer', resume: 'Reprendre', newGame: 'Nouvelle partie', again: 'Rejouer',
-      cardBack: 'Dos des cartes', backCarpet: 'Tapis', backTermeh: 'Termeh', cardSpeed: 'Vitesse', speedSlow: 'Lente', speedNormal: 'Normale', speedFast: 'Rapide',
+      cardBack: 'Dos des cartes', backCarpet: 'Tapis', backTermeh: 'Termeh', cardSpeed: 'Vitesse', speedSlow: 'Lente', speedNormal: 'Normale', speedFast: 'Rapide', fourColor: 'Cartes en quatre couleurs',
       faceToFace: 'Face à face', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Joueur 1',
       menu: 'Menu', back: 'Retour', undo: 'Annuler', close: 'Fermer', cancel: 'Annuler', result: 'Résultat', seeBoard: 'Voir le plateau',
@@ -836,7 +837,7 @@
       appName: 'Chogan', home: 'الرئيسية', daily: 'يومي', league: 'الدوري',
       achievements: 'الجوائز', profile: 'الملف', settings: 'الإعدادات',
       play: 'العب', resume: 'تابع', newGame: 'لعبة جديدة', again: 'مرة أخرى',
-      cardBack: 'ظهر الورق', backCarpet: 'سجادة', backTermeh: 'ترمه', cardSpeed: 'السرعة', speedSlow: 'بطيء', speedNormal: 'عادي', speedFast: 'سريع',
+      cardBack: 'ظهر الورق', backCarpet: 'سجادة', backTermeh: 'ترمه', cardSpeed: 'السرعة', speedSlow: 'بطيء', speedNormal: 'عادي', speedFast: 'سريع', fourColor: 'ورق بأربعة ألوان',
       faceToFace: 'وجهًا لوجه', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'اللاعب 1',
       menu: 'القائمة', back: 'رجوع', undo: 'تراجع', close: 'إغلاق', cancel: 'إلغاء', result: 'النتيجة', seeBoard: 'عرض اللوحة',
@@ -889,7 +890,7 @@
       appName: 'Chogan', home: 'होम', daily: 'रोज़ाना', league: 'लीग',
       achievements: 'पुरस्कार', profile: 'प्रोफ़ाइल', settings: 'सेटिंग्स',
       play: 'खेलें', resume: 'जारी रखें', newGame: 'नया खेल', again: 'फिर खेलें',
-      cardBack: 'पत्तों की पीठ', backCarpet: 'क़ालीन', backTermeh: 'तिरमा', cardSpeed: 'गति', speedSlow: 'धीमी', speedNormal: 'सामान्य', speedFast: 'तेज़',
+      cardBack: 'पत्तों की पीठ', backCarpet: 'क़ालीन', backTermeh: 'तिरमा', cardSpeed: 'गति', speedSlow: 'धीमी', speedNormal: 'सामान्य', speedFast: 'तेज़', fourColor: 'चार रंगों के पत्ते',
       faceToFace: 'आमने-सामने', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'खिलाड़ी 1',
       menu: 'मेन्यू', back: 'वापस', undo: 'वापस लें', close: 'बंद करें', cancel: 'रद्द करें', result: 'नतीजा', seeBoard: 'बोर्ड देखें',
@@ -942,7 +943,7 @@
       appName: 'Chogan', home: 'Главная', daily: 'Задание дня', league: 'Лига',
       achievements: 'Награды', profile: 'Профиль', settings: 'Настройки',
       play: 'Играть', resume: 'Продолжить', newGame: 'Новая игра', again: 'Ещё раз',
-      cardBack: 'Рубашка карт', backCarpet: 'Ковёр', backTermeh: 'Терме', cardSpeed: 'Скорость', speedSlow: 'Медленно', speedNormal: 'Обычно', speedFast: 'Быстро',
+      cardBack: 'Рубашка карт', backCarpet: 'Ковёр', backTermeh: 'Терме', cardSpeed: 'Скорость', speedSlow: 'Медленно', speedNormal: 'Обычно', speedFast: 'Быстро', fourColor: 'Четырёхцветная колода',
       faceToFace: 'Лицом к лицу', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Игрок 1',
       menu: 'Меню', back: 'Назад', undo: 'Отменить', close: 'Закрыть', cancel: 'Отмена', result: 'Итог', seeBoard: 'Посмотреть доску',
@@ -995,7 +996,7 @@
       appName: 'Chogan', home: 'Início', daily: 'Diário', league: 'Liga',
       achievements: 'Conquistas', profile: 'Perfil', settings: 'Configurações',
       play: 'Jogar', resume: 'Continuar', newGame: 'Novo jogo', again: 'De novo',
-      cardBack: 'Verso das cartas', backCarpet: 'Tapete', backTermeh: 'Termeh', cardSpeed: 'Velocidade', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Rápida',
+      cardBack: 'Verso das cartas', backCarpet: 'Tapete', backTermeh: 'Termeh', cardSpeed: 'Velocidade', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Rápida', fourColor: 'Baralho de quatro cores',
       faceToFace: 'Frente a frente', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Jogador 1',
       menu: 'Menu', back: 'Voltar', undo: 'Desfazer', close: 'Fechar', cancel: 'Cancelar', result: 'Resultado', seeBoard: 'Ver o tabuleiro',
@@ -1048,7 +1049,7 @@
       appName: 'Chogan', home: 'Home', daily: 'Del giorno', league: 'Lega',
       achievements: 'Traguardi', profile: 'Profilo', settings: 'Impostazioni',
       play: 'Gioca', resume: 'Riprendi', newGame: 'Nuova partita', again: 'Ancora',
-      cardBack: 'Dorso delle carte', backCarpet: 'Tappeto', backTermeh: 'Termeh', cardSpeed: 'Velocità', speedSlow: 'Lenta', speedNormal: 'Normale', speedFast: 'Veloce',
+      cardBack: 'Dorso delle carte', backCarpet: 'Tappeto', backTermeh: 'Termeh', cardSpeed: 'Velocità', speedSlow: 'Lenta', speedNormal: 'Normale', speedFast: 'Veloce', fourColor: 'Mazzo a quattro colori',
       faceToFace: 'Faccia a faccia', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Giocatore 1',
       menu: 'Menu', back: 'Indietro', undo: 'Annulla', close: 'Chiudi', cancel: 'Annulla', result: 'Risultato', seeBoard: 'Guarda il tavolo',
@@ -1101,7 +1102,7 @@
       appName: 'Chogan', home: 'Αρχική', daily: 'Ημερήσια', league: 'Λίγκα',
       achievements: 'Διακρίσεις', profile: 'Προφίλ', settings: 'Ρυθμίσεις',
       play: 'Παίξε', resume: 'Συνέχεια', newGame: 'Νέο παιχνίδι', again: 'Ξανά',
-      cardBack: 'Πλάτη φύλλων', backCarpet: 'Χαλί', backTermeh: 'Τερμέχ', cardSpeed: 'Ταχύτητα', speedSlow: 'Αργή', speedNormal: 'Κανονική', speedFast: 'Γρήγορη',
+      cardBack: 'Πλάτη φύλλων', backCarpet: 'Χαλί', backTermeh: 'Τερμέχ', cardSpeed: 'Ταχύτητα', speedSlow: 'Αργή', speedNormal: 'Κανονική', speedFast: 'Γρήγορη', fourColor: 'Τετράχρωμη τράπουλα',
       faceToFace: 'Αντικριστά', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Παίκτης 1',
       menu: 'Μενού', back: 'Πίσω', undo: 'Αναίρεση', close: 'Κλείσιμο', cancel: 'Άκυρο', result: 'Αποτέλεσμα', seeBoard: 'Δες το ταμπλό',
@@ -1154,7 +1155,7 @@
       appName: 'Chogan', home: '主页', daily: '每日', league: '联赛',
       achievements: '成就', profile: '个人', settings: '设置',
       play: '开始', resume: '继续', newGame: '新游戏', again: '再来一局',
-      cardBack: '牌背', backCarpet: '波斯地毯', backTermeh: '波斯织锦', cardSpeed: '速度', speedSlow: '慢', speedNormal: '正常', speedFast: '快',
+      cardBack: '牌背', backCarpet: '波斯地毯', backTermeh: '波斯织锦', cardSpeed: '速度', speedSlow: '慢', speedNormal: '正常', speedFast: '快', fourColor: '四色牌',
       faceToFace: '面对面', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: '玩家一',
       menu: '菜单', back: '返回', undo: '撤销', close: '关闭', cancel: '取消', result: '结果', seeBoard: '查看棋盘',
@@ -1207,7 +1208,7 @@
       appName: 'Chogan', home: 'Start', daily: 'Täglich', league: 'Liga',
       achievements: 'Erfolge', profile: 'Profil', settings: 'Einstellungen',
       play: 'Spielen', resume: 'Weiter', newGame: 'Neues Spiel', again: 'Nochmal',
-      cardBack: 'Kartenrücken', backCarpet: 'Teppich', backTermeh: 'Termeh-Brokat', cardSpeed: 'Tempo', speedSlow: 'Langsam', speedNormal: 'Normal', speedFast: 'Schnell',
+      cardBack: 'Kartenrücken', backCarpet: 'Teppich', backTermeh: 'Termeh-Brokat', cardSpeed: 'Tempo', speedSlow: 'Langsam', speedNormal: 'Normal', speedFast: 'Schnell', fourColor: 'Vierfarbiges Blatt',
       faceToFace: 'Gegenüber', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Spieler 1',
       menu: 'Menü', back: 'Zurück', undo: 'Rückgängig', close: 'Schließen', cancel: 'Abbrechen', result: 'Ergebnis', seeBoard: 'Spielfeld ansehen',
@@ -1260,7 +1261,7 @@
       appName: 'Chogan', home: 'Inicio', daily: 'Diario', league: 'Liga',
       achievements: 'Logros', profile: 'Perfil', settings: 'Ajustes',
       play: 'Jugar', resume: 'Seguir', newGame: 'Nueva partida', again: 'Otra vez',
-      cardBack: 'Reverso', backCarpet: 'Alfombra', backTermeh: 'Termeh', cardSpeed: 'Velocidad', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Rápida',
+      cardBack: 'Reverso', backCarpet: 'Alfombra', backTermeh: 'Termeh', cardSpeed: 'Velocidad', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Rápida', fourColor: 'Baraja de cuatro colores',
       faceToFace: 'Cara a cara', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Jugador 1',
       menu: 'Menú', back: 'Atrás', undo: 'Deshacer', close: 'Cerrar', cancel: 'Cancelar', result: 'Resultado', seeBoard: 'Ver el tablero',
@@ -1313,7 +1314,7 @@
       appName: 'Chogan', home: 'Inici', daily: 'Diari', league: 'Lliga',
       achievements: 'Assoliments', profile: 'Perfil', settings: 'Ajustos',
       play: 'Juga', resume: 'Continua', newGame: 'Partida nova', again: 'Una altra vegada',
-      cardBack: 'Revers', backCarpet: 'Catifa', backTermeh: 'Termeh', cardSpeed: 'Velocitat', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Ràpida',
+      cardBack: 'Revers', backCarpet: 'Catifa', backTermeh: 'Termeh', cardSpeed: 'Velocitat', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Ràpida', fourColor: 'Baralla de quatre colors',
       faceToFace: 'Cara a cara', // #1802: the shared Face to face switch in a two-player game's gear
       seatOne: 'Jugador 1',
       menu: 'Menú', back: 'Enrere', undo: 'Desfés', close: 'Tanca', cancel: 'Cancel·la', result: 'Resultat', seeBoard: 'Mostra el tauler',
@@ -4455,11 +4456,51 @@
           cur, function (v) { setSpeed(v); Chogan.feedback('tap'); })
       ]);
     }
+    // #1954: a low-vision player could not tell a spade from a club, both white in the dark
+    // theme. The switch gives each suit its own colour: the root's data-deck turns on the
+    // colours in chogan.css, so cards already on the table change without a render. Only the
+    // look changes; isRed and the red/black rules of a game never read it.
+    function applyDeck() {
+      if (typeof document === 'undefined') return;
+      var root = document.documentElement;
+      if (state.settings.fourColor === true) root.setAttribute('data-deck', 'four');
+      else root.removeAttribute('data-deck');
+    }
+    function setDeck(on) {
+      state.settings.fourColor = !!on;
+      saveSettings();
+      applyDeck();
+    }
+    // the class for anything that shows one suit outside a card: a trump box, a suit picker
+    function suitClass(s) { return 'ch-suit--' + s; }
+    // The colour of a suit (0-3), or of a label that holds its glyph ('7♣'), for inline SVG.
+    // With the option off the two variables are not set and the usual two colours stay.
+    var INKS = ['var(--ch-club, var(--c-text))', 'var(--ch-diamond, var(--c-bad))', 'var(--c-bad)', 'var(--c-text)'];
+    function ink(x) {
+      if (typeof x !== 'number') {
+        var at = String(x);
+        x = 3;
+        for (var i = 0; i < 4; i++) if (at.indexOf(GLYPH[i].charAt(0)) >= 0) x = i;
+      }
+      return INKS[x];
+    }
+    // The four suit colours as plain values for a canvas, which cannot read variables
+    function inks(text, red) { return [cssVar('--ch-club', text), cssVar('--ch-diamond', red), red, text]; }
+    // The row for a card game's gear sheet. A game that paints cards on a canvas passes
+    // onChange to repaint; DOM cards follow by themselves.
+    function deckRow(onChange) {
+      var sw = Chogan.ui.switch(state.settings.fourColor === true, function (v) { setDeck(v); if (onChange) onChange(v); });
+      sw.setAttribute('aria-label', Chogan.t('fourColor'));
+      return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: Chogan.t('fourColor') }), sw]);
+    }
     // a gear holding only the speed, for card games with no other options (#409, #425)
-    function speedGear() {
+    function speedGear() { return gearOf(function () { return [speedRow()]; }); }
+    // the same for games played with the four suits: speed and the four-colour deck
+    function deckGear(onChange) { return gearOf(function () { return [speedRow(), deckRow(onChange)]; }); }
+    function gearOf(rows) {
       var g = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': Chogan.t('settings'), title: Chogan.t('settings') }, [Chogan.icon('gear', 20)]);
       g.addEventListener('click', function () {
-        Chogan.ui.modal({ title: Chogan.t('settings'), body: [el('div', { class: 'ch-list' }, [speedRow()])], actions: [{ label: Chogan.t('done'), kind: 'primary' }] });
+        Chogan.ui.modal({ title: Chogan.t('settings'), body: [el('div', { class: 'ch-list' }, rows())], actions: [{ label: Chogan.t('done'), kind: 'primary' }] });
       });
       return g;
     }
@@ -4496,12 +4537,13 @@
         kids.push(el('span', { class: 'ch-pcard__mini', text: GLYPH[suit(c)] }));
         kids.push(el('span', { class: 'ch-pcard__face', html: faceSvg(r) }));
       } else kids.push(el('span', { class: 'ch-pcard__s', text: GLYPH[suit(c)] }));
-      return el('button', { class: 'ch-pcard' + (isRed(c) ? ' ch-pcard--red' : '') + (extra ? ' ' + extra : ''),
+      return el('button', { class: 'ch-pcard' + (isRed(c) ? ' ch-pcard--red' : '') + ' ' + suitClass(suit(c)) + (extra ? ' ' + extra : ''),
         type: 'button', 'aria-label': label(c) }, kids);
     }
     return { GLYPH: GLYPH, RANKS: RANKS, rankText: rankText, BACKS: BACKS, rank: rank, suit: suit, isRed: isRed, label: label, faceSvg: faceSvg,
       backSvg: backSvg, setBack: setBack, applyBack: applyBack, backPicker: backPicker, el: cardEl, back: back,
-      SPEEDS: SPEEDS, speed: speed, pace: pace, setSpeed: setSpeed, speedRow: speedRow, speedGear: speedGear, paced: false };
+      SPEEDS: SPEEDS, speed: speed, pace: pace, setSpeed: setSpeed, speedRow: speedRow, speedGear: speedGear,
+      applyDeck: applyDeck, setDeck: setDeck, suitClass: suitClass, ink: ink, inks: inks, deckRow: deckRow, deckGear: deckGear, paced: false };
   })();
 
   Chogan.icon = function (name, size, cls) {
@@ -6820,6 +6862,7 @@
     Chogan.applyTheme();
     Chogan.applyMotion();
     Chogan.cards.applyBack();
+    Chogan.cards.applyDeck();
     rollSeason();
     if (o.accent) Chogan.setAccent(o.accent, o.accentSoft);
     document.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
