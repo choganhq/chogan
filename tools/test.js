@@ -7776,7 +7776,7 @@ function testPlayApi() {
       if (req.method === 'GET' && req.url === base + '/E1/tracks') return send(200, { tracks: [{ track: 'internal', releases: [] }] });
       if (req.method === 'DELETE' && req.url === base + '/E1') return send(204, {});
       if (req.method === 'POST' && req.url === '/upload' + base + '/E1/bundles?uploadType=media') return send(200, { versionCode: Number(bundleVc) });
-      if (req.method === 'PUT' && req.url === base + '/E1/tracks/internal') return send(200, {});
+      if (req.method === 'PUT' && (req.url === base + '/E1/tracks/internal' || req.url === base + '/E1/tracks/alpha')) return send(200, {});
       if (req.method === 'GET' && req.url === base + '/E1/tracks/alpha') return send(200, { track: 'alpha', releases: [{ status: 'completed', versionCodes: ['17'] }, { status: 'draft', versionCodes: ['18'] }] });
       if (req.method === 'PUT' && req.url === base + '/E1/tracks/production') return send(200, {});
       if (req.method === 'POST' && req.url === base + '/E1:commit') return send(200, {});
