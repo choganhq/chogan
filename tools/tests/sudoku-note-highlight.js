@@ -44,8 +44,22 @@ module.exports = function (T) {
     ok(s40[other - 1].cls === '' && s80[other - 1].cls === '', 'other notes stay plain');
     ok(s40.filter((k) => k.cls).length === 1 && s80.every((k) => !k.cls), 'nothing else is marked');
     const rule = (html.match(/\.sd-notes \.sd-note--same \{([^}]*)\}/) || [])[1] || '';
-    ok(/color: var\(--sd-user\)/.test(rule) && /font-weight: 900/.test(rule) && !/background/.test(rule),
-      'a marked note is bold in the "yours" ink, with no background (#874 keeps notes ink only)');
+    ok(/color: var\(--sd-mark\)/.test(rule) && /font-weight: 900/.test(rule) && !/background/.test(rule),
+      'a marked note is bold in orange, with no background (#874 keeps notes ink only)');
+    // the orange has to be readable on every cell shading of every theme (#1966)
+    const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+      .map((x) => x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))
+      .reduce((a, x, i) => a + x * [0.2126, 0.7152, 0.0722][i], 0);
+    const themes = html.split('\n').filter((l) => /\[data-sd-theme="\w+"\] \{ --sd-frame/.test(l));
+    const weak = themes.filter((l) => {
+      const v = (n) => (l.match(new RegExp('--sd-' + n + ': (#[0-9A-Fa-f]{6})')) || [])[1];
+      const mark = v('mark');
+      return !mark || ['cell', 'peer', 'same', 'sel', 'bad-bg'].some((b) => {
+        const a = lum(mark), c = lum(v(b));
+        return (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05) < 4.5;
+      });
+    });
+    ok(themes.length >= 18 && !weak.length, 'the orange reads at 4.5:1 in all ' + themes.length + ' theme blocks' + (weak.length ? '; weak: ' + weak.map((l) => l.trim().slice(0, 60)).join(' | ') : ''));
   }
   return { testSudokuNoteHighlight };
 };
