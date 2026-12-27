@@ -106,6 +106,12 @@ module.exports = function (T) {
     ok(!loaded, 'nobody drives off with a load that is not finished');
     // a player who only watches loses nothing, with or without the hard endless mode
     ok([1, 2].every((n) => { const { S: R, T } = E.newRun(E.endless(n)); R.cfg.hard = n === 2; for (let f = 0; f < 60 * 240 && !R.over; f++) { E.step(R, T, 1 / 60); R.ev.length = 0; } return !R.over; }), 'four minutes without a pick do not end the endless game');
+    // more on the track than it holds ends the game within seconds, even while some could still get in
+    ok([2, 3, 6].every((n) => {
+      const { S: R, T } = E.newRun(E.endless(n)); let long = 0, now = 0;
+      for (let f = 0; f < 60 * 60 && !R.over; f++) { E.step(R, T, 1 / 60); R.ev.length = 0; now = R.objs.length > R.cfg.room * E.GROUP ? now + 1 : 0; long = Math.max(long, now); if (f % 20 === 0) R.docks.forEach((c, i) => E.tap(R, i)); }
+      return R.over === 'jam' && long <= 60 * 3 + 2;
+    }), 'letting everybody out at once overfills the track and ends the game');
     // six bays taken, others waiting, and no colour with four groups: somebody has to make room
     const settle = (fill, sec, dump) => {
       const { S: R, T } = E.newRun(E.endless(5)), one = R.docks.find((c) => c), make = (ks) => ({ id: R.id++, sp: null, dump: false, st: 'dock', t: 0, tries: 0, act: null, slots: ks.map((k) => ({ k, m: Array.from({ length: E.GROUP }, () => ({ id: R.id++, p: 1 })) })) });
