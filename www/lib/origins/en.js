@@ -98,6 +98,7 @@ Chogan.originsLoaded('en', {
   "nimble": ["Made for Chogan around mental calculation: doing arithmetic in your head without paper or calculator, which people also do competitively.", "https://en.wikipedia.org/wiki/Mental_calculation"],
   "nonogram": ["Invented in Japan around 1987 by graphics editor Non Ishida and, independently, by puzzle maker Tetsuya Nishio.", "https://en.wikipedia.org/wiki/Nonogram"],
   "numberdrop": ["Made for Chogan, in the family of tile-matching puzzles, whose origins lie in puzzle video games of the 1980s.", "https://en.wikipedia.org/wiki/Tile-matching_video_game"],
+  "orchard": ["Made for Chogan. It belongs to the family of property-trading board games; an early one was The Landlord’s Game, patented by Elizabeth Magie in 1904.", "https://en.wikipedia.org/wiki/The_Landlord%27s_Game"],
   "pachinko": ["A take on Japan's pachinko. Its machines were first built in the 1920s as a children's toy and became an adult pastime in Nagoya around 1930.", "https://en.wikipedia.org/wiki/Pachinko"],
   "pachisi": ["Pachisi originated in ancient India and is played on a cross-shaped board. Its name comes from the Hindi for twenty-five, the largest score of a throw.", "https://en.wikipedia.org/wiki/Pachisi"],
   "pairs": ["A classic memory game, usually played with a deck of cards. It is also known as Concentration, Memory, Matching Pairs, Pelmanism and Pexeso.", "https://en.wikipedia.org/wiki/Concentration_(card_game)"],
