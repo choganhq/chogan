@@ -8707,7 +8707,7 @@ function testSudokuAutoNotes() {
   ok(/\} else if \(notesOf\(c\)\.length\) \{/.test(page), 'the board draws notes through notesOf');
   const help = page.slice(page.indexOf('  function showHelp() {'), page.indexOf('  function showSettings() {'));
   const sets = page.slice(page.indexOf('  function showSettings() {'), page.indexOf('  function kbRow('));
-  ok(/class: 'ch-iconbtn sd-gear', type: 'button', 'aria-label': C\.t\('settings'\)/.test(page) && !/tool\('gear'/.test(page) && /\.sd-tools \{ display: grid; grid-template-columns: repeat\(4, 1fr\);/.test(page) && !/icon: 'gear'/.test(page) && help.length > 0 && !/settingRow|hlSeg/.test(help) &&
+  ok(/class: 'ch-iconbtn sd-gear', type: 'button', 'aria-label': C\.t\('settings'\)/.test(page) && !/tool\('gear'/.test(page) && /\.sd-tools \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(page) && !/icon: 'gear'/.test(page) && help.length > 0 && !/settingRow|hlSeg/.test(help) &&
     ['showErrors', 'autoNotes'].every((k) => sets.indexOf("settingRow('" + k + "', '" + k + "')") > 0) && /hlSeg\(\)/.test(sets),
     'the options have their own gear at the end of the top row (#1558), out of the help sheet and the crowded game bar (#413)');
 }

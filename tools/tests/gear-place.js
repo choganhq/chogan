@@ -40,7 +40,8 @@ module.exports = function (T) {
     });
 
     // the four games whose gear was a bottom tile: the tile is gone, so the tool grid lost a column
-    [['sudoku', 'sd-tools', 4], ['mathdoku', 'md-tools', 4], ['minesweeper', 'ms-tools', 4], ['tilebox', 'tb-tools', 2]].forEach(([g, cls, n]) => {
+    // Sudoku later gained fill run and snapshots (#1960): six tiles in two rows of three
+    [['sudoku', 'sd-tools', 3], ['mathdoku', 'md-tools', 4], ['minesweeper', 'ms-tools', 4], ['tilebox', 'tb-tools', 2]].forEach(([g, cls, n]) => {
       const h = (games.find(([x]) => x === g) || [])[1] || '';
       ok(new RegExp('\\.' + cls + ' \\{[^}]*grid-template-columns: repeat\\(' + n + ',').test(h), g + ': the tool grid has ' + n + ' columns, one tile per tool');
     });
