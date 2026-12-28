@@ -23,6 +23,7 @@ localStorage.setItem('chogan.sudoku.tutSeen', 'true');
 localStorage.setItem('chogan.app.coins', '500');
 localStorage.setItem('chogan.app.settings', JSON.stringify({ lang: '${o.lang || 'en'}', theme: 'light', sfx: false, music: false, haptics: false }));
 localStorage.setItem('chogan.sudoku.session', ${JSON.stringify(JSON.stringify({ s: o.s, prefs: Object.assign({ showErrors: true, difficulty: 'easy' }, o.prefs) }))});
+${o.stored ? `localStorage.setItem('chogan.sudoku.prefs', ${JSON.stringify(JSON.stringify(o.stored))});` : ''}
 location.replace('/games/sudoku/index.html');
 </script>`;
 
@@ -233,6 +234,12 @@ location.replace('/games/sudoku/index.html');
           all('.sd-tool').filter(function (t) { return /Hint/.test(t.textContent); })[0].click(); await tick();
           out.zero = saved().s.grid[0]; out.hints = saved().s.hints;`);
         ok(h.hints === 1 && h.zero === b, 'on: a hint fills an empty cell and leaves the wrong digit alone (' + JSON.stringify(h) + ')');
+
+        // switched on in the daily: the classic save still holds the older copy
+        const later = await play({ s: s(), prefs: { conflictsOnly: false }, stored: Object.assign({ showErrors: true, difficulty: 'easy' }, on) },
+          `cell(0).click(); await tick(); pad(${b}).click(); await tick(); out.bad = bad().join();
+          out.kept = saved().prefs.conflictsOnly === true;`);
+        ok(later.bad === '' && later.kept === true, 'a switch made since the save wins over the save\'s old copy (' + JSON.stringify(later) + ')');
 
         // the switch in the gear
         const sw = await play({ s: s() }, `cell(0).click(); await tick(); pad(${b}).click(); await tick(); out.before = bad().join();
