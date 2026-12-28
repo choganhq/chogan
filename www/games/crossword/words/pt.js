@@ -169,5 +169,173 @@ dezembro | Último mês do ano
 domingo | Vem logo depois do sábado
 férias | Período de descanso da escola ou do trabalho
 aniversário | Dia de soprar as velinhas, uma vez por ano
+`,
+  // the hard set (#1981): rarer words and less direct clues, no answer from the set above
+  hard: `
+## Pomar diferente
+caqui | Alaranjado do outono que pode amarrar a boca
+goiaba | Rende a metade doce do Romeu e Julieta
+figo | Por fora roxo, por dentro cheio de sementinhas
+acerola | Frutinha vermelha campeã de vitamina C
+maracujá | Sua flor é vistosa e seu suco acalma
+caju | A castanha fica do lado de fora
+
+## Bichos da mata
+tamanduá | Usa a língua comprida no formigueiro
+capivara | O maior roedor do mundo, adora um banho
+preguiça | Vive pendurada e não tem pressa alguma
+tucano | Ave de bico enorme e colorido
+ouriço | Vira uma bolinha de espinhos
+lontra | Nadadora brincalhona de água doce
+
+## Cantos da casa
+sótão | Guarda baús debaixo do telhado
+varanda | Lugar de rede, plantas e brisa
+alpendre | Cobertura saliente diante da porta
+corrimão | A mão desliza por ele na descida
+rodapé | Faixa que arremata a parede junto ao piso
+lareira | Aquece a sala com lenha
+
+## Dos pés à cabeça
+tornozelo | Torce num passo em falso
+umbigo | Lembrança redonda do cordão
+cílio | Fio curto que protege o olhar
+pulso | Ali se prende o relógio
+queixo | Onde a barbicha aparece
+calcanhar | O ponto fraco de Aquiles
+
+## Formas da paisagem
+penhasco | Rocha alta que despenca sobre o mar
+planalto | Terras elevadas e achatadas
+geleira | Rio de gelo que anda bem devagar
+mangue | Berçário lamacento entre o rio e o mar
+duna | Morro que o vento muda de lugar
+cachoeira | A água salta e ronca lá embaixo
+enseada | Pequena baía de águas mansas
+vereda | Caminho estreito no meio do mato
+
+## Ofícios antigos
+oleiro | Molda o barro na roda
+ferreiro | Bate o metal em brasa na bigorna
+alfaiate | Tira medidas antes de cortar o terno
+relojoeiro | Conserta engrenagens minúsculas com lupa
+marceneiro | Transforma tábuas em móveis
+apicultor | Colhe favos protegido por um véu
+jangadeiro | Pesca no mar sobre troncos amarrados
+sapateiro | Troca solas e saltos
+
+## Na despensa
+lentilha | Grãozinho achatado da ceia de Ano-Novo
+canela | Casca enrolada que perfuma o arroz-doce
+farinha | Pó que sai do moinho
+vinagre | Dá o azedo ao molho
+mandioca | Raiz que vira tapioca
+polvilho | Segredo do pão de queijo
+cravo | Botão seco e aromático espetado em doces
+rapadura | Tijolo doce feito do caldo da cana
+
+## Vida no mar
+polvo | Tem três corações e oito braços
+lula | Prima esguia do polvo que solta tinta
+ostra | Concha que às vezes fabrica pérola
+baleia | Gigante que respira pelo alto da cabeça
+caranguejo | Anda de lado exibindo as pinças
+golfinho | Saltador simpático que assobia
+tartaruga | Volta à praia onde nasceu para pôr ovos
+foca | Desajeitada na areia, ágil na água
+
+## Tempo que vira
+granizo | Pedrinhas de gelo batendo na vidraça
+geada | Manto branco das madrugadas geladas
+orvalho | Gotinhas na grama ao amanhecer
+garoa | Chuvinha fina, marca de São Paulo
+relâmpago | Clarão que vem antes do trovão
+neblina | Nuvem rente ao chão que esconde a estrada
+mormaço | Calor abafado de céu encoberto
+ventania | Sopro furioso que arranca chapéus
+
+## Caixa de costura
+dedal | Capinha que protege das picadas
+novelo | Bola de lã que o gato adora
+carretel | Cilindro onde a linha fica enrolada
+bainha | Barra dobrada e costurada da calça
+remendo | Pedaço de pano que salva a roupa rasgada
+renda | Tecido vazado e delicado
+veludo | Pano macio de pelo curto
+linho | Fibra vegetal fresca que amassa fácil
+zíper | Dentinhos que se abraçam ao puxar
+alfinete | Prende o molde antes da costura
+
+## Na oficina
+bigorna | Bloco maciço que aguenta as marteladas
+torquês | Arranca pregos com suas pontas curvas
+formão | Lâmina chata e afiada para entalhar
+lixa | Folha áspera que deixa tudo liso
+parafuso | Avança dando voltas
+porca | Par sextavado que se rosqueia
+plaina | Tira aparas e alisa a tábua
+marreta | Parente pesada do martelo
+trena | Fita que mede e se recolhe sozinha
+prumo | Peso num fio que confere a vertical
+
+## Miudezas do quintal
+vagalume | Carrega uma lanterna no abdômen
+libélula | Quatro asas transparentes sobre o brejo
+joaninha | Vermelha de bolinhas pretas
+gafanhoto | Salta no capim com pernas longas
+grilo | Serenata das noites quentes
+formiga | Carrega migalhas bem maiores que ela
+caracol | Viaja devagar com a casa nas costas
+minhoca | Areja a terra sem ninguém ver
+lagarta | Infância comilona da borboleta
+besouro | Inseto de carapaça dura que zumbe
+
+## Arvoredo
+ipê | Perde as folhas e se cobre de flores amarelas
+cacaueiro | Dá o fruto de onde sai o chocolate
+seringueira | Dela se tira o látex
+palmeira | Tronco sem galhos e folhas em leque ou penas
+carvalho | Dá bolotas e madeira nobre
+pinheiro | Conífera de copa larga que nos dá sementes para comer no inverno
+salgueiro | Deixa os ramos chorarem sobre a água
+jabuticaba | Bolinha escura que brota colada ao tronco
+bambu | Colmo oco que verga sem quebrar
+cedro | Madeira perfumada que está na bandeira do Líbano
+
+## Pé na estrada
+bússola | Sua agulha insiste em apontar o norte
+mochila | Bagagem que viaja nas costas
+cantil | Leva a água de quem caminha
+trilha | Caminho aberto pelos passos na mata
+pousada | Hospedagem simples e acolhedora
+rodoviária | Lugar de onde partem os ônibus
+passaporte | Caderneta carimbada nas fronteiras
+mala | Arrumada na véspera, nunca fecha
+travessia | Cruzar um rio ou um deserto
+lanterna | Abre um círculo de luz no escuro
+
+## Jeito de ser
+sovina | Sofre a cada moeda que gasta
+teimoso | Não muda de ideia por nada
+ingênuo | Acredita em qualquer lorota
+altruísta | Cuida dos outros sem esperar retorno
+calado | Fala pouco e guarda tudo para si
+jovial | Espalha alegria por onde passa
+prudente | Olha duas vezes antes de atravessar
+preguiçoso | Deixa até o descanso para amanhã
+audaz | Arrisca onde os outros hesitam
+sensato | Tem os pés no chão
+
+## Sobre a escrivaninha
+caderno | Folhas presas para anotações
+cola | Une o que foi recortado
+apontador | Devolve a ponta ao lápis
+estojo | Guarda canetas na mochila
+compasso | Desenha círculos perfeitos
+fichário | Argolas que seguram folhas soltas
+tinteiro | Frasco onde se molhava a pena
+borracha | Apaga o erro a lápis
+carimbo | Deixa sua marca depois da almofada
+rascunho | Primeira versão de um texto
 `
 };
