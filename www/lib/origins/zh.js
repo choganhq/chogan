@@ -37,6 +37,7 @@ Chogan.originsLoaded('zh', {
   "dominoes": ["骨牌最早见于中国宋代的记载。现代多米诺骨牌于18世纪中叶出现在法国，两者之间的联系尚未得到证实。", "https://zh.wikipedia.org/wiki/%E5%A4%9A%E7%B1%B3%E8%AB%BE%E9%AA%A8%E7%89%8C"],
   "dots": ["一种纸笔游戏，19世纪由法国数学家爱德华·卢卡斯首次发表。", "https://zh.wikipedia.org/wiki/%E9%BB%9E%E6%A0%BC%E6%A3%8B"],
   "doubles": ["这款滑动数字谜题即《2048》，由意大利网页开发者加布里埃莱·奇鲁利于2014年3月作为自由开源软件发布。", "https://zh.wikipedia.org/wiki/2048_(%E9%81%8A%E6%88%B2)"],
+  "doudizhu": ["中国最受欢迎的纸牌游戏之一，据说起源于湖北省。", "https://zh.wikipedia.org/wiki/%E9%AC%A5%E5%9C%B0%E4%B8%BB"],
   "durak": ["俄罗斯传统纸牌游戏，一般认为出现于18世纪末，在1812年战争期间由应征士兵传播开来。“Durak”意为傻瓜。", "https://zh.wikipedia.org/wiki/%E6%9D%9C%E6%8B%89%E5%85%8B%E7%B4%99%E7%89%8C"],
   "eggs": ["为 Chogan 制作：一款接物游戏，带有掌上电子游戏的风味。掌机游戏在20世纪70年代末到90年代初最为流行。", "https://en.wikipedia.org/wiki/Handheld_electronic_game"],
   "eightball": ["八球约于1900年在美国出现，由“金字塔台球”发展而来。", "https://zh.wikipedia.org/wiki/8%E8%99%9F%E7%90%83"],

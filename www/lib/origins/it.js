@@ -37,6 +37,7 @@ Chogan.originsLoaded('it', {
   "dominoes": ["Il domino è citato per la prima volta nella Cina della dinastia Song. Quello moderno comparve in Francia a metà del Settecento, e nessun legame è confermato.", "https://it.wikipedia.org/wiki/Domino"],
   "dots": ["Un gioco con carta e penna pubblicato per la prima volta nel XIX secolo dal matematico francese Édouard Lucas.", "https://it.wikipedia.org/wiki/Punti_e_linee"],
   "doubles": ["Questo rompicapo di numeri scorrevoli è noto come 2048. Lo sviluppatore italiano Gabriele Cirulli lo pubblicò nel marzo 2014 come software libero e open source.", "https://it.wikipedia.org/wiki/2048_(videogioco)"],
+  "doudizhu": ["Uno dei giochi di carte più popolari in Cina; si dice che venga dalla provincia di Hubei. Il nome significa «lottare contro il proprietario».", "https://it.wikipedia.org/wiki/Dou_Di_Zhu"],
   "durak": ["Gioco di carte tradizionale russo, che sarebbe comparso alla fine del Settecento e fu reso popolare dai coscritti nella guerra del 1812. «Durak» significa sciocco.", "https://en.wikipedia.org/wiki/Durak"],
   "eggs": ["Creato per Chogan: un gioco di presa nello spirito dei giochi elettronici portatili, al culmine dalla fine degli anni '70 ai primi anni '90.", "https://en.wikipedia.org/wiki/Handheld_electronic_game"],
   "eightball": ["La palla 8 nacque intorno al 1900 negli Stati Uniti come sviluppo del pyramid pool.", "https://it.wikipedia.org/wiki/Palla_8"],

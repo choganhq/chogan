@@ -37,6 +37,7 @@ Chogan.originsLoaded('ca', {
   "dominoes": ["El dòmino s'esmenta per primer cop a la Xina de la dinastia Song. El modern va aparèixer a França a mitjan segle XVIII, i no hi ha cap lligam confirmat.", "https://ca.wikipedia.org/wiki/D%C3%B2mino"],
   "dots": ["Un joc de paper i llapis publicat per primer cop al segle XIX pel matemàtic francès Édouard Lucas.", "https://ca.wikipedia.org/wiki/Quadrats"],
   "doubles": ["Aquest trencaclosques de nombres lliscants es coneix com a 2048. El desenvolupador italià Gabriele Cirulli el va publicar el març del 2014 com a programari lliure i de codi obert.", "https://ca.wikipedia.org/wiki/2048_(videojoc)"],
+  "doudizhu": ["Un dels jocs de cartes més populars de la Xina; es diu que va néixer a la província de Hubei. El nom vol dir «lluitar contra el terratinent».", "https://en.wikipedia.org/wiki/Dou_dizhu"],
   "durak": ["Joc de cartes tradicional rus, que hauria aparegut a finals del segle XVIII i que els reclutes van popularitzar a la guerra de 1812. «Durak» vol dir ximple.", "https://ca.wikipedia.org/wiki/Durak"],
   "eggs": ["Fet per a Chogan: un joc d'atrapar amb l'esperit dels jocs electrònics de butxaca, en el seu apogeu des de finals dels setanta fins a principis dels noranta.", "https://en.wikipedia.org/wiki/Handheld_electronic_game"],
   "eightball": ["El bola 8 va néixer cap al 1900 als Estats Units com a evolució del pyramid pool.", "https://ca.wikipedia.org/wiki/Bola_8"],

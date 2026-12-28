@@ -37,6 +37,7 @@ Chogan.originsLoaded('fr', {
   "dominoes": ["Les dominos sont mentionnés pour la première fois en Chine sous la dynastie Song. Les dominos modernes apparaissent en France au milieu du XVIIIe siècle, sans lien confirmé.", "https://fr.wikipedia.org/wiki/Dominos_(jeu)"],
   "dots": ["Un jeu sur papier publié pour la première fois au XIXe siècle par le mathématicien français Édouard Lucas.", "https://fr.wikipedia.org/wiki/La_Pipopipette"],
   "doubles": ["Ce casse-tête de nombres à faire glisser est connu sous le nom de 2048. Le développeur italien Gabriele Cirulli l'a publié en mars 2014 comme logiciel libre.", "https://fr.wikipedia.org/wiki/2048_(jeu_vid%C3%A9o)"],
+  "doudizhu": ["L’un des jeux de cartes les plus populaires de Chine, qui viendrait de la province du Hubei. Son nom signifie « combattre le propriétaire ».", "https://en.wikipedia.org/wiki/Dou_dizhu"],
   "durak": ["Jeu de cartes traditionnel russe, qui serait apparu à la fin du XVIIIe siècle et aurait été popularisé par les conscrits pendant la guerre de 1812. « Durak » signifie idiot.", "https://fr.wikipedia.org/wiki/Dourak"],
   "eggs": ["Créé pour Chogan : un jeu d'adresse dans l'esprit des jeux électroniques de poche, à leur apogée de la fin des années 1970 au début des années 1990.", "https://fr.wikipedia.org/wiki/Jeu_%C3%A9lectronique_de_poche"],
   "eightball": ["Le jeu de la 8 est né vers 1900 aux États-Unis, comme une évolution du pyramid pool.", "https://fr.wikipedia.org/wiki/Billard_am%C3%A9ricain"],

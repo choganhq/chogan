@@ -37,6 +37,7 @@ Chogan.originsLoaded('pl', {
   "dominoes": ["Domino po raz pierwszy wzmiankowano w Chinach za dynastii Song. Nowoczesne pojawiło się we Francji w połowie XVIII wieku, a związek między nimi nie jest potwierdzony.", "https://pl.wikipedia.org/wiki/Domino"],
   "dots": ["Gra na kartce, po raz pierwszy opublikowana w XIX wieku przez francuskiego matematyka Édouarda Lucasa.", "https://pl.wikipedia.org/wiki/Szewc_(gra)"],
   "doubles": ["Ta przesuwana łamigłówka liczbowa znana jest jako 2048. Włoski programista Gabriele Cirulli wydał ją w marcu 2014 roku jako wolne, otwarte oprogramowanie.", "https://pl.wikipedia.org/wiki/2048_(gra_komputerowa)"],
+  "doudizhu": ["Jedna z najpopularniejszych gier karcianych w Chinach, podobno pochodzi z prowincji Hubei. Nazwa znaczy „walka z dziedzicem”.", "https://en.wikipedia.org/wiki/Dou_dizhu"],
   "durak": ["Tradycyjna rosyjska gra karciana, która miała pojawić się pod koniec XVIII wieku; rozpowszechnili ją poborowi w czasie wojny 1812 roku. „Durak” znaczy głupiec.", "https://pl.wikipedia.org/wiki/Dure%C5%84"],
   "eggs": ["Stworzona dla Chogan: gra w łapanie w duchu elektronicznych gier kieszonkowych, najpopularniejszych od końca lat 70. do początku lat 90.", "https://pl.wikipedia.org/wiki/Gry_elektroniczne"],
   "eightball": ["Ósemka powstała około 1900 roku w Stanach Zjednoczonych jako rozwinięcie gry pyramid pool.", "https://pl.wikipedia.org/wiki/%C3%93semka_(bilard)"],
