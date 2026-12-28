@@ -11,6 +11,16 @@ module.exports = function (T) {
     ok(a > 0 && b > a, 'ludo: the view helpers are there');
     ok(/var dice = corners\.map\(/.test(s) && /\['tl', 'tr', 'br', 'bl'\]\.map/.test(s), 'ludo: one die for each of the four corners');
     for (const q of ['.ch-nocq .ch-gamemain.ch-wide .lu-table {', '@container game (min-aspect-ratio: 5 / 4)']) ok(s.includes(q), 'ludo: wide layout: ' + q);
+    // The side columns come out of the board's width: at 24cqw a 1024x768 tablet's board was
+    // 495px. 1000 is that screen's room for the table, 12 the gap between columns.
+    const side = /--lu-side: clamp\((\d+)px, (\d+)cqw, (\d+)px\)/.exec(s);
+    ok(!!side, 'ludo: the side columns are sized');
+    if (side) {
+      const w = Math.min(+side[3], Math.max(+side[1], +side[2] * 10));
+      ok(1000 - 2 * w - 2 * 12 >= 600, 'ludo: a 1024px landscape tablet keeps a board of 600px (' + (1000 - 2 * w - 24) + ')');
+      const pc = /grid-template-columns: minmax\(150px, (\d+)%\) minmax\(0, 1fr\) minmax\(150px, (\d+)%\)/.exec(s);
+      ok(!!pc && pc[1] === side[2] && pc[2] === side[2], 'ludo: without container queries the columns are as narrow');
+    }
     ok(/\.lu-table \{ direction: ltr;/.test(s), 'ludo: corners stay where they are in right-to-left languages');
     ok(/C\.faceToFace\.row\(ctx\.store/.test(s) && /C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'people' && place < 2\)/.test(s), 'ludo: Face to face turns the far side, only with people');
     if (a > 0 && b > a) {
