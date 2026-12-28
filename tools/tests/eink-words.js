@@ -124,5 +124,16 @@ module.exports = function (T) {
     }
   }
 
-  return { testEinkWords };
+  function testEinkAwards() {
+    head('E-ink: award descriptions name no colour (#2010)');
+    const awards = fs.readFileSync(path.join(ROOT, 'www/lib/awards.js'), 'utf8').split('\n');
+    for (const id of ['egg-gold', 'sx-clean']) {
+      const line = awards.find((l) => l.indexOf("{ id: '" + id + "',") >= 0) || '';
+      const bad = LOCALE_CODES.filter((c) => !new RegExp("d" + c + "_ink: '[^']+'").test(line));
+      ok(LOCALE_CODES.length > 0 && !bad.length, id + ': an E-ink description in every language' + (bad.length ? ' (not in: ' + bad.join(' ') + ')' : ''));
+    }
+    ok(/d\['d' \+ l \+ '_ink'\]/.test(fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8')), 'and the core shows it');
+  }
+
+  return { testEinkWords, testEinkAwards };
 };

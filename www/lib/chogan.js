@@ -2615,7 +2615,9 @@
   // استفاده می‌کند تا منطق زبان دو جا تکرار نشود.
   Chogan.achText = function (d) {
     var l = state.settings.lang;
-    return { title: d[l] || d.en, sub: d['d' + l] || d.den };
+    // a description that names a colour has an E-ink wording beside it (#2010)
+    var ink = state.settings.colors === 'eink' && d['d' + l + '_ink'];
+    return { title: d[l] || d.en, sub: ink || d['d' + l] || d.den };
   };
 
   // Every award's id and icon. Their titles and descriptions are in lib/awards.js, loaded
