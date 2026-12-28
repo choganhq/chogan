@@ -233,5 +233,32 @@ module.exports = function (T) {
       for (let g = 0; X.phase === 2 && g < 60; g++) ev = ev.concat(M.step(X, c, false));
       ok(ev.some(e => e.e === 'crash') && X.used === 1, 'a tree ends the flight');
     },
+
+    testAcornVine() {
+      head('Acorn Swat: branch swing');
+      const E = fresh(), M = E.MODES.vine;
+      const won = each(M, c => climbUp(M, c, 8));
+      ok(won.every((S, i) => S && S.won && S.used === 1 && S.best === M.level(i + 1).target), 'the bot swings up every tree in one try, always with eight steps of room', won.map(S => S ? 1 : 0).join(''));
+      ok(each(M, c => c.branches.some(b => b[2] < 3 || b[3])).slice(2).every(Boolean), 'from the third level on some branches are weak');
+      // a branch with one grip is gone after it is let go
+      const c = M.level(4), i = c.branches.findIndex((b, k) => k && k < c.branches.length - 1 && b[2] === 1), S = M.newRun(c);
+      S.phase = 1; S.away = true; S.hold = 0; S.x = c.branches[i][0]; S.y = c.branches[i][1] - 1.5; S.vx = 3; S.vy = 0;
+      const ev = M.step(S, c, false);
+      ok(ev.some(e => e.e === 'grab' && e.i === i && e.left === 0) && S.phase === 0, 'it grabs a branch it comes near by itself, and that wears the branch out');
+      const G = copy(S);
+      G.phase = 1; G.hold = 0; G.away = true; G.x = c.branches[i][0]; G.y = c.branches[i][1] - 1.5; G.vx = 3; G.vy = 0;
+      ok(!M.step(G, c, false).some(e => e.e === 'grab'), 'a branch without grips left cannot be held again');
+      const k = c.branches.findIndex(b => b[3]), K = M.newRun(c);
+      K.hold = k;
+      let t = 0, snap = false;
+      for (; t < 2000 && !snap; t++) snap = M.step(K, c, false).some(e => e.e === 'snap');
+      ok(snap && Math.abs(t / 120 - M.CRACK) < 0.02 && 1 / c.whirl < M.CRACK, 'a cracked branch breaks, but not before one full turn');
+      for (let g = 0; K.phase === 1 && g < 4000; g++) { K.vx = 0; K.x = 0.2; M.step(K, c, false); }
+      ok(K.phase === E.DOWN && K.used === 1, 'falling below the first branch costs a try');
+      M.step(K, c, true);
+      ok(K.hold === 0 && K.grips.every((q, j) => q === c.branches[j][2] - (j ? 0 : 1)), 'and the tree is whole again');
+      const short = broken('FLING = 11', 'FLING = 8');
+      ok(short && !climbUp(short.MODES.vine, short.MODES.vine.level(8), 8), 'the bot notices a swing that is too weak');
+    },
   };
 };

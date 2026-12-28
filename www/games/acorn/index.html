@@ -488,6 +488,71 @@ function AcornEngineFactory() {
   }
   MODES.glide = { LEVELS: GLIDES.length, level: glideLevel, newRun: glideRun, step: glideStep, place: glidePlace, birdAt: birdAt, SKY: SKY, AIR: AIR, TREE: TREE, CLOUD: CLOUD, BERRY: BERRY, LOW: LOW };
 
+
+  // ---------------------------------------------------------------- branch swing
+  // The squirrel whirls round a branch by its paws; a tap lets go and it grabs the next branch it comes near by itself.
+  // Every grab wears a branch out: with its grips spent it falls away behind the squirrel. A cracked branch breaks
+  // under it after CRACK seconds. Falling below the first branch is a lost try, and the next one starts with a whole tree.
+  // branches: [x, y, grips, cracked]; the last one carries the flag. whirl: turns per second
+  var VINES = [
+    { whirl: 0.36, branches: [[5, 2, 3], [5.1, 5.5, 3], [5.5, 9, 1]] },
+    { whirl: 0.38, branches: [[5, 2, 3], [5.4, 5.5, 3], [5.7, 9, 3], [3.7, 12, 1]] },
+    { whirl: 0.4, branches: [[5, 2, 3], [5.3, 5.4, 3], [3, 9.2, 3, 1], [7.7, 12, 1], [3.3, 16, 1]] },
+    { whirl: 0.42, branches: [[5, 2, 2], [6.2, 5.9, 2, 1], [6.2, 9.7, 1], [4.6, 14.6, 2], [4.5, 18, 1]] },
+    { whirl: 0.44, branches: [[5, 2, 2], [3.8, 6.1, 2, 1], [3, 10, 1], [5.1, 14.7, 2], [4, 18, 1], [6.1, 22, 1]] },
+    { whirl: 0.46, branches: [[5, 2, 2], [5.5, 6.5, 1], [4.9, 10.2, 2], [6.7, 14.2, 2, 1], [7.9, 17.5, 2, 1], [3.9, 22.6, 1], [4.9, 26, 1]] },
+    { whirl: 0.48, branches: [[5, 2, 2], [5, 5.5, 1], [5, 10, 2, 1], [3.7, 13.3, 2, 1], [7.1, 17.7, 1], [5.2, 22.6, 1], [6.3, 26.2, 2], [2.1, 30, 1]] },
+    { whirl: 0.5, branches: [[5, 2, 2], [4, 6.2, 2, 1], [4.9, 9.7, 1], [3.8, 14.5, 2], [5.5, 17.5, 2, 1], [5.6, 21.8, 1], [4.6, 26.7, 2, 1], [2.4, 30, 1], [7, 34, 1]] }
+  ];
+  var ARM = 1.2, FLING = 11, REACH = 1.85, CRACK = 2.6;
+  function vineLevel(n) {
+    var b = VINES[n - 1].branches;
+    return { n: n, target: Math.floor(b[b.length - 1][1]), tries: TRIES, whirl: VINES[n - 1].whirl, branches: b };
+  }
+  function vinePlace(S, course) {
+    S.hold = 0; S.phase = 0; S.t = 0; S.a = -Math.PI / 2; S.way = 1; S.vx = 0; S.vy = 0; S.peak = 0; S.away = true;
+    S.grips = course.branches.map(function (b) { return b[2]; });
+    S.grips[0]--;
+    vineHang(S, course);
+  }
+  function vineHang(S, course) { var b = course.branches[S.hold]; S.x = b[0] + Math.cos(S.a) * ARM; S.y = b[1] + Math.sin(S.a) * ARM; }
+  function vineRun(course) { var S = modeRun('vine', course); vinePlace(S, course); return S; }
+  function vineStep(S, course, tap) {
+    var ev = [], i, b = course.branches[S.hold], dx, dy, d2;
+    if (S.over) return ev;
+    if (S.phase === DOWN) { if (tap) vinePlace(S, course); return ev; }
+    if (S.phase === 0) {
+      if (tap) {
+        S.phase = 1; S.t = 0; S.away = false; S.vx = -Math.sin(S.a) * FLING * S.way; S.vy = Math.cos(S.a) * FLING * S.way;
+        ev.push({ e: 'throw' });
+        return ev;
+      }
+      S.t++; S.a = (S.a + S.way * course.whirl * 2 * Math.PI * DT) % (2 * Math.PI); vineHang(S, course);
+      if (b[3] && S.t * DT >= CRACK) { S.grips[S.hold] = 0; S.phase = 1; S.t = 0; S.away = false; S.vx = 0; S.vy = 0; ev.push({ e: 'snap', i: S.hold }); }
+      return ev;
+    }
+    if (tap) return ev;
+    S.t++; S.vy -= GRAV * DT; S.x += S.vx * DT; S.y += S.vy * DT;
+    for (i = 0; i < course.branches.length; i++) {
+      b = course.branches[i]; dx = S.x - b[0]; dy = S.y - b[1]; d2 = dx * dx + dy * dy;
+      if (i === S.hold && !S.away) { if (d2 > REACH * REACH) S.away = true; continue; }
+      if (S.grips[i] <= 0 || d2 > REACH * REACH) continue;
+      // it goes on round the way it was already passing the branch
+      S.way = dx * S.vy - dy * S.vx >= 0 ? 1 : -1; S.a = Math.atan2(dy, dx);
+      S.hold = i; S.grips[i]--; S.phase = 0; S.t = 0; S.vx = 0; S.vy = 0; vineHang(S, course);
+      ev.push({ e: 'grab', i: i, left: S.grips[i] });
+      S.peak = Math.max(S.peak, b[1]);
+      if (i === course.branches.length - 1) endTry(S, course, course.target, ev);
+      return ev;
+    }
+    if (S.y < course.branches[0][1] - 5) {
+      ev.push({ e: 'fell' });
+      endTry(S, course, Math.min(course.target - 1, Math.floor(S.peak)), ev);
+    }
+    return ev;
+  }
+  MODES.vine = { LEVELS: VINES.length, level: vineLevel, newRun: vineRun, step: vineStep, place: vinePlace, ARM: ARM, REACH: REACH, CRACK: CRACK };
+
   return { DT: DT, LEVELS: LEVELS, TRIES: TRIES, R: R, VMAX: VMAX, ZONE_LO: ZONE_LO, ZONE_HI: ZONE_HI, SWEET: SWEET, TOSS_Y: TOSS_Y, APEX: APEX,
     WIDTH: W, PUFF_R: PUFF_R, MAX_X: MAX_X, level: level, dailyCourse: dailyCourse, newRun: newRun, step: step, clone: clone, swingAt: swingAt,
     tossY: tossY, apexTick: apexTick, inZone: inZone, contact: contact, stars: stars, snapshot: snapshot, restore: restore,
@@ -573,7 +638,12 @@ function AcornEngineFactory() {
         acGlideReady: 'وقتی پرنده نزدیک شد، بپر.',
         acFlapsLeft: 'بال زدن‌های مانده: {n}',
         acNoBird: 'به پرنده نرسید.',
-        acCrash: 'به درخت خورد.'
+        acCrash: 'به درخت خورد.',
+        acMVine: 'شاخه به شاخه',
+        acVineHow: 'سنجاب دور شاخه تاب می‌خورد. لمس کن تا رها شود و در جهت پیکان بپرد؛ شاخه‌ی بعدی را خودش می‌گیرد.',
+        acVineTip: 'نقطه‌های روی هر شاخه می‌گویند چند بار دیگر می‌شود گرفتش. شاخه‌ی ترک‌خورده بعد از کمی بیشتر از یک دور می‌شکند. اگر بیفتی یک نوبت کم می‌شود و از پایین شروع می‌کنی.',
+        acVineField: 'شاخه‌های درخت: لمس کن تا سنجاب شاخه را رها کند',
+        acSnap: 'شاخه شکست!'
       },
       en: {
         acField: 'A meadow: tap to toss the acorn, tap again to swing the bat',
@@ -637,7 +707,12 @@ function AcornEngineFactory() {
         acGlideReady: 'Jump when a jay comes near.',
         acFlapsLeft: 'Wing beats left: {n}',
         acNoBird: 'No jay there.',
-        acCrash: 'Into a tree.'
+        acCrash: 'Into a tree.',
+        acMVine: 'Branches',
+        acVineHow: 'The squirrel whirls round a branch. Tap to let go and it leaps the way the arrow points; it grabs the next branch by itself.',
+        acVineTip: 'The dots on a branch show how many more grabs it takes. A cracked branch breaks after a little more than one turn. A fall costs one try and starts again from the bottom.',
+        acVineField: 'Branches of a tree: tap and the squirrel lets go',
+        acSnap: 'The branch broke!'
       },
       zh: {
         acField: '草地：点一下抛起橡果，再点一下挥棒',
@@ -701,7 +776,12 @@ function AcornEngineFactory() {
         acGlideReady: '松鸦靠近时跳起来。',
         acFlapsLeft: '剩余扇翅：{n}',
         acNoBird: '没碰到松鸦。',
-        acCrash: '撞上树了。'
+        acCrash: '撞上树了。',
+        acMVine: '荡树枝',
+        acVineHow: '松鼠绕着树枝打转。点一下松手，它会朝箭头方向跃出，并自动抓住下一根树枝。',
+        acVineTip: '树枝上的圆点表示还能抓几次。有裂纹的树枝转一圈多就会断。掉下去会用掉一次机会，并从底部重新开始。',
+        acVineField: '树枝：点一下让松鼠松手',
+        acSnap: '树枝断了！'
       },
       de: {
         acField: 'Eine Wiese: tippe, um die Eichel hochzuwerfen, und tippe erneut zum Schlagen',
@@ -765,7 +845,12 @@ function AcornEngineFactory() {
         acGlideReady: 'Spring, wenn ein Häher nahe ist.',
         acFlapsLeft: 'Flügelschläge übrig: {n}',
         acNoBird: 'Kein Häher da.',
-        acCrash: 'Gegen einen Baum.'
+        acCrash: 'Gegen einen Baum.',
+        acMVine: 'Äste',
+        acVineHow: 'Das Eichhörnchen kreist um einen Ast. Tippe zum Loslassen, dann springt es in Pfeilrichtung und greift den nächsten Ast von selbst.',
+        acVineTip: 'Die Punkte am Ast zeigen, wie oft er noch hält. Ein angeknackster Ast bricht nach gut einer Runde. Ein Absturz kostet einen Versuch, dann geht es unten wieder los.',
+        acVineField: 'Äste eines Baums: Tippe, und das Eichhörnchen lässt los',
+        acSnap: 'Der Ast ist gebrochen!'
       },
       es: {
         acField: 'Un prado: toca para lanzar la bellota y vuelve a tocar para batear',
@@ -829,7 +914,12 @@ function AcornEngineFactory() {
         acGlideReady: 'Salta cuando se acerque un arrendajo.',
         acFlapsLeft: 'Aleteos restantes: {n}',
         acNoBird: 'No había arrendajo.',
-        acCrash: 'Contra un árbol.'
+        acCrash: 'Contra un árbol.',
+        acMVine: 'De rama en rama',
+        acVineHow: 'La ardilla gira en torno a una rama. Toca para soltarse: salta hacia donde apunta la flecha y se agarra sola a la siguiente.',
+        acVineTip: 'Los puntos de cada rama dicen cuántos agarres aguanta aún. Una rama agrietada se rompe tras poco más de una vuelta. Una caída cuesta un intento y se empieza desde abajo.',
+        acVineField: 'Ramas de un árbol: toca y la ardilla se suelta',
+        acSnap: '¡Se rompió la rama!'
       },
       pl: {
         acField: 'Łąka: dotknij, aby podrzucić żołądź, i dotknij ponownie, by uderzyć kijem',
@@ -893,7 +983,12 @@ function AcornEngineFactory() {
         acGlideReady: 'Skacz, gdy sójka jest blisko.',
         acFlapsLeft: 'Pozostałe machnięcia: {n}',
         acNoBird: 'Nie było tam sójki.',
-        acCrash: 'Prosto w drzewo.'
+        acCrash: 'Prosto w drzewo.',
+        acMVine: 'Gałęzie',
+        acVineHow: 'Wiewiórka kręci się wokół gałęzi. Stuknij, by puściła: skoczy tam, gdzie wskazuje strzałka, i sama złapie następną gałąź.',
+        acVineTip: 'Kropki na gałęzi mówią, ile jeszcze chwytów wytrzyma. Pęknięta gałąź łamie się po niewiele ponad jednym obrocie. Upadek kosztuje próbę i zaczynasz od dołu.',
+        acVineField: 'Gałęzie drzewa: stuknij, a wiewiórka puści',
+        acSnap: 'Gałąź pękła!'
       },
       fr: {
         acField: 'Une prairie : touche pour lancer le gland, touche encore pour frapper',
@@ -957,7 +1052,12 @@ function AcornEngineFactory() {
         acGlideReady: 'Saute quand un geai s’approche.',
         acFlapsLeft: 'Battements restants : {n}',
         acNoBird: 'Pas de geai ici.',
-        acCrash: 'Dans un arbre.'
+        acCrash: 'Dans un arbre.',
+        acMVine: 'De branche en branche',
+        acVineHow: 'L’écureuil tourne autour d’une branche. Touche pour lâcher : il s’élance dans le sens de la flèche et attrape seul la branche suivante.',
+        acVineTip: 'Les points sur une branche indiquent combien de prises elle supporte encore. Une branche fêlée casse après un peu plus d’un tour. Une chute coûte un essai et on repart d’en bas.',
+        acVineField: 'Les branches d’un arbre : touche et l’écureuil lâche',
+        acSnap: 'La branche a cassé !'
       },
       ar: {
         acField: 'مرج: المس لرمي ثمرة البلوط للأعلى، والمس ثانية لضربها بالمضرب',
@@ -1021,7 +1121,12 @@ function AcornEngineFactory() {
         acGlideReady: 'اقفز عندما يقترب القيق.',
         acFlapsLeft: 'الخفقات الباقية: {n}',
         acNoBird: 'لا طائر هناك.',
-        acCrash: 'اصطدم بشجرة.'
+        acCrash: 'اصطدم بشجرة.',
+        acMVine: 'الأغصان',
+        acVineHow: 'السنجاب يدور حول الغصن. المس ليترك فيقفز في اتجاه السهم، ويمسك الغصن التالي وحده.',
+        acVineTip: 'النقاط على الغصن تبيّن كم مسكة يتحمّل بعد. الغصن المتشقّق ينكسر بعد دورة وقليل. السقوط يكلّف محاولة وتبدأ من الأسفل.',
+        acVineField: 'أغصان شجرة: المس فيترك السنجاب الغصن',
+        acSnap: 'انكسر الغصن!'
       },
       hi: {
         acField: 'घास का मैदान: बलूत उछालने के लिए छुएँ, फिर बल्ला घुमाने के लिए दोबारा छुएँ',
@@ -1085,7 +1190,12 @@ function AcornEngineFactory() {
         acGlideReady: 'पक्षी पास आए तो कूदो।',
         acFlapsLeft: 'बाकी बार: {n}',
         acNoBird: 'वहाँ पक्षी नहीं था।',
-        acCrash: 'पेड़ से टकराया।'
+        acCrash: 'पेड़ से टकराया।',
+        acMVine: 'डाल-डाल',
+        acVineHow: 'गिलहरी डाल के चारों ओर घूमती है। छोड़ने के लिए टैप करो, वह तीर की दिशा में कूदेगी और अगली डाल खुद पकड़ लेगी।',
+        acVineTip: 'डाल के बिंदु बताते हैं कि वह और कितनी पकड़ सहेगी। चटकी डाल एक चक्कर से कुछ ज़्यादा में टूट जाती है। गिरने पर एक कोशिश जाती है और नीचे से शुरू करते हो।',
+        acVineField: 'पेड़ की डालें: टैप करो और गिलहरी डाल छोड़ देगी',
+        acSnap: 'डाल टूट गई!'
       },
       ru: {
         acField: 'Луг: коснись, чтобы подбросить жёлудь, и коснись ещё раз, чтобы ударить битой',
@@ -1149,7 +1259,12 @@ function AcornEngineFactory() {
         acGlideReady: 'Прыгай, когда сойка рядом.',
         acFlapsLeft: 'Осталось взмахов: {n}',
         acNoBird: 'Сойки там не было.',
-        acCrash: 'Врезались в дерево.'
+        acCrash: 'Врезались в дерево.',
+        acMVine: 'Ветки',
+        acVineHow: 'Белка крутится вокруг ветки. Коснись, чтобы отпустить: она прыгнет по стрелке и сама схватит следующую ветку.',
+        acVineTip: 'Точки на ветке показывают, сколько ещё захватов она выдержит. Треснувшая ветка ломается чуть позже чем через оборот. Падение стоит попытки, и начинаешь снизу.',
+        acVineField: 'Ветви дерева: коснись, и белка отпустит ветку',
+        acSnap: 'Ветка сломалась!'
       },
       pt: {
         acField: 'Um prado: toque para lançar a bolota e toque de novo para rebater',
@@ -1213,7 +1328,12 @@ function AcornEngineFactory() {
         acGlideReady: 'Salte quando um gaio se aproximar.',
         acFlapsLeft: 'Bateres restantes: {n}',
         acNoBird: 'Não havia gaio ali.',
-        acCrash: 'Contra uma árvore.'
+        acCrash: 'Contra uma árvore.',
+        acMVine: 'De galho em galho',
+        acVineHow: 'O esquilo gira à volta de um galho. Toque para soltar: ele salta para onde a seta aponta e agarra sozinho o galho seguinte.',
+        acVineTip: 'Os pontos no galho dizem quantas vezes ainda aguenta. Um galho rachado parte após pouco mais de uma volta. Uma queda custa uma tentativa e recomeça de baixo.',
+        acVineField: 'Galhos de uma árvore: toque e o esquilo solta-se',
+        acSnap: 'O galho partiu!'
       },
       it: {
         acField: 'Un prato: tocca per lanciare la ghianda, tocca di nuovo per colpire',
@@ -1277,7 +1397,12 @@ function AcornEngineFactory() {
         acGlideReady: 'Salta quando passa una ghiandaia.',
         acFlapsLeft: 'Battiti rimasti: {n}',
         acNoBird: 'Lì non c’era nessuna ghiandaia.',
-        acCrash: 'Contro un albero.'
+        acCrash: 'Contro un albero.',
+        acMVine: 'Di ramo in ramo',
+        acVineHow: 'Lo scoiattolo gira intorno a un ramo. Tocca per lasciare: salta dove punta la freccia e afferra da solo il ramo dopo.',
+        acVineTip: 'I punti su un ramo dicono quante prese regge ancora. Un ramo incrinato si spezza dopo poco più di un giro. Una caduta costa un tentativo e si riparte dal basso.',
+        acVineField: 'I rami di un albero: tocca e lo scoiattolo si lascia andare',
+        acSnap: 'Il ramo si è spezzato!'
       },
       el: {
         acField: 'Λιβάδι: άγγιξε για να πετάξεις το βελανίδι ψηλά και ξανά για να χτυπήσεις',
@@ -1341,7 +1466,12 @@ function AcornEngineFactory() {
         acGlideReady: 'Πήδα όταν πλησιάζει μια κίσσα.',
         acFlapsLeft: 'Φτερουγίσματα που μένουν: {n}',
         acNoBird: 'Δεν ήταν κίσσα εκεί.',
-        acCrash: 'Πάνω σε δέντρο.'
+        acCrash: 'Πάνω σε δέντρο.',
+        acMVine: 'Κλαδιά',
+        acVineHow: 'Ο σκίουρος γυρίζει γύρω από ένα κλαδί. Άγγιξε για να αφεθεί: πηδάει όπου δείχνει το βέλος και πιάνει μόνος του το επόμενο κλαδί.',
+        acVineTip: 'Οι κουκκίδες στο κλαδί δείχνουν πόσες φορές αντέχει ακόμη. Ένα ραγισμένο κλαδί σπάει μετά από λίγο παραπάνω από έναν γύρο. Μια πτώση κοστίζει μία προσπάθεια και ξεκινάς από κάτω.',
+        acVineField: 'Κλαδιά δέντρου: άγγιξε και ο σκίουρος αφήνεται',
+        acSnap: 'Το κλαδί έσπασε!'
       },
       ca: {
         acField: 'Un prat: toca per llançar la gla i torna a tocar per batejar',
@@ -1405,7 +1535,12 @@ function AcornEngineFactory() {
         acGlideReady: 'Salta quan s’acosti un gaig.',
         acFlapsLeft: 'Cops d’ales restants: {n}',
         acNoBird: 'Allà no hi havia cap gaig.',
-        acCrash: 'Contra un arbre.'
+        acCrash: 'Contra un arbre.',
+        acMVine: 'De branca en branca',
+        acVineHow: 'L’esquirol volta al voltant d’una branca. Toca per deixar-la: salta cap on apunta la fletxa i agafa tot sol la branca següent.',
+        acVineTip: 'Els punts de la branca diuen quantes agafades aguanta encara. Una branca esquerdada es trenca després d’una mica més d’una volta. Una caiguda costa un intent i es torna a començar des de baix.',
+        acVineField: 'Branques d’un arbre: toca i l’esquirol es deixa anar',
+        acSnap: 'La branca s’ha trencat!'
       }
     }
   });
@@ -2074,6 +2209,61 @@ function AcornEngineFactory() {
     }
   };
 
+  VIEW.vine = {
+    w: TALL.w, h: TALL.h, field: C.t('acVineField'), ready: C.t('acClimbReady'),
+    go: function () { return C.t('acLetGo'); },
+    on: function (e) {
+      if (e.e === 'throw') { C.audio.sfx('tap'); say(''); }
+      else if (e.e === 'grab') { C.audio.sfx('good'); C.feedback('good'); say(C.t('acCaught')); }
+      else if (e.e === 'snap') { C.audio.sfx('boom'); C.feedback('bad'); say(C.t('acSnap')); }
+      else if (e.e === 'fell') { C.audio.sfx('select'); C.feedback('bad'); say(C.t('acFell')); }
+    },
+    follow: function (dt) {
+      var floor = course.branches[0][1] - 5;
+      climbTo(Math.max(floor, S.phase === 0 ? course.branches[S.hold][1] - 5.5 : S.y - 6), dt);
+    },
+    draw: function (g, R, crs, still) {
+      if (still) camY = crs.branches[R.hold][1] - 7;
+      var M = E.MODES.vine, i, W0 = TALL.w, H0 = TALL.h, last = crs.branches.length - 1;
+      var sky = g.createLinearGradient(0, 0, 0, H0);
+      sky.addColorStop(0, '#BFE0F2'); sky.addColorStop(1, '#E4EEDC');
+      g.fillStyle = sky; g.fillRect(0, 0, W0, H0);
+      // leaves far behind drift slower than the branches, which is what shows the climb
+      g.fillStyle = 'rgba(143,168,76,.35)';
+      for (i = 0; i < 9; i++) { g.beginPath(); g.arc((i * 137) % W0, ((i * 97 + camY * SC * 0.4) % (H0 + 120)) - 60, 34 + (i % 3) * 10, 0, 6.2832); g.fill(); }
+      g.fillStyle = '#7A5A34'; g.fillRect(0, 0, SIDE - 4, H0); g.fillRect(W0 - SIDE + 4, 0, SIDE, H0);
+      heights(g, SIDE + 10, camY, camY + 15, '#4A3413');
+      for (i = 0; i <= last; i++) {
+        var b = crs.branches[i], x = tallX(b[0]), y = tallY(b[1]), left = b[0] < 5, held = R.phase === 0 && R.hold === i || R.won && i === last;
+        if (y < -50 || y > H0 + 50 || (R.grips[i] <= 0 && !held)) continue;
+        var from = left ? SIDE - 6 : W0 - SIDE + 6;
+        g.strokeStyle = '#7A5122'; g.lineWidth = 11; g.lineCap = 'round'; g.beginPath(); g.moveTo(from, y + 14); g.quadraticCurveTo((from + x) / 2, y + 12, x, y); g.stroke();
+        g.fillStyle = '#6E8A34'; [[0.35, -9], [0.6, 13]].forEach(function (l) { g.beginPath(); g.ellipse(from + (x - from) * l[0], y + 11 + l[1], 11, 5, left ? -0.5 : 0.5, 0, 6.2832); g.fill(); });
+        g.fillStyle = '#C79A5C'; g.beginPath(); g.arc(x, y, 9, 0, 6.2832); g.fill();
+        g.strokeStyle = '#5B3A1E'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 9, 0, 6.2832); g.stroke();
+        if (b[3]) {
+          var cx = x + (left ? -26 : 26);
+          g.strokeStyle = '#FFFFFF'; g.lineWidth = 3.5; g.lineJoin = 'miter'; g.beginPath(); g.moveTo(cx - 4, y - 3); g.lineTo(cx + 3, y + 3); g.lineTo(cx - 3, y + 8); g.lineTo(cx + 4, y + 16); g.stroke();
+        }
+        if (i === last) flag(g, x, y - 8, 40);
+        else for (var k = 0; k < R.grips[i]; k++) {
+          g.fillStyle = '#FFFFFF'; g.strokeStyle = '#3C2C04'; g.lineWidth = 1.5; g.beginPath(); g.arc(x + (k - (R.grips[i] - 1) / 2) * 13, y - 22, 4.5, 0, 6.2832); g.fill(); g.stroke();
+        }
+      }
+      var ax = tallX(R.x), ay = tallY(R.y);
+      if (R.phase === 0 || R.won) {
+        var h = crs.branches[R.hold], hx = tallX(h[0]), hy = tallY(h[1]);
+        limb(g, ax - 5, ay, hx - 3, hy, 5, '#9C4F1F'); limb(g, ax + 5, ay, hx + 3, hy, 5, '#9C4F1F');
+        critter(g, ax, ay, 25, R.way < 0, Math.PI / 2 - R.a - Math.PI);
+        if (R.phase === 0) pointer(g, ax, ay, -Math.sin(R.a) * R.way, -Math.cos(R.a) * R.way);
+      } else {
+        critter(g, ax, ay, 25, R.vx < 0, 0);
+        limb(g, ax - 4, ay - 2, ax - 11, ay - 24, 5, '#9C4F1F'); limb(g, ax + 4, ay - 2, ax + 11, ay - 24, 5, '#9C4F1F');
+      }
+      offside(g, ax, ay);
+    }
+  };
+
   /* ---------------------------------------------------------- input */
 
   // On pointerdown, not on click: the swing is timed, and a click only arrives when the finger lifts.
@@ -2218,6 +2408,15 @@ function AcornEngineFactory() {
     kit(28, 76) + '<path d="M42 62Q58 26 84 34" fill="none" stroke="#3C2C04" stroke-width="2.5" stroke-dasharray="4 4"/>' + kit(110, 26) + bird(114, 46) + '<path d="M144 48Q164 52 184 66" fill="none" stroke="#3C2C04" stroke-width="2.5" stroke-dasharray="4 4"/>',
     '<rect x="18" y="8" width="34" height="86" fill="#F08C28" opacity=".4"/><path d="M27 40l8-9 8 9M27 66l8-9 8 9" fill="none" stroke="#A8481A" stroke-width="3"/><path d="M88 34l16 58H72z" fill="#2F5B2A"/><g fill="#6B7785"><circle cx="128" cy="34" r="9"/><circle cx="140" cy="29" r="12"/><circle cx="152" cy="34" r="9"/></g><path d="M140 22v13M135 30l5 6 5-6" fill="none" stroke="#fff" stroke-width="2.5"/><g fill="#8E1B4B"><circle cx="174" cy="66" r="6"/><circle cx="186" cy="66" r="6"/><circle cx="180" cy="75" r="6"/></g>',
     [['Space ↑', C.t('acJump') + ' / ' + C.t('acFlap')]]);
+  function branch(x, y, from, dots) {
+    var out = '<path d="M' + from + ' ' + (y + 6) + 'L' + x + ' ' + y + '" stroke="#7A5122" stroke-width="7" stroke-linecap="round"/><circle cx="' + x + '" cy="' + y + '" r="6" fill="#C79A5C" stroke="#5B3A1E" stroke-width="2"/>';
+    for (var i = 0; i < dots; i++) out += '<circle cx="' + (x - (dots - 1) * 5 + i * 10) + '" cy="' + (y - 14) + '" r="3.5" fill="#fff" stroke="#3C2C04"/>';
+    return out;
+  }
+  teach('vine', C.t('acMVine'), C.t('acVineHow'), C.t('acVineTip'),
+    branch(60, 34, 0, 0) + '<path d="M56 56L59 36M64 56L61 36" stroke="#9C4F1F" stroke-width="4"/>' + kit(60, 72) + '<path d="M80 66Q104 62 122 42" fill="none" stroke="#8E1B2B" stroke-width="4"/><path d="M130 32l-13 6 9 8z" fill="#8E1B2B"/>' + branch(142, 24, 200, 0),
+    branch(56, 50, 0, 3) + branch(142, 50, 200, 1) + '<path d="M164 44l7 6-6 5 7 7" fill="none" stroke="#fff" stroke-width="3"/>',
+    [['Space ↑', C.t('acLetGo')]]);
 
   /* ---------------------------------------------------------- start */
 
