@@ -78,7 +78,7 @@ chess | Board game of kings and queens
 golf | A club, a small ball and eighteen holes
 
 ## Cities of the world
-london | Capital on the river Thames
+london | British capital city, on the river Thames
 paris | City of the Eiffel Tower
 tokyo | Capital of Japan
 cairo | City near the pyramids of Giza
