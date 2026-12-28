@@ -1397,6 +1397,12 @@
   Chogan.t = function (key, vars) {
     key = brandKey(key);
     var l = state.settings.lang;
+    // E-ink has no colours: a game words "key_ink" for a text that names one (#2010).
+    // Only the chosen language counts, so a missing one never turns a text English.
+    if (state.settings.colors === 'eink') {
+      var ink = key + '_ink';
+      if ((localStrings[l] || {})[ink] !== undefined || (STR[l] || {})[ink] !== undefined) key = ink;
+    }
     var s = (localStrings[l] || {})[key];
     if (s === undefined) s = (STR[l] || {})[key];
     // انگلیسی پیش از فارسی: زبانی که هنوز کامل ترجمه نشده باید خوانا بماند،
