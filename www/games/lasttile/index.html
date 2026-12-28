@@ -14,14 +14,16 @@
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --lt-tray: #30393B; --lt-hole: #222A2C; --lt-ring: #FFE9A8; } }
   :root[data-theme="dark"] { --lt-tray: #30393B; --lt-hole: #222A2C; --lt-ring: #FFE9A8; }
   .lt-wrap > .ch-fit { --fit-ar: calc(1 / 1); }
-  .ch-fit > .lt-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  .ch-fit > .lt-box { aspect-ratio: 1; min-width: 0; min-height: 0; }
   /* a board is a picture: column one is on the left in every language */
   .lt-board { display: grid; direction: ltr; width: 100%; height: 100%; box-sizing: border-box; padding: 6px; gap: 6px; background: var(--lt-tray); border-radius: var(--r-md); touch-action: none; user-select: none; -webkit-user-select: none; container-type: size; }
   .lt-cell { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 12px; background: var(--lt-hole); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .lt-cell:focus-visible { outline: 3px solid var(--lt-ring); outline-offset: 1px; z-index: 2; }
   .lt-tile { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; border-radius: 12px; font-weight: 800; font-size: 26px; pointer-events: none; box-shadow: inset 0 -4px 0 rgba(0,0,0,.18); }
   .lt-board[data-n="6"] .lt-tile { font-size: 19px; }
+  .lt-board[data-n="6"] .lt-d4 { font-size: 14px; }
   .lt-tile:empty { display: none; }
+  .lt-t0 { background: #FFF8E6; color: #3A3020; }
   .lt-t1 { background: #FFE9A8; color: #3A2A00; }
   .lt-t2 { background: #FFC58A; color: #3A1C00; }
   .lt-t3 { background: #FF9E9E; color: #3A0808; }
@@ -33,6 +35,12 @@
   .lt-cell--sel .lt-tile { outline: 4px solid var(--lt-ring); outline-offset: -1px; }
   .lt-cell--to { box-shadow: 0 0 0 3px var(--lt-ring); }
   .lt-cell--hint .lt-tile { outline: 4px dashed var(--lt-ring); outline-offset: -1px; }
+  /* which of the two to drag: the other way round can end in a dead end, so an arrow says it */
+  .lt-cell--hint[data-go]::after { content: ''; position: absolute; z-index: 2; width: 0; height: 0; border: 9px solid transparent; pointer-events: none; }
+  .lt-cell--hint[data-go="up"]::after { top: -11px; left: 50%; margin-left: -9px; border-top-width: 0; border-bottom: 13px solid var(--lt-ring); }
+  .lt-cell--hint[data-go="down"]::after { bottom: -11px; left: 50%; margin-left: -9px; border-bottom-width: 0; border-top: 13px solid var(--lt-ring); }
+  .lt-cell--hint[data-go="left"]::after { left: -11px; top: 50%; margin-top: -9px; border-left-width: 0; border-right: 13px solid var(--lt-ring); }
+  .lt-cell--hint[data-go="right"]::after { right: -11px; top: 50%; margin-top: -9px; border-right-width: 0; border-left: 13px solid var(--lt-ring); }
   /* the dragged tile rides over its neighbours on its own layer */
   .lt-cell--drag { z-index: 3; }
   .lt-cell--drag .lt-tile { will-change: transform; box-shadow: var(--sh-2); }
@@ -43,11 +51,13 @@
   .lt-msg--bad { color: var(--c-danger, #B3261E); font-weight: 700; }
   .lt-acts { display: flex; gap: var(--s-2); justify-content: center; flex-wrap: wrap; }
   .lt-acts .ch-btn { min-height: 44px; }
+  @media (max-width: 360px) { .lt-acts { gap: 6px; } .lt-acts .ch-btn { padding-left: 10px; padding-right: 10px; } }
   .lt-pick { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-3); }
   .lt-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
   .lt-lv { min-height: 52px; border: 2px solid transparent; border-radius: var(--r-sm); background: var(--c-surface-2); color: var(--c-text); font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
-  .lt-lv--done { color: var(--game-text-dark, var(--game, var(--c-accent))); }
-  .lt-lv--on { border-color: var(--game, var(--c-accent)); }
+  /* solved ones are filled like a tile: coloured digits alone read as switched off */
+  .lt-lv--done { background: #FFC58A; color: #3A1C00; }
+  .lt-lv--on { border-color: var(--c-text); }
   .lt-lv__stars { display: flex; height: 11px; }
 </style>
 </head>
@@ -61,7 +71,8 @@
 function LastTileEngineFactory() {
   'use strict';
   var SIZES = [4, 5, 6], DIFFS = ['easy', 'medium', 'hard'], PER = 24;
-  var COUNT = { 4: [6, 8, 10], 5: [9, 11, 13], 6: [12, 15, 17] };
+  // every board starts full; the last tile is 2 to this power, larger boards and harder steps spread the values wider
+  var TOP = { 4: [7, 8, 9], 5: [8, 9, 10], 6: [9, 10, 11] };
 
   function rng(seed) {
     var a = seed >>> 0;
@@ -114,7 +125,18 @@ function LastTileEngineFactory() {
     return out;
   }
   function won(b) { return count(b) === 1; }
-  function dead(b) { return !won(b) && moves(b).length === 0; }
+  // the smallest tiles can only ever leave by meeting an equal one already beside them: no merge makes
+  // a new one. Returns the one with the fewest partners and those partners
+  function tight(b) {
+    var nb = near(size(b)), low = Infinity, best = -1, mates = null, i;
+    for (i = 0; i < b.length; i++) if (b[i] && b[i] < low) low = b[i];
+    for (i = 0; i < b.length; i++) {
+      if (b[i] !== low) continue;
+      var p = nb[i].filter(function (j) { return b[j] === low; });
+      if (!mates || p.length < mates.length) { best = i; mates = p; }
+    }
+    return { tile: best, mates: mates };
+  }
   // empty squares never fill again, so two groups of tiles that do not touch can never meet
   function joined(b) {
     var nb = near(size(b)), seen = [], stack, total = 0, got = 0, i, k, c, j;
@@ -125,51 +147,60 @@ function LastTileEngineFactory() {
     }
     return got === total;
   }
+  // no line is left: islands, or a smallest tile with nobody to meet
+  function dead(b) { return !won(b) && (!joined(b) || tight(b).mates.length === 0); }
 
   /* Depth-first with a memory of dead positions. Returns { moves } (a whole winning line),
-     { none: true } (no line exists) or { gaveUp: true } (the node budget ran out). */
-  function solve(start, budget) {
-    var left = budget || 200000, lost = {}, path = [], gaveUp = false;
+     { none: true } (no line exists) or { gaveUp: true } (the node budget ran out).
+     Only the tightest smallest tile is branched on: it has to merge with one of its equal
+     neighbours, and that merge can always be played first, so nothing is missed. */
+  function solve(start, budget, r) {
+    var cap = budget || 200000, left = cap, lost = {}, path = [], gaveUp = false;
     function walk(b) {
       if (won(b)) return true;
-      if (left-- <= 0) { gaveUp = true; return false; }
+      if (left <= 0) { gaveUp = true; return false; }
+      left--;
       var key = b.join();
       if (lost[key]) return false;
-      var list = joined(b) ? moves(b) : [], i, c;
-      // big tiles first: they have the fewest possible partners
-      list.sort(function (p, q) { return b[q[0]] - b[p[0]]; });
-      for (i = 0; i < list.length; i++) {
-        c = merge(b, list[i][0], list[i][1]);
-        path.push(list[i]);
-        if (walk(c)) return true;
-        path.pop();
-        if (gaveUp) return false;
+      if (!dead(b)) {
+        var t = tight(b), list = [], i, c;
+        t.mates.forEach(function (j) { list.push([t.tile, j], [j, t.tile]); });
+        if (r) for (i = list.length - 1; i > 0; i--) { var k = Math.floor(r() * (i + 1)), x = list[i]; list[i] = list[k]; list[k] = x; }
+        for (i = 0; i < list.length; i++) {
+          c = merge(b, list[i][0], list[i][1]);
+          path.push(list[i]);
+          if (walk(c)) return true;
+          path.pop();
+          if (gaveUp) return false;
+        }
       }
       lost[key] = true;
       return false;
     }
-    if (walk(start)) return { moves: path };
-    return gaveUp ? { gaveUp: true } : { none: true };
+    if (walk(start)) return { moves: path, nodes: cap - left };
+    return gaveUp ? { gaveUp: true, nodes: cap } : { none: true, nodes: cap - left };
+  }
+  // how hard a board is to find a way through: positions looked at, averaged over several orders
+  function effort(b, r, tries) {
+    var sum = 0, t;
+    for (t = 0; t < tries; t++) sum += solve(b, 20000, r).nodes;
+    return sum / tries;
   }
 
-  // play backwards: one tile becomes two halves, one stays and one goes to an empty neighbour
-  function grow(n, tiles, r) {
-    var top = 1;
-    while ((1 << top) < tiles * 8) top++;
-    // the total varies, or small boards repeat each other
-    top += Math.floor(r() * 3);
+  // play backwards from one tile: each split leaves a half and puts the other on an empty
+  // neighbour, until no square is empty. null when the growth walled itself in
+  function grow(n, top, r) {
     var b = [], i, k;
     for (i = 0; i < n * n; i++) b.push(0);
-    var first = Math.floor(r() * n * n), line = [], nb = near(n);
-    b[first] = 1 << top;
-    for (var have = 1; have < tiles; have++) {
+    var line = [], nb = near(n);
+    b[Math.floor(r() * n * n)] = 1 << top;
+    for (var have = 1; have < n * n; have++) {
       var opts = [], sum = 0;
       for (i = 0; i < b.length; i++) {
-        if (b[i] < 4) continue;
+        if (b[i] < 2) continue;
         var free = nb[i].filter(function (j) { return !b[j]; });
-        if (!free.length) continue;
-        // the larger the tile the likelier it is split, so values stay readable
-        for (k = 0; k < free.length; k++) { var w = b[i] / free.length; opts.push([i, free[k], w]); sum += w; }
+        // the larger the tile the likelier it is split, so values stay readable and few dead ends form
+        for (k = 0; k < free.length; k++) { var w = b[i] * b[i] / free.length; opts.push([i, free[k], w]); sum += w; }
       }
       if (!opts.length) return null;
       var pick = r() * sum, o = 0;
@@ -180,31 +211,20 @@ function LastTileEngineFactory() {
     }
     return { board: b, line: line };
   }
-  // how often blind play wins: the measure of how forgiving a board is
-  function luck(b, r, tries) {
-    var wins = 0, t;
-    for (t = 0; t < tries; t++) {
-      var c = b, list = moves(c);
-      while (list.length) {
-        var m = list[Math.floor(r() * list.length)];
-        c = merge(c, m[0], m[1]); list = moves(c);
-      }
-      if (won(c)) wins++;
-    }
-    return wins / tries;
-  }
   // the same seed always gives the same board: several are grown and the difficulty picks among them
   function generate(n, diff, seed) {
     var d = DIFFS.indexOf(diff), r = rng(seed), all = [], guard = 0;
     while (all.length < 15 && guard++ < 400) {
-      var g = grow(n, COUNT[n][d], r);
-      if (g) { g.luck = luck(g.board, r, 80); all.push(g); }
+      var g = grow(n, TOP[n][d], r);
+      if (g) { g.effort = effort(g.board, r, 3); all.push(g); }
     }
-    all.sort(function (a, b) { return b.luck - a.luck; });
+    all.sort(function (a, b) { return a.effort - b.effort; });
     var third = Math.floor(all.length / 3);
     return all[d * third + Math.floor(r() * third)];
   }
-  function level(n, diff, idx) { return generate(n, diff, hash('lasttile3|' + n + '|' + diff + '|' + idx)); }
+  function level(n, diff, idx) { return generate(n, diff, hash('lasttile8|' + n + '|' + diff + '|' + idx)); }
+  // one 4x4 board of the middle step for everyone: 16 tiles that add up to 256
+  function daily(seed) { return generate(4, 'medium', seed); }
   // moves replayed by the real rules, or null when a saved line does not fit its board
   function replay(start, line) {
     if (!Array.isArray(line)) return null;
@@ -220,9 +240,9 @@ function LastTileEngineFactory() {
   function stars(undos, hinted) { return hinted ? 1 : undos ? 2 : 3; }
 
   return {
-    SIZES: SIZES, DIFFS: DIFFS, PER: PER, COUNT: COUNT, rng: rng, hash: hash, near: near, size: size, count: count,
-    canMerge: canMerge, merge: merge, moves: moves, won: won, dead: dead, joined: joined, solve: solve,
-    grow: grow, luck: luck, generate: generate, level: level, replay: replay, stars: stars
+    SIZES: SIZES, DIFFS: DIFFS, PER: PER, TOP: TOP, rng: rng, hash: hash, near: near, size: size, count: count,
+    canMerge: canMerge, merge: merge, moves: moves, won: won, dead: dead, joined: joined, tight: tight, solve: solve, effort: effort,
+    grow: grow, generate: generate, level: level, daily: daily, replay: replay, stars: stars
   };
 }
 if (typeof module !== 'undefined') module.exports = LastTileEngineFactory;
@@ -722,10 +742,13 @@ if (typeof module !== 'undefined') module.exports = LastTileEngineFactory;
   var dailyDate = params.get('daily');
   var DIFF_KEY = { easy: 'ltEasy', medium: 'ltMedium', hard: 'ltHard' };
   function setKey(n, d) { return n + '-' + d; }
+  function askKey(w) { return w.daily ? 'd' + w.daily : setKey(w.size, w.diff) + '-' + w.lv; }
 
   // stars per level, one list per size and difficulty; a record of another shape is dropped
   var stored = ctx.store.get('prog', null), prog = { v: 1, stars: {}, last: null };
   if (stored && stored.v === 1 && stored.stars) prog.last = stored.last;
+  // puzzles a hint was asked on and not solved since: leaving and coming back does not wipe that
+  prog.asked = (stored && stored.v === 1 && stored.asked) || {};
   E.SIZES.forEach(function (n) {
     E.DIFFS.forEach(function (d) {
       var key = setKey(n, d), list = stored && stored.v === 1 && stored.stars && stored.stars[key], out = [], i;
@@ -778,8 +801,9 @@ if (typeof module !== 'undefined') module.exports = LastTileEngineFactory;
   }
   function load(what) {
     cur = what;
-    game = what.daily ? E.generate(5, 'medium', C.daily('lasttile', what.daily).seed) : E.level(what.size, what.diff, what.lv);
-    board = game.board; past = []; steps = []; undos = 0; hinted = false; over = false; sel = -1; hint = null;
+    game = what.daily ? E.daily(C.daily('lasttile', what.daily).seed) : E.level(what.size, what.diff, what.lv);
+    board = game.board; past = []; steps = []; undos = 0; over = false; sel = -1; hint = null;
+    hinted = !!prog.asked[askKey(cur)];
     clearTimeout(winTimer); startedAt = C.now();
     // the line the puzzle was grown along: a hint on it needs no search
     known = {};
@@ -794,7 +818,11 @@ if (typeof module !== 'undefined') module.exports = LastTileEngineFactory;
     say(C.t('ltStart')); render(); ctx.save();
   }
   function say(text, bad) { msg.textContent = text || ''; msg.className = 'lt-msg' + (bad ? ' lt-msg--bad' : ''); }
-  function deadCheck() { if (E.dead(board)) { say(C.t('ltDead'), true); C.feedback('bad'); return true; } return false; }
+  function deadCheck() {
+    if (!E.dead(board)) return false;
+    say(C.t(E.moves(board).length ? 'ltNoWay' : 'ltDead'), true); C.feedback('bad');
+    return true;
+  }
 
   function doMerge(a, to, slid) {
     var next = E.merge(board, a, to);
@@ -809,7 +837,8 @@ if (typeof module !== 'undefined') module.exports = LastTileEngineFactory;
   }
   function refuse(a, to) {
     C.feedback('bad');
-    say(C.t(E.near(E.size(board))[a].indexOf(to) < 0 ? 'ltNotNear' : 'ltNotSame'), true);
+    // on a dead board the message that offers undo stays
+    if (!E.dead(board)) say(C.t(E.near(E.size(board))[a].indexOf(to) < 0 ? 'ltNotNear' : 'ltNotSame'), true);
     C.ui.shake(cells[to].b);
   }
   function undo() {
@@ -833,11 +862,13 @@ if (typeof module !== 'undefined') module.exports = LastTileEngineFactory;
       m = r.moves[0];
     }
     hinted = true; hint = m; sel = -1; focusAt = m[0];
+    prog.asked[askKey(cur)] = 1; ctx.store.set('prog', prog);
     say(C.t('ltHintSay')); render(); ctx.save();
   }
   // the win is stored at once; only the result window waits for the last slide to be seen
   function finish() {
     var st = E.stars(undos, hinted), ms = C.now() - startedAt, first = true, label, coins, points, next = null, done = 0;
+    delete prog.asked[askKey(cur)]; ctx.store.set('prog', prog);
     if (cur.daily) label = C.t('ltDaily');
     else {
       var list = prog.stars[setKey(cur.size, cur.diff)];
@@ -877,18 +908,20 @@ if (typeof module !== 'undefined') module.exports = LastTileEngineFactory;
       if (c.shown !== v) {
         c.shown = v;
         c.tile.textContent = v ? C.num(v) : '';
-        c.tile.className = 'lt-tile' + (v ? ' lt-t' + Math.min(8, exp(v)) : '');
+        c.tile.className = 'lt-tile' + (v ? ' lt-t' + Math.min(8, exp(v)) + (v > 999 ? ' lt-d4' : '') : '');
       }
       cls = 'lt-cell';
       if (i === sel) cls += ' lt-cell--sel';
       if (sel >= 0 && E.canMerge(board, sel, i)) cls += ' lt-cell--to';
       if (hint && (i === hint[0] || i === hint[1])) cls += ' lt-cell--hint';
       if (c.b.className !== cls) c.b.className = cls;
+      if (hint && i === hint[0]) c.b.setAttribute('data-go', hint[1] === i - n ? 'up' : hint[1] === i + n ? 'down' : hint[1] < i ? 'left' : 'right');
+      else c.b.removeAttribute('data-go');
       c.b.setAttribute('tabindex', i === focusAt ? '0' : '-1');
       c.b.setAttribute('aria-pressed', i === from ? 'true' : 'false');
       c.b.setAttribute('aria-label', (v ? C.t('ltTile', { n: C.num(v) }) : C.t('ltEmpty')) + ' · ' + C.t('ltAt', { r: C.num(Math.floor(i / n) + 1), c: C.num(i % n + 1) }));
     }
-    var label = cur.daily ? C.t('ltDaily') + ' · ' + C.num(5) + '×' + C.num(5)
+    var label = cur.daily ? C.t('ltDaily') + ' · ' + C.num(n) + '×' + C.num(n)
       : C.num(n) + '×' + C.num(n) + ' · ' + C.t(DIFF_KEY[cur.diff]) + ' · ' + C.t('ltLevel', { n: C.num(cur.lv + 1) });
     levelLine.textContent = label;
     leftLine.textContent = C.t('ltLeft', { n: C.num(E.count(board)) });
@@ -914,8 +947,7 @@ if (typeof module !== 'undefined') module.exports = LastTileEngineFactory;
     var was = sel;
     sel = board[i] && i !== was ? i : -1;
     hint = null;
-    if (was >= 0 && board[i] && i !== was && board[i] === board[was]) say(C.t('ltNotNear'), true);
-    else if (!E.dead(board)) say('');
+    if (!E.dead(board)) say(was >= 0 && board[i] && i !== was && board[i] === board[was] ? C.t('ltNotNear') : '', true);
     C.feedback('tap'); render();
   }
   function cellAt(x, y) {
@@ -957,7 +989,7 @@ if (typeof module !== 'undefined') module.exports = LastTileEngineFactory;
     sel = -1;
     if (to >= 0 && to !== from && board[to] && doMerge(from, to, true)) return;
     if (to >= 0 && to !== from && board[to]) refuse(from, to);
-    else if (to >= 0 && to !== from) { C.feedback('bad'); say(C.t('ltNotSame'), true); }
+    else if (to >= 0 && to !== from) { C.feedback('bad'); if (!E.dead(board)) say(C.t('ltNotSame'), true); }
     render();
   });
   grid.addEventListener('pointercancel', function () { dropDrag(); sel = -1; render(); });
@@ -1074,7 +1106,7 @@ if (typeof module !== 'undefined') module.exports = LastTileEngineFactory;
     load(what);
     var back = E.replay(game.board, saved.moves);
     if (!back || E.won(back.board)) return false;
-    board = back.board; past = back.past; steps = saved.moves.slice(); undos = saved.undos > 0 ? saved.undos : 0; hinted = saved.hinted === true;
+    board = back.board; past = back.past; steps = saved.moves.slice(); undos = saved.undos > 0 ? saved.undos : 0; hinted = hinted || saved.hinted === true;
     startedAt = C.now() - (saved.elapsed > 0 ? saved.elapsed : 0);
     render(); say(''); deadCheck();
     return true;
