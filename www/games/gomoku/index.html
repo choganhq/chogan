@@ -669,42 +669,81 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
   ctx.main.appendChild(wrap);
   ctx.mount();
 
+  /* ------------------------------------------------- two phones (Chogan Plus) */
+
+  // The host is Black, the guest White. The core pairs the phones and compares the
+  // boards (choganhq/chogan-plus#4); the rules it needs are here.
+  var duo = C.duo({
+    game: 'gomoku',
+    opts: function () { return { n: S.n, renju: S.renju }; },
+    moves: function () { return S.history.map(function (h) { return h.i; }); },
+    mover: function () { return S.turn; },
+    over: function () { return S.done; },
+    take: take, play: place, draw: render, save: save
+  });
+  function take(o, moves) {
+    if (E.SIZES.indexOf(o.n) < 0) return false;
+    var renju = o.renju === true, b = E.emptyBoard(o.n), hist = [], last = -1, res = null;
+    for (var k = 0; k < moves.length; k++) {
+      if (res && (res.won || res.draw)) return false;
+      res = E.applyMove(b, o.n, moves[k], 1 + k % 2, renju);
+      if (!res || res.forbidden) return false;
+      hist.push({ i: moves[k], p: 1 + k % 2, last: last });
+      b = res.board; last = moves[k];
+    }
+    var over = !!res && !!(res.won || res.draw), sized = S.n === o.n;
+    S = { mode: 'net', level: S.level, n: o.n, human: 1, daily: null, renju: renju, board: b, history: hist, last: last,
+      turn: over ? 2 - moves.length % 2 : 1 + moves.length % 2, line: over ? res.line : null, done: over,
+      winner: over && res.won ? 2 - moves.length % 2 : 0, startedAt: moves.length ? S.startedAt : C.now() };
+    if (!sized) cur = { r: E.midOf(S.n), c: E.midOf(S.n) };
+    render();
+    if (over) finish();
+  }
+
   /* ------------------------------------------------------------ setup */
 
   // Black always moves first, as in the rules; in AI mode the player picks a colour.
   function newGame(o) {
     stopAi();
-    var n = o.daily ? DAILY_SIZE : o.size;
+    var n = o.daily ? DAILY_SIZE : o.size, net = !o.daily && o.mode === 'net';
     S = {
       mode: o.mode, level: o.daily ? DAILY_LEVEL : o.level, n: n, human: o.mode === 'ai' && !o.daily ? o.color : 1,
-      daily: o.daily || null, renju: !o.daily && prefs.renju, board: E.emptyBoard(n), turn: 1, history: [], line: null,
+      daily: o.daily || null, renju: !o.daily && (net && o.renju !== undefined ? o.renju : prefs.renju), board: E.emptyBoard(n), turn: 1, history: [], line: null,
       done: false, startedAt: C.now(), last: -1
     };
     if (o.daily) {
       var op = E.dailyOpening(C.daily('gomoku', o.daily).rng, n);
       S.board = op.board; S.turn = op.turn; S.last = op.moves[op.moves.length - 1];
     } else {
-      prefs.mode = o.mode; prefs.level = o.level; prefs.size = o.size; prefs.color = o.color;
+      if (!net) prefs.mode = o.mode;
+      prefs.level = o.level; prefs.size = o.size; prefs.color = o.color;
       ctx.store.set('prefs', prefs);
     }
     cur = { r: E.midOf(n), c: E.midOf(n) };
+    if (net) duo.fresh(); else duo.leave();
     render();
     save();
     maybeAi();
   }
   function fromPrefs() { return { mode: prefs.mode, level: prefs.level, size: prefs.size, color: prefs.color }; }
-  function current() { return { mode: S.mode, level: S.level, size: S.n, color: S.human }; }
+  function current() {
+    var o = { mode: S.mode, level: S.level, size: S.n, color: S.human };
+    // on two phones the rule both agreed on stands, not this phone's own setting
+    if (S.mode === 'net') o.renju = S.renju;
+    return o;
+  }
 
   function aiSide() { return 3 - S.human; }
-  function busy() { return S && S.mode === 'ai' && !S.done && S.turn === aiSide(); }
+  function aiTurn() { return S && S.mode === 'ai' && !S.done && S.turn === aiSide(); }
+  function busy() { return aiTurn() || (S && S.mode === 'net' && !S.done && duo.busy()); }
   function stopAi() { if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } }
 
   function maybeAi() {
-    if (!busy()) return;
+    if (!aiTurn()) return;
     drawPlayers();
     aiTimer = setTimeout(function () {
       aiTimer = null;
-      if (!busy()) return;
+      if (!aiTurn()) return;
       // The daily bot plays from the day's seed, so everyone meets the same opponent
       var rnd = S.daily ? C.daily('gomoku', S.daily + '|' + S.history.length).rng : Math.random;
       var m = E.think(S.board, S.n, S.turn, S.level, rnd, S.renju);
@@ -735,6 +774,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
     S.board = res.board;
     S.last = i;
     C.feedback(S.mode === 'ai' && S.turn === aiSide() ? 'soft' : 'tap');
+    if (S.mode === 'net' && S.turn === duo.side) duo.sent(i);
     if (res.won || res.draw) {
       S.done = true;
       S.line = res.line;
@@ -753,6 +793,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
   // so it is your turn again; two players undo one stone at a time.
   function undo() {
     if (!S || S.done || !S.history.length) return;
+    if (S.mode === 'net') { C.feedback('bad'); return; } // the other phone holds the same moves
     stopAi();
     var steps = S.mode === 'ai' ? (S.turn === S.human ? 2 : 1) : 1;
     if (S.mode === 'ai' && S.history.length < steps) return;
@@ -772,8 +813,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
 
   function finish() {
     stopAi();
-    var vsAi = S.mode === 'ai';
-    var won = vsAi ? S.winner === S.human : S.winner !== 0;
+    var vsAi = S.mode === 'ai', net = S.mode === 'net';
+    var won = vsAi ? S.winner === S.human : net ? S.winner === duo.side : S.winner !== 0;
     var tie = S.winner === 0;
     var mine = S.history.filter(function (h) { return h.p === S.human; }).length;
     var base = vsAi ? ({ easy: 5, medium: 10, hard: 18 }[S.level] || 10) : 8;
@@ -794,14 +835,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
     }
     ctx.clearSave();
     ctx.finish({
-      won: vsAi ? won : null,
-      title: tie ? C.t('draw') : (vsAi ? (won ? C.t('won') : C.t('lost')) : C.t('playerWon', { n: pname(S.winner) })),
+      won: vsAi || (net && !tie) ? won : null,
+      title: tie ? C.t('draw') : (vsAi || net ? (won ? C.t('won') : C.t('lost')) : C.t('playerWon', { n: pname(S.winner) })),
       timeMs: C.now() - S.startedAt, coins: coins, points: points,
       lines: [{ label: C.t('placed'), value: C.num(S.history.length + (S.daily ? 4 : 0)) }],
       shareText: C.shareHead(S.daily) +
         '\n' + (tie ? C.t('draw') : pname(S.winner) + ' · ' + C.num(S.n) + '×' + C.num(S.n)),
       paint: cardPaint(),
-      onAgain: S.daily ? null : function () { newGame(current()); }
+      onAgain: S.daily ? null : function () { duo.again(function () { newGame(current()); }); }
     });
   }
 
@@ -813,7 +854,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
       s: {
         mode: S.mode, level: S.level, n: S.n, human: S.human, daily: S.daily,
         board: S.board, turn: S.turn, history: S.history, last: S.last, renju: S.renju,
-        elapsed: C.now() - S.startedAt
+        elapsed: C.now() - S.startedAt, duo: S.mode === 'net' ? duo.data() : undefined
       },
       prefs: prefs
     };
@@ -826,13 +867,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
       Array.isArray(s.history) && s.history.length && (s.turn === 1 || s.turn === 2) && (s.human === 1 || s.human === 2));
   }
   function restore(v) {
+    // without the link here a two-phone game goes on as two players on this phone
+    var net = v.mode === 'net' && duo.resume(v.duo);
     S = {
-      mode: v.mode, level: v.level, n: v.n, human: v.human, daily: v.daily || null, renju: v.renju === true,
+      mode: v.mode === 'net' && !net ? '2p' : v.mode, level: v.level, n: v.n, human: v.human, daily: v.daily || null, renju: v.renju === true,
       board: v.board, turn: v.turn, history: v.history, last: typeof v.last === 'number' ? v.last : -1,
       line: null, done: false, startedAt: C.now() - (v.elapsed || 0)
     };
     cur = { r: E.midOf(S.n), c: E.midOf(S.n) };
     render();
+    if (net) duo.open();
     maybeAi();
   }
 
@@ -964,6 +1008,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
   }
 
   function pname(p) {
+    if (S.mode === 'net') return duo.name(p);
     if (S.mode === 'ai') return p === S.human ? (C.state.profile.name || C.t('you')) : C.t('rival') + ' · ' + C.t(S.level);
     return p === 1 ? (C.state.profile.name || C.t('black')) : (C.players.name(2) || C.t('player2'));
   }
@@ -1005,7 +1050,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
     function withK(k, v) { var o = current(); o[k] = v; return o; }
     top.appendChild(C.ui.segmented([
       { value: 'ai', label: C.t('vsAi') }, { value: '2p', label: C.t('twoPlayers') }
-    ], S.mode, function (v) { change(v === S.mode, withK('mode', v)); }));
+    ].concat(duo.modes('net')), S.mode, function (v) { change(v === S.mode, withK('mode', v)); }));
     top.appendChild(C.ui.segmented([
       { value: 9, label: C.t('size9') }, { value: 13, label: C.t('size13') }, { value: 15, label: C.t('size15') }
     ], S.n, function (v) { change(v === S.n, withK('size', v)); }));
@@ -1020,14 +1065,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
     // #1802: the second player's bar can face them across a flat tablet
     var gearBtn = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings'), onclick: openSettings }, [C.icon('gear', 20)]);
     top.appendChild(gearBtn);
+    if (S.mode === 'net') duo.controls().forEach(function (n) { top.appendChild(n); });
   }
 
   // The gear holds the renju option and face to face; renju takes effect from the next
   // move, in the game under way too, because it only ever refuses a Black move (#1859)
   function openSettings() {
+    // On two phones the rule belongs to the game both play, so it is offered before the first
+    // stone only, and changing it starts that empty game again on both
+    var net = S && S.mode === 'net';
+    function netRenju(v) {
+      if (S.mode !== 'net' || S.history.length) { C.feedback('bad'); return; }
+      prefs.renju = v;
+      var o = current(); o.renju = v;
+      newGame(o);
+    }
     var renjuRow = el('div', { class: 'ch-item' }, [
       el('div', { class: 'ch-item__label', text: C.t('renjuRule') }),
-      C.ui.switch(prefs.renju, function (v) {
+      net ? C.ui.switch(S.renju, netRenju) : C.ui.switch(prefs.renju, function (v) {
         prefs.renju = v;
         if (S && !S.daily) S.renju = v;
         ctx.store.set('prefs', prefs);
@@ -1036,7 +1091,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = GomokuEngi
     ]);
     C.ui.modal({
       title: C.t('settings'), closeButton: true,
-      body: [el('div', { class: 'ch-list' }, [renjuRow, C.faceToFace.row(ctx.store, drawPlayers)]), el('p', { class: 'ch-dim', text: C.t('renjuHint') })],
+      body: [el('div', { class: 'ch-list' }, net ? (S.history.length ? [] : [renjuRow]) : [renjuRow, C.faceToFace.row(ctx.store, drawPlayers)]), el('p', { class: 'ch-dim', text: C.t('renjuHint') })],
       actions: [{ label: C.t('done'), kind: 'primary' }]
     });
   }
