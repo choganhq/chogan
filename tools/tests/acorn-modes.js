@@ -118,6 +118,14 @@ module.exports = function (T) {
       ok(names.filter(m => m !== 'cone').every(m => page.includes('VIEW.' + m + ' = {')), 'every world mode has a picture');
       ok(/var m = sv && sv\.mode \|\| 'bat'/.test(page), 'a save from before the modes is read as one of the bat');
       ok(page.includes("ctx.store.set('progress2'") && page.includes("ctx.store.set('stars2'"), 'the modes keep their progress beside that of the bat');
+      const src = (page.match(/function begun\(\) \{[^\n]*\}/) || [''])[0];
+      const begun = (S, ended) => src ? vm.runInNewContext('(function (S, ended) { ' + src + ' return begun(); })')(S, ended) : null;
+      ok(begun({ used: 0, hold: 2 }, false) === true && begun({ used: 1, hold: 0 }, false) === true && begun({ used: 1 }, false) === true, 'a climb with no try spent is something to lose');
+      ok(begun({ used: 0, hold: 0 }, false) === false && begun({ used: 0 }, false) === false && begun({ used: 2, hold: 2 }, true) === false, 'a fresh or finished level is not');
+      ok(/if \(begun\(\)\) C\.ui\.confirm\(\{ title: C\.t\('restart'\)/.test(page) && /if \(begun\(\)\) C\.ui\.confirm\(\{ title: C\.t\('acChoose'\)/.test(page), 'Restart and the picker both ask before it is thrown away');
+      const five = { fa: 'پنج', en: 'five', zh: '五', de: 'fünf', es: 'cinco', pl: 'pięć', fr: 'cinq', ar: 'خمسة', hi: 'पाँच', ru: 'пять', pt: 'cinco', it: 'cinque', el: 'πέντε', ca: 'cinc' };
+      const cat = JSON.parse(read('www/games.json')), listed = (Array.isArray(cat) ? cat : cat.games).find(g => g.id === 'acorn').summary, silent = LOCALE_CODES.filter(l => !five[l] || !listed[l].toLowerCase().includes(five[l]));
+      ok(LOCALE_CODES.length > 0 && silent.length === 0, 'the catalogue tells of the five other modes in every language', silent.join());
       const keys = ['acMode', 'acMBat', 'acMade', 'acNotYet', 'acTurns'].concat(names.flatMap(m => { const K = 'acM' + m[0].toUpperCase() + m.slice(1), k = K.replace('acM', 'ac'); return [K, k + 'How', k + 'Tip']; }));
       const n = k => (page.match(new RegExp("^ {8}" + k + ": '[^'\\n]+',?$", 'gm')) || []).length;
       const off = keys.filter(k => n(k) !== LOCALE_CODES.length);
