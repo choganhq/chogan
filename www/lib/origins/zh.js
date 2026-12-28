@@ -11,6 +11,7 @@ Chogan.originsLoaded('zh', {
   "basra": ["一种起源于希腊的“钓鱼类”纸牌游戏，流行于塞浦路斯、埃及、黎巴嫩和其他中东国家。", "https://en.wikipedia.org/wiki/Bastra"],
   "battleship": ["一种始于第一次世界大战时期的纸笔猜位游戏。首个商业版本《Salvo》于1931年在美国出版。", "https://zh.wikipedia.org/wiki/%E6%B5%B7%E6%88%98%E6%A3%8B"],
   "beadgate": ["为Chogan制作的技巧游戏：每次点击让珠子跳起，从同色的部分穿过关卡门。"],
+  "beadgate_ink": ["为Chogan制作的技巧游戏：每次点击让珠子跳起，从带有相同标记的部分穿过关卡门。"],
   "bendmatch": ["本游戏源自日本的“四川省”（Shisen-Sho）：使用麻将牌，成对消除相同的牌，直到清空牌面。", "https://zh.wikipedia.org/wiki/%E5%9B%9B%E5%B7%9D%E7%9C%81_(%E9%81%8A%E6%88%B2)"],
   "blackjack": ["它源自古老的“二十一点”类纸牌游戏。最早的文字记载见于西班牙作家塞万提斯约1601至1602年写的一篇小说。", "https://zh.wikipedia.org/wiki/%E4%BA%8C%E5%8D%81%E4%B8%80%E9%BB%9E"],
   "blockdrop": ["下落方块益智游戏：这一类型最著名的原作由苏联软件工程师阿列克谢·帕基特诺夫于20世纪80年代中期创作。", "https://zh.wikipedia.org/wiki/%E4%BF%84%E7%BE%85%E6%96%AF%E6%96%B9%E5%A1%8A"],

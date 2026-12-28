@@ -5133,7 +5133,8 @@
     var slot = el('div', { class: 'ch-origin' });
     box.appendChild(slot);
     function fill() {
-      var row = originData[lang] && originData[lang][id];
+      var table = originData[lang];
+      var row = table && ((Chogan.eink && Chogan.eink() && table[id + '_ink']) || table[id]);
       if (!row || slot.firstChild) return;
       slot.appendChild(el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: Chogan.t('originT') }));
       slot.appendChild(el('p', { class: 'ch-dim', text: row[0] }));

@@ -11,6 +11,7 @@ Chogan.originsLoaded('es', {
   "basra": ["Un juego de cartas de «pesca» originado en Grecia. Es popular en Chipre, Egipto, Líbano y otros países de Oriente Medio.", "https://en.wikipedia.org/wiki/Bastra"],
   "battleship": ["Un juego de adivinación en papel que data de la Primera Guerra Mundial. Su primera versión comercial, Salvo, se publicó en Estados Unidos en 1931.", "https://es.wikipedia.org/wiki/Batalla_naval_(juego)"],
   "beadgate": ["Creado para Chogan: un juego de habilidad en el que cada toque hace saltar una cuenta para pasar por las puertas de su color."],
+  "beadgate_ink": ["Creado para Chogan: un juego de habilidad en el que cada toque hace saltar una cuenta para pasar por la parte de las puertas con su marca."],
   "bendmatch": ["Sigue el Shisen-Sho, un juego japonés con fichas de mahjong en el que se retiran parejas iguales hasta vaciar el tablero.", "https://en.wikipedia.org/wiki/Shisen-Sho"],
   "blackjack": ["Procede de la antigua familia de juegos del «veintiuno». La primera referencia escrita está en un relato de Cervantes, escrito hacia 1601-1602.", "https://es.wikipedia.org/wiki/Blackjack"],
   "blockdrop": ["Un puzle de bloques que caen: el original más conocido del género lo creó el ingeniero de software soviético Alekséi Pázhitnov a mediados de los años ochenta.", "https://es.wikipedia.org/wiki/Tetris"],

@@ -64,11 +64,13 @@ module.exports = function (T) {
     goose: 'tutTitle2',
     gridlock: 'rules tutText0 tutText1',
     halma: 'hlRules',
+    hillside: 'rules tutText1',
     hillrider: 'rules tutText3 buyRule rcRule',
     hop: 'rules tutText3',
     hues: 'yourTurn pickColour colourNow changedN colRed colYellow colGreen colBlue rules tutText0 tutText1 tutText3',
     janggi: 'jnChoTurn jnHanTurn jnChoWins jnHanWins jnWhyCount jnRules jnSetupNote jnFace jnTutText0',
     klondike: 'rules tutText2',
+    koikoi: 'yAkatan yAotan dAkatan dAotan',
     lander: 'lnRules lnTutText2',
     ludo: 'luFlyHint luFlyRules rules tutText3',
     mastermind: 'putColor exactPin nearPin noRepeat levelsText col0 col1 col2 col3 col4 col5 col6 col7 tutText0 tutText1 tutText2 tutTitle3 tutText3',
@@ -81,9 +83,10 @@ module.exports = function (T) {
     shogi: 'symNote promoText',
     signalbox: 'sxHolds sxRules sxTut0',
     simon: 'pads green red yellow blue',
-    sittuyin: 'stRedTurn stRedWins stPlaceRed stRules stTutText1',
+    sittuyin: 'stRedTurn stRedWins stPlaceRed stRules stTutText1 stTutText3',
     snooker: 'redsCount breakHint onRed onColour cRed cYellow cGreen cBrown cBlue cPink cBlack cColour redsLeft shootout dailyGoal rules tutTitle2 tutText2 tutText3',
     sudoku: 'colourDigits',
+    takuzu: 'tutText1',
     territories: 'rules tutText1',
     tilebox: 'tbColours tbColoursNote tbFallback tbMarks tbMarksNote tbRules tbCgrey tbCblack tbCgreen tbCpink tbRpink tbCyellow tbCviolet tbCwhite tbRwhite tbCred tbRred tbCorange tbRorange tbCblue tbRblue tutText1 tutTitle2 tutText2',
     trails: 'rules tutText1',
@@ -94,6 +97,9 @@ module.exports = function (T) {
     wrigglers: 'rules',
     xiangqi: 'redToMove redWins tutText0',
   };
+  // only Chinese calls the queen "the red queen" in these, so only Chinese needs other words
+  const ONLY = {};
+  for (const k of 'cmQueenIn cmCovered cmQueenBack cmEarly cmEarlyOp cmTutTitle3'.split(' ')) ONLY['carrom.' + k + '_ink'] = ['zh'];
   const marks = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
 
   function testEinkWords() {
@@ -108,7 +114,7 @@ module.exports = function (T) {
       for (const ink of found) {
         keys++;
         const key = ink.slice(0, -4);
-        const bad = LOCALE_CODES.filter((lang) => {
+        const bad = (ONLY[id + '.' + ink] || LOCALE_CODES).filter((lang) => {
           const t = table[lang] || {};
           return typeof t[ink] !== 'string' || typeof t[key] !== 'string' || !t[ink] || t[ink] === t[key] || marks(t[ink]) !== marks(t[key]);
         });
@@ -135,5 +141,91 @@ module.exports = function (T) {
     ok(/d\['d' \+ l \+ '_ink'\]/.test(fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8')), 'and the core shows it');
   }
 
-  return { testEinkWords, testEinkAwards };
+  function testEinkOnlySome() {
+    head('E-ink: the Chinese "red queen" has another wording (#2010)');
+    const zh = gameStrings('carrom').zh || {};
+    for (const ink of Object.keys(ONLY)) {
+      const k = ink.slice('carrom.'.length, -4);
+      ok(typeof zh[k + '_ink'] === 'string' && zh[k + '_ink'].indexOf('红') < 0, 'carrom zh ' + k + '_ink names no red');
+    }
+  }
+
+  // the menu and the info sheet take their line about a game from games.json, not from C.t()
+  const SUMMARIES = 'mastermind snooker chain simon watersort hues quilt fiveletters trails tilebox beadgate eggs bubbles'.split(' ');
+  function testEinkSummaries() {
+    head('E-ink: menu summaries that name a colour have another wording (#2010)');
+    const list = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games;
+    for (const id of SUMMARIES.concat('carrom')) {
+      const g = list.find((x) => x.id === id) || { summary: {} };
+      const bad = (id === 'carrom' ? ['zh'] : LOCALE_CODES).filter((c) => !(g.summaryInk && g.summaryInk[c] && g.summaryInk[c] !== g.summary[c]));
+      ok(!bad.length, id + ': summaryInk' + (bad.length ? ' (not in: ' + bad.join(' ') + ')' : ''));
+    }
+    const src = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');
+    const at = src.indexOf('function gsum(');
+    const fn = at < 0 ? '' : src.slice(at, at + 'function gsum(g) '.length - 1) + literal(src, src.indexOf('{', at));
+    const g = { summary: { en: 'red', fa: 'red' }, summaryInk: { en: 'ink' } };
+    const run = (eink, lang) => fn && vm.runInNewContext(fn + '; gsum(g)', { g, lang: () => lang, C: { eink: () => eink } });
+    ok(run(true, 'en') === 'ink', 'gsum() shows the E-ink summary in E-ink');
+    ok(run(false, 'en') === 'red' && run(true, 'fa') === 'red', 'and the usual one otherwise, or where there is no E-ink one');
+  }
+
+  // the tutorial pictures: [where the drawing code starts, where it ends]
+  const ART = {
+    beadgate: ['  // little pictures for the tutorial'],
+    breakout: ['  function tutBricks('],
+    bubbles: ['  function ball('],
+    football: ['  function tArt('],
+    hop: ['  function tArt('],
+    janggi: ['  var CURSIVE_SVG', '  function boot()'],
+    pachinko: ['  function tArt('],
+    sittuyin: ['\n  function disc(', '  function boot()'],
+    snooker: ['  function svgBall('],
+    xiangqi: ['  var TUT = [', '  function boot()'],
+  };
+  const notInk = (svg) => (svg.match(/#[0-9A-Fa-f]{3,8}\b|var\(--(?:bo|sn)-[\w-]+\)/g) || []).filter((c) => !/^#(000|000000|FFF|fff|FFFFFF)$/.test(c));
+  function artOf(id, eink) {
+    const src = fs.readFileSync(path.join(ROOT, 'www/games', id, 'index.html'), 'utf8');
+    const tut = src.indexOf('  var TUT = [');
+    let from = src.indexOf(ART[id][0]);
+    if (from < 0 || from > tut && ART[id][0] !== '  var TUT = [') from = tut;
+    const to = ART[id][1] ? src.indexOf(ART[id][1], tut) : src.indexOf('\n  ];', tut) + 5;
+    const ctx = {
+      C: { eink: () => eink, t: (k) => k, pieceArt: () => '' }, eink: () => eink, ACCENT: '#4E00D2',
+      COLS: ['#111111', '#222222', '#333333', '#444444'], SYMBOL: {},
+      BUB: [null, '#E5584F', '#3D7FE0', '#3FA45B', '#E8B02E', '#9457D6'], BUB_DARK: [null, '#A8322C', '#245BB0', '#287A3F', '#B58410', '#6B3AA6'],
+      BALL: ['#F4F1EA', '#C8172F', '#F2C12E', '#2FA862', '#7A4722', '#2457C5', '#F297BE', '#141414'],
+    };
+    try { return vm.runInNewContext(src.slice(from, to) + ';TUT.map(function (p) { return p.art; })', ctx); }
+    catch (e) { return []; }
+  }
+  function testEinkPictures() {
+    head('E-ink: the tutorial pictures are drawn in black and white (#2010)');
+    for (const id of Object.keys(ART)) {
+      const ink = artOf(id, true), usual = artOf(id, false);
+      const left = [...new Set(notInk(ink.join('')))];
+      ok(ink.length > 0 && !left.length, id + ': pictures were built and name no colour in E-ink' + (left.length ? ' (' + left.join(' ') + ')' : ''));
+      ok(notInk(usual.join('')).length > 0, id + ': and keep their colours otherwise');
+    }
+  }
+
+  function testEinkRibbons() {
+    head('E-ink: the three Koi-Koi ribbons differ without colour (#2010)');
+    const src = fs.readFileSync(path.join(ROOT, 'www/games/koikoi/index.html'), 'utf8');
+    const from = src.indexOf('  function ribbon(kind)');
+    const fn = src.slice(from, src.indexOf('  function special(c)', from));
+    let draw = null;
+    try { draw = vm.runInNewContext(fn + ';ribbon', { INK: '#3A2E2A', inkRibbons: () => true }); } catch (e) { /* reported below */ }
+    const all = draw ? ['poem', 'blue', 'red'].map((k) => draw(k)) : [];
+    ok(all.length === 3 && new Set(all).size === 3 && !notInk(all.join('')).length, 'poem, blue and plain are three black-and-white drawings');
+  }
+
+  function testEinkOrigins() {
+    head('E-ink: the Beadgate origin line names no colour (#2010)');
+    const dir = path.join(ROOT, 'www/lib/origins');
+    const bad = LOCALE_CODES.filter((c) => !/"beadgate_ink"/.test(fs.readFileSync(path.join(dir, c + '.js'), 'utf8')));
+    ok(LOCALE_CODES.length > 0 && !bad.length, 'every language has beadgate_ink' + (bad.length ? ' (not in: ' + bad.join(' ') + ')' : ''));
+    ok(/table\[id \+ '_ink'\]/.test(fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8')), 'and the origin box reads it');
+  }
+
+  return { testEinkWords, testEinkAwards, testEinkOnlySome, testEinkSummaries, testEinkPictures, testEinkRibbons, testEinkOrigins };
 };
