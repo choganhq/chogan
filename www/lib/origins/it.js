@@ -78,6 +78,7 @@ Chogan.originsLoaded('it', {
   "koikoi": ["Un popolare gioco giapponese con le carte hanafuda. “Koi-koi” significa “forza, avanti”, detto quando si vuole continuare la mano.", "https://en.wikipedia.org/wiki/Koi-Koi"],
   "lander": ["Del genere Lunar Lander, liberamente ispirato all’allunaggio Apollo del 1969. Il primo fu un gioco testuale di Jim Storer del 1969.", "https://en.wikipedia.org/wiki/Lunar_Lander_(video_game_genre)"],
   "lantern": ["Creato per Chogan, nella tradizione del labirinto: un rompicapo di percorsi in cui trovare la strada.", "https://en.wikipedia.org/wiki/Maze"],
+  "lasttile": ["Qui i numeri raddoppiano ogni volta, come nell’antica storia dei chicchi di grano sulla scacchiera: uno, due, quattro, otto… Ogni schema è costruito al contrario, dimezzando una tessera più e più volte.", "https://en.wikipedia.org/wiki/Wheat_and_chessboard_problem"],
   "latrunculi": ["Gioco di strategia per due diffuso in tutto l'Impero romano; tra i Romani il primo a citarlo è Varrone (116–27 a.C.). Le regole esatte sono incerte.", "https://it.wikipedia.org/wiki/Latrunculi"],
   "leap": ["Creato per Chogan, si ispira ai giochi a piattaforme, in cui si avanza saltando da una piattaforma all'altra.", "https://it.wikipedia.org/wiki/Videogioco_a_piattaforme"],
   "liarsdice": ["Una famiglia di giochi di dadi basati sul bluff. Deriverebbe dal Dudo, un gioco dell'Impero inca del XV secolo, giunto in Europa con i conquistadores spagnoli.", "https://en.wikipedia.org/wiki/Liar%27s_dice"],

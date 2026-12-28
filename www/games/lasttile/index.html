@@ -1,0 +1,1098 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/lasttile/">
+<meta name="theme-color" content="#FBF6EF">
+<title>تک‌کاشی — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  :root { --lt-tray: #EBDDE8; --lt-hole: #DCC8D8; --lt-ring: #3A0630; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --lt-tray: #3A2D38; --lt-hole: #2A2029; --lt-ring: #FFE9A8; } }
+  :root[data-theme="dark"] { --lt-tray: #3A2D38; --lt-hole: #2A2029; --lt-ring: #FFE9A8; }
+  .lt-wrap > .ch-fit { --fit-ar: calc(1 / 1); }
+  .ch-fit > .lt-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  /* a board is a picture: column one is on the left in every language */
+  .lt-board { display: grid; direction: ltr; width: 100%; height: 100%; box-sizing: border-box; padding: 6px; gap: 6px; background: var(--lt-tray); border-radius: var(--r-md); touch-action: none; user-select: none; -webkit-user-select: none; container-type: size; }
+  .lt-cell { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 12px; background: var(--lt-hole); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .lt-cell:focus-visible { outline: 3px solid var(--lt-ring); outline-offset: 1px; z-index: 2; }
+  .lt-tile { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; border-radius: 12px; font-weight: 800; font-size: 26px; pointer-events: none; box-shadow: inset 0 -4px 0 rgba(0,0,0,.18); }
+  .lt-board[data-n="6"] .lt-tile { font-size: 19px; }
+  .lt-tile:empty { display: none; }
+  .lt-t1 { background: #FFE9A8; color: #3A2A00; }
+  .lt-t2 { background: #FFC58A; color: #3A1C00; }
+  .lt-t3 { background: #FF9E9E; color: #3A0808; }
+  .lt-t4 { background: #E78AD0; color: #2E0526; }
+  .lt-t5 { background: #900078; color: #fff; }
+  .lt-t6 { background: #4B2BB3; color: #fff; }
+  .lt-t7 { background: #0B5C8A; color: #fff; }
+  .lt-t8 { background: #0E6B4A; color: #fff; }
+  .lt-cell--sel .lt-tile { outline: 4px solid var(--lt-ring); outline-offset: -1px; }
+  .lt-cell--to { box-shadow: 0 0 0 3px var(--lt-ring); }
+  .lt-cell--hint .lt-tile { outline: 4px dashed var(--lt-ring); outline-offset: -1px; }
+  /* the dragged tile rides over its neighbours on its own layer */
+  .lt-cell--drag { z-index: 3; }
+  .lt-cell--drag .lt-tile { will-change: transform; box-shadow: var(--sh-2); }
+  .lt-side { align-items: center; gap: var(--s-2); }
+  .lt-level { font-weight: 800; text-align: center; }
+  .lt-status { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--s-3); font-weight: 700; color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
+  .lt-msg { min-height: 2.8em; font-size: var(--fs-sm); line-height: 1.4; text-align: center; color: var(--c-text-dim); }
+  .lt-msg--bad { color: var(--c-danger, #B3261E); font-weight: 700; }
+  .lt-acts { display: flex; gap: var(--s-2); justify-content: center; flex-wrap: wrap; }
+  .lt-acts .ch-btn { min-height: 44px; }
+  .lt-pick { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-3); }
+  .lt-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
+  .lt-lv { min-height: 52px; border: 2px solid transparent; border-radius: var(--r-sm); background: var(--c-surface-2); color: var(--c-text); font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  .lt-lv--done { color: var(--game-text-dark, var(--game, var(--c-accent))); }
+  .lt-lv--on { border-color: var(--game, var(--c-accent)); }
+  .lt-lv__stars { display: flex; height: 11px; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+
+<script>
+/* ==== ENGINE START ==== */
+/* Last Tile (#2004). No DOM here: tools/tests/lasttile.js loads this part and wins generated boards. */
+function LastTileEngineFactory() {
+  'use strict';
+  var SIZES = [4, 5, 6], DIFFS = ['easy', 'medium', 'hard'], PER = 24;
+  var COUNT = { 4: [6, 8, 10], 5: [9, 11, 13], 6: [12, 15, 17] };
+
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hash(s) {
+    var h = 2166136261, i;
+    for (i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return h >>> 0;
+  }
+  var NEAR = {};
+  function near(n) {
+    if (NEAR[n]) return NEAR[n];
+    var out = [], i, x, y;
+    for (i = 0; i < n * n; i++) {
+      x = i % n; y = Math.floor(i / n);
+      out[i] = [];
+      if (y > 0) out[i].push(i - n);
+      if (x < n - 1) out[i].push(i + 1);
+      if (y < n - 1) out[i].push(i + n);
+      if (x > 0) out[i].push(i - 1);
+    }
+    NEAR[n] = out;
+    return out;
+  }
+  function size(b) { return Math.round(Math.sqrt(b.length)); }
+  function count(b) { var c = 0, i; for (i = 0; i < b.length; i++) if (b[i]) c++; return c; }
+  function canMerge(b, a, to) {
+    return b[a] > 0 && b[a] === b[to] && near(size(b))[a].indexOf(to) >= 0;
+  }
+  // the tile at a is dropped on to: the sum stays where it was dropped, a is left empty for good
+  function merge(b, a, to) {
+    if (!canMerge(b, a, to)) return null;
+    var c = b.slice();
+    c[to] = b[to] * 2; c[a] = 0;
+    return c;
+  }
+  function moves(b) {
+    var nb = near(size(b)), out = [], i, k, j;
+    for (i = 0; i < b.length; i++) {
+      if (!b[i]) continue;
+      for (k = 0; k < nb[i].length; k++) { j = nb[i][k]; if (b[j] === b[i]) out.push([i, j]); }
+    }
+    return out;
+  }
+  function won(b) { return count(b) === 1; }
+  function dead(b) { return !won(b) && moves(b).length === 0; }
+  // empty squares never fill again, so two groups of tiles that do not touch can never meet
+  function joined(b) {
+    var nb = near(size(b)), seen = [], stack, total = 0, got = 0, i, k, c, j;
+    for (i = 0; i < b.length; i++) if (b[i]) { total++; if (!stack) { stack = [i]; seen[i] = true; } }
+    while (stack && stack.length) {
+      c = stack.pop(); got++;
+      for (k = 0; k < nb[c].length; k++) { j = nb[c][k]; if (b[j] && !seen[j]) { seen[j] = true; stack.push(j); } }
+    }
+    return got === total;
+  }
+
+  /* Depth-first with a memory of dead positions. Returns { moves } (a whole winning line),
+     { none: true } (no line exists) or { gaveUp: true } (the node budget ran out). */
+  function solve(start, budget) {
+    var left = budget || 200000, lost = {}, path = [], gaveUp = false;
+    function walk(b) {
+      if (won(b)) return true;
+      if (left-- <= 0) { gaveUp = true; return false; }
+      var key = b.join();
+      if (lost[key]) return false;
+      var list = joined(b) ? moves(b) : [], i, c;
+      // big tiles first: they have the fewest possible partners
+      list.sort(function (p, q) { return b[q[0]] - b[p[0]]; });
+      for (i = 0; i < list.length; i++) {
+        c = merge(b, list[i][0], list[i][1]);
+        path.push(list[i]);
+        if (walk(c)) return true;
+        path.pop();
+        if (gaveUp) return false;
+      }
+      lost[key] = true;
+      return false;
+    }
+    if (walk(start)) return { moves: path };
+    return gaveUp ? { gaveUp: true } : { none: true };
+  }
+
+  // play backwards: one tile becomes two halves, one stays and one goes to an empty neighbour
+  function grow(n, tiles, r) {
+    var top = 1;
+    while ((1 << top) < tiles * 8) top++;
+    // the total varies, or small boards repeat each other
+    top += Math.floor(r() * 3);
+    var b = [], i, k;
+    for (i = 0; i < n * n; i++) b.push(0);
+    var first = Math.floor(r() * n * n), line = [], nb = near(n);
+    b[first] = 1 << top;
+    for (var have = 1; have < tiles; have++) {
+      var opts = [], sum = 0;
+      for (i = 0; i < b.length; i++) {
+        if (b[i] < 4) continue;
+        var free = nb[i].filter(function (j) { return !b[j]; });
+        if (!free.length) continue;
+        // the larger the tile the likelier it is split, so values stay readable
+        for (k = 0; k < free.length; k++) { var w = b[i] / free.length; opts.push([i, free[k], w]); sum += w; }
+      }
+      if (!opts.length) return null;
+      var pick = r() * sum, o = 0;
+      while (o < opts.length - 1 && (pick -= opts[o][2]) > 0) o++;
+      var from = opts[o][0], to = opts[o][1];
+      b[from] /= 2; b[to] = b[from];
+      line.unshift([to, from]);
+    }
+    return { board: b, line: line };
+  }
+  // how often blind play wins: the measure of how forgiving a board is
+  function luck(b, r, tries) {
+    var wins = 0, t;
+    for (t = 0; t < tries; t++) {
+      var c = b, list = moves(c);
+      while (list.length) {
+        var m = list[Math.floor(r() * list.length)];
+        c = merge(c, m[0], m[1]); list = moves(c);
+      }
+      if (won(c)) wins++;
+    }
+    return wins / tries;
+  }
+  // the same seed always gives the same board: several are grown and the difficulty picks among them
+  function generate(n, diff, seed) {
+    var d = DIFFS.indexOf(diff), r = rng(seed), all = [], guard = 0;
+    while (all.length < 15 && guard++ < 400) {
+      var g = grow(n, COUNT[n][d], r);
+      if (g) { g.luck = luck(g.board, r, 80); all.push(g); }
+    }
+    all.sort(function (a, b) { return b.luck - a.luck; });
+    var third = Math.floor(all.length / 3);
+    return all[d * third + Math.floor(r() * third)];
+  }
+  function level(n, diff, idx) { return generate(n, diff, hash('lasttile3|' + n + '|' + diff + '|' + idx)); }
+  // moves replayed by the real rules, or null when a saved line does not fit its board
+  function replay(start, line) {
+    if (!Array.isArray(line)) return null;
+    var b = start, past = [], i;
+    for (i = 0; i < line.length; i++) {
+      var m = line[i], c = Array.isArray(m) ? merge(b, m[0], m[1]) : null;
+      if (!c) return null;
+      past.push(b); b = c;
+    }
+    return { board: b, past: past };
+  }
+  // 3: clean; 2: took moves back; 1: asked for a hint
+  function stars(undos, hinted) { return hinted ? 1 : undos ? 2 : 3; }
+
+  return {
+    SIZES: SIZES, DIFFS: DIFFS, PER: PER, COUNT: COUNT, rng: rng, hash: hash, near: near, size: size, count: count,
+    canMerge: canMerge, merge: merge, moves: moves, won: won, dead: dead, joined: joined, solve: solve,
+    grow: grow, luck: luck, generate: generate, level: level, replay: replay, stars: stars
+  };
+}
+if (typeof module !== 'undefined') module.exports = LastTileEngineFactory;
+/* ==== ENGINE END ==== */
+
+(function () {
+  'use strict';
+  var C = window.Chogan, E = LastTileEngineFactory(), ACCENT = '#4B457E';
+  C.boot({});
+  var el = C.el;
+  var ctx = C.game({
+    id: 'lasttile',
+    name: { fa: 'تک‌کاشی', en: 'Last Tile', zh: '最后一块', de: 'Letzte Kachel', es: 'Última ficha', pl: 'Ostatni kafelek', fr: 'Dernière tuile', ar: 'البلاطة الأخيرة', hi: 'आख़िरी टाइल', ru: 'Последняя плитка', pt: 'Última peça', it: 'Ultima tessera', el: 'Τελευταίο πλακίδιο', ca: 'L’última peça' },
+    accent: '#4B457E',
+    mood: 'menu',
+    strings: {
+      fa: {
+        ltBoard: 'صفحه',
+        ltLevel: 'مرحله‌ی {n}',
+        ltLevels: 'مرحله‌ها',
+        ltEasy: 'آسان',
+        ltMedium: 'متوسط',
+        ltHard: 'سخت',
+        ltDaily: 'معمای روز',
+        ltLeft: 'کاشی‌ها: {n}',
+        ltMoves: 'حرکت‌ها: {n}',
+        ltStart: 'کاشی را روی هم‌عددِ کناری‌اش بکشید.',
+        ltHint: 'راهنمایی',
+        ltRestart: 'از اول',
+        ltNotSame: 'فقط دو کاشی هم‌عدد یکی می‌شوند.',
+        ltNotNear: 'آن دو کنار هم نیستند.',
+        ltDead: 'حرکتی نمانده. برگردانید یا از اول شروع کنید.',
+        ltNoWay: 'از این‌جا دیگر به یک کاشی نمی‌رسید. چند حرکت برگردانید.',
+        ltUnknown: 'نتوانستم از این‌جا راهی پیدا کنم. چند حرکت برگردانید و دوباره بپرسید.',
+        ltHintSay: 'کاشی نشان‌شده را روی کاشی نشان‌شده‌ی دیگر بکشید.',
+        ltWin: 'یک کاشی ماند!',
+        ltNext: 'مرحله‌ی بعد',
+        ltTile: 'کاشی {n}',
+        ltEmpty: 'خالی',
+        ltAt: 'ردیف {r}، ستون {c}',
+        ltRules: 'کاشی را روی کاشی هم‌عددی که درست بالا، پایین، چپ یا راست آن است بکشید. آن دو یک کاشی با حاصل‌جمعشان می‌شوند و همان‌جا می‌ماند که رهایش کردید. خانه‌ی خالی‌شده خالی می‌ماند و چیزی سُر نمی‌خورد. هدف این است که فقط یک کاشی بماند. همه‌ی معماها حل‌شدنی‌اند. بدون برگرداندن و راهنمایی سه ستاره، با برگرداندن دو و با راهنمایی یک ستاره دارد.',
+        ltKMove: 'جابه‌جایی؛ با کاشی انتخاب‌شده: یکی کردن',
+        ltKPick: 'انتخاب کاشی',
+        ltTutT0: 'یکی کنید',
+        ltTut0: 'کاشی را روی کاشی هم‌عددِ کناری‌اش بکشید یا هر دو را پشت هم بزنید.',
+        ltTutT1: 'جا مهم است',
+        ltTut1: 'حاصل‌جمع همان‌جایی می‌ماند که رها کردید و خانه‌ی قبلی خالی می‌ماند. مراقب باشید کاشی‌ها از هم جدا نیفتند.',
+        ltTutT2: 'تا آخرین کاشی',
+        ltTut2: 'وقتی فقط یک کاشی بماند برده‌اید. گیر کردید؟ برگردانید یا راهنمایی بخواهید.'
+      },
+      en: {
+        ltBoard: 'Board',
+        ltLevel: 'Level {n}',
+        ltLevels: 'Levels',
+        ltEasy: 'Easy',
+        ltMedium: 'Medium',
+        ltHard: 'Hard',
+        ltDaily: 'Daily puzzle',
+        ltLeft: 'Tiles: {n}',
+        ltMoves: 'Moves: {n}',
+        ltStart: 'Drag a tile onto an equal neighbour.',
+        ltHint: 'Hint',
+        ltRestart: 'Restart',
+        ltNotSame: 'Only two equal tiles can merge.',
+        ltNotNear: 'Those two are not side by side.',
+        ltDead: 'No moves left. Undo or restart.',
+        ltNoWay: 'You can no longer get down to one tile from here. Undo a few moves.',
+        ltUnknown: 'I could not work out a way from here. Undo a few moves and ask again.',
+        ltHintSay: 'Drag one marked tile onto the other.',
+        ltWin: 'One tile left!',
+        ltNext: 'Next level',
+        ltTile: 'Tile {n}',
+        ltEmpty: 'Empty',
+        ltAt: 'row {r}, column {c}',
+        ltRules: 'Drag a tile onto an equal tile directly above, below, left or right of it. The two become one tile with their sum, where you dropped it. The square you took it from stays empty, and nothing slides. The goal is to have a single tile left. Every puzzle can be solved. Three stars without undo or hint, two with undo, one with a hint.',
+        ltKMove: 'Move; with a tile picked: merge that way',
+        ltKPick: 'Pick a tile',
+        ltTutT0: 'Merge',
+        ltTut0: 'Drag a tile onto an equal neighbour, or tap one and then the other.',
+        ltTutT1: 'Where matters',
+        ltTut1: 'The sum stays where you drop it, and the old square stays empty. Do not let the tiles fall apart into islands.',
+        ltTutT2: 'Down to the last',
+        ltTut2: 'You win when one tile is left. Stuck? Undo, or ask for a hint.'
+      },
+      zh: {
+        ltBoard: '棋盘',
+        ltLevel: '第 {n} 关',
+        ltLevels: '关卡',
+        ltEasy: '简单',
+        ltMedium: '中等',
+        ltHard: '困难',
+        ltDaily: '每日谜题',
+        ltLeft: '方块：{n}',
+        ltMoves: '步数：{n}',
+        ltStart: '把方块拖到相邻的相同数字上。',
+        ltHint: '提示',
+        ltRestart: '重新开始',
+        ltNotSame: '只有两个相同的方块才能合并。',
+        ltNotNear: '这两块不相邻。',
+        ltDead: '无路可走了。请撤销或重新开始。',
+        ltNoWay: '从这里已经无法只剩一块了。请撤销几步。',
+        ltUnknown: '从这里没能找到解法。请撤销几步再试。',
+        ltHintSay: '把一个标记的方块拖到另一个上。',
+        ltWin: '只剩一块了！',
+        ltNext: '下一关',
+        ltTile: '方块 {n}',
+        ltEmpty: '空',
+        ltAt: '第 {r} 行，第 {c} 列',
+        ltRules: '把方块拖到上、下、左、右紧挨着的相同方块上。两块合成一块，数字相加，停在你放下的位置。原来的格子保持空白，其他方块不会滑动。目标是只剩一块。每道题都有解。不撤销、不用提示得三星，用过撤销得两星，用过提示得一星。',
+        ltKMove: '移动；已选中方块时：向该方向合并',
+        ltKPick: '选中方块',
+        ltTutT0: '合并',
+        ltTut0: '把方块拖到相邻的相同方块上，或依次点这两块。',
+        ltTutT1: '位置很重要',
+        ltTut1: '和停在你放下的地方，原来的格子一直空着。别让方块分成互不相连的几堆。',
+        ltTutT2: '合到最后一块',
+        ltTut2: '只剩一块就赢了。卡住了？撤销，或要个提示。'
+      },
+      de: {
+        ltBoard: 'Spielfeld',
+        ltLevel: 'Level {n}',
+        ltLevels: 'Level',
+        ltEasy: 'Leicht',
+        ltMedium: 'Mittel',
+        ltHard: 'Schwer',
+        ltDaily: 'Tagesrätsel',
+        ltLeft: 'Kacheln: {n}',
+        ltMoves: 'Züge: {n}',
+        ltStart: 'Zieh eine Kachel auf eine gleiche Nachbarin.',
+        ltHint: 'Tipp',
+        ltRestart: 'Neu beginnen',
+        ltNotSame: 'Nur zwei gleiche Kacheln verschmelzen.',
+        ltNotNear: 'Diese zwei liegen nicht nebeneinander.',
+        ltDead: 'Kein Zug mehr möglich. Mach rückgängig oder beginn neu.',
+        ltNoWay: 'Von hier kommst du nicht mehr auf eine Kachel. Nimm ein paar Züge zurück.',
+        ltUnknown: 'Ich habe von hier keinen Weg gefunden. Nimm ein paar Züge zurück und frag noch einmal.',
+        ltHintSay: 'Zieh eine markierte Kachel auf die andere.',
+        ltWin: 'Nur noch eine Kachel!',
+        ltNext: 'Nächstes Level',
+        ltTile: 'Kachel {n}',
+        ltEmpty: 'Leer',
+        ltAt: 'Zeile {r}, Spalte {c}',
+        ltRules: 'Zieh eine Kachel auf eine gleiche, die direkt darüber, darunter, links oder rechts liegt. Beide werden zu einer Kachel mit ihrer Summe, dort, wo du sie ablegst. Das alte Feld bleibt leer, nichts rutscht nach. Ziel ist, dass nur eine Kachel übrig bleibt. Jedes Rätsel ist lösbar. Drei Sterne ohne Rückgängig und Tipp, zwei mit Rückgängig, einer mit Tipp.',
+        ltKMove: 'Bewegen; mit gewählter Kachel: dorthin verschmelzen',
+        ltKPick: 'Kachel wählen',
+        ltTutT0: 'Verschmelzen',
+        ltTut0: 'Zieh eine Kachel auf eine gleiche Nachbarin oder tippe beide nacheinander an.',
+        ltTutT1: 'Der Ort zählt',
+        ltTut1: 'Die Summe bleibt, wo du sie ablegst, das alte Feld bleibt leer. Pass auf, dass keine Inseln entstehen.',
+        ltTutT2: 'Bis zur letzten',
+        ltTut2: 'Gewonnen ist, wenn eine Kachel übrig ist. Festgefahren? Nimm Züge zurück oder hol dir einen Tipp.'
+      },
+      es: {
+        ltBoard: 'Tablero',
+        ltLevel: 'Nivel {n}',
+        ltLevels: 'Niveles',
+        ltEasy: 'Fácil',
+        ltMedium: 'Medio',
+        ltHard: 'Difícil',
+        ltDaily: 'Reto del día',
+        ltLeft: 'Fichas: {n}',
+        ltMoves: 'Movimientos: {n}',
+        ltStart: 'Arrastra una ficha sobre una vecina igual.',
+        ltHint: 'Pista',
+        ltRestart: 'Reiniciar',
+        ltNotSame: 'Solo se unen dos fichas iguales.',
+        ltNotNear: 'Esas dos no están juntas.',
+        ltDead: 'No quedan movimientos. Deshaz o reinicia.',
+        ltNoWay: 'Desde aquí ya no se puede quedar con una sola ficha. Deshaz algunos movimientos.',
+        ltUnknown: 'No he encontrado un camino desde aquí. Deshaz algunos movimientos y vuelve a preguntar.',
+        ltHintSay: 'Arrastra una ficha marcada sobre la otra.',
+        ltWin: '¡Queda una ficha!',
+        ltNext: 'Siguiente nivel',
+        ltTile: 'Ficha {n}',
+        ltEmpty: 'Vacía',
+        ltAt: 'fila {r}, columna {c}',
+        ltRules: 'Arrastra una ficha sobre otra igual que esté justo encima, debajo, a la izquierda o a la derecha. Las dos se convierten en una con su suma, donde la sueltas. La casilla de origen queda vacía y nada se desliza. El objetivo es dejar una sola ficha. Todos los retos tienen solución. Tres estrellas sin deshacer ni pistas, dos si deshaces, una con pista.',
+        ltKMove: 'Mover; con una ficha elegida: unir hacia ese lado',
+        ltKPick: 'Elegir ficha',
+        ltTutT0: 'Une',
+        ltTut0: 'Arrastra una ficha sobre una vecina igual, o toca una y luego la otra.',
+        ltTutT1: 'El sitio importa',
+        ltTut1: 'La suma se queda donde la sueltas y la casilla antigua queda vacía. Que las fichas no se separen en islas.',
+        ltTutT2: 'Hasta la última',
+        ltTut2: 'Ganas cuando queda una ficha. ¿Atascado? Deshaz o pide una pista.'
+      },
+      pl: {
+        ltBoard: 'Plansza',
+        ltLevel: 'Poziom {n}',
+        ltLevels: 'Poziomy',
+        ltEasy: 'Łatwy',
+        ltMedium: 'Średni',
+        ltHard: 'Trudny',
+        ltDaily: 'Zagadka dnia',
+        ltLeft: 'Kafelki: {n}',
+        ltMoves: 'Ruchy: {n}',
+        ltStart: 'Przeciągnij kafelek na równego sąsiada.',
+        ltHint: 'Podpowiedź',
+        ltRestart: 'Od nowa',
+        ltNotSame: 'Łączą się tylko dwa równe kafelki.',
+        ltNotNear: 'Te dwa nie leżą obok siebie.',
+        ltDead: 'Nie ma już ruchów. Cofnij albo zacznij od nowa.',
+        ltNoWay: 'Stąd nie da się już zejść do jednego kafelka. Cofnij kilka ruchów.',
+        ltUnknown: 'Nie udało się znaleźć stąd drogi. Cofnij kilka ruchów i zapytaj ponownie.',
+        ltHintSay: 'Przeciągnij jeden oznaczony kafelek na drugi.',
+        ltWin: 'Został jeden kafelek!',
+        ltNext: 'Następny poziom',
+        ltTile: 'Kafelek {n}',
+        ltEmpty: 'Puste',
+        ltAt: 'rząd {r}, kolumna {c}',
+        ltRules: 'Przeciągnij kafelek na równy mu, leżący bezpośrednio nad nim, pod nim, z lewej lub z prawej. Oba stają się jednym kafelkiem z ich sumą, tam, gdzie go upuścisz. Dawne pole zostaje puste i nic się nie przesuwa. Celem jest zostawienie jednego kafelka. Każdą zagadkę da się rozwiązać. Trzy gwiazdki bez cofania i podpowiedzi, dwie z cofaniem, jedna z podpowiedzią.',
+        ltKMove: 'Ruch; z wybranym kafelkiem: połącz w tę stronę',
+        ltKPick: 'Wybór kafelka',
+        ltTutT0: 'Łącz',
+        ltTut0: 'Przeciągnij kafelek na równego sąsiada albo dotknij po kolei obu.',
+        ltTutT1: 'Miejsce ma znaczenie',
+        ltTut1: 'Suma zostaje tam, gdzie ją upuścisz, a stare pole jest puste. Nie pozwól, by powstały wyspy.',
+        ltTutT2: 'Do ostatniego',
+        ltTut2: 'Wygrywasz, gdy zostanie jeden kafelek. Utknąłeś? Cofnij albo poproś o podpowiedź.'
+      },
+      fr: {
+        ltBoard: 'Plateau',
+        ltLevel: 'Niveau {n}',
+        ltLevels: 'Niveaux',
+        ltEasy: 'Facile',
+        ltMedium: 'Moyen',
+        ltHard: 'Difficile',
+        ltDaily: 'Défi du jour',
+        ltLeft: 'Tuiles : {n}',
+        ltMoves: 'Coups : {n}',
+        ltStart: 'Faites glisser une tuile sur une voisine égale.',
+        ltHint: 'Indice',
+        ltRestart: 'Recommencer',
+        ltNotSame: 'Seules deux tuiles égales fusionnent.',
+        ltNotNear: 'Ces deux-là ne se touchent pas.',
+        ltDead: 'Plus aucun coup. Annulez ou recommencez.',
+        ltNoWay: 'D’ici, on ne peut plus arriver à une seule tuile. Annulez quelques coups.',
+        ltUnknown: 'Je n’ai pas trouvé de chemin d’ici. Annulez quelques coups et redemandez.',
+        ltHintSay: 'Faites glisser une tuile marquée sur l’autre.',
+        ltWin: 'Il ne reste qu’une tuile !',
+        ltNext: 'Niveau suivant',
+        ltTile: 'Tuile {n}',
+        ltEmpty: 'Vide',
+        ltAt: 'ligne {r}, colonne {c}',
+        ltRules: 'Faites glisser une tuile sur une tuile égale placée juste au-dessus, au-dessous, à gauche ou à droite. Les deux n’en font plus qu’une, avec leur somme, là où vous la posez. La case d’origine reste vide et rien ne glisse. Le but est de ne garder qu’une tuile. Chaque grille a une solution. Trois étoiles sans annulation ni indice, deux avec annulation, une avec indice.',
+        ltKMove: 'Se déplacer ; tuile choisie : fusionner de ce côté',
+        ltKPick: 'Choisir une tuile',
+        ltTutT0: 'Fusionnez',
+        ltTut0: 'Faites glisser une tuile sur une voisine égale, ou touchez l’une puis l’autre.',
+        ltTutT1: 'La place compte',
+        ltTut1: 'La somme reste où vous la posez et l’ancienne case reste vide. Évitez de couper les tuiles en îlots.',
+        ltTutT2: 'Jusqu’à la dernière',
+        ltTut2: 'Vous gagnez quand il ne reste qu’une tuile. Bloqué ? Annulez ou demandez un indice.'
+      },
+      ar: {
+        ltBoard: 'اللوحة',
+        ltLevel: 'المستوى {n}',
+        ltLevels: 'المستويات',
+        ltEasy: 'سهل',
+        ltMedium: 'متوسط',
+        ltHard: 'صعب',
+        ltDaily: 'لغز اليوم',
+        ltLeft: 'البلاطات: {n}',
+        ltMoves: 'الحركات: {n}',
+        ltStart: 'اسحب بلاطة فوق جارة تساويها.',
+        ltHint: 'تلميح',
+        ltRestart: 'من البداية',
+        ltNotSame: 'لا تندمج إلا بلاطتان متساويتان.',
+        ltNotNear: 'هاتان البلاطتان غير متجاورتين.',
+        ltDead: 'لا حركة ممكنة. تراجع أو ابدأ من جديد.',
+        ltNoWay: 'لم يعد الوصول إلى بلاطة واحدة ممكنًا من هنا. تراجع بضع حركات.',
+        ltUnknown: 'لم أجد طريقًا من هنا. تراجع بضع حركات واسأل مرة أخرى.',
+        ltHintSay: 'اسحب إحدى البلاطتين المعلَّمتين فوق الأخرى.',
+        ltWin: 'بقيت بلاطة واحدة!',
+        ltNext: 'المستوى التالي',
+        ltTile: 'بلاطة {n}',
+        ltEmpty: 'فارغة',
+        ltAt: 'الصف {r}، العمود {c}',
+        ltRules: 'اسحب بلاطة فوق بلاطة تساويها تقع مباشرة فوقها أو تحتها أو يمينها أو يسارها. تصيران بلاطة واحدة بمجموعهما حيث أفلتَّها. يبقى المربع القديم فارغًا ولا ينزلق شيء. الهدف أن تبقى بلاطة واحدة. كل لغز له حل. ثلاث نجوم دون تراجع أو تلميح، ونجمتان مع التراجع، ونجمة مع التلميح.',
+        ltKMove: 'تنقّل؛ مع بلاطة مختارة: ادمج في ذلك الاتجاه',
+        ltKPick: 'اختيار بلاطة',
+        ltTutT0: 'ادمج',
+        ltTut0: 'اسحب بلاطة فوق جارة تساويها، أو المس إحداهما ثم الأخرى.',
+        ltTutT1: 'المكان مهم',
+        ltTut1: 'يبقى المجموع حيث أفلتَّه ويبقى المربع القديم فارغًا. لا تدع البلاطات تتفرق إلى جزر.',
+        ltTutT2: 'حتى الأخيرة',
+        ltTut2: 'تفوز حين تبقى بلاطة واحدة. علقت؟ تراجع أو اطلب تلميحًا.'
+      },
+      hi: {
+        ltBoard: 'बोर्ड',
+        ltLevel: 'स्तर {n}',
+        ltLevels: 'स्तर',
+        ltEasy: 'आसान',
+        ltMedium: 'मध्यम',
+        ltHard: 'कठिन',
+        ltDaily: 'आज की पहेली',
+        ltLeft: 'टाइलें: {n}',
+        ltMoves: 'चालें: {n}',
+        ltStart: 'टाइल को बराबर पड़ोसी टाइल पर खींचें।',
+        ltHint: 'संकेत',
+        ltRestart: 'फिर से',
+        ltNotSame: 'केवल दो बराबर टाइलें जुड़ती हैं।',
+        ltNotNear: 'वे दोनों साथ-साथ नहीं हैं।',
+        ltDead: 'कोई चाल नहीं बची। वापस लें या फिर से शुरू करें।',
+        ltNoWay: 'यहाँ से अब एक टाइल तक नहीं पहुँचा जा सकता। कुछ चालें वापस लें।',
+        ltUnknown: 'यहाँ से रास्ता नहीं मिल पाया। कुछ चालें वापस लेकर फिर पूछें।',
+        ltHintSay: 'चिह्नित टाइलों में से एक को दूसरी पर खींचें।',
+        ltWin: 'बस एक टाइल बची!',
+        ltNext: 'अगला स्तर',
+        ltTile: 'टाइल {n}',
+        ltEmpty: 'खाली',
+        ltAt: 'पंक्ति {r}, स्तंभ {c}',
+        ltRules: 'टाइल को उसके ठीक ऊपर, नीचे, बाएँ या दाएँ वाली बराबर टाइल पर खींचें। दोनों मिलकर जोड़ वाली एक टाइल बनती हैं, वहीं जहाँ आपने छोड़ी। पुराना खाना खाली रहता है और कुछ नहीं खिसकता। लक्ष्य है कि एक ही टाइल बचे। हर पहेली हल हो सकती है। बिना वापसी और संकेत के तीन तारे, वापसी पर दो, संकेत पर एक।',
+        ltKMove: 'चलें; चुनी टाइल के साथ: उस ओर जोड़ें',
+        ltKPick: 'टाइल चुनें',
+        ltTutT0: 'जोड़ें',
+        ltTut0: 'टाइल को बराबर पड़ोसी पर खींचें, या बारी-बारी दोनों को छुएँ।',
+        ltTutT1: 'जगह मायने रखती है',
+        ltTut1: 'जोड़ वहीं रहता है जहाँ आप छोड़ते हैं और पुराना खाना खाली रहता है। टाइलों को अलग-अलग टापुओं में न बँटने दें।',
+        ltTutT2: 'आख़िरी तक',
+        ltTut2: 'एक टाइल बचे तो आप जीते। अटक गए? वापस लें या संकेत माँगें।'
+      },
+      ru: {
+        ltBoard: 'Поле',
+        ltLevel: 'Уровень {n}',
+        ltLevels: 'Уровни',
+        ltEasy: 'Лёгкий',
+        ltMedium: 'Средний',
+        ltHard: 'Сложный',
+        ltDaily: 'Задача дня',
+        ltLeft: 'Плиток: {n}',
+        ltMoves: 'Ходы: {n}',
+        ltStart: 'Перетащите плитку на равную соседнюю.',
+        ltHint: 'Подсказка',
+        ltRestart: 'Заново',
+        ltNotSame: 'Соединяются только две равные плитки.',
+        ltNotNear: 'Эти две не стоят рядом.',
+        ltDead: 'Ходов больше нет. Отмените или начните заново.',
+        ltNoWay: 'Отсюда уже не прийти к одной плитке. Отмените несколько ходов.',
+        ltUnknown: 'Не удалось найти путь отсюда. Отмените несколько ходов и спросите снова.',
+        ltHintSay: 'Перетащите одну отмеченную плитку на другую.',
+        ltWin: 'Осталась одна плитка!',
+        ltNext: 'Следующий уровень',
+        ltTile: 'Плитка {n}',
+        ltEmpty: 'Пусто',
+        ltAt: 'ряд {r}, столбец {c}',
+        ltRules: 'Перетащите плитку на равную ей, стоящую прямо сверху, снизу, слева или справа. Две превращаются в одну с их суммой там, где вы её отпустили. Прежняя клетка остаётся пустой, ничего не сдвигается. Цель — оставить одну плитку. Каждая задача решается. Три звезды без отмен и подсказок, две с отменой, одна с подсказкой.',
+        ltKMove: 'Перемещение; с выбранной плиткой: соединить в эту сторону',
+        ltKPick: 'Выбрать плитку',
+        ltTutT0: 'Соединяйте',
+        ltTut0: 'Перетащите плитку на равную соседнюю или коснитесь по очереди обеих.',
+        ltTutT1: 'Место важно',
+        ltTut1: 'Сумма остаётся там, где вы её отпустили, а старая клетка пустеет. Не дайте плиткам разбиться на островки.',
+        ltTutT2: 'До последней',
+        ltTut2: 'Вы победили, когда осталась одна плитка. Застряли? Отмените ход или попросите подсказку.'
+      },
+      pt: {
+        ltBoard: 'Tabuleiro',
+        ltLevel: 'Nível {n}',
+        ltLevels: 'Níveis',
+        ltEasy: 'Fácil',
+        ltMedium: 'Médio',
+        ltHard: 'Difícil',
+        ltDaily: 'Desafio do dia',
+        ltLeft: 'Peças: {n}',
+        ltMoves: 'Jogadas: {n}',
+        ltStart: 'Arraste uma peça para uma vizinha igual.',
+        ltHint: 'Dica',
+        ltRestart: 'Recomeçar',
+        ltNotSame: 'Só duas peças iguais se juntam.',
+        ltNotNear: 'Essas duas não estão lado a lado.',
+        ltDead: 'Não há mais jogadas. Desfaça ou recomece.',
+        ltNoWay: 'Daqui já não dá para chegar a uma só peça. Desfaça algumas jogadas.',
+        ltUnknown: 'Não encontrei um caminho daqui. Desfaça algumas jogadas e peça de novo.',
+        ltHintSay: 'Arraste uma peça marcada para a outra.',
+        ltWin: 'Sobrou uma peça!',
+        ltNext: 'Próximo nível',
+        ltTile: 'Peça {n}',
+        ltEmpty: 'Vazia',
+        ltAt: 'linha {r}, coluna {c}',
+        ltRules: 'Arraste uma peça para outra igual logo acima, abaixo, à esquerda ou à direita. As duas viram uma peça com a soma, onde você a solta. A casa antiga fica vazia e nada desliza. O objetivo é sobrar uma só peça. Todo desafio tem solução. Três estrelas sem desfazer nem dica, duas se desfizer, uma com dica.',
+        ltKMove: 'Mover; com uma peça escolhida: juntar para esse lado',
+        ltKPick: 'Escolher peça',
+        ltTutT0: 'Junte',
+        ltTut0: 'Arraste uma peça para uma vizinha igual, ou toque numa e depois na outra.',
+        ltTutT1: 'O lugar importa',
+        ltTut1: 'A soma fica onde você a solta e a casa antiga fica vazia. Não deixe as peças se separarem em ilhas.',
+        ltTutT2: 'Até a última',
+        ltTut2: 'Você vence quando sobra uma peça. Travou? Desfaça ou peça uma dica.'
+      },
+      it: {
+        ltBoard: 'Tavoliere',
+        ltLevel: 'Livello {n}',
+        ltLevels: 'Livelli',
+        ltEasy: 'Facile',
+        ltMedium: 'Medio',
+        ltHard: 'Difficile',
+        ltDaily: 'Sfida del giorno',
+        ltLeft: 'Tessere: {n}',
+        ltMoves: 'Mosse: {n}',
+        ltStart: 'Trascina una tessera su una vicina uguale.',
+        ltHint: 'Suggerimento',
+        ltRestart: 'Ricomincia',
+        ltNotSame: 'Si uniscono solo due tessere uguali.',
+        ltNotNear: 'Quelle due non sono affiancate.',
+        ltDead: 'Nessuna mossa possibile. Annulla o ricomincia.',
+        ltNoWay: 'Da qui non si può più arrivare a una sola tessera. Annulla qualche mossa.',
+        ltUnknown: 'Non ho trovato una via da qui. Annulla qualche mossa e chiedi di nuovo.',
+        ltHintSay: 'Trascina una tessera segnata sull’altra.',
+        ltWin: 'È rimasta una tessera!',
+        ltNext: 'Livello successivo',
+        ltTile: 'Tessera {n}',
+        ltEmpty: 'Vuota',
+        ltAt: 'riga {r}, colonna {c}',
+        ltRules: 'Trascina una tessera su una uguale che sta subito sopra, sotto, a sinistra o a destra. Le due diventano una sola con la loro somma, dove la lasci. La casella di partenza resta vuota e nulla scivola. Lo scopo è lasciare una sola tessera. Ogni schema ha una soluzione. Tre stelle senza annullare né suggerimenti, due se annulli, una con un suggerimento.',
+        ltKMove: 'Muovi; con una tessera scelta: unisci da quel lato',
+        ltKPick: 'Scegli la tessera',
+        ltTutT0: 'Unisci',
+        ltTut0: 'Trascina una tessera su una vicina uguale, o tocca prima l’una e poi l’altra.',
+        ltTutT1: 'Il posto conta',
+        ltTut1: 'La somma resta dove la lasci e la vecchia casella resta vuota. Non lasciare che le tessere si dividano in isole.',
+        ltTutT2: 'Fino all’ultima',
+        ltTut2: 'Vinci quando resta una tessera. Bloccato? Annulla o chiedi un suggerimento.'
+      },
+      el: {
+        ltBoard: 'Ταμπλό',
+        ltLevel: 'Επίπεδο {n}',
+        ltLevels: 'Επίπεδα',
+        ltEasy: 'Εύκολο',
+        ltMedium: 'Μέτριο',
+        ltHard: 'Δύσκολο',
+        ltDaily: 'Γρίφος της ημέρας',
+        ltLeft: 'Πλακίδια: {n}',
+        ltMoves: 'Κινήσεις: {n}',
+        ltStart: 'Σύρετε ένα πλακίδιο πάνω σε ίσο γειτονικό.',
+        ltHint: 'Υπόδειξη',
+        ltRestart: 'Από την αρχή',
+        ltNotSame: 'Μόνο δύο ίσα πλακίδια ενώνονται.',
+        ltNotNear: 'Αυτά τα δύο δεν είναι δίπλα δίπλα.',
+        ltDead: 'Δεν υπάρχει κίνηση. Αναιρέστε ή αρχίστε ξανά.',
+        ltNoWay: 'Από εδώ δεν μπορείτε πια να φτάσετε σε ένα πλακίδιο. Αναιρέστε μερικές κινήσεις.',
+        ltUnknown: 'Δεν βρέθηκε δρόμος από εδώ. Αναιρέστε μερικές κινήσεις και ρωτήστε ξανά.',
+        ltHintSay: 'Σύρετε το ένα σημαδεμένο πλακίδιο πάνω στο άλλο.',
+        ltWin: 'Έμεινε ένα πλακίδιο!',
+        ltNext: 'Επόμενο επίπεδο',
+        ltTile: 'Πλακίδιο {n}',
+        ltEmpty: 'Κενό',
+        ltAt: 'γραμμή {r}, στήλη {c}',
+        ltRules: 'Σύρετε ένα πλακίδιο πάνω σε ίσο που βρίσκεται ακριβώς πάνω, κάτω, αριστερά ή δεξιά του. Τα δύο γίνονται ένα με το άθροισμά τους, εκεί που το αφήνετε. Η παλιά θέση μένει κενή και τίποτα δεν γλιστρά. Στόχος είναι να μείνει ένα μόνο πλακίδιο. Κάθε γρίφος λύνεται. Τρία αστέρια χωρίς αναίρεση και υπόδειξη, δύο με αναίρεση, ένα με υπόδειξη.',
+        ltKMove: 'Μετακίνηση· με επιλεγμένο πλακίδιο: ένωση προς τα εκεί',
+        ltKPick: 'Επιλογή πλακιδίου',
+        ltTutT0: 'Ενώστε',
+        ltTut0: 'Σύρετε ένα πλακίδιο σε ίσο γειτονικό ή αγγίξτε πρώτα το ένα και μετά το άλλο.',
+        ltTutT1: 'Η θέση μετράει',
+        ltTut1: 'Το άθροισμα μένει εκεί που το αφήνετε και η παλιά θέση μένει κενή. Μην αφήσετε τα πλακίδια να χωριστούν σε νησίδες.',
+        ltTutT2: 'Ως το τελευταίο',
+        ltTut2: 'Κερδίζετε όταν μείνει ένα πλακίδιο. Κολλήσατε; Αναιρέστε ή ζητήστε υπόδειξη.'
+      },
+      ca: {
+        ltBoard: 'Tauler',
+        ltLevel: 'Nivell {n}',
+        ltLevels: 'Nivells',
+        ltEasy: 'Fàcil',
+        ltMedium: 'Mitjà',
+        ltHard: 'Difícil',
+        ltDaily: 'Repte del dia',
+        ltLeft: 'Peces: {n}',
+        ltMoves: 'Moviments: {n}',
+        ltStart: 'Arrossega una peça sobre una veïna igual.',
+        ltHint: 'Pista',
+        ltRestart: 'Torna a començar',
+        ltNotSame: 'Només s’uneixen dues peces iguals.',
+        ltNotNear: 'Aquestes dues no són de costat.',
+        ltDead: 'No queden moviments. Desfés o torna a començar.',
+        ltNoWay: 'Des d’aquí ja no es pot arribar a una sola peça. Desfés uns quants moviments.',
+        ltUnknown: 'No he trobat cap camí des d’aquí. Desfés uns quants moviments i torna-ho a demanar.',
+        ltHintSay: 'Arrossega una peça marcada sobre l’altra.',
+        ltWin: 'Queda una sola peça!',
+        ltNext: 'Nivell següent',
+        ltTile: 'Peça {n}',
+        ltEmpty: 'Buida',
+        ltAt: 'fila {r}, columna {c}',
+        ltRules: 'Arrossega una peça sobre una d’igual que sigui just a sobre, a sota, a l’esquerra o a la dreta. Les dues es converteixen en una amb la suma, allà on la deixes. La casella d’origen queda buida i no llisca res. L’objectiu és deixar una sola peça. Tots els reptes tenen solució. Tres estrelles sense desfer ni pistes, dues si desfàs, una amb pista.',
+        ltKMove: 'Moure; amb una peça triada: unir cap allà',
+        ltKPick: 'Triar peça',
+        ltTutT0: 'Uneix',
+        ltTut0: 'Arrossega una peça sobre una veïna igual, o toca’n una i després l’altra.',
+        ltTutT1: 'El lloc importa',
+        ltTut1: 'La suma es queda on la deixes i la casella antiga queda buida. No deixis que les peces se separin en illes.',
+        ltTutT2: 'Fins a l’última',
+        ltTut2: 'Guanyes quan queda una peça. Encallat? Desfés o demana una pista.'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  var DIFF_KEY = { easy: 'ltEasy', medium: 'ltMedium', hard: 'ltHard' };
+  function setKey(n, d) { return n + '-' + d; }
+
+  // stars per level, one list per size and difficulty; a record of another shape is dropped
+  var stored = ctx.store.get('prog', null), prog = { v: 1, stars: {}, last: null };
+  if (stored && stored.v === 1 && stored.stars) prog.last = stored.last;
+  E.SIZES.forEach(function (n) {
+    E.DIFFS.forEach(function (d) {
+      var key = setKey(n, d), list = stored && stored.v === 1 && stored.stars && stored.stars[key], out = [], i;
+      for (i = 0; i < E.PER; i++) out.push(list && (list[i] === 1 || list[i] === 2 || list[i] === 3) ? list[i] : 0);
+      prog.stars[key] = out;
+    });
+  });
+  function goodSet(o) { return !!o && E.SIZES.indexOf(o.size) >= 0 && E.DIFFS.indexOf(o.diff) >= 0; }
+
+  // cur: what is on the board; game: its puzzle { board, line }
+  var cur = null, game = null, board = null, past = [], steps = [], undos = 0, hinted = false;
+  var startedAt = 0, over = false, winning = false, winTimer = 0, sel = -1, hint = null, focusAt = 0, known = {};
+
+  var grid = el('div', { class: 'lt-board', role: 'group', 'aria-label': C.t('ltBoard') });
+  var box = el('div', { class: 'lt-box' }, [grid]);
+  var fit = el('div', { class: 'ch-fit' }, [box]);
+  var levelLine = el('div', { class: 'lt-level' });
+  var leftLine = el('span'), moveLine = el('span');
+  var msg = el('div', { class: 'lt-msg', role: 'status', 'aria-live': 'polite' });
+  function act(icon, key, fn) {
+    return el('button', { class: 'ch-btn ch-btn--soft ch-btn--sm', type: 'button', onclick: fn }, [icon ? C.icon(icon, 16) : null, el('span', { text: C.t(key) })]);
+  }
+  var undoBtn = act('undo', 'undo', function () { undo(); });
+  var restartBtn = act('refresh', 'ltRestart', function () { restart(); });
+  var hintBtn = act('star', 'ltHint', function () { showHint(); });
+  var wrap = el('div', { class: 'lt-wrap ch-split' }, [fit, el('div', { class: 'ch-side lt-side' }, [
+    el('div', { class: 'ch-above lt-side' }, [levelLine]), el('div', { class: 'lt-status' }, [leftLine, moveLine]), msg,
+    el('div', { class: 'lt-acts' }, [undoBtn, restartBtn, hintBtn])])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'grid', label: C.t('ltLevels'), onClick: showLevels });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------- game */
+
+  var cells = [];
+  function build(n) {
+    var i;
+    grid.textContent = ''; cells = [];
+    grid.setAttribute('data-n', n);
+    grid.style.gridTemplateColumns = 'repeat(' + n + ', 1fr)';
+    grid.style.gridTemplateRows = 'repeat(' + n + ', 1fr)';
+    for (i = 0; i < n * n; i++) {
+      var tile = el('span', { class: 'lt-tile' }), b = el('button', { class: 'lt-cell', type: 'button', tabindex: '-1' }, [tile]);
+      b.setAttribute('data-i', i);
+      grid.appendChild(b);
+      cells.push({ b: b, tile: tile, shown: null });
+    }
+  }
+  function load(what) {
+    cur = what;
+    game = what.daily ? E.generate(5, 'medium', C.daily('lasttile', what.daily).seed) : E.level(what.size, what.diff, what.lv);
+    board = game.board; past = []; steps = []; undos = 0; hinted = false; over = false; sel = -1; hint = null;
+    clearTimeout(winTimer); startedAt = C.now();
+    // the line the puzzle was grown along: a hint on it needs no search
+    known = {};
+    var b = game.board;
+    game.line.forEach(function (m) { known[b.join()] = m; b = E.merge(b, m[0], m[1]); });
+    build(E.size(board));
+    focusAt = board.findIndex(function (v) { return v > 0; });
+    if (!what.daily) { prog.last = { size: what.size, diff: what.diff }; ctx.store.set('prog', prog); }
+  }
+  function begin(what) {
+    load(what);
+    say(C.t('ltStart')); render(); ctx.save();
+  }
+  function say(text, bad) { msg.textContent = text || ''; msg.className = 'lt-msg' + (bad ? ' lt-msg--bad' : ''); }
+  function deadCheck() { if (E.dead(board)) { say(C.t('ltDead'), true); C.feedback('bad'); return true; } return false; }
+
+  function doMerge(a, to, slid) {
+    var next = E.merge(board, a, to);
+    if (!next) return false;
+    past.push(board); steps.push([a, to]); board = next; sel = -1; hint = null; focusAt = to;
+    say(''); render();
+    if (!slid) slide(a, to);
+    if (E.won(board)) { over = true; ctx.clearSave(); render(); C.feedback('good'); finish(); return true; }
+    if (!deadCheck()) C.feedback('tap');
+    ctx.save();
+    return true;
+  }
+  function refuse(a, to) {
+    C.feedback('bad');
+    say(C.t(E.near(E.size(board))[a].indexOf(to) < 0 ? 'ltNotNear' : 'ltNotSame'), true);
+    C.ui.shake(cells[to].b);
+  }
+  function undo() {
+    if (!board || over || !past.length) return;
+    board = past.pop(); var m = steps.pop(); undos++; sel = -1; hint = null; focusAt = m[0];
+    C.feedback('tap'); say(''); render(); deadCheck(); ctx.save();
+  }
+  function restart() {
+    if (!board || over || !steps.length) return;
+    C.ui.confirm({ title: C.t('ltRestart'), body: C.t('resetWarn'), onOk: function () {
+      board = game.board; past = []; steps = []; undos = 0; sel = -1; hint = null; startedAt = C.now();
+      say(C.t('ltStart')); render(); ctx.save();
+    } });
+  }
+  function showHint() {
+    if (!board || over) return;
+    var m = known[board.join()], r;
+    if (!m) {
+      r = E.solve(board, 200000);
+      if (!r.moves) { say(C.t(r.none ? 'ltNoWay' : 'ltUnknown'), true); C.feedback('bad'); return; }
+      m = r.moves[0];
+    }
+    hinted = true; hint = m; sel = -1; focusAt = m[0];
+    say(C.t('ltHintSay')); render(); ctx.save();
+  }
+  // the win is stored at once; only the result window waits for the last slide to be seen
+  function finish() {
+    var st = E.stars(undos, hinted), ms = C.now() - startedAt, first = true, label, coins, points, next = null, done = 0;
+    if (cur.daily) label = C.t('ltDaily');
+    else {
+      var list = prog.stars[setKey(cur.size, cur.diff)];
+      first = list[cur.lv] === 0;
+      if (st > list[cur.lv]) list[cur.lv] = st;
+      ctx.store.set('prog', prog);
+      label = C.num(cur.size) + '×' + C.num(cur.size) + ' · ' + C.t(DIFF_KEY[cur.diff]) + ' · ' + C.t('ltLevel', { n: C.num(cur.lv + 1) });
+      if (list.every(function (s) { return s > 0; })) C.achievements.unlock('lx-set');
+      E.SIZES.forEach(function (n) { E.DIFFS.forEach(function (d) { prog.stars[setKey(n, d)].forEach(function (s) { if (s) done++; }); }); });
+      C.stats.best('lasttile', 'cleared', done, false);
+      if (cur.lv < E.PER - 1) next = { size: cur.size, diff: cur.diff, lv: cur.lv + 1 };
+    }
+    C.achievements.unlock('lx-win');
+    if (st === 3 && E.size(board) === 6) C.achievements.unlock('lx-clean');
+    coins = first ? 2 + 2 * st : 1; points = first ? 10 * st : 1;
+    var line = C.t('ltMoves', { n: C.num(steps.length) });
+    if (cur.daily && !C.stats.daily('lasttile', cur.daily, { label: line + ' ' + '★'.repeat(st), win: true, tries: 1 })) { coins = Math.max(1, Math.round(coins * 0.2)); points = Math.max(1, Math.round(points * 0.2)); }
+    var result = {
+      won: true, title: C.t('ltWin'), stars: st, timeMs: ms, coins: coins, points: points,
+      lines: [{ label: label, value: '' }, { label: line, value: '' }],
+      shareText: C.shareHead(cur.daily || null) + '\n' + label + ' · ' + line + '\n' + '★'.repeat(st),
+      againLabel: next ? C.t('ltNext') : C.t('ltLevels'),
+      onAgain: function () { if (next) begin(next); else showLevels(); }
+    };
+    winning = true;
+    winTimer = setTimeout(function () { winning = false; ctx.finish(result); }, 500);
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  function exp(v) { var k = 0; while (v > 1) { v /= 2; k++; } return k; }
+  function render() {
+    var n = E.size(board), i, c, v, cls;
+    var from = sel >= 0 ? sel : (hint ? hint[0] : -1);
+    for (i = 0; i < cells.length; i++) {
+      c = cells[i]; v = board[i];
+      if (c.shown !== v) {
+        c.shown = v;
+        c.tile.textContent = v ? C.num(v) : '';
+        c.tile.className = 'lt-tile' + (v ? ' lt-t' + Math.min(8, exp(v)) : '');
+      }
+      cls = 'lt-cell';
+      if (i === sel) cls += ' lt-cell--sel';
+      if (sel >= 0 && E.canMerge(board, sel, i)) cls += ' lt-cell--to';
+      if (hint && (i === hint[0] || i === hint[1])) cls += ' lt-cell--hint';
+      if (c.b.className !== cls) c.b.className = cls;
+      c.b.setAttribute('tabindex', i === focusAt ? '0' : '-1');
+      c.b.setAttribute('aria-pressed', i === from ? 'true' : 'false');
+      c.b.setAttribute('aria-label', (v ? C.t('ltTile', { n: C.num(v) }) : C.t('ltEmpty')) + ' · ' + C.t('ltAt', { r: C.num(Math.floor(i / n) + 1), c: C.num(i % n + 1) }));
+    }
+    var label = cur.daily ? C.t('ltDaily') + ' · ' + C.num(5) + '×' + C.num(5)
+      : C.num(n) + '×' + C.num(n) + ' · ' + C.t(DIFF_KEY[cur.diff]) + ' · ' + C.t('ltLevel', { n: C.num(cur.lv + 1) });
+    levelLine.textContent = label;
+    leftLine.textContent = C.t('ltLeft', { n: C.num(E.count(board)) });
+    moveLine.textContent = C.t('ltMoves', { n: C.num(steps.length) });
+    undoBtn.disabled = over || !past.length;
+    restartBtn.disabled = over || !steps.length;
+    hintBtn.disabled = over;
+  }
+  // the new sum glides in from the square it was taken from
+  function slide(a, to) {
+    var t = cells[to].tile;
+    if (C.ui.reduceMotion() || !t.animate) return;
+    var p = cells[a].b.getBoundingClientRect(), q = cells[to].b.getBoundingClientRect();
+    t.animate([{ transform: 'translate(' + (p.left - q.left) + 'px,' + (p.top - q.top) + 'px)' }, { transform: 'none' }], { duration: 120, easing: 'ease-out' });
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  function tap(i) {
+    if (over) return;
+    focusAt = i;
+    if (sel >= 0 && E.canMerge(board, sel, i)) { doMerge(sel, i); return; }
+    var was = sel;
+    sel = board[i] && i !== was ? i : -1;
+    hint = null;
+    if (was >= 0 && board[i] && i !== was && board[i] === board[was]) say(C.t('ltNotNear'), true);
+    else if (!E.dead(board)) say('');
+    C.feedback('tap'); render();
+  }
+  function cellAt(x, y) {
+    var el0 = document.elementFromPoint(x, y);
+    while (el0 && el0 !== grid) { if (el0.parentNode === grid) return +el0.getAttribute('data-i'); el0 = el0.parentNode; }
+    return -1;
+  }
+  var drag = null;
+  function dropDrag() {
+    if (!drag) return;
+    cells[drag.i].tile.style.transform = '';
+    cells[drag.i].b.classList.remove('lt-cell--drag');
+    drag = null;
+  }
+  grid.addEventListener('pointerdown', function (e) {
+    if (over || e.button > 0 || drag) return;
+    var i = cellAt(e.clientX, e.clientY);
+    if (i < 0) return;
+    e.preventDefault();
+    drag = { id: e.pointerId, i: i, x: e.clientX, y: e.clientY, moved: false };
+    if (grid.setPointerCapture) { try { grid.setPointerCapture(e.pointerId); } catch (er) { /* the pointer is already gone */ } }
+  });
+  grid.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id || !board[drag.i]) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+      drag.moved = true; sel = drag.i; focusAt = drag.i; hint = null; render();
+      cells[drag.i].b.classList.add('lt-cell--drag');
+    }
+    cells[drag.i].tile.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+  });
+  grid.addEventListener('pointerup', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var from = drag.i, moved = drag.moved;
+    dropDrag();
+    if (!moved) { tap(from); return; }
+    var to = cellAt(e.clientX, e.clientY);
+    sel = -1;
+    if (to >= 0 && to !== from && board[to] && doMerge(from, to, true)) return;
+    if (to >= 0 && to !== from && board[to]) refuse(from, to);
+    else if (to >= 0 && to !== from) { C.feedback('bad'); say(C.t('ltNotSame'), true); }
+    render();
+  });
+  grid.addEventListener('pointercancel', function () { dropDrag(); sel = -1; render(); });
+  // a screen reader or switch device presses a square with a plain click
+  grid.addEventListener('click', function (e) {
+    if (e.detail !== 0) return;
+    var b = e.target.closest ? e.target.closest('.lt-cell') : null;
+    if (b) tap(+b.getAttribute('data-i'));
+  });
+
+  var KEYS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 };
+  function aim(i, d) {
+    var n = E.size(board), x = i % n + [0, 1, 0, -1][d], y = Math.floor(i / n) + [-1, 0, 1, 0][d];
+    return x < 0 || y < 0 || x >= n || y >= n ? -1 : y * n + x;
+  }
+  function focusCell(i) { focusAt = i; render(); cells[i].b.focus(); }
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || !board) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (C.keyIs(e, 'r')) { e.preventDefault(); restart(); return; }
+    if (C.keyIs(e, 'h')) { e.preventDefault(); showHint(); return; }
+    if (over) return;
+    if (KEYS[e.key] !== undefined) {
+      e.preventDefault();
+      var to = aim(sel >= 0 ? sel : focusAt, KEYS[e.key]);
+      if (to < 0) return;
+      if (sel < 0) { focusCell(to); return; }
+      if (board[to] && doMerge(sel, to)) { cells[to].b.focus(); return; }
+      refuse(sel, to);
+      return;
+    }
+    if (e.key === 'Escape' && sel >= 0) { e.preventDefault(); sel = -1; render(); return; }
+    // Enter on a header button must stay that button's
+    var on = e.target && e.target.classList && e.target.classList.contains('lt-cell');
+    if ((e.key === ' ' || e.key === 'Enter') && (on || e.target === document.body)) { e.preventDefault(); tap(focusAt); cells[focusAt].b.focus(); }
+  });
+  // the release of Space would otherwise click the focused button a second time
+  window.addEventListener('keyup', function (e) { if (e.key === ' ' && e.target.classList && e.target.classList.contains('lt-cell')) e.preventDefault(); });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  // choosing the level already on the board only closes the list; leaving a started one asks first
+  function pick(what) {
+    if (!over && !cur.daily && what.size === cur.size && what.diff === cur.diff && what.lv === cur.lv) return;
+    if (!over && steps.length) { C.ui.confirm({ title: C.t('ltLevels'), body: C.t('resetWarn'), onOk: function () { begin(what); } }); return; }
+    begin(what);
+  }
+  function showLevels() {
+    if (winning) return;
+    var n = cur.daily ? 4 : cur.size, d = cur.daily ? 'easy' : cur.diff, m = null;
+    var list = el('div', { class: 'lt-levels' });
+    function fill() {
+      var best = prog.stars[setKey(n, d)];
+      list.textContent = '';
+      for (var i = 0; i < E.PER; i++) {
+        (function (idx) {
+          var sr = el('span', { class: 'lt-lv__stars' });
+          for (var s = 1; s <= 3 && best[idx]; s++) {
+            var ic = C.icon('star', 11);
+            if (s <= best[idx]) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+            sr.appendChild(ic);
+          }
+          var on = !cur.daily && n === cur.size && d === cur.diff && idx === cur.lv;
+          var b = el('button', {
+            class: 'lt-lv' + (on ? ' lt-lv--on' : '') + (best[idx] ? ' lt-lv--done' : ''), type: 'button',
+            'aria-label': C.t('ltLevel', { n: C.num(idx + 1) })
+          }, [el('b', { text: C.num(idx + 1) }), sr]);
+          b.addEventListener('click', function () { if (m) m.close(); pick({ size: n, diff: d, lv: idx }); });
+          list.appendChild(b);
+        })(i);
+      }
+    }
+    var sizes = C.ui.segmented(E.SIZES.map(function (s) { return { value: s, label: C.num(s) + '×' + C.num(s) }; }), n, function (v) { n = v; fill(); });
+    var diffs = C.ui.segmented(E.DIFFS.map(function (k) { return { value: k, label: C.t(DIFF_KEY[k]) }; }), d, function (v) { d = v; fill(); });
+    fill();
+    m = C.ui.modal({ title: C.t('ltLevels'), body: [el('div', { class: 'lt-pick' }, [sizes, diffs]), list], actions: [{ label: C.t('cancel') }] });
+  }
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', dir: 'ltr', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('ltRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('ltKMove')), kb('Space / Enter', C.t('ltKPick')), kb('U / Ctrl+Z', C.t('undo')), kb('R', C.t('ltRestart')), kb('H', C.t('ltHint'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // little pictures for the tutorial: two equal tiles, their sum, the last tile
+  function tutArt(kind) {
+    var s = '<svg viewBox="0 0 200 90" width="100%" direction="ltr" aria-hidden="true">';
+    function t(x, fill, ink, v) { return '<rect x="' + x + '" y="17" width="56" height="56" rx="12" fill="' + fill + '"/><text x="' + (x + 28) + '" y="54" text-anchor="middle" font-size="26" font-weight="800" fill="' + ink + '">' + C.num(v) + '</text>'; }
+    function arrow(x) { return '<path d="M' + x + ' 45h22m-9 -9l9 9-9 9" fill="none" stroke="#4B457E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'; }
+    if (kind === 0) s += t(28, '#FFC58A', '#3A1C00', 4) + arrow(89) + t(116, '#FFC58A', '#3A1C00', 4);
+    else if (kind === 1) s += '<rect x="28" y="17" width="56" height="56" rx="12" fill="none" stroke="#8884" stroke-width="3" stroke-dasharray="6 6"/>' + t(116, '#FF9E9E', '#3A0808', 8);
+    else s += t(72, '#900078', '#fff', 32);
+    return s + '</svg>';
+  }
+  var TUT = [0, 1, 2].map(function (i) { return { title: C.t('ltTutT' + i), text: C.t('ltTut' + i), art: tutArt(i) }; });
+
+  /* -------------------------------------------------------------- start */
+
+  ctx.autosave(function () {
+    if (!board || over || (!steps.length && !hinted && !undos)) return { inProgress: false };
+    return { daily: cur.daily || null, size: cur.size || null, diff: cur.diff || null, lv: cur.daily ? null : cur.lv, moves: steps.slice(), undos: undos, hinted: hinted, elapsed: C.now() - startedAt };
+  });
+  function resume(saved) {
+    // a saved daily is only for the day it was opened on, and a saved level not for the daily page
+    if (!saved || (saved.daily || null) !== (dailyDate || null)) return false;
+    var what = saved.daily ? { daily: saved.daily } : { size: saved.size, diff: saved.diff, lv: saved.lv };
+    if (!saved.daily && !(goodSet(what) && what.lv % 1 === 0 && what.lv >= 0 && what.lv < E.PER)) return false;
+    load(what);
+    var back = E.replay(game.board, saved.moves);
+    if (!back || E.won(back.board)) return false;
+    board = back.board; past = back.past; steps = saved.moves.slice(); undos = saved.undos > 0 ? saved.undos : 0; hinted = saved.hinted === true;
+    startedAt = C.now() - (saved.elapsed > 0 ? saved.elapsed : 0);
+    render(); say(''); deadCheck();
+    return true;
+  }
+  if (!resume(ctx.loadSave())) {
+    if (dailyDate) begin({ daily: dailyDate });
+    else {
+      var last = goodSet(prog.last) ? prog.last : { size: 4, diff: 'easy' };
+      var open = prog.stars[setKey(last.size, last.diff)].indexOf(0);
+      begin({ size: last.size, diff: last.diff, lv: open < 0 ? 0 : open });
+    }
+  }
+  if (dailyDate && C.stats.dailyDone('lasttile', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).lasttile;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>

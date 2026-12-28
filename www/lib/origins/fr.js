@@ -78,6 +78,7 @@ Chogan.originsLoaded('fr', {
   "koikoi": ["Un jeu japonais populaire joué avec des cartes hanafuda. « Koi-koi » signifie « allez », dit quand on veut continuer la manche.", "https://fr.wikipedia.org/wiki/Koi-Koi"],
   "lander": ["Du genre Lunar Lander, librement inspiré de l’alunissage d’Apollo en 1969. Le premier fut un jeu textuel écrit par Jim Storer en 1969.", "https://fr.wikipedia.org/wiki/Lunar_Lander"],
   "lantern": ["Créé pour Chogan, dans la tradition du labyrinthe : un réseau de chemins où il faut trouver sa route.", "https://fr.wikipedia.org/wiki/Labyrinthe_(casse-t%C3%AAte)"],
+  "lasttile": ["Ici les nombres doublent à chaque fois, comme dans la vieille histoire des grains de blé sur l’échiquier : un, deux, quatre, huit… Chaque grille est fabriquée à l’envers, en coupant une tuile en deux encore et encore.", "https://fr.wikipedia.org/wiki/Probl%C3%A8me_de_l%27%C3%A9chiquier_de_Sissa"],
   "latrunculi": ["Jeu de stratégie à deux joué dans tout l'Empire romain, mentionné chez les Romains d'abord par Varron (116–27 av. J.-C.). Ses règles exactes sont incertaines.", "https://fr.wikipedia.org/wiki/Latroncules"],
   "leap": ["Créé pour Chogan, il s'inspire des jeux de plateforme, un genre fondé sur les sauts d'une plateforme à l'autre.", "https://fr.wikipedia.org/wiki/Jeu_de_plateforme"],
   "liarsdice": ["Une famille de jeux de dés fondés sur le bluff. Elle viendrait du Dudo, un jeu de l'Empire inca du XVe siècle, arrivé en Europe avec les conquistadors espagnols.", "https://fr.wikipedia.org/wiki/Poker_menteur"],

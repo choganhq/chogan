@@ -78,6 +78,7 @@ Chogan.originsLoaded('zh', {
   "koikoi": ["日本流行的花札游戏。“こいこい”意为“来吧”，玩家想继续本局时喊出。", "https://zh.wikipedia.org/wiki/%E4%BE%86%E4%BE%86_(%E8%8A%B1%E6%9C%AD)"],
   "lander": ["属于“登月着陆器”类游戏，大致取材于1969年阿波罗登月。最早的一款是吉姆·斯托勒1969年编写的文字游戏。", "https://zh.wikipedia.org/wiki/%E7%99%BB%E9%99%B8%E6%9C%88%E7%90%83%E9%A1%9E%E9%9B%BB%E5%AD%90%E9%81%8A%E6%88%B2"],
   "lantern": ["专为 Chogan 制作，属于迷宫类游戏：在纵横的通道中找出一条路。", "https://zh.wikipedia.org/wiki/%E8%BF%B7%E8%B7%AF%E5%9C%92"],
+  "lasttile": ["这里的数字一次次翻倍，就像棋盘上放麦粒的古老故事：1、2、4、8……每个盘面都是倒着做出来的：把一个方块一再对半分开。", "https://zh.wikipedia.org/wiki/%E5%9B%BD%E9%99%85%E8%B1%A1%E6%A3%8B%E7%9B%98%E4%B8%8E%E9%BA%A6%E7%B2%92%E9%97%AE%E9%A2%98"],
   "latrunculi": ["罗马帝国各地流行的双人策略棋，在罗马人中最早由作家瓦罗（公元前116–前27年）提及。其确切规则尚不清楚。", "https://en.wikipedia.org/wiki/Ludus_latrunculorum"],
   "leap": ["本作为 Chogan 制作，取材于平台跳跃游戏，即在平台之间跳跃前进的游戏类型。", "https://zh.wikipedia.org/wiki/%E5%B9%B3%E5%8F%B0%E6%B8%B8%E6%88%8F"],
   "liarsdice": ["这是一类以虚张声势为核心的骰子游戏。据说源自15世纪印加帝国的Dudo，后随西班牙征服者传到欧洲。", "https://zh.wikipedia.org/wiki/%E5%A4%A7%E8%A9%B1%E9%AA%B0"],
