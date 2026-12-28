@@ -169,6 +169,7 @@ Every game in Chogan with a line about it. Each one in `www/games.json` has a ro
 | Orchard Lanes | A short property-trading race of 10, 15 or 20 rounds round a village pond, for two to four players on one phone or against one to three bots (easy or medium). Buy free gardens, plant flowers on your own, pay rent on others, join neighbouring gardens into lanes, draw village news and offer to buy a rival’s garden. Nobody drops out; the greatest worth wins |
 | Word Mill | Guess a hidden phrase letter by letter: turn the windmill to see what a letter is worth, ask for one, or say the whole phrase early for more points. For two or three players on one phone or against one or two bots (easy, medium, hard), 1, 3 or 5 phrases a game, with 60 phrases in each of the 14 languages. The mill never takes points away |
 | Long Hound | A grid puzzle on 36 levels in three packs: a long dog grows by eating sausages and stretches over gaps to reach trapped puppies, with at least half of its body staying on the grass. Unlimited undo, restart, stars by number of moves; swipe or tap beside the head, or arrows/WASD, U and R. |
+| Dou Dizhu | The Chinese card game for three with all 54 cards, against two bots at three levels. Bid 1, 2 or 3 to be the landlord, take the three bottom cards and play alone against two farmers; singles, pairs, triples with a side card, runs, planes, bombs and the rocket, all in the help. Matches of 3, 6 or 9 deals, flat points with no doubling, hints, and a daily match |
 
 ## فارسی
 
@@ -341,5 +342,6 @@ Every game in Chogan with a line about it. Each one in `www/games.json` has a ro
 | کوچه‌باغ | یک دور کوتاهِ خرید و داد و ستد دور آبگیر ده (۱۰، ۱۵ یا ۲۰ دور) برای دو تا چهار نفر روی یک گوشی یا در برابر یک تا سه ربات (آسان یا متوسط): باغ خالی بخر، در باغ خودت گل بکار، در باغ دیگران کرایه بده، باغ‌های کنار هم را ردیف کن، خبر ده بکش و برای باغ حریف پیشنهاد بده. کسی از بازی بیرون نمی‌رود و دارایی بیشتر برنده است. |
 | آسیاب واژه | حدس عبارت پنهان، حرف‌به‌حرف: آسیاب بادی را بچرخان تا ارزش حرف معلوم شود، یک حرف بگو، یا زودتر کل عبارت را بگو و امتیاز بیشتری بگیر. برای دو یا سه نفر روی یک گوشی یا در برابر یک یا دو ربات (آسان، متوسط، سخت)، هر بازی ۱، ۳ یا ۵ عبارت، با ۶۰ عبارت در هر یک از ۱۴ زبان. آسیاب هیچ‌وقت امتیاز کم نمی‌کند |
 | هاپو دراز | پازل خانه‌ای در ۳۶ مرحله و سه بسته: سگ دراز با خوردن سوسیس بلندتر می‌شود و روی گودال‌ها کش می‌آید تا به توله‌ها برسد؛ دست‌کم نصف بدن باید روی زمین بماند. برگرداندن بی‌نهایت، از اول، ستاره بر اساس تعداد حرکت. لمس (کشیدن یا زدن کنار سر) و کیبورد (جهت‌ها/WASD، U، R). |
+| دودیجو | بازی ورق چینی سه‌نفره با هر ۵۴ کارت، مقابل دو ربات در سه سطح. با پیشنهاد ۱، ۲ یا ۳ ارباب شو، سه کارت کنار را بردار و تنها جلوی دو کشاورز بازی کن؛ تکی، جفت، سه‌تایی با همراه، ردیف، هواپیما، بمب و موشک همه در راهنما هست. مسابقه‌ی ۳، ۶ یا ۹ دستی، امتیاز ساده و بدون دو برابر شدن، راهنمایی و یک مسابقه‌ی روزانه |
 
 </div>

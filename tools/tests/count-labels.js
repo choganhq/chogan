@@ -4,7 +4,7 @@
 
 const KEYS = {
   apiary: ['capWarn'], checkers: ['qEdge'], corners: ['leftN'], corridor: ['wallsN'],
-  crazyeights: ['cardsN', 'plusPts'], dicelands: ['sideInfo'], dominoes: ['ptsN'], durak: ['cardsN'],
+  crazyeights: ['cardsN', 'plusPts'], dicelands: ['sideInfo'], dominoes: ['ptsN'], doudizhu: ['cardsN'], durak: ['cardsN'],
   eightball: ['ballsLeft'], fitten: ['boardN'], freecell: ['movesN'], gridlock: ['movesN'],
   hanoi: ['hnHinted'], hues: ['plusPts'], klondike: ['movesN'], koikoi: ['koiBody', 'roundWin', 'roundLose'],
   nainjaune: ['cardsN', 'tokensN'], pairs: ['movesN', 'pairsLeftN'], passit: ['piChips', 'piTook', 'piYouTook'],
