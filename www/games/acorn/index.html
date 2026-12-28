@@ -553,6 +553,69 @@ function AcornEngineFactory() {
   }
   MODES.vine = { LEVELS: VINES.length, level: vineLevel, newRun: vineRun, step: vineStep, place: vinePlace, ARM: ARM, REACH: REACH, CRACK: CRACK };
 
+
+  // ---------------------------------------------------------------- snowball
+  // A ball is lobbed across a winter field and would miss the round target. The squirrel has one snowball: where and
+  // when you tap is where it flies, and a ball it meets takes up part of its push. The result is points, 10 for the middle.
+  // vx, vy: the lob; ty, r: height and radius of the target; sway: how far it moves up and down; wind: sideways pull;
+  // ice: [x, low, high] a block in the way of both balls
+  var SNOWS = [
+    { target: 1, vx: 4.6, vy: 7.2, ty: 6, r: 2.8 },
+    { target: 3, vx: 4.6, vy: 7.2, ty: 7.5, r: 2.4 },
+    { target: 4, vx: 4.4, vy: 7.2, ty: 5.5, r: 2.4 },
+    { target: 5, vx: 4.6, vy: 8, ty: 10, r: 2.4 },
+    { target: 5, vx: 4.6, vy: 7.2, ty: 6.5, r: 2.4, sway: 1.2 },
+    { target: 6, vx: 5.2, vy: 7.2, ty: 7, r: 2.4, wind: -0.5 },
+    { target: 5, vx: 4.6, vy: 7.6, ty: 7, r: 2.4, ice: [13, 0, 4] },
+    { target: 6, vx: 5.2, vy: 8, ty: 8, r: 2.2, sway: 1.5, wind: -0.4, ice: [13.5, 0, 4] }
+  ];
+  var SN_G = 4, FIELD = 20, POST = 18.4, FROM = [1.4, 1.6], PITCH = [8, 1.7], SNOW_V = 20, BALL = 0.8, FLAKE = 0.45, HEFT = 0.3;
+  function snowLevel(n) {
+    var t = SNOWS[n - 1];
+    return { n: n, target: t.target, tries: TRIES, vx: t.vx, vy: t.vy, ty: t.ty, r: t.r, sway: t.sway || 0, wind: t.wind || 0, ice: t.ice || null };
+  }
+  function targetY(course, c) { return course.ty + course.sway * Math.sin(c * DT * 1.6); }
+  function snowPlace(S) { S.phase = 0; S.t = 0; S.x = FROM[0]; S.y = FROM[1]; S.vx = 0; S.vy = 0; S.s = null; S.left = 1; S.met = false; S.c = 0; }
+  function snowRun(course) { var S = modeRun('snow', course); snowPlace(S); return S; }
+  function inIce(ice, x, y, r) { return !!ice && Math.abs(x - ice[0]) < 0.35 + r && y > ice[1] - r && y < ice[2] + r; }
+  function snowStep(S, course, tap, aim) {
+    var ev = [], dx, dy, d;
+    if (S.over) return ev;
+    if (S.phase === DOWN) { if (tap) snowPlace(S); return ev; }
+    if (tap) {
+      if (S.phase === 0) { S.phase = 1; S.t = 0; S.vx = course.vx; S.vy = course.vy; ev.push({ e: 'lob' }); }
+      // the first moments belong to a double tap on the lob
+      else if (S.left > 0 && S.t >= 24 && aim) {
+        dx = aim.x - PITCH[0]; dy = aim.y - PITCH[1]; d = Math.sqrt(dx * dx + dy * dy) || 1;
+        S.left--; S.s = { x: PITCH[0], y: PITCH[1], vx: dx / d * SNOW_V, vy: dy / d * SNOW_V }; ev.push({ e: 'pitch' });
+      }
+      return ev;
+    }
+    S.c++;
+    if (S.phase === 0) return ev;
+    S.t++; S.vy -= SN_G * DT; S.vx += course.wind * DT;
+    var before = S.x;
+    S.x += S.vx * DT; S.y += S.vy * DT;
+    if (S.s) {
+      S.s.x += S.s.vx * DT; S.s.y += S.s.vy * DT;
+      dx = S.x - S.s.x; dy = S.y - S.s.y;
+      if (dx * dx + dy * dy <= (BALL + FLAKE) * (BALL + FLAKE)) {
+        S.vx += (S.s.vx - S.vx) * HEFT; S.vy += (S.s.vy - S.vy) * HEFT; S.met = true;
+        ev.push({ e: 'splat', x: S.s.x, y: S.s.y }); S.s = null;
+      } else if (inIce(course.ice, S.s.x, S.s.y, FLAKE)) { ev.push({ e: 'splat', x: S.s.x, y: S.s.y, ice: true }); S.s = null; }
+      else if (S.s.x < -1 || S.s.x > FIELD + 1 || S.s.y > 16 || S.s.y < 0) S.s = null;
+    }
+    var points = -1;
+    if (before + BALL < POST && S.x + BALL >= POST) {
+      d = Math.abs(S.y - targetY(course, S.c));
+      if (d <= course.r) points = Math.max(1, 10 - Math.floor(d / course.r * 10));
+    }
+    if (points < 0 && (S.y <= BALL || S.x > FIELD + 1 || S.x < -1 || inIce(course.ice, S.x, S.y, BALL))) points = 0;
+    if (points >= 0) { ev.push({ e: points ? 'target' : 'wide', points: points, met: S.met }); endTry(S, course, points, ev); }
+    return ev;
+  }
+  MODES.snow = { LEVELS: SNOWS.length, level: snowLevel, newRun: snowRun, step: snowStep, place: snowPlace, targetY: targetY, FIELD: FIELD, POST: POST, FROM: FROM, PITCH: PITCH, BALL: BALL, FLAKE: FLAKE };
+
   return { DT: DT, LEVELS: LEVELS, TRIES: TRIES, R: R, VMAX: VMAX, ZONE_LO: ZONE_LO, ZONE_HI: ZONE_HI, SWEET: SWEET, TOSS_Y: TOSS_Y, APEX: APEX,
     WIDTH: W, PUFF_R: PUFF_R, MAX_X: MAX_X, level: level, dailyCourse: dailyCourse, newRun: newRun, step: step, clone: clone, swingAt: swingAt,
     tossY: tossY, apexTick: apexTick, inZone: inZone, contact: contact, stars: stars, snapshot: snapshot, restore: restore,
@@ -643,7 +706,18 @@ function AcornEngineFactory() {
         acVineHow: 'سنجاب دور شاخه تاب می‌خورد. لمس کن تا رها شود و در جهت پیکان بپرد؛ شاخه‌ی بعدی را خودش می‌گیرد.',
         acVineTip: 'نقطه‌های روی هر شاخه می‌گویند چند بار دیگر می‌شود گرفتش. شاخه‌ی ترک‌خورده بعد از کمی بیشتر از یک دور می‌شکند. اگر بیفتی یک نوبت کم می‌شود و از پایین شروع می‌کنی.',
         acVineField: 'شاخه‌های درخت: لمس کن تا سنجاب شاخه را رها کند',
-        acSnap: 'شاخه شکست!'
+        acSnap: 'شاخه شکست!',
+        acMSnow: 'گلوله برفی',
+        acSnowHow: 'لمس اول توپ را پرتاب می‌کند. بعد جایی را لمس کن که گلوله‌ی برفی باید برود؛ گلوله توپ را به همان سمت هل می‌دهد.',
+        acSnowTip: 'توپ را به هدفِ گرد برسان؛ وسط هدف ۱۰ امتیاز دارد. در هر نوبت فقط یک گلوله داری، پس کمی جلوتر از توپ نشانه بگیر. در بعضی مرحله‌ها باد می‌آید، یخ راه را می‌بندد یا هدف تکان می‌خورد.',
+        acSnowField: 'زمین برفی: لمس کن تا توپ پرتاب شود، بعد جایی را لمس کن که گلوله‌ی برفی برود',
+        acLob: 'پرتاب توپ',
+        acPitch: 'بزن!',
+        acSnowReady: 'لمس کن تا توپ پرتاب شود.',
+        acAim: 'حالا کمی جلوتر از توپ را لمس کن.',
+        acWide: 'به هدف نخورد.',
+        acPoints: 'امتیاز: {n}',
+        acKAim: 'جابه‌جا کردن نشانه'
       },
       en: {
         acField: 'A meadow: tap to toss the acorn, tap again to swing the bat',
@@ -712,7 +786,18 @@ function AcornEngineFactory() {
         acVineHow: 'The squirrel whirls round a branch. Tap to let go and it leaps the way the arrow points; it grabs the next branch by itself.',
         acVineTip: 'The dots on a branch show how many more grabs it takes. A cracked branch breaks after a little more than one turn. A fall costs one try and starts again from the bottom.',
         acVineField: 'Branches of a tree: tap and the squirrel lets go',
-        acSnap: 'The branch broke!'
+        acSnap: 'The branch broke!',
+        acMSnow: 'Snowball',
+        acSnowHow: 'The first tap launches the ball. Then tap where the snowball should fly: where it meets the ball, it pushes it that way.',
+        acSnowTip: 'Bring the ball into the round target; the middle is worth 10. There is one snowball per try, so aim a little ahead of the ball. Some levels have wind, a block of ice or a moving target.',
+        acSnowField: 'A snowy field: tap to launch the ball, then tap where the snowball should go',
+        acLob: 'Launch',
+        acPitch: 'Throw!',
+        acSnowReady: 'Tap to launch the ball.',
+        acAim: 'Now tap a little ahead of the ball.',
+        acWide: 'Missed the target.',
+        acPoints: 'Points: {n}',
+        acKAim: 'Move the aim'
       },
       zh: {
         acField: '草地：点一下抛起橡果，再点一下挥棒',
@@ -781,7 +866,18 @@ function AcornEngineFactory() {
         acVineHow: '松鼠绕着树枝打转。点一下松手，它会朝箭头方向跃出，并自动抓住下一根树枝。',
         acVineTip: '树枝上的圆点表示还能抓几次。有裂纹的树枝转一圈多就会断。掉下去会用掉一次机会，并从底部重新开始。',
         acVineField: '树枝：点一下让松鼠松手',
-        acSnap: '树枝断了！'
+        acSnap: '树枝断了！',
+        acMSnow: '雪球',
+        acSnowHow: '第一下把球抛出。然后点雪球要飞去的地方：它碰到球时会把球朝那个方向推。',
+        acSnowTip: '把球送进圆靶，靶心值 10 分。每次只有一个雪球，所以要瞄准球前面一点。有些关卡有风、冰块或移动的靶子。',
+        acSnowField: '雪地：点一下抛球，再点雪球要去的地方',
+        acLob: '抛球',
+        acPitch: '扔！',
+        acSnowReady: '点一下抛球。',
+        acAim: '现在点球前面一点的地方。',
+        acWide: '没中靶。',
+        acPoints: '得分：{n}',
+        acKAim: '移动瞄准点'
       },
       de: {
         acField: 'Eine Wiese: tippe, um die Eichel hochzuwerfen, und tippe erneut zum Schlagen',
@@ -850,7 +946,18 @@ function AcornEngineFactory() {
         acVineHow: 'Das Eichhörnchen kreist um einen Ast. Tippe zum Loslassen, dann springt es in Pfeilrichtung und greift den nächsten Ast von selbst.',
         acVineTip: 'Die Punkte am Ast zeigen, wie oft er noch hält. Ein angeknackster Ast bricht nach gut einer Runde. Ein Absturz kostet einen Versuch, dann geht es unten wieder los.',
         acVineField: 'Äste eines Baums: Tippe, und das Eichhörnchen lässt los',
-        acSnap: 'Der Ast ist gebrochen!'
+        acSnap: 'Der Ast ist gebrochen!',
+        acMSnow: 'Schneeball',
+        acSnowHow: 'Der erste Tipp wirft den Ball los. Tippe dann dorthin, wohin der Schneeball fliegen soll: Trifft er den Ball, schiebt er ihn in diese Richtung.',
+        acSnowTip: 'Bring den Ball in die runde Zielscheibe, die Mitte zählt 10. Pro Versuch gibt es einen Schneeball, ziel also etwas vor den Ball. Manche Level haben Wind, einen Eisblock oder ein bewegtes Ziel.',
+        acSnowField: 'Ein Schneefeld: Tippe für den Ball, dann dorthin, wohin der Schneeball soll',
+        acLob: 'Ball los',
+        acPitch: 'Wirf!',
+        acSnowReady: 'Tippe, um den Ball loszuwerfen.',
+        acAim: 'Tippe jetzt etwas vor den Ball.',
+        acWide: 'Daneben.',
+        acPoints: 'Punkte: {n}',
+        acKAim: 'Ziel bewegen'
       },
       es: {
         acField: 'Un prado: toca para lanzar la bellota y vuelve a tocar para batear',
@@ -919,7 +1026,18 @@ function AcornEngineFactory() {
         acVineHow: 'La ardilla gira en torno a una rama. Toca para soltarse: salta hacia donde apunta la flecha y se agarra sola a la siguiente.',
         acVineTip: 'Los puntos de cada rama dicen cuántos agarres aguanta aún. Una rama agrietada se rompe tras poco más de una vuelta. Una caída cuesta un intento y se empieza desde abajo.',
         acVineField: 'Ramas de un árbol: toca y la ardilla se suelta',
-        acSnap: '¡Se rompió la rama!'
+        acSnap: '¡Se rompió la rama!',
+        acMSnow: 'Bola de nieve',
+        acSnowHow: 'El primer toque lanza la pelota. Luego toca adonde deba volar la bola de nieve: al chocar con la pelota la empuja hacia ese lado.',
+        acSnowTip: 'Lleva la pelota a la diana redonda; el centro vale 10. Hay una bola de nieve por intento, así que apunta un poco por delante de la pelota. Algunos niveles tienen viento, un bloque de hielo o una diana que se mueve.',
+        acSnowField: 'Un campo nevado: toca para lanzar la pelota y luego donde deba ir la bola de nieve',
+        acLob: 'Lanzar pelota',
+        acPitch: '¡Tira!',
+        acSnowReady: 'Toca para lanzar la pelota.',
+        acAim: 'Ahora toca un poco por delante de la pelota.',
+        acWide: 'No dio en la diana.',
+        acPoints: 'Puntos: {n}',
+        acKAim: 'Mover la mira'
       },
       pl: {
         acField: 'Łąka: dotknij, aby podrzucić żołądź, i dotknij ponownie, by uderzyć kijem',
@@ -988,7 +1106,18 @@ function AcornEngineFactory() {
         acVineHow: 'Wiewiórka kręci się wokół gałęzi. Stuknij, by puściła: skoczy tam, gdzie wskazuje strzałka, i sama złapie następną gałąź.',
         acVineTip: 'Kropki na gałęzi mówią, ile jeszcze chwytów wytrzyma. Pęknięta gałąź łamie się po niewiele ponad jednym obrocie. Upadek kosztuje próbę i zaczynasz od dołu.',
         acVineField: 'Gałęzie drzewa: stuknij, a wiewiórka puści',
-        acSnap: 'Gałąź pękła!'
+        acSnap: 'Gałąź pękła!',
+        acMSnow: 'Śnieżka',
+        acSnowHow: 'Pierwsze stuknięcie wyrzuca piłkę. Potem stuknij tam, gdzie ma polecieć śnieżka: gdy trafi w piłkę, popchnie ją w tę stronę.',
+        acSnowTip: 'Skieruj piłkę w okrągłą tarczę; środek jest wart 10. Na próbę jest jedna śnieżka, więc celuj trochę przed piłkę. Na niektórych poziomach wieje wiatr, stoi bryła lodu albo tarcza się rusza.',
+        acSnowField: 'Ośnieżone pole: stuknij, by wyrzucić piłkę, potem tam, gdzie ma lecieć śnieżka',
+        acLob: 'Wyrzuć piłkę',
+        acPitch: 'Rzuć!',
+        acSnowReady: 'Stuknij, by wyrzucić piłkę.',
+        acAim: 'Teraz stuknij trochę przed piłką.',
+        acWide: 'Obok tarczy.',
+        acPoints: 'Punkty: {n}',
+        acKAim: 'Przesuń celownik'
       },
       fr: {
         acField: 'Une prairie : touche pour lancer le gland, touche encore pour frapper',
@@ -1057,7 +1186,18 @@ function AcornEngineFactory() {
         acVineHow: 'L’écureuil tourne autour d’une branche. Touche pour lâcher : il s’élance dans le sens de la flèche et attrape seul la branche suivante.',
         acVineTip: 'Les points sur une branche indiquent combien de prises elle supporte encore. Une branche fêlée casse après un peu plus d’un tour. Une chute coûte un essai et on repart d’en bas.',
         acVineField: 'Les branches d’un arbre : touche et l’écureuil lâche',
-        acSnap: 'La branche a cassé !'
+        acSnap: 'La branche a cassé !',
+        acMSnow: 'Boule de neige',
+        acSnowHow: 'La première touche lance la balle. Touche ensuite là où la boule de neige doit aller : en rencontrant la balle, elle la pousse dans ce sens.',
+        acSnowTip: 'Amène la balle dans la cible ronde ; le centre vaut 10. Il y a une boule de neige par essai : vise un peu en avant de la balle. Certains niveaux ont du vent, un bloc de glace ou une cible mobile.',
+        acSnowField: 'Un champ enneigé : touche pour lancer la balle, puis là où la boule de neige doit aller',
+        acLob: 'Lancer la balle',
+        acPitch: 'Tire !',
+        acSnowReady: 'Touche pour lancer la balle.',
+        acAim: 'Touche maintenant un peu en avant de la balle.',
+        acWide: 'À côté de la cible.',
+        acPoints: 'Points : {n}',
+        acKAim: 'Déplacer la visée'
       },
       ar: {
         acField: 'مرج: المس لرمي ثمرة البلوط للأعلى، والمس ثانية لضربها بالمضرب',
@@ -1126,7 +1266,18 @@ function AcornEngineFactory() {
         acVineHow: 'السنجاب يدور حول الغصن. المس ليترك فيقفز في اتجاه السهم، ويمسك الغصن التالي وحده.',
         acVineTip: 'النقاط على الغصن تبيّن كم مسكة يتحمّل بعد. الغصن المتشقّق ينكسر بعد دورة وقليل. السقوط يكلّف محاولة وتبدأ من الأسفل.',
         acVineField: 'أغصان شجرة: المس فيترك السنجاب الغصن',
-        acSnap: 'انكسر الغصن!'
+        acSnap: 'انكسر الغصن!',
+        acMSnow: 'كرة الثلج',
+        acSnowHow: 'اللمسة الأولى تطلق الكرة. ثم المس حيث يجب أن تطير كرة الثلج: إن أصابت الكرة دفعتها في ذلك الاتجاه.',
+        acSnowTip: 'أوصل الكرة إلى الهدف المستدير، ووسطه بعشر نقاط. لديك كرة ثلج واحدة في كل محاولة، فصوّب أمام الكرة قليلًا. في بعض المراحل ريح أو كتلة جليد أو هدف متحرّك.',
+        acSnowField: 'حقل ثلجي: المس لتطلق الكرة ثم المس حيث تذهب كرة الثلج',
+        acLob: 'أطلق الكرة',
+        acPitch: 'ارمِ!',
+        acSnowReady: 'المس لتطلق الكرة.',
+        acAim: 'المس الآن أمام الكرة قليلًا.',
+        acWide: 'أخطأت الهدف.',
+        acPoints: 'النقاط: {n}',
+        acKAim: 'تحريك التصويب'
       },
       hi: {
         acField: 'घास का मैदान: बलूत उछालने के लिए छुएँ, फिर बल्ला घुमाने के लिए दोबारा छुएँ',
@@ -1195,7 +1346,18 @@ function AcornEngineFactory() {
         acVineHow: 'गिलहरी डाल के चारों ओर घूमती है। छोड़ने के लिए टैप करो, वह तीर की दिशा में कूदेगी और अगली डाल खुद पकड़ लेगी।',
         acVineTip: 'डाल के बिंदु बताते हैं कि वह और कितनी पकड़ सहेगी। चटकी डाल एक चक्कर से कुछ ज़्यादा में टूट जाती है। गिरने पर एक कोशिश जाती है और नीचे से शुरू करते हो।',
         acVineField: 'पेड़ की डालें: टैप करो और गिलहरी डाल छोड़ देगी',
-        acSnap: 'डाल टूट गई!'
+        acSnap: 'डाल टूट गई!',
+        acMSnow: 'बर्फ़ का गोला',
+        acSnowHow: 'पहला टैप गेंद उछालता है। फिर वहाँ टैप करो जहाँ बर्फ़ का गोला जाए: गेंद से टकराकर वह उसे उसी ओर धकेलता है।',
+        acSnowTip: 'गेंद को गोल निशाने तक पहुँचाओ; बीच के 10 अंक हैं। हर कोशिश में एक ही गोला है, इसलिए गेंद से थोड़ा आगे निशाना लो। कुछ स्तरों में हवा, बर्फ़ की सिल्ली या हिलता निशाना है।',
+        acSnowField: 'बर्फ़ीला मैदान: गेंद के लिए टैप, फिर जहाँ गोला जाए वहाँ टैप',
+        acLob: 'गेंद उछालो',
+        acPitch: 'फेंको!',
+        acSnowReady: 'गेंद उछालने के लिए टैप करो।',
+        acAim: 'अब गेंद से थोड़ा आगे टैप करो।',
+        acWide: 'निशाना चूक गया।',
+        acPoints: 'अंक: {n}',
+        acKAim: 'निशाना हिलाओ'
       },
       ru: {
         acField: 'Луг: коснись, чтобы подбросить жёлудь, и коснись ещё раз, чтобы ударить битой',
@@ -1264,7 +1426,18 @@ function AcornEngineFactory() {
         acVineHow: 'Белка крутится вокруг ветки. Коснись, чтобы отпустить: она прыгнет по стрелке и сама схватит следующую ветку.',
         acVineTip: 'Точки на ветке показывают, сколько ещё захватов она выдержит. Треснувшая ветка ломается чуть позже чем через оборот. Падение стоит попытки, и начинаешь снизу.',
         acVineField: 'Ветви дерева: коснись, и белка отпустит ветку',
-        acSnap: 'Ветка сломалась!'
+        acSnap: 'Ветка сломалась!',
+        acMSnow: 'Снежок',
+        acSnowHow: 'Первое касание запускает мяч. Потом коснись места, куда полетит снежок: попав в мяч, он толкнёт его в ту же сторону.',
+        acSnowTip: 'Направь мяч в круглую мишень; центр даёт 10. На попытку один снежок, так что целься чуть впереди мяча. На некоторых уровнях есть ветер, глыба льда или движущаяся мишень.',
+        acSnowField: 'Снежное поле: коснись, чтобы запустить мяч, потом – куда лететь снежку',
+        acLob: 'Запустить мяч',
+        acPitch: 'Бросай!',
+        acSnowReady: 'Коснись, чтобы запустить мяч.',
+        acAim: 'Теперь коснись чуть впереди мяча.',
+        acWide: 'Мимо мишени.',
+        acPoints: 'Очки: {n}',
+        acKAim: 'Сдвинуть прицел'
       },
       pt: {
         acField: 'Um prado: toque para lançar a bolota e toque de novo para rebater',
@@ -1333,7 +1506,18 @@ function AcornEngineFactory() {
         acVineHow: 'O esquilo gira à volta de um galho. Toque para soltar: ele salta para onde a seta aponta e agarra sozinho o galho seguinte.',
         acVineTip: 'Os pontos no galho dizem quantas vezes ainda aguenta. Um galho rachado parte após pouco mais de uma volta. Uma queda custa uma tentativa e recomeça de baixo.',
         acVineField: 'Galhos de uma árvore: toque e o esquilo solta-se',
-        acSnap: 'O galho partiu!'
+        acSnap: 'O galho partiu!',
+        acMSnow: 'Bola de neve',
+        acSnowHow: 'O primeiro toque lança a bola. Depois toque para onde a bola de neve deve voar: ao acertar na bola, empurra-a nesse sentido.',
+        acSnowTip: 'Leve a bola ao alvo redondo; o centro vale 10. Há uma bola de neve por tentativa, por isso aponte um pouco à frente da bola. Alguns níveis têm vento, um bloco de gelo ou um alvo que se move.',
+        acSnowField: 'Um campo nevado: toque para lançar a bola e depois para onde vai a bola de neve',
+        acLob: 'Lançar a bola',
+        acPitch: 'Atira!',
+        acSnowReady: 'Toque para lançar a bola.',
+        acAim: 'Agora toque um pouco à frente da bola.',
+        acWide: 'Falhou o alvo.',
+        acPoints: 'Pontos: {n}',
+        acKAim: 'Mover a mira'
       },
       it: {
         acField: 'Un prato: tocca per lanciare la ghianda, tocca di nuovo per colpire',
@@ -1402,7 +1586,18 @@ function AcornEngineFactory() {
         acVineHow: 'Lo scoiattolo gira intorno a un ramo. Tocca per lasciare: salta dove punta la freccia e afferra da solo il ramo dopo.',
         acVineTip: 'I punti su un ramo dicono quante prese regge ancora. Un ramo incrinato si spezza dopo poco più di un giro. Una caduta costa un tentativo e si riparte dal basso.',
         acVineField: 'I rami di un albero: tocca e lo scoiattolo si lascia andare',
-        acSnap: 'Il ramo si è spezzato!'
+        acSnap: 'Il ramo si è spezzato!',
+        acMSnow: 'Palla di neve',
+        acSnowHow: 'Il primo tocco lancia la palla. Poi tocca dove deve volare la palla di neve: se colpisce la palla la spinge da quella parte.',
+        acSnowTip: 'Porta la palla nel bersaglio rotondo; il centro vale 10. C’è una palla di neve per tentativo, quindi mira un po’ davanti alla palla. Alcuni livelli hanno vento, un blocco di ghiaccio o un bersaglio mobile.',
+        acSnowField: 'Un campo innevato: tocca per lanciare la palla, poi dove deve andare la palla di neve',
+        acLob: 'Lancia la palla',
+        acPitch: 'Tira!',
+        acSnowReady: 'Tocca per lanciare la palla.',
+        acAim: 'Ora tocca un po’ davanti alla palla.',
+        acWide: 'Fuori bersaglio.',
+        acPoints: 'Punti: {n}',
+        acKAim: 'Sposta la mira'
       },
       el: {
         acField: 'Λιβάδι: άγγιξε για να πετάξεις το βελανίδι ψηλά και ξανά για να χτυπήσεις',
@@ -1471,7 +1666,18 @@ function AcornEngineFactory() {
         acVineHow: 'Ο σκίουρος γυρίζει γύρω από ένα κλαδί. Άγγιξε για να αφεθεί: πηδάει όπου δείχνει το βέλος και πιάνει μόνος του το επόμενο κλαδί.',
         acVineTip: 'Οι κουκκίδες στο κλαδί δείχνουν πόσες φορές αντέχει ακόμη. Ένα ραγισμένο κλαδί σπάει μετά από λίγο παραπάνω από έναν γύρο. Μια πτώση κοστίζει μία προσπάθεια και ξεκινάς από κάτω.',
         acVineField: 'Κλαδιά δέντρου: άγγιξε και ο σκίουρος αφήνεται',
-        acSnap: 'Το κλαδί έσπασε!'
+        acSnap: 'Το κλαδί έσπασε!',
+        acMSnow: 'Χιονόμπαλα',
+        acSnowHow: 'Το πρώτο άγγιγμα πετάει την μπάλα. Μετά άγγιξε εκεί που πρέπει να πάει η χιονόμπαλα: αν βρει την μπάλα, τη σπρώχνει προς τα εκεί.',
+        acSnowTip: 'Φέρε την μπάλα στον στρογγυλό στόχο· το κέντρο δίνει 10. Υπάρχει μία χιονόμπαλα ανά προσπάθεια, γι’ αυτό σημάδεψε λίγο μπροστά από την μπάλα. Κάποια επίπεδα έχουν άνεμο, έναν όγκο πάγου ή στόχο που κινείται.',
+        acSnowField: 'Χιονισμένο λιβάδι: άγγιξε για την μπάλα, μετά όπου θα πάει η χιονόμπαλα',
+        acLob: 'Ρίξε την μπάλα',
+        acPitch: 'Ρίξε!',
+        acSnowReady: 'Άγγιξε για να πετάξει η μπάλα.',
+        acAim: 'Τώρα άγγιξε λίγο μπροστά από την μπάλα.',
+        acWide: 'Αστόχησε.',
+        acPoints: 'Πόντοι: {n}',
+        acKAim: 'Μετακίνηση στόχευσης'
       },
       ca: {
         acField: 'Un prat: toca per llançar la gla i torna a tocar per batejar',
@@ -1540,7 +1746,18 @@ function AcornEngineFactory() {
         acVineHow: 'L’esquirol volta al voltant d’una branca. Toca per deixar-la: salta cap on apunta la fletxa i agafa tot sol la branca següent.',
         acVineTip: 'Els punts de la branca diuen quantes agafades aguanta encara. Una branca esquerdada es trenca després d’una mica més d’una volta. Una caiguda costa un intent i es torna a començar des de baix.',
         acVineField: 'Branques d’un arbre: toca i l’esquirol es deixa anar',
-        acSnap: 'La branca s’ha trencat!'
+        acSnap: 'La branca s’ha trencat!',
+        acMSnow: 'Bola de neu',
+        acSnowHow: 'El primer toc llança la pilota. Després toca on ha d’anar la bola de neu: si troba la pilota, l’empeny cap allà.',
+        acSnowTip: 'Porta la pilota a la diana rodona; el centre val 10. Hi ha una bola de neu per intent, així que apunta una mica davant de la pilota. Alguns nivells tenen vent, un bloc de gel o una diana que es mou.',
+        acSnowField: 'Un camp nevat: toca per llançar la pilota i després on ha d’anar la bola de neu',
+        acLob: 'Llança la pilota',
+        acPitch: 'Tira!',
+        acSnowReady: 'Toca per llançar la pilota.',
+        acAim: 'Ara toca una mica davant de la pilota.',
+        acWide: 'No ha tocat la diana.',
+        acPoints: 'Punts: {n}',
+        acKAim: 'Mou la mira'
       }
     }
   });
@@ -2264,6 +2481,76 @@ function AcornEngineFactory() {
     }
   };
 
+  var SN = 20, SNOW_Y = 276, aimAt = { x: 12, y: 7 };
+  VIEW.snow = {
+    w: 480, h: 300, field: C.t('acSnowField'), ready: C.t('acSnowReady'),
+    result: function (n) { return C.t('acPoints', { n: C.num(n) }); },
+    go: function () { return C.t(S.phase === 1 ? 'acPitch' : 'acLob'); },
+    spent: function () { return S.phase === 1 && !S.left; },
+    // where the crosshair is; a touch in the picture puts it there first
+    aim: function (px, py) {
+      if (px !== undefined) aimAt = { x: Math.max(-1, Math.min(20, px / SN - 2)), y: Math.max(0.5, Math.min(13, (SNOW_Y - py) / SN)) };
+      return aimAt;
+    },
+    nudge: function (dx, dy) { V.aim((aimAt.x + dx * 0.5 + 2) * SN, SNOW_Y - (aimAt.y + dy * 0.5) * SN); },
+    on: function (e) {
+      if (e.e === 'lob') { C.audio.sfx('tap'); say(C.t('acAim')); }
+      else if (e.e === 'pitch') { C.audio.sfx('select'); say(''); }
+      else if (e.e === 'splat') C.audio.sfx('tap');
+      else if (e.e === 'target') { C.audio.sfx('good'); C.feedback('good'); say(C.t('acPoints', { n: C.num(e.points) })); }
+      else if (e.e === 'wide') { C.feedback('bad'); say(C.t('acWide')); }
+    },
+    draw: function (g, R, crs, still) {
+      var M = E.MODES.snow, i, W0 = 480;
+      function X(x) { return (x + 2) * SN; }
+      function Y(y) { return SNOW_Y - y * SN; }
+      function disc(x, y, r, col) { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); }
+      var sky = g.createLinearGradient(0, 0, 0, SNOW_Y);
+      sky.addColorStop(0, '#8FBBDD'); sky.addColorStop(1, '#DDEAF3');
+      g.fillStyle = sky; g.fillRect(0, 0, W0, 300);
+      g.fillStyle = '#C3D6E6'; g.beginPath(); g.ellipse(110, SNOW_Y + 10, 190, 80, 0, Math.PI, 0); g.fill(); g.beginPath(); g.ellipse(390, SNOW_Y + 10, 210, 60, 0, Math.PI, 0); g.fill();
+      [[60, 1], [250, 0.8], [330, 0.65]].forEach(function (t) {
+        var x = t[0], k = t[1]; g.fillStyle = '#5E8573'; g.beginPath(); g.moveTo(x, SNOW_Y - 66 * k); g.lineTo(x + 22 * k, SNOW_Y); g.lineTo(x - 22 * k, SNOW_Y); g.fill();
+        g.fillStyle = '#FFFFFF'; g.beginPath(); g.moveTo(x, SNOW_Y - 66 * k); g.lineTo(x + 9 * k, SNOW_Y - 38 * k); g.lineTo(x - 9 * k, SNOW_Y - 38 * k); g.fill();
+      });
+      g.fillStyle = '#FFFFFF'; g.fillRect(0, SNOW_Y, W0, 24); g.fillStyle = '#B9CEE0'; g.fillRect(0, SNOW_Y, W0, 2);
+      if (crs.wind) {
+        g.strokeStyle = '#2F5F86'; g.lineWidth = 2.5; g.lineCap = 'round'; g.lineJoin = 'round';
+        for (i = 0; i < 3; i++) {
+          var wx = 190 + i * 46, d = crs.wind < 0 ? -1 : 1;
+          g.beginPath(); g.moveTo(wx - 14 * d, 18); g.lineTo(wx + 14 * d, 18); g.moveTo(wx + 7 * d, 12); g.lineTo(wx + 14 * d, 18); g.lineTo(wx + 7 * d, 24); g.stroke();
+        }
+      }
+      // the target is seen from the side, so it is a narrow oval of rings on a post
+      var ty = Y(M.targetY(crs, R.c)), tx = X(M.POST) + 5, r = crs.r * SN;
+      limb(g, tx + 3, SNOW_Y, tx + 3, ty, 5, '#7A5122');
+      [[1, '#FFFFFF'], [0.8, '#C8362B'], [0.6, '#FFFFFF'], [0.4, '#C8362B'], [0.2, '#F2C230']].forEach(function (q) { g.fillStyle = q[1]; g.beginPath(); g.ellipse(tx, ty, 13 * q[0] + 1, r * q[0], 0, 0, 6.2832); g.fill(); });
+      g.strokeStyle = '#3C2C04'; g.lineWidth = 2; g.beginPath(); g.ellipse(tx, ty, 14, r, 0, 0, 6.2832); g.stroke();
+      if (crs.ice) {
+        var ix = X(crs.ice[0] - 0.35), iy = Y(crs.ice[2]), ih = (crs.ice[2] - crs.ice[1]) * SN;
+        g.fillStyle = '#7FC4E8'; g.fillRect(ix, iy, 14, ih); g.strokeStyle = '#2F5F86'; g.lineWidth = 2; g.strokeRect(ix, iy, 14, ih);
+        limb(g, ix + 4, iy + 8, ix + 4, iy + ih * 0.5, 2, '#FFFFFF');
+      }
+      // the springy plank the ball is lobbed from
+      limb(g, X(0.1), SNOW_Y - 2, X(2.4), Y(0.7), 6, '#7A5122'); disc(X(1.2), SNOW_Y - 5, 6, '#5B3A1E');
+      var px = X(M.PITCH[0]), py = Y(M.PITCH[1]);
+      critter(g, px - 9, SNOW_Y - 18, 24, false);
+      limb(g, px - 16, SNOW_Y - 24, px - 1, SNOW_Y - 23, 5, '#C8362B');
+      limb(g, px - 5, SNOW_Y - 15, px, py, 5, '#9C4F1F');
+      if (R.left && !R.s) { disc(px, py, M.FLAKE * SN, '#FFFFFF'); g.strokeStyle = '#6F93B0'; g.lineWidth = 1.5; g.stroke(); }
+      var bx = X(R.x), by = Y(R.y), br = M.BALL * SN;
+      disc(bx, by, br, '#E8792B'); g.fillStyle = '#FFFFFF'; g.fillRect(bx - br * 0.97, by - 3, br * 1.94, 6);
+      g.strokeStyle = '#7A3406'; g.lineWidth = 2; g.beginPath(); g.arc(bx, by, br, 0, 6.2832); g.stroke();
+      if (R.s) { disc(X(R.s.x), Y(R.s.y), M.FLAKE * SN, '#FFFFFF'); g.strokeStyle = '#6F93B0'; g.lineWidth = 1.5; g.stroke(); }
+      if (!still && R.left) {
+        var cx = X(aimAt.x), cy = Y(aimAt.y);
+        [[5, '#FFFFFF'], [2, '#8E1B2B']].forEach(function (q) {
+          g.strokeStyle = q[1]; g.lineWidth = q[0]; g.beginPath(); g.arc(cx, cy, 9, 0, 6.2832); g.moveTo(cx - 14, cy); g.lineTo(cx - 4, cy); g.moveTo(cx + 4, cy); g.lineTo(cx + 14, cy); g.moveTo(cx, cy - 14); g.lineTo(cx, cy - 4); g.moveTo(cx, cy + 4); g.lineTo(cx, cy + 14); g.stroke();
+        });
+      }
+    }
+  };
+
   /* ---------------------------------------------------------- input */
 
   // On pointerdown, not on click: the swing is timed, and a click only arrives when the finger lifts.
@@ -2417,6 +2704,13 @@ function AcornEngineFactory() {
     branch(60, 34, 0, 0) + '<path d="M56 56L59 36M64 56L61 36" stroke="#9C4F1F" stroke-width="4"/>' + kit(60, 72) + '<path d="M80 66Q104 62 122 42" fill="none" stroke="#8E1B2B" stroke-width="4"/><path d="M130 32l-13 6 9 8z" fill="#8E1B2B"/>' + branch(142, 24, 200, 0),
     branch(56, 50, 0, 3) + branch(142, 50, 200, 1) + '<path d="M164 44l7 6-6 5 7 7" fill="none" stroke="#fff" stroke-width="3"/>',
     [['Space ↑', C.t('acLetGo')]]);
+  var white = '<path d="M0 94H200V110H0Z" fill="#fff"/>';
+  function rings(x, y) { return '<path d="M' + x + ' ' + y + 'V94" stroke="#7A5122" stroke-width="4"/><g stroke="#3C2C04"><ellipse cx="' + x + '" cy="' + y + '" rx="11" ry="24" fill="#fff"/><ellipse cx="' + x + '" cy="' + y + '" rx="7" ry="15" fill="#C8362B"/><ellipse cx="' + x + '" cy="' + y + '" rx="3" ry="6" fill="#F2C230"/></g>'; }
+  var bigBall = function (x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="11" fill="#E8792B" stroke="#7A3406" stroke-width="2"/><path d="M' + (x - 10) + ' ' + y + 'h20" stroke="#fff" stroke-width="4"/>'; };
+  teach('snow', C.t('acMSnow'), C.t('acSnowHow'), C.t('acSnowTip'),
+    white + '<path d="M14 84Q48 20 100 40" fill="none" stroke="#3C2C04" stroke-width="2" stroke-dasharray="4 4"/>' + kit(78, 82) + '<circle cx="104" cy="60" r="6" fill="#fff" stroke="#6F93B0" stroke-width="1.5"/>' + bigBall(112, 40) + '<path d="M126 38Q150 32 166 42" fill="none" stroke="#3C2C04" stroke-width="2" stroke-dasharray="4 4"/>' + rings(180, 46),
+    white + '<path d="M24 34h40M36 26l-12 8 12 8" fill="none" stroke="#2F5F86" stroke-width="3"/><rect x="92" y="44" width="14" height="50" fill="#7FC4E8" stroke="#2F5F86" stroke-width="2"/>' + rings(160, 50) + '<path d="M178 32V68M173 38l5-7 5 7M173 62l5 7 5-7" fill="none" stroke="#3C2C04" stroke-width="2.5"/>',
+    [['Space', C.t('acPitch')], ['← ↑ ↓ →', C.t('acKAim')]]);
 
   /* ---------------------------------------------------------- start */
 

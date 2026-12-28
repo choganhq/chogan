@@ -260,5 +260,54 @@ module.exports = function (T) {
       const short = broken('FLING = 11', 'FLING = 8');
       ok(short && !climbUp(short.MODES.vine, short.MODES.vine.level(8), 8), 'the bot notices a swing that is too weak');
     },
+
+    testAcornSnow() {
+      head('Acorn Swat: snowball');
+      const E = fresh(), M = E.MODES.snow;
+      const at = a => ({ x: M.PITCH[0] + 10 * Math.cos(a * Math.PI / 180), y: M.PITCH[1] + 10 * Math.sin(a * Math.PI / 180) });
+      const finish = (S, c) => { for (let g = 0; S.phase === 1 && g < 3000; g++) M.step(S, c, false); return S; };
+      function lob(c, wait) { const S = M.newRun(c); for (let k = 0; k < wait; k++) M.step(S, c, false); M.step(S, c, true); return S; }
+      // every eighth step and every fourth degree: a throw counts when a little early, late, high and low win too
+      const r = each(M, c => [0, 150, 330].map(wait => {
+        const S = lob(c, wait), bare = finish(copy(S), c).last;
+        let good = 0;
+        while (S.phase === 1) {
+          if (S.t >= 24 && S.t % 8 === 0) for (let a = 20; a <= 160; a += 4) {
+            const Q = copy(S);
+            M.step(Q, c, true, at(a));
+            if (finish(Q, c).won) {
+              const near = [a - 1, a + 1].every(b => { const N = copy(S); M.step(N, c, true, at(b)); return finish(N, c).won; });
+              const L = copy(S);
+              for (let k = 0; k < 4 && L.phase === 1; k++) M.step(L, c, false);
+              M.step(L, c, true, at(a));
+              if (near && finish(L, c).won) good++;
+            }
+          }
+          M.step(S, c, false);
+        }
+        return { bare, good };
+      }));
+      ok(r.every(x => x.every(y => y.bare === 0)), 'without a snowball the ball always misses');
+      ok(r.every(x => x.some(y => y.good >= 2) && x.filter(y => y.good > 0).length >= 2), 'every level has throws that win with room to spare', r.map(x => x.map(y => y.good).join('/')).join(' '));
+      const c = M.level(1), S = lob(c, 0);
+      M.step(S, c, true, at(60));
+      ok(S.left === 1 && !S.s, 'the second half of a double tap throws nothing');
+      for (let k = 0; k < 30; k++) M.step(S, c, false);
+      M.step(S, c, true, at(170)); const first = copy(S.s);
+      M.step(S, c, true, at(60));
+      ok(S.left === 0 && S.s.vx === first.vx, 'there is one snowball in a try');
+      finish(S, c);
+      ok(S.used === 1 && S.phase === E.DOWN && S.last === 0, 'a miss costs a try');
+      M.step(S, c, true);
+      ok(S.phase === 0 && S.left === 1 && S.used === 1, 'and the next try has a new one');
+      const ice = M.level(7), I = lob(ice, 0);
+      I.x = ice.ice[0] - 1.4; I.y = 2; I.vx = 5; I.vy = 0;
+      ok(finish(I, ice).last === 0 && I.x < ice.ice[0], 'the ice block stops the ball');
+      const soft = broken('HEFT = 0.3', 'HEFT = 0');
+      const c1 = soft && soft.MODES.snow.level(1);
+      let any = false;
+      if (soft) for (let a = 20; a <= 160; a += 4) { const Q = soft.MODES.snow.newRun(c1); soft.MODES.snow.step(Q, c1, true); for (let k = 0; k < 60; k++) soft.MODES.snow.step(Q, c1, false); soft.MODES.snow.step(Q, c1, true, at(a)); for (let g = 0; Q.phase === 1 && g < 3000; g++) soft.MODES.snow.step(Q, c1, false); any = any || Q.won; }
+      ok(soft && !any, 'only the push of the snowball wins');
+    }
   };
 };
