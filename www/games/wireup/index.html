@@ -72,6 +72,10 @@
     :root:not([data-theme]) .wu-tl td.wu-bad, :root:not([data-theme]) .wu-tl td.wu-bad.wu-cur { box-shadow: inset 0 0 0 2px #FF8A80; }
   }
   .wu-lv__stars { display: flex; gap: 1px; color: var(--c-gold); direction: ltr; min-height: 11px; }
+  /* e-ink (#2002) */
+  html[data-colors="eink"] .wu-tool { border: 2px solid var(--c-line); }
+  html[data-colors="eink"] .wu-tool[aria-pressed="true"] { border: 5px solid var(--c-text); }
+  html[data-colors="eink"] .wu-bulb circle { fill: #000; stroke: #000; }
 </style>
 </head>
 <body>
@@ -1320,8 +1324,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WireUpEngi
     light: { bg: '#EAF0F8', cell: '#DCE6F3', wall: '#33465E', wallHi: '#4B6080', sel: '#8A084A', ink: '#FFFFFF', off: '#7A8CA3', lit: '#E8A200', bat: '#27364A', bulbOff: '#C3CFDC', edge: 'rgba(0,0,0,.28)',
       k: { A: '#7A3FB5', O: '#1E7A44', N: '#C23F12' } },
     dark: { bg: '#18212E', cell: '#223043', wall: '#0E1520', wallHi: '#2E4059', sel: '#F29AC0', ink: '#FFFFFF', off: '#6F829A', lit: '#FFC83D', bat: '#5B7089', bulbOff: '#3A4A5E', edge: 'rgba(0,0,0,.4)',
-      k: { A: '#A97FE6', O: '#34A065', N: '#E2693C' } }
+      k: { A: '#A97FE6', O: '#34A065', N: '#E2693C' } },
+    // #2002: lit, unlit, parts and walls told apart by line style and fill, never by colour
+    eink: { bg: '#FFF', cell: '#FFF', wall: '#FFF', wallHi: '#FFF', sel: '#000', ink: '#FFF', off: '#000', lit: '#000', bat: '#000', bulbOff: '#FFF', edge: '#000',
+      k: { A: '#000', O: '#000', N: '#000' }, eink: true }
   };
+  function eink() { return !!(C.eink && C.eink()); }
+  // a wire on e-ink: live is a solid bar, dead a thin dashed line
+  function inkWire(g, c, lit) { g.lineWidth = Math.max(lit ? 5 : 1.6, c * (lit ? 0.22 : 0.07)); g.setLineDash(lit ? [] : [Math.max(3, c * 0.1), Math.max(3, c * 0.08)]); g.lineCap = lit ? 'round' : 'butt'; }
   var LABEL = { A: '&', O: '≥1', N: '1' };
   function size() {
     // read on every draw, so a turned phone gets a new view
@@ -1344,7 +1354,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WireUpEngi
     // both sides: a new canvas is 300x150 (#359)
     if (cv.width !== Math.round(Z.w * dpr) || cv.height !== Math.round(Z.h * dpr)) { cv.width = Math.round(Z.w * dpr); cv.height = Math.round(Z.h * dpr); }
     cv.style.width = Z.w + 'px'; cv.style.height = Z.h + 'px';
-    var g = cv.getContext('2d'), P = PAL[dark() ? 'dark' : 'light'], c = Z.c, L = Lv();
+    var g = cv.getContext('2d'), P = PAL[eink() ? 'eink' : dark() ? 'dark' : 'light'], c = Z.c, L = Lv();
     // input is read against the view last drawn, never a fresh measure (Bowling, 2026-10-19)
     view = { c: c, w: Z.w, h: Z.h };
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1361,9 +1371,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WireUpEngi
       if (ch === '#') {
         g.fillStyle = P.wall; g.fillRect(x, y, c + 0.5, c + 0.5);
         g.fillStyle = P.wallHi; g.fillRect(x + 1, y + 1, c - 2, Math.max(2, c * 0.08));
+        if (P.eink) {
+          g.save(); g.beginPath(); g.rect(x, y, c, c); g.clip(); g.beginPath();
+          for (var h = 0; h < c * 2; h += Math.max(5, c / 6)) { g.moveTo(x + h, y); g.lineTo(x + h - c, y + c); }
+          g.strokeStyle = '#000'; g.lineWidth = 1.6; g.stroke(); g.restore();
+        }
         continue;
       }
       g.fillStyle = P.cell; rr(g, x + 1, y + 1, c - 2, c - 2, c * 0.14); g.fill();
+      if (P.eink) { g.strokeStyle = '#000'; g.lineWidth = 1.6; g.stroke(); }
     }
     if (L.volt) { drawVolt(g, P, c, L); drawJoinPreview(g, P, c, L); drawCursor(g, P, c, L); return; }
     // wires: every conducting cell reaches towards each neighbour it is joined to; a gate port is
@@ -1371,7 +1387,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WireUpEngi
     g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = Math.max(3, c * 0.15);
     function half(j, dir, lit) {
       g.strokeStyle = lit ? P.lit : P.off;
+      if (P.eink) inkWire(g, c, lit);
       g.beginPath(); g.moveTo(cx(j), cy(j)); g.lineTo(cx(j) + DX[dir] * c / 2, cy(j) + DY[dir] * c / 2); g.stroke();
+      if (P.eink) g.setLineDash([]);
     }
     for (i = 0; i < L.n; i++) {
       ch = S.g.charAt(i);
@@ -1407,19 +1425,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WireUpEngi
       var mx = x + c / 2, my = y + c / 2, pad = c * 0.14;
       if (ch === 'B') {
         g.fillStyle = P.bat; rr(g, x + pad, y + pad, c - 2 * pad, c - 2 * pad, c * 0.16); g.fill();
-        g.fillStyle = P.lit; g.font = '800 ' + Math.round(c * 0.5) + 'px Vazirmatn, system-ui, sans-serif'; g.fillText('+', mx, my + c * 0.02);
+        g.fillStyle = P.eink ? '#FFF' : P.lit; g.font = '800 ' + Math.round(c * 0.5) + 'px Vazirmatn, system-ui, sans-serif'; g.fillText('+', mx, my + c * 0.02);
       } else if (ch === 'L') {
         var lit = on[i] === 1, k = bulbNo++;
         if (lit) { g.fillStyle = 'rgba(255,200,61,.35)'; g.beginPath(); g.arc(mx, my, c * 0.46, 0, 6.2832); g.fill(); }
         g.fillStyle = lit ? P.lit : P.bulbOff; g.beginPath(); g.arc(mx, my, c * 0.3, 0, 6.2832); g.fill();
-        g.strokeStyle = lit ? '#8A5A00' : P.off; g.lineWidth = Math.max(2, c * 0.06); g.stroke();
-        if (L.bulbs.length > 1) { g.fillStyle = lit ? '#3A2400' : (dark() ? '#D6E2F0' : '#33465E'); g.font = '800 ' + Math.round(c * 0.3) + 'px Vazirmatn, system-ui, sans-serif'; g.fillText(String(k + 1), mx, my + c * 0.02); }
+        g.strokeStyle = P.eink ? '#000' : lit ? '#8A5A00' : P.off; g.lineWidth = Math.max(2, c * 0.06); g.stroke();
+        // a lit bulb is solid and throws rays; a dark one is an empty circle
+        if (P.eink && lit) {
+          g.beginPath();
+          for (var a = 0; a < 8; a++) { var ca = Math.cos(a * Math.PI / 4), sa = Math.sin(a * Math.PI / 4); g.moveTo(mx + ca * c * 0.37, my + sa * c * 0.37); g.lineTo(mx + ca * c * 0.47, my + sa * c * 0.47); }
+          g.stroke();
+        }
+        if (L.bulbs.length > 1) { g.fillStyle = P.eink ? (lit ? '#FFF' : '#000') : lit ? '#3A2400' : (dark() ? '#D6E2F0' : '#33465E'); g.font = '800 ' + Math.round(c * 0.3) + 'px Vazirmatn, system-ui, sans-serif'; g.fillText(String(k + 1), mx, my + c * 0.02); }
       } else if (ch === 'C') {
         var hi = on[i] === 1;
         g.fillStyle = P.bat; rr(g, x + pad, y + pad, c - 2 * pad, c - 2 * pad, c * 0.16); g.fill();
-        g.strokeStyle = hi ? P.lit : P.off; g.lineWidth = Math.max(2, c * 0.07); g.lineCap = 'butt'; g.lineJoin = 'miter'; g.beginPath();
+        g.strokeStyle = hi ? P.lit : P.off; g.lineWidth = Math.max(2, c * 0.07); g.lineCap = 'butt'; g.lineJoin = 'miter';
+        if (P.eink) { g.strokeStyle = '#FFF'; if (!hi) g.setLineDash([2, 3]); }
+        g.beginPath();
         [[0.24, 0.62], [0.24, 0.38], [0.42, 0.38], [0.42, 0.62], [0.58, 0.62], [0.58, 0.38], [0.76, 0.38], [0.76, 0.62]].forEach(function (q, k) { if (k) g.lineTo(x + q[0] * c, y + q[1] * c); else g.moveTo(x + q[0] * c, y + q[1] * c); });
-        g.stroke(); g.lineCap = 'round'; g.lineJoin = 'round';
+        g.stroke(); g.setLineDash([]); g.lineCap = 'round'; g.lineJoin = 'round';
       } else if (sw(ch)) {
         var closed = ((S.bits >> (ch.charCodeAt(0) - 49)) & 1) === 1, on1 = on[i] === 1;
         g.fillStyle = closed ? P.sel : P.cell; rr(g, x + pad, y + pad, c - 2 * pad, c - 2 * pad, c * 0.16); g.fill();
@@ -1473,7 +1499,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WireUpEngi
     function stub(j, dir, v) {
       g.lineCap = 'butt'; g.lineWidth = Math.max(3, c * 0.15);
       g.beginPath(); g.moveTo(cx(j), cy(j)); g.lineTo(cx(j) + DX[dir] * c / 2, cy(j) + DY[dir] * c / 2);
-      g.strokeStyle = P.off; g.stroke();
+      g.strokeStyle = P.off;
+      if (P.eink) { inkWire(g, c, v !== null && v > 0.0005); g.stroke(); g.setLineDash([]); return; }
+      g.stroke();
       if (v !== null && v > 0.0005) { g.globalAlpha = Math.min(1, 0.3 + 0.7 * v / vs); g.strokeStyle = P.lit; g.stroke(); g.globalAlpha = 1; }
     }
     function conducts(q) { return q === 'w' || q === 'S' || q === 'Z' || q === 'V'; }
@@ -1498,27 +1526,29 @@ if (typeof module !== 'undefined' && module.exports) module.exports = WireUpEngi
         var bw = ri.v ? c * 0.5 : c * 0.74, bh = ri.v ? c * 0.74 : c * 0.5;
         g.fillStyle = P.bg; rr(g, mx - bw / 2, my - bh / 2, bw, bh, c * 0.1); g.fill();
         g.strokeStyle = P.k.A; g.lineWidth = Math.max(2, c * 0.06); g.stroke();
-        g.fillStyle = dark() ? '#E8EEF6' : '#33465E'; g.font = '800 ' + Math.round(c * (ri.ohm >= 1000 ? 0.2 : 0.24)) + 'px Vazirmatn, system-ui, sans-serif';
+        g.fillStyle = P.eink ? '#000' : dark() ? '#E8EEF6' : '#33465E'; g.font = '800 ' + Math.round(c * (ri.ohm >= 1000 ? 0.2 : 0.24)) + 'px Vazirmatn, system-ui, sans-serif';
         g.fillText(C.num(ri.ohm), mx, my + c * 0.02);
       } else if (q === 'S') {
         g.fillStyle = P.bat; rr(g, x + pad, y + pad, c - 2 * pad, c - 2 * pad, c * 0.16); g.fill();
-        g.fillStyle = P.lit; g.font = '800 ' + Math.round(c * 0.3) + 'px Vazirmatn, system-ui, sans-serif'; g.fillText(C.num(L.volt.vs) + 'V', mx, my + c * 0.02);
+        g.fillStyle = P.eink ? '#FFF' : P.lit; g.font = '800 ' + Math.round(c * 0.3) + 'px Vazirmatn, system-ui, sans-serif'; g.fillText(C.num(L.volt.vs) + 'V', mx, my + c * 0.02);
       } else if (q === 'Z') {
         g.fillStyle = P.bat; rr(g, x + pad, y + pad, c - 2 * pad, c - 2 * pad, c * 0.16); g.fill();
-        g.strokeStyle = P.off; g.lineWidth = Math.max(2, c * 0.06); g.lineCap = 'round'; g.beginPath();
+        g.strokeStyle = P.eink ? '#FFF' : P.off; g.lineWidth = Math.max(2, c * 0.06); g.lineCap = 'round'; g.beginPath();
         [[0.3, 0.38], [0.22, 0.52], [0.14, 0.66]].forEach(function (r) { g.moveTo(mx - c * r[0] + c * 0.0, y + r[1] * c); g.lineTo(mx + c * r[0], y + r[1] * c); });
         g.moveTo(mx, y + c * 0.22); g.lineTo(mx, y + c * 0.38); g.stroke();
       } else if (q === 'V') {
         var okv = V.reading !== null && Math.abs(V.reading - L.volt.goal) <= L.volt.tol + 1e-9;
-        g.fillStyle = okv ? (dark() ? '#2E9E5E' : '#1E7A44') : P.sel; rr(g, x + pad, y + pad, c - 2 * pad, c - 2 * pad, c * 0.16); g.fill();
+        g.fillStyle = P.eink ? '#000' : okv ? (dark() ? '#2E9E5E' : '#1E7A44') : P.sel; rr(g, x + pad, y + pad, c - 2 * pad, c - 2 * pad, c * 0.16); g.fill();
+        // the meter on target gets a second frame, where other sets turn it green
+        if (P.eink && okv) { g.strokeStyle = '#000'; g.lineWidth = 2; rr(g, x + 2, y + 2, c - 4, c - 4, c * 0.2); g.stroke(); }
         g.fillStyle = P.ink; g.font = '800 ' + Math.round(c * 0.42) + 'px Vazirmatn, system-ui, sans-serif'; g.fillText('V', mx, my + c * 0.02);
       }
     }
   }
 
   function toolSvg(k) {
-    var col = 'w' === k ? '#E8A200' : 'e' === k ? '#7A8CA3' : PAL.light.k[k] || PAL.light.k.A, s = '<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">';
-    if (E.RES[k]) s += '<path d="M1 14h5M22 14h5" fill="none" stroke="#E8A200" stroke-width="3" stroke-linecap="round"/><rect x="6" y="8" width="16" height="12" rx="3" fill="none" stroke="' + col + '" stroke-width="3"/>';
+    var col = eink() ? '#000' : 'w' === k ? '#E8A200' : 'e' === k ? '#7A8CA3' : PAL.light.k[k] || PAL.light.k.A, s = '<svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">';
+    if (E.RES[k]) s += '<path d="M1 14h5M22 14h5" fill="none" stroke="' + (eink() ? '#000' : '#E8A200') + '" stroke-width="3" stroke-linecap="round"/><rect x="6" y="8" width="16" height="12" rx="3" fill="none" stroke="' + col + '" stroke-width="3"/>';
     else if ('w' === k) s += '<path d="M3 20h8v-12h14" fill="none" stroke="' + col + '" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>';
     else if ('e' === k) s += '<path d="M6 6l16 16M22 6L6 22" fill="none" stroke="' + col + '" stroke-width="4" stroke-linecap="round"/>';
     else s += '<rect x="3" y="3" width="22" height="22" rx="6" fill="' + col + '"/><text x="14" y="15" text-anchor="middle" dominant-baseline="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="' + ('O' === k ? 10 : 13) + '" fill="#fff">' + LABEL[k] + '</text><path d="M20 14l-3-3v6z" fill="#fff" transform="translate(2 0)"/>';

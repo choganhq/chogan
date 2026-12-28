@@ -38,6 +38,9 @@
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ql-tile[aria-pressed="true"] { border-color: var(--game-text-dark, var(--game)); } }
   :root[data-theme="dark"] .ql-tile[aria-pressed="true"] { border-color: var(--game-text-dark, var(--game)); }
   @media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .ql-tile, :root:not([data-motion="on"]) .ql-tile svg { transition: none; } }
+  /* e-ink (#2002): the tile tray keeps a frame; the three cloths are drawn in the script */
+  html[data-colors="eink"] .ql-wrap canvas { background: #FFF; }
+  html:root[data-colors="eink"] .ql-tile[aria-pressed="true"] { border: 6px solid #000; box-shadow: none; padding: 1px; }
 </style>
 </head>
 <body>
@@ -718,8 +721,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = QuiltEngin
     if (t === 'light') return false;
     return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
   }
+  // #2002: three cloth colours are three greys at best on e-ink, so there the first is solid
+  // black, the second white and the third striped; the marks on them stay as they are
+  function eink() { return !!(C.eink && C.eink()); }
+  function cloth(c) { return eink() ? (c === 0 ? '#000' : '#FFF') : CLOTH[c]; }
+  function markInk(c) { return eink() ? (c === 0 ? '#FFF' : '#000') : MARK[c]; }
+  // stripes along the outer side of one triangle: a, b are its outer corners, m the tile's centre
+  function stripes(a, b, m) {
+    var out = [];
+    [0.18, 0.62].forEach(function (f) {
+      out.push([a[0] + (m[0] - a[0]) * f, a[1] + (m[1] - a[1]) * f, b[0] + (m[0] - b[0]) * f, b[1] + (m[1] - b[1]) * f]);
+    });
+    return out;
+  }
+  function stripeSvg(a, b, m, w) {
+    return stripes(a, b, m).map(function (l) { return '<path d="M' + l[0] + ' ' + l[1] + 'L' + l[2] + ' ' + l[3] + '" stroke="#000" stroke-width="' + w + '"/>'; }).join('');
+  }
+
   // the board's own cloth colours; the tiles keep theirs in both themes
   function palette() {
+    if (eink()) return { frame: '#FFF', empty: '#FFF', dot: '#000', seam: '#000', stitch: '#000', hi: '#000', hiBg: 'rgba(0,0,0,0)', open: 'rgba(0,0,0,0)', eink: true };
     return dark()
       ? { frame: '#2E1F23', empty: '#251A1D', dot: 'rgba(232,150,170,0.30)', seam: 'rgba(0,0,0,0.30)', stitch: 'rgba(255,255,255,0.9)', hi: '#EE9CAE', hiBg: 'rgba(238,156,174,0.20)', open: 'rgba(20,12,16,0.22)' }
       : { frame: '#F2DEE2', empty: '#FCF4F5', dot: 'rgba(180,60,87,0.30)', seam: 'rgba(40,20,30,0.28)', stitch: 'rgba(255,255,255,0.95)', hi: ACCENT, hiBg: 'rgba(180,60,87,0.14)', open: 'rgba(255,255,255,0.30)' };
@@ -733,7 +754,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = QuiltEngin
   function mark(g, x, y, k, d, c) {
     // the mark sits between the centre and the outer side's middle
     var mx = [0.5, 0.79, 0.5, 0.21][d], my = [0.21, 0.5, 0.79, 0.5][d], px = x + mx * k, py = y + my * k, s = k * 0.075;
-    g.fillStyle = MARK[c]; g.strokeStyle = MARK[c];
+    g.fillStyle = markInk(c); g.strokeStyle = markInk(c);
     if (c === 0) { g.beginPath(); g.arc(px, py, s, 0, Math.PI * 2); g.fill(); }
     else if (c === 1) {
       g.lineWidth = Math.max(1.5, s * 0.8); g.lineCap = 'round'; g.beginPath();
@@ -754,18 +775,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = QuiltEngin
       if (!t) {
         g.fillStyle = P.empty; g.fillRect(x + 1, y + 1, k - 2, k - 2);
         g.fillStyle = P.dot; g.beginPath(); g.arc(x + k / 2, y + k / 2, Math.max(1.5, k * 0.04), 0, Math.PI * 2); g.fill();
+        if (P.eink) { g.strokeStyle = '#000'; g.lineWidth = 1.6; g.setLineDash([2, 4]); g.strokeRect(x + 1, y + 1, k - 2, k - 2); g.setLineDash([]); }
         continue;
       }
       for (d = 0; d < 4; d++) {
         var p = triPts(x, y, k, d);
-        g.fillStyle = CLOTH[t[d]];
+        g.fillStyle = cloth(t[d]);
         g.beginPath(); g.moveTo(p[0][0], p[0][1]); g.lineTo(p[1][0], p[1][1]); g.lineTo(p[2][0], p[2][1]); g.closePath(); g.fill();
         // a triangle still open is washed out a little, so a closed patch stands out
         if (!closed[i * 4 + d]) { g.fillStyle = P.open; g.fill(); }
+        if (P.eink && t[d] === 2) {
+          g.strokeStyle = '#000'; g.lineWidth = Math.max(1.6, k * 0.05); g.beginPath();
+          stripes(p[0], p[1], p[2]).forEach(function (l) { g.moveTo(l[0], l[1]); g.lineTo(l[2], l[3]); });
+          g.stroke();
+        }
         mark(g, x, y, k, d, t[d]);
       }
       // seams: the tile's edge, and a diagonal half wherever two colours meet
-      g.strokeStyle = P.seam; g.lineWidth = Math.max(1, k * 0.02); g.beginPath();
+      g.strokeStyle = P.seam; g.lineWidth = Math.max(P.eink ? 1.6 : 1, k * 0.02); g.beginPath();
       g.rect(x + 0.5, y + 0.5, k - 1, k - 1);
       var cx = x + k / 2, cy = y + k / 2, cs = [[x, y], [x + k, y], [x + k, y + k], [x, y + k]];
       for (d = 0; d < 4; d++) if (t[d] !== t[(d + 1) % 4]) { g.moveTo(cs[(d + 1) % 4][0], cs[(d + 1) % 4][1]); g.lineTo(cx, cy); }
@@ -789,6 +816,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = QuiltEngin
         }
       }
     }
+    // black stitches would vanish on black cloth, so they ride on a white band
+    if (P.eink) { g.setLineDash([]); g.strokeStyle = '#FFF'; g.lineWidth = Math.max(4, k * 0.09); g.stroke(); g.setLineDash([Math.max(2, k * 0.07), Math.max(2, k * 0.06)]); g.strokeStyle = P.stitch; g.lineWidth = Math.max(1.6, k * 0.035); }
     g.stroke(); g.restore();
   }
 
@@ -819,28 +848,31 @@ if (typeof module !== 'undefined' && module.exports) module.exports = QuiltEngin
     g.fillStyle = P.frame; g.beginPath();
     g.moveTo(fx0 + fr, fy0); g.arcTo(fx0 + fw, fy0, fx0 + fw, fy0 + fw, fr); g.arcTo(fx0 + fw, fy0 + fw, fx0, fy0 + fw, fr);
     g.arcTo(fx0, fy0 + fw, fx0, fy0, fr); g.arcTo(fx0, fy0, fx0 + fw, fy0, fr); g.closePath(); g.fill();
+    if (P.eink) { g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke(); }
     paintQuilt(g, ox, oy, k, n, st.board, closedSet(st.board, n), P);
 
     // where the selected tile goes: solid for its current turn, dashed after a turn
     var t = cur();
     if (t && !ended) {
       var Sp = E.spots(st.board, n, t), lw = Math.max(2, k * 0.05);
+      // on e-ink the frames sit further in, or thirty of them read as the board itself
+      var inset = P.eink ? k * 0.2 : lw;
       g.lineWidth = lw; g.strokeStyle = P.hi;
       Sp.now.forEach(function (i) {
         var x = ox + (i % n) * k, y = oy + Math.floor(i / n) * k;
         g.fillStyle = P.hiBg; g.fillRect(x + 1, y + 1, k - 2, k - 2);
-        g.setLineDash([]); g.strokeRect(x + lw, y + lw, k - 2 * lw, k - 2 * lw);
+        g.setLineDash([]); g.strokeRect(x + inset, y + inset, k - 2 * inset, k - 2 * inset);
       });
       Sp.turn.forEach(function (i) {
         var x = ox + (i % n) * k, y = oy + Math.floor(i / n) * k;
-        g.setLineDash([Math.max(3, k * 0.09), Math.max(3, k * 0.07)]); g.strokeRect(x + lw, y + lw, k - 2 * lw, k - 2 * lw);
+        g.setLineDash([Math.max(3, k * 0.09), Math.max(3, k * 0.07)]); g.strokeRect(x + inset, y + inset, k - 2 * inset, k - 2 * inset);
       });
       g.setLineDash([]);
     }
     // the keyboard cursor
     if (cursor >= 0 && document.activeElement === cv) {
       var cxp = ox + (cursor % n) * k, cyp = oy + Math.floor(cursor / n) * k;
-      g.strokeStyle = dark() ? '#FFFFFF' : '#2A1A22'; g.lineWidth = 3; g.strokeRect(cxp + 1.5, cyp + 1.5, k - 3, k - 3);
+      g.strokeStyle = P.eink ? '#000' : dark() ? '#FFFFFF' : '#2A1A22'; g.lineWidth = P.eink ? 6 : 3; g.strokeRect(cxp + 1.5, cyp + 1.5, k - 3, k - 3);
     }
   }
 
@@ -848,15 +880,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = QuiltEngin
     var s = '<svg viewBox="0 0 40 40" aria-hidden="true">', P = [['0,0 40,0 20,20'], ['40,0 40,40 20,20'], ['40,40 0,40 20,20'], ['0,40 0,0 20,20']];
     var mk = [[20, 7], [33, 20], [20, 33], [7, 20]];
     for (var d = 0; d < 4; d++) {
-      s += '<polygon points="' + P[d][0] + '" fill="' + CLOTH[t[d]] + '"/>';
+      s += '<polygon points="' + P[d][0] + '" fill="' + cloth(t[d]) + '"/>';
       var m = mk[d], c = t[d];
-      if (c === 0) s += '<circle cx="' + m[0] + '" cy="' + m[1] + '" r="3" fill="' + MARK[0] + '"/>';
-      else if (c === 1) s += d % 2 === 0 ? '<path d="M' + (m[0] - 5) + ' ' + m[1] + 'h10" stroke="' + MARK[1] + '" stroke-width="2.6" stroke-linecap="round"/>' : '<path d="M' + m[0] + ' ' + (m[1] - 5) + 'v10" stroke="' + MARK[1] + '" stroke-width="2.6" stroke-linecap="round"/>';
-      else s += '<circle cx="' + m[0] + '" cy="' + m[1] + '" r="3.2" fill="none" stroke="' + MARK[2] + '" stroke-width="1.8"/>';
+      if (c === 2 && eink()) s += stripeSvg([[0, 0], [40, 0], [40, 40], [0, 40]][d], [[40, 0], [40, 40], [0, 40], [0, 0]][d], [20, 20], 2.2);
+      if (c === 0) s += '<circle cx="' + m[0] + '" cy="' + m[1] + '" r="3" fill="' + markInk(0) + '"/>';
+      else if (c === 1) s += d % 2 === 0 ? '<path d="M' + (m[0] - 5) + ' ' + m[1] + 'h10" stroke="' + markInk(1) + '" stroke-width="2.6" stroke-linecap="round"/>' : '<path d="M' + m[0] + ' ' + (m[1] - 5) + 'v10" stroke="' + markInk(1) + '" stroke-width="2.6" stroke-linecap="round"/>';
+      else s += '<circle cx="' + m[0] + '" cy="' + m[1] + '" r="3.2" fill="none" stroke="' + markInk(2) + '" stroke-width="1.8"/>';
     }
     var cs = [[0, 0], [40, 0], [40, 40], [0, 40]];
-    for (d = 0; d < 4; d++) if (t[d] !== t[(d + 1) % 4]) s += '<path d="M' + cs[(d + 1) % 4][0] + ' ' + cs[(d + 1) % 4][1] + 'L20 20" stroke="rgba(40,20,30,0.3)" stroke-width="1"/>';
-    return s + '<rect x=".5" y=".5" width="39" height="39" fill="none" stroke="rgba(40,20,30,0.3)"/></svg>';
+    for (d = 0; d < 4; d++) if (t[d] !== t[(d + 1) % 4]) s += '<path d="M' + cs[(d + 1) % 4][0] + ' ' + cs[(d + 1) % 4][1] + 'L20 20" stroke="' + (eink() ? '#000' : 'rgba(40,20,30,0.3)') + '" stroke-width="1"/>';
+    return s + '<rect x=".5" y=".5" width="39" height="39" fill="none" stroke="' + (eink() ? '#000' : 'rgba(40,20,30,0.3)') + '"/></svg>';
   }
 
   function render() {
@@ -939,19 +972,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = QuiltEngin
   // its four colours [N, E, S, W], the same as the engine's.
   function tTile(x, y, k, t) {
     var s = '', P = [[x, y, x + k, y], [x + k, y, x + k, y + k], [x + k, y + k, x, y + k], [x, y + k, x, y]], cx = x + k / 2, cy = y + k / 2;
-    for (var d = 0; d < 4; d++) s += '<polygon points="' + P[d][0] + ',' + P[d][1] + ' ' + P[d][2] + ',' + P[d][3] + ' ' + cx + ',' + cy + '" fill="' + CLOTH[t[d]] + '"/>';
+    for (var d = 0; d < 4; d++) s += '<polygon points="' + P[d][0] + ',' + P[d][1] + ' ' + P[d][2] + ',' + P[d][3] + ' ' + cx + ',' + cy + '" fill="' + cloth(t[d]) + '"/>';
+    if (eink()) for (var h = 0; h < 4; h++) if (t[h] === 2) s += stripeSvg([P[h][0], P[h][1]], [P[h][2], P[h][3]], [cx, cy], 2.2 * k / 40);
     // the same marks as on the board, so the pictures do not lean on colour alone
     var u = k / 40, mk = [[20, 7], [33, 20], [20, 33], [7, 20]];
     for (d = 0; d < 4; d++) {
       var mx = x + mk[d][0] * u, my = y + mk[d][1] * u, c = t[d];
-      if (c === 0) s += '<circle cx="' + mx + '" cy="' + my + '" r="' + 3 * u + '" fill="' + MARK[0] + '"/>';
-      else if (c === 1) s += '<path d="M' + (d % 2 ? mx + ' ' + (my - 5 * u) + 'v' + 10 * u : (mx - 5 * u) + ' ' + my + 'h' + 10 * u) + '" stroke="' + MARK[1] + '" stroke-width="' + 2.4 * u + '" stroke-linecap="round"/>';
-      else s += '<circle cx="' + mx + '" cy="' + my + '" r="' + 3.2 * u + '" fill="none" stroke="' + MARK[2] + '" stroke-width="' + 1.7 * u + '"/>';
+      if (c === 0) s += '<circle cx="' + mx + '" cy="' + my + '" r="' + 3 * u + '" fill="' + markInk(0) + '"/>';
+      else if (c === 1) s += '<path d="M' + (d % 2 ? mx + ' ' + (my - 5 * u) + 'v' + 10 * u : (mx - 5 * u) + ' ' + my + 'h' + 10 * u) + '" stroke="' + markInk(1) + '" stroke-width="' + 2.4 * u + '" stroke-linecap="round"/>';
+      else s += '<circle cx="' + mx + '" cy="' + my + '" r="' + 3.2 * u + '" fill="none" stroke="' + markInk(2) + '" stroke-width="' + 1.7 * u + '"/>';
     }
-    return s + '<rect x="' + x + '" y="' + y + '" width="' + k + '" height="' + k + '" fill="none" stroke="rgba(40,20,30,0.3)"/>';
+    return s + '<rect x="' + x + '" y="' + y + '" width="' + k + '" height="' + k + '" fill="none" stroke="' + (eink() ? '#000' : 'rgba(40,20,30,0.3)') + '"/>';
   }
   function tCell(x, y, k, how) {
-    var s = '<rect x="' + x + '" y="' + y + '" width="' + k + '" height="' + k + '" fill="#FCF4F5" stroke="#F2DEE2"/>';
+    var s = '<rect x="' + x + '" y="' + y + '" width="' + k + '" height="' + k + '" fill="#FCF4F5" stroke="' + (eink() ? '#000' : '#F2DEE2') + '"/>';
     if (how === 'lit') s += '<rect x="' + (x + 2) + '" y="' + (y + 2) + '" width="' + (k - 4) + '" height="' + (k - 4) + '" fill="rgba(180,60,87,0.14)" stroke="' + ACCENT + '" stroke-width="2"/>';
     if (how === 'dash') s += '<rect x="' + (x + 2) + '" y="' + (y + 2) + '" width="' + (k - 4) + '" height="' + (k - 4) + '" fill="none" stroke="' + ACCENT + '" stroke-width="2" stroke-dasharray="4 3"/>';
     return s;

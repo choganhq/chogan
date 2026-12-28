@@ -7,7 +7,7 @@
 (function (global) {
   'use strict';
   var MENU_PATTERNS = ['dots', 'none', 'stripes', 'lattice', 'grid', 'waves', 'rings'];
-  var COLOR_THEMES = ['default', 'paper', 'slate', 'forest', 'rose', 'contrast'];
+  var COLOR_THEMES = ['default', 'paper', 'slate', 'forest', 'rose', 'contrast', 'eink'];
   // The Android app draws the page under its status bar, navigation bar and camera (#1205)
   // and tells each page how much of it they cover, in CSS pixels, before the first paint;
   // chogan.css folds --ch-inset-* into --safe-*. Browsers have no ChoganBars and keep env().
@@ -32,5 +32,7 @@
     // the default needs no attribute; an unknown value from an older or newer build falls back to it
     if (s.colors !== 'default' && COLOR_THEMES.indexOf(s.colors) > 0) root.setAttribute('data-colors', s.colors);
     if (MENU_PATTERNS.indexOf(s.pattern) > 0) root.setAttribute('data-pattern', s.pattern);
+    // e-ink repaints too slowly for animation (#2002): off before the first paint
+    if (s.colors === 'eink') root.setAttribute('data-motion', 'off');
   } catch (e) { /* no storage (private mode, blocked): the default look, as before */ }
 })(this);
