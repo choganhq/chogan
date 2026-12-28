@@ -170,5 +170,173 @@ desembre | El darrer mes de l'any
 dilluns | El primer dia laborable després del cap de setmana
 diumenge | Dia de descans que ve després de dissabte
 aniversari | El teu dia especial, amb espelmes
+`,
+  // the hard set (#1981): rarer words and less direct clues, no answer from the set above
+  hard: `
+## Fruita poc vista
+codony | Groc i aspre, acaba en dolç per al formatge
+magrana | Amaga centenars de grans vermells
+nespra | Petita, ataronjada i amb pinyols lluents
+figa | La que és ben madura fa una gota de mel
+caqui | Fruit de tardor, ataronjat, que pot deixar la boca aspra
+maduixa | Porta les llavors per fora
+
+## Bèsties del bosc
+llúdriga | Nedadora juganera dels rius nets
+teixó | Excavador nocturn amb la cara ratllada
+senglar | Parent salvatge del porc, amb ullals
+linx | Felí amb pinzells a les orelles
+eriçó | Es fa una bola de punxes
+esquirol | Enterra glans i després se n'oblida
+
+## Racons de casa
+golfes | Guarden baguls sota la teulada
+rebost | Cambreta on esperen les conserves
+ampit | Base de la finestra on posem testos
+replà | Descans entre dos trams de graons
+llindar | El trepitges en travessar la porta
+safareig | Pica gran on abans es rentava la roba
+
+## De cap a peus
+turmell | Es torça amb un mal pas
+melic | Record rodó del cordó
+pestanya | Serrell diminut que protegeix la mirada
+canell | Allà es corda el rellotge
+barbeta | On neix la perilla
+taló | Part del darrere del peu
+
+## Formes del paisatge
+penyasegat | Paret de roca que cau a plom sobre les onades
+altiplà | Plana que viu a les altures
+barranc | Tall profund que obren les aigües
+glacera | Riu de gel que avança molt a poc a poc
+aiguamoll | Terreny entollat, paradís d'ocells
+duna | Turó que el vent canvia de lloc
+cascada | L'aigua fa un salt i brama
+cala | Petita entrada de mar entre roques
+
+## Oficis de sempre
+terrissaire | Dona forma al fang al torn
+ferrer | Pica metall roent sobre l'enclusa
+sastre | Pren mides abans de tallar la roba
+rellotger | Adoba engranatges minúsculs amb lupa
+fuster | Fa mobles a cops de ribot i serra
+pastor | Guia el ramat amb el gos
+apicultor | Recull bresques protegit amb un vel
+sabater | Canvia soles i talons
+
+## Al rebost
+llentia | Llegum menuda amb forma de lupa
+cigró | Protagonista de l'hummus
+safrà | Brins vermells que valen com l'or
+canyella | Escorça enrotllada que perfuma la crema
+vinagre | Dona el punt àcid a l'amaniment
+ametlla | Ingredient principal del massapà
+farina | Pols blanca que surt del molí
+fesol | Llegum que molts anomenen mongeta
+
+## Vida marina
+medusa | Paraigua transparent que pica
+pop | Té tres cors i vuit braços
+balena | Gegant que respira per un espiracle
+cloïssa | Mol·lusc que s'amaga a la sorra
+cranc | Camina de costat amb dues pinces
+dofí | Saltador simpàtic que xiula
+tortuga | Torna a la platja on va néixer per pondre
+foca | Maldestra a terra, àgil dins l'aigua
+
+## Cel canviant
+calamarsa | Boletes de gel que repiquen als vidres
+gebre | Capa blanca de les matinades fredes
+rosada | Perles sobre l'herba a trenc d'alba
+plugim | Aigua tan fina que gairebé no mulla
+llampec | Esclat de llum que anuncia el tro
+boira | Núvol que baixa arran de terra
+xàfec | Remullada curta i violenta
+xafogor | Calor enganxosa sense gens d'aire
+
+## El cosidor
+didal | Caputxó que protegeix de les punxades
+cabdell | Bola de llana que encanta al gat
+bobina | Rodet petit dins la màquina de cosir
+vora | Doblec cosit al baix dels pantalons
+trau | Escletxa per on passa el botó
+punta | Randa delicada feta amb boixets
+vellut | Roba suau de pèl curt i espès
+lli | Fibra vegetal que s'arruga de seguida
+pedaç | Tros que allarga la vida d'una peça
+cremallera | Dents que s'abracen en pujar el tirador
+
+## Al taller
+enclusa | Bloc massís que aguanta els cops de la forja
+tenalles | Arrenquen claus
+enformador | Fulla plana i esmolada per buidar la fusta
+llima | Barra rugosa per desgastar metall
+cargol | Avança tot fent voltes
+femella | Parella hexagonal que s'hi enrosca
+ribot | Treu encenalls i allisa el tauló
+maça | Cap gros de fusta per picar sense deixar marca
+nivell | La seva bombolla diu si tot és recte
+barrina | Eina de mà per foradar la fusta
+
+## Bestioles
+escarabat | Insecte de closca dura que brunzeix
+libèl·lula | Quatre ales transparents sobre la bassa
+marieta | Vermella amb pics negres
+saltamartí | Brinca entre l'herba amb potes llargues
+grill | Serenata de les nits d'estiu
+formiga | Traginera d'engrunes més grosses que ella
+llimac | Cosí del cargol que va sense casa
+cuc | Airejador amagat de la terra
+eruga | Infància golafre d'una papallona
+vespa | Cintura estreta i fibló
+
+## Arbreda
+alzina | Arbre mediterrani que fa glans
+bedoll | Es reconeix per l'escorça blanca
+xiprer | Silueta verda, alta i punxeguda
+salze | Deixa caure les branques fins a l'aigua
+olivera | De soca cargolada, pot viure segles
+castanyer | El seu fruit ve embolicat en punxes
+noguera | Dona un fruit de closca arrugada
+avet | Conífera que s'adorna al desembre
+pollancre | Arbre esvelt de les riberes
+ametller | Floreix quan encara fa fred
+
+## Camí i equipatge
+brúixola | La seva agulla s'entossudeix a mirar al nord
+motxilla | Farcell que viatja a l'esquena
+cantimplora | Porta l'aigua de l'excursionista
+sender | Camí estret enmig de les mates
+hostal | Allotjament modest per a viatgers
+andana | S'hi espera el tren
+passaport | Llibreta que segellen a les fronteres
+maleta | Es fa la vigília i mai no tanca
+travessa | Caminada llarga d'una banda a l'altra
+llanterna | Obre un cercle de llum en la fosca
+
+## Manera de ser
+garrepa | Li dol deixar anar cada moneda
+tossut | No canvia d'idea per res
+ingenu | S'empassa qualsevol conte
+altruista | Es desviu pels altres sense esperar res
+taciturn | De poques paraules i posat ombrívol
+jovial | Encomana alegria allà on va
+prudent | Mira dues vegades abans de travessar
+gandul | Deixa fins i tot el llevar-se per a demà
+agosarat | Es llança on els altres dubten
+assenyat | Toca de peus a terra
+
+## Sobre l'escriptori
+llibreta | Fulls cosits per prendre notes
+grapadora | Uneix papers amb una mossegada metàl·lica
+maquineta | Torna la punta al llapis
+estoig | Guarda els bolígrafs a la motxilla
+compàs | Dibuixa cercles perfectes
+carpeta | Guarda fulls entre dues tapes
+tinter | Flascó on es mullava la ploma
+goma | Esborra els errors
+segell | Deixa la marca o viatja enganxat al sobre
+esborrany | Primera versió d'un text
 `
 };

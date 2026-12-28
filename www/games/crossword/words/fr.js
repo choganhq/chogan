@@ -169,5 +169,171 @@ décembre | Dernier mois de l'année
 lundi | Jour qui suit le dimanche
 vacances | Temps de repos sans école ni travail
 anniversaire | Ce jour-là, on souffle ses bougies
+`,
+  // the hard set (#1981): rarer words and less direct clues, no answer from the set above
+  hard: `
+## Fruits moins courants
+coing | Dur et âpre cru, il devient une pâte dorée
+figue | Ses fleurs se cachent à l'intérieur
+abricot | Il donne un oreillon une fois coupé en deux
+mûre | On la cueille dans les ronces en fin d'été
+kaki | Orange vif, il pend encore aux branches nues d'automne
+grenade | Sa peau cache des centaines de grains rubis
+
+## Bêtes des bois et d'ailleurs
+loutre | Nageuse joueuse qui mange sur le dos
+blaireau | Creuseur au museau rayé, il donne son nom à la brosse à raser
+lynx | Félin aux oreilles ornées de touffes noires
+hérisson | Il se met en boule quand on l'approche
+castor | Bûcheron à queue plate
+morse | Gros barbu des glaces armé de défenses
+
+## Recoins du logis
+grenier | On y oublie des malles sous les poutres
+rampe | La main la suit dans l'escalier
+cheminée | Le bois y crépite en hiver
+cellier | Petite pièce fraîche pour les provisions
+lucarne | Petite ouverture dans le toit
+perron | Quelques marches devant la porte d'entrée
+
+## De la tête aux pieds
+cheville | Elle se foule sur un trottoir
+nombril | Certains croient que le monde tourne autour du leur
+poignet | On y attache sa montre
+paupière | Petit volet de la vue
+talon | Celui d'Achille était fragile
+tempe | Côté du front où l'on sent battre le sang
+
+## Paysages
+glacier | Fleuve gelé qui avance au ralenti
+ravin | Entaille profonde creusée par les eaux
+dune | Colline de sable que le vent déplace
+marais | Terrain spongieux où chantent les grenouilles
+lagune | Eau calme séparée du large par un cordon de sable
+clairière | Trouée lumineuse au milieu des arbres
+falaise | Muraille de roche face à la mer
+estuaire | Large embouchure soumise aux marées
+
+## Savoir-faire
+cordonnier | On le dit toujours le plus mal chaussé
+vitrier | Il remplace les carreaux cassés
+potier | Il façonne l'argile sur son tour
+tailleur | Il prend vos mesures avant de couper
+apiculteur | Il enfume ses ruches sous un voile
+plombier | On l'appelle en cas de fuite
+libraire | Il vous conseille votre prochain roman
+horloger | Il répare des mécanismes minuscules
+
+## Dans le garde-manger
+gingembre | Racine piquante que l'on râpe
+noix | Ses cerneaux rappellent un petit cerveau
+lentille | Petite légumineuse, ou verre posé sur l'œil
+vinaigre | Il conserve les cornichons
+safran | Filaments précieux tirés d'un crocus
+amande | Elle parfume la galette sous forme de pâte
+cannelle | Écorce roulée qui relève la compote
+farine | Poudre blanche sortie du moulin
+
+## Défis sportifs
+escrime | Art de toucher au fleuret
+aviron | On avance en tournant le dos à l'arrivée
+haies | Le sprinteur les enjambe une à une
+relais | Le témoin y passe de main en main
+arbitre | Il siffle les fautes
+luge | Descente couché sur des patins
+voile | Sport où l'on tire des bords
+escalade | On grimpe assuré par une corde
+
+## Cartes postales
+Lisbonne | Des tramways jaunes gravissent ses collines face au Tage
+Oslo | Capitale nichée au fond d'un fjord
+Prague | Ville aux cent clochers, traversée par la Vltava
+Venise | On y prend le bateau comme ailleurs l'autobus
+Nantes | Un éléphant mécanique s'y promène
+Lima | Capitale péruvienne au bord du Pacifique
+Bruges | Cité flamande de canaux et de dentelle
+Montréal | Métropole québécoise posée sur une île
+
+## Nuances
+pourpre | Teinte jadis réservée aux empereurs
+indigo | La teinture des premiers jeans
+ivoire | Blanc cassé des vieilles touches de clavier
+ambre | Résine fossile aux reflets chauds
+ocre | Terre jaune des peintres préhistoriques
+turquoise | Pierre qui donne son nom à l'eau des lagons
+lilas | Arbuste parfumé d'avril, d'un mauve tendre
+écarlate | Rouge éclatant qui monte parfois aux joues
+
+## À l'atelier
+burin | Il grave le métal sous les coups
+rabot | Il fait voler les copeaux
+enclume | Le forgeron y frappe le fer rouge
+étau | Ses mâchoires serrent la pièce à travailler
+entonnoir | Large en haut, étroit en bas, rien à côté
+charnière | La porte pivote dessus
+truelle | Le maçon y prend son mortier
+poulie | Roue à gorge qui soulage l'effort
+boulon | Il va de pair avec son écrou
+perceuse | Elle fait des trous en tournant
+
+## Plumes
+héron | Échassier patient, immobile au bord de l'eau
+mésange | Petite acrobate qui vient aux boules de graisse
+faucon | Rapace qui fond sur sa proie à toute vitesse
+hirondelle | Une seule ne fait pas le printemps
+pélican | Il porte une poche sous le bec
+pivert | Il tambourine sur les troncs
+alouette | Elle grisolle très haut au-dessus des blés
+pie | Bavarde en noir et blanc
+coucou | Il pond dans le nid des autres
+cygne | Vilain petit canard devenu majestueux
+
+## Nuit claire
+comète | Voyageuse glacée à longue chevelure
+météore | Trait lumineux qui fait formuler un vœu
+nébuleuse | Pouponnière d'astres faite de gaz
+éclipse | Un corps céleste passe dans l'ombre d'un autre
+orbite | Trajet bouclé imposé par la gravité
+cratère | Cicatrice d'un impact
+jupiter | Géante à la grande tache rouge
+vénus | On l'appelle l'étoile du berger
+zénith | Point situé juste au-dessus de la tête
+mercure | La plus petite planète, tout près de l'astre du jour
+
+## Salle de concert
+hautbois | Il donne le la à l'orchestre
+basson | Bois grave au long tuyau
+cymbale | Disque de cuivre qui éclate au bouquet final
+cadence | Allure régulière d'un morceau
+octave | Intervalle d'un do au suivant
+rappel | Le public l'obtient à force d'applaudir
+refrain | On le reprend en chœur
+berceuse | Air doux qui aide bébé à s'endormir
+banjo | Caisse ronde du bluegrass
+rythme | Le pied le bat tout seul
+
+## Tiroirs de cuisine
+passoire | Elle retient les pâtes et laisse filer l'eau
+fouet | Il monte les blancs en neige
+râpe | Elle réduit le gruyère en filaments
+poêle | On y fait sauter les crêpes
+tablier | Noué autour de la taille contre les taches
+mortier | Le pilon y écrase les épices
+tamis | On y passe la farine
+serviette | Posée sur les genoux à table
+soucoupe | Petite compagne de la tasse
+couvercle | Il coiffe la marmite
+
+## Au fil du temps
+aurore | Lueur rose qui précède le lever du soleil
+siècle | Cent ans
+décennie | Dix tours autour du soleil
+soirée | Elle commence quand le jour décline
+solstice | Jour le plus long ou le plus court
+almanach | Recueil annuel de lunes et de dictons
+cadran | Solaire, il indique l'heure grâce à une ombre
+sablier | Le temps y coule grain par grain
+minuit | Heure où le carrosse redevient citrouille
+février | Mois qui gagne parfois un jour
 `
 };
