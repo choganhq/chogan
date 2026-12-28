@@ -3534,7 +3534,8 @@ function testLocales() {
       if (c === 'en') continue;
       const d = dict(c);
       if (!d) { ok(c !== 'fa', f + ': دیکشنری ' + c + ' اختیاری است'); continue; }
-      const stray = [...d].filter((k) => !en.has(k) && !(/_(zero|two|few|many)$/.test(k) && en.has(k.replace(/_[a-z]+$/, ''))));
+      // a _ink wording may exist in one language only: carrom's zh names the queen by colour, the others do not
+      const stray = [...d].filter((k) => !en.has(k) && !(/_ink$/.test(k) && en.has(k.slice(0, -4))) && !(/_(zero|two|few|many)$/.test(k) && en.has(k.replace(/_[a-z]+$/, ''))));
       ok(stray.length === 0, f + ' · ' + c + ': کلید بی‌جفت ندارد' + (stray.length ? ' (' + stray.join(',') + ')' : ''));
     }
   }

@@ -11,6 +11,7 @@ Chogan.originsLoaded('ca', {
   "basra": ["Un joc de cartes de «pesca» originat a Grècia. És popular a Xipre, Egipte, el Líban i altres països de l'Orient Mitjà.", "https://en.wikipedia.org/wiki/Bastra"],
   "battleship": ["Un joc d'endevinar sobre paper que data de la Primera Guerra Mundial. La primera versió comercial, Salvo, es va publicar als Estats Units el 1931.", "https://ca.wikipedia.org/wiki/Enfonsar_la_flota"],
   "beadgate": ["Creat per a Chogan: un joc d'habilitat en què cada toc fa saltar una bola per passar per les portes del seu color."],
+  "beadgate_ink": ["Creat per a Chogan: un joc d'habilitat en què cada toc fa saltar una bola per passar per la part de les portes amb la seva marca."],
   "bendmatch": ["Segueix el Shisen-Sho, un joc japonès amb fitxes de mahjong, en què es treuen parelles iguals fins a buidar el tauler.", "https://en.wikipedia.org/wiki/Shisen-Sho"],
   "blackjack": ["Ve de l'antiga família de jocs de cartes del «vint-i-u». La primera referència escrita és en un relat de Cervantes, escrit cap al 1601-1602.", "https://ca.wikipedia.org/wiki/Blackjack"],
   "blockdrop": ["Un trencaclosques de blocs que cauen: l'original més conegut del gènere el va crear l'enginyer de programari soviètic Aleksei Pàjitnov a mitjan anys vuitanta.", "https://ca.wikipedia.org/wiki/Tetris"],

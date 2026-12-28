@@ -11,6 +11,7 @@ Chogan.originsLoaded('pl', {
   "basra": ["Karciana gra „w łowienie”, która powstała w Grecji. Popularna na Cyprze, w Egipcie, Libanie i innych krajach Bliskiego Wschodu.", "https://en.wikipedia.org/wiki/Bastra"],
   "battleship": ["Gra w zgadywanie na kartce, znana od czasów I wojny światowej. Pierwsza wersja komercyjna, Salvo, ukazała się w USA w 1931 roku.", "https://pl.wikipedia.org/wiki/Okr%C4%99ty"],
   "beadgate": ["Gra stworzona dla Chogan: zręcznościówka, w której każde stuknięcie podrzuca koralik, by przeszedł przez bramę w swoim kolorze."],
+  "beadgate_ink": ["Gra stworzona dla Chogan: zręcznościówka, w której każde stuknięcie podrzuca koralik, by przeszedł przez część bramy z jego znakiem."],
   "bendmatch": ["To gra w stylu Shisen-Sho, japońskiej gry z kafelkami mahjonga, w której usuwa się parami takie same kafelki, aż plansza opustoszeje.", "https://en.wikipedia.org/wiki/Shisen-Sho"],
   "blackjack": ["Wywodzi się ze starej rodziny gier w „dwadzieścia jeden”. Pierwsza pisemna wzmianka pojawia się w noweli Cervantesa napisanej około 1601–1602 roku.", "https://pl.wikipedia.org/wiki/Blackjack"],
   "blockdrop": ["Łamigłówka ze spadającymi klockami: jej najsłynniejszy pierwowzór stworzył w połowie lat 80. radziecki programista Aleksiej Pażytnow.", "https://pl.wikipedia.org/wiki/Tetris"],
