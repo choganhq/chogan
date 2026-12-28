@@ -53,6 +53,20 @@ module.exports = function (T) {
       .every((x) => !E.validSave(L, Object.assign({}, good, x))), 'a broken save is dropped');
   }
 
+  // Left junctions are entered from the bottom: measured from the top of the cell the
+  // home signal stood at the exit, and the distant one was not ahead of anything (#1958).
+  function testSignalSpots() {
+    head('Signal Box: signals stand by the entry, the distant one before it');
+    const html = fs.readFileSync(path.join(ROOT, 'www/games/signalbox/index.html'), 'utf8');
+    const src = (html.match(/function signalSpots\(s\) \{[\s\S]*?\n  \}/) || [''])[0];
+    ok(!!src, 'the page places its signals in one function');
+    if (!src) return;
+    const spots = new Function(src + '; return signalSpots;')();
+    const L = spots({ left: true, y0: 10 }), R = spots({ left: false, y0: 10 });
+    ok(L.home < 10 && L.distant > 10, 'upward side: home past the entry, distant before it');
+    ok(R.home > 10 && R.distant < 10, 'downward side: home past the entry, distant before it');
+  }
+
   function testCatalogue() {
     head('Signal Box: catalogue entry');
     const all = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games;
@@ -64,5 +78,5 @@ module.exports = function (T) {
     ok(html.indexOf("var ACCENT = '" + me.color + "'") > 0, 'the page and the catalogue agree on the accent');
   }
 
-  return { testLevels, testRules, testCatalogue };
+  return { testLevels, testRules, testSignalSpots, testCatalogue };
 };

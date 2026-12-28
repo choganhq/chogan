@@ -142,6 +142,9 @@ module.exports = function (T) {
         ok(LOCALE_CODES.every((l) => row.indexOf(' ' + l + ": '") > 0 && row.indexOf(' d' + l + ": '") > 0), id + ' is told in every language');
       });
       ok(core.indexOf("ol: 'orchard'") > 0, 'the award prefix maps to the game');
+      // the core hides [hidden] with !important, so a hidden button gave up its row and the
+      // board changed size on every bot turn (#1955)
+      ok(!/\b(goBtn|noBtn)\.hidden\b/.test(html) && /\.ol-actions button\.ol-off \{ visibility: hidden; \}/.test(html), 'an idle action button keeps its room');
     }
   };
 };
