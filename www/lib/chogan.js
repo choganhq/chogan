@@ -627,6 +627,7 @@
       play: 'بازی', resume: 'ادامه', newGame: 'بازی تازه', again: 'دوباره',
       cardBack: 'پشت کارت', backCarpet: 'قالی', backTermeh: 'ترمه', cardSpeed: 'سرعت بازی', speedSlow: 'آرام', speedNormal: 'معمولی', speedFast: 'تند', fourColor: 'ورق چهاررنگ',
       faceToFace: 'روبه‌رو', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'دو گوشی', duoHost: 'میزبان', duoJoin: 'مهمان', duoPick: 'یک گوشی میزبان شود و دیگری مهمان.', duoSearching: 'در جست‌وجوی گوشی دیگر…', duoConnected: 'وصل شد', duoLost: 'اتصال قطع شد؛ دوباره دنبالش می‌گردد…', duoMismatch: 'نسخه‌ی دو گوشی یکی نیست؛ هر دو را به‌روز کن', duoError: 'اتصال راه نیفتاد؛ دوباره امتحان کن', duoPermission: 'اجازه‌ی «دستگاه‌های نزدیک» داده نشده: تنظیمات ← برنامه‌ها ← چوگان پلاس ← اجازه‌ها', duoBluetooth: 'بلوتوث خاموش است؛ روشنش کن و دوباره امتحان کن',
       seatOne: 'بازیکن یک',
       menu: 'منو', back: 'بازگشت', undo: 'برگرداندن', close: 'بستن', cancel: 'انصراف', result: 'نتیجه', seeBoard: 'دیدن صفحه‌ی بازی',
       saveImage: 'ذخیره‌ی عکس', copyText: 'کپی متن',
@@ -680,6 +681,7 @@
       play: 'Play', resume: 'Resume', newGame: 'New game', again: 'Again',
       cardBack: 'Card back', backCarpet: 'Carpet', backTermeh: 'Termeh', cardSpeed: 'Speed', speedSlow: 'Slow', speedNormal: 'Normal', speedFast: 'Fast', fourColor: 'Four-colour deck',
       faceToFace: 'Face to face', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Two phones', duoHost: 'Host', duoJoin: 'Join', duoPick: 'One phone hosts, the other joins.', duoSearching: 'Looking for the other phone…', duoConnected: 'Connected', duoLost: 'Connection lost; looking again…', duoMismatch: 'The two phones run different versions; update both', duoError: 'Could not connect; try again', duoPermission: 'The nearby devices permission is off: Settings → Apps → Chogan Plus → Permissions', duoBluetooth: 'Bluetooth is off; turn it on and try again',
       seatOne: 'Player 1',
       menu: 'Menu', back: 'Back', undo: 'Undo', close: 'Close', cancel: 'Cancel', result: 'Result', seeBoard: 'See the board',
       saveImage: 'Save image', copyText: 'Copy text',
@@ -733,6 +735,7 @@
       play: 'Graj', resume: 'Wznów', newGame: 'Nowa gra', again: 'Jeszcze raz',
       cardBack: 'Rewers karty', backCarpet: 'Dywan', backTermeh: 'Termeh', cardSpeed: 'Prędkość', speedSlow: 'Wolno', speedNormal: 'Normalnie', speedFast: 'Szybko', fourColor: 'Talia czterokolorowa',
       faceToFace: 'Twarzą w twarz', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Dwa telefony', duoHost: 'Gospodarz', duoJoin: 'Dołącz', duoPick: 'Jeden telefon jest gospodarzem, drugi dołącza.', duoSearching: 'Szukam drugiego telefonu…', duoConnected: 'Połączono', duoLost: 'Połączenie przerwane; szukam ponownie…', duoMismatch: 'Telefony mają różne wersje; zaktualizuj oba', duoError: 'Nie udało się połączyć; spróbuj ponownie', duoPermission: 'Brak uprawnienia do urządzeń w pobliżu: Ustawienia → Aplikacje → Chogan Plus → Uprawnienia', duoBluetooth: 'Bluetooth jest wyłączony; włącz go i spróbuj ponownie',
       seatOne: 'Gracz 1',
       menu: 'Menu', back: 'Wstecz', undo: 'Cofnij', close: 'Zamknij', cancel: 'Anuluj', result: 'Wynik', seeBoard: 'Zobacz planszę',
       saveImage: 'Zapisz obraz', copyText: 'Kopiuj tekst',
@@ -786,6 +789,7 @@
       play: 'Jouer', resume: 'Reprendre', newGame: 'Nouvelle partie', again: 'Rejouer',
       cardBack: 'Dos des cartes', backCarpet: 'Tapis', backTermeh: 'Termeh', cardSpeed: 'Vitesse', speedSlow: 'Lente', speedNormal: 'Normale', speedFast: 'Rapide', fourColor: 'Cartes en quatre couleurs',
       faceToFace: 'Face à face', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Deux téléphones', duoHost: 'Héberger', duoJoin: 'Rejoindre', duoPick: 'Un téléphone héberge, l’autre rejoint.', duoSearching: 'Recherche de l’autre téléphone…', duoConnected: 'Connecté', duoLost: 'Connexion perdue ; nouvelle recherche…', duoMismatch: 'Les deux téléphones n’ont pas la même version ; mets-les à jour', duoError: 'Connexion impossible ; réessaie', duoPermission: 'L’autorisation Appareils à proximité est désactivée : Paramètres → Applications → Chogan Plus → Autorisations', duoBluetooth: 'Le Bluetooth est désactivé ; active-le et réessaie',
       seatOne: 'Joueur 1',
       menu: 'Menu', back: 'Retour', undo: 'Annuler', close: 'Fermer', cancel: 'Annuler', result: 'Résultat', seeBoard: 'Voir le plateau',
       saveImage: 'Enregistrer l’image', copyText: 'Copier le texte',
@@ -839,6 +843,7 @@
       play: 'العب', resume: 'تابع', newGame: 'لعبة جديدة', again: 'مرة أخرى',
       cardBack: 'ظهر الورق', backCarpet: 'سجادة', backTermeh: 'ترمه', cardSpeed: 'السرعة', speedSlow: 'بطيء', speedNormal: 'عادي', speedFast: 'سريع', fourColor: 'ورق بأربعة ألوان',
       faceToFace: 'وجهًا لوجه', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'هاتفان', duoHost: 'استضف', duoJoin: 'انضم', duoPick: 'هاتف يستضيف والآخر ينضم.', duoSearching: 'جارٍ البحث عن الهاتف الآخر…', duoConnected: 'متصل', duoLost: 'انقطع الاتصال؛ جارٍ البحث مجددًا…', duoMismatch: 'الهاتفان يعملان بإصدارين مختلفين؛ حدّث كليهما', duoError: 'تعذّر الاتصال؛ حاول مجددًا', duoPermission: 'إذن الأجهزة القريبة متوقف: الإعدادات ← التطبيقات ← Chogan Plus ← الأذونات', duoBluetooth: 'البلوتوث متوقف؛ شغّله وحاول مجددًا',
       seatOne: 'اللاعب 1',
       menu: 'القائمة', back: 'رجوع', undo: 'تراجع', close: 'إغلاق', cancel: 'إلغاء', result: 'النتيجة', seeBoard: 'عرض اللوحة',
       saveImage: 'حفظ الصورة', copyText: 'نسخ النص',
@@ -892,6 +897,7 @@
       play: 'खेलें', resume: 'जारी रखें', newGame: 'नया खेल', again: 'फिर खेलें',
       cardBack: 'पत्तों की पीठ', backCarpet: 'क़ालीन', backTermeh: 'तिरमा', cardSpeed: 'गति', speedSlow: 'धीमी', speedNormal: 'सामान्य', speedFast: 'तेज़', fourColor: 'चार रंगों के पत्ते',
       faceToFace: 'आमने-सामने', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'दो फ़ोन', duoHost: 'होस्ट', duoJoin: 'जुड़ें', duoPick: 'एक फ़ोन होस्ट करता है, दूसरा जुड़ता है।', duoSearching: 'दूसरा फ़ोन ढूँढ रहे हैं…', duoConnected: 'जुड़ गए', duoLost: 'कनेक्शन टूट गया; फिर ढूँढ रहे हैं…', duoMismatch: 'दोनों फ़ोन में अलग संस्करण हैं; दोनों को अपडेट करें', duoError: 'जुड़ नहीं सके; फिर कोशिश करें', duoPermission: 'आस-पास के डिवाइस की अनुमति बंद है: सेटिंग्स → ऐप्स → Chogan Plus → अनुमतियाँ', duoBluetooth: 'ब्लूटूथ बंद है; उसे चालू करके फिर कोशिश करें',
       seatOne: 'खिलाड़ी 1',
       menu: 'मेन्यू', back: 'वापस', undo: 'वापस लें', close: 'बंद करें', cancel: 'रद्द करें', result: 'नतीजा', seeBoard: 'बोर्ड देखें',
       saveImage: 'तस्वीर सहेजें', copyText: 'टेक्स्ट कॉपी करें',
@@ -945,6 +951,7 @@
       play: 'Играть', resume: 'Продолжить', newGame: 'Новая игра', again: 'Ещё раз',
       cardBack: 'Рубашка карт', backCarpet: 'Ковёр', backTermeh: 'Терме', cardSpeed: 'Скорость', speedSlow: 'Медленно', speedNormal: 'Обычно', speedFast: 'Быстро', fourColor: 'Четырёхцветная колода',
       faceToFace: 'Лицом к лицу', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Два телефона', duoHost: 'Создать', duoJoin: 'Подключиться', duoPick: 'Один телефон создаёт игру, другой подключается.', duoSearching: 'Ищем другой телефон…', duoConnected: 'Подключено', duoLost: 'Связь потеряна; ищем снова…', duoMismatch: 'На телефонах разные версии; обнови оба', duoError: 'Не удалось подключиться; попробуй ещё раз', duoPermission: 'Нет разрешения на доступ к устройствам поблизости: Настройки → Приложения → Chogan Plus → Разрешения', duoBluetooth: 'Bluetooth выключен; включи его и попробуй ещё раз',
       seatOne: 'Игрок 1',
       menu: 'Меню', back: 'Назад', undo: 'Отменить', close: 'Закрыть', cancel: 'Отмена', result: 'Итог', seeBoard: 'Посмотреть доску',
       saveImage: 'Сохранить картинку', copyText: 'Копировать текст',
@@ -998,6 +1005,7 @@
       play: 'Jogar', resume: 'Continuar', newGame: 'Novo jogo', again: 'De novo',
       cardBack: 'Verso das cartas', backCarpet: 'Tapete', backTermeh: 'Termeh', cardSpeed: 'Velocidade', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Rápida', fourColor: 'Baralho de quatro cores',
       faceToFace: 'Frente a frente', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Dois celulares', duoHost: 'Criar', duoJoin: 'Entrar', duoPick: 'Um celular cria a partida, o outro entra.', duoSearching: 'Procurando o outro celular…', duoConnected: 'Conectado', duoLost: 'Conexão perdida; procurando de novo…', duoMismatch: 'Os dois celulares têm versões diferentes; atualize os dois', duoError: 'Não foi possível conectar; tente de novo', duoPermission: 'A permissão de dispositivos por perto está desativada: Configurações → Apps → Chogan Plus → Permissões', duoBluetooth: 'O Bluetooth está desligado; ligue e tente de novo',
       seatOne: 'Jogador 1',
       menu: 'Menu', back: 'Voltar', undo: 'Desfazer', close: 'Fechar', cancel: 'Cancelar', result: 'Resultado', seeBoard: 'Ver o tabuleiro',
       saveImage: 'Salvar imagem', copyText: 'Copiar texto',
@@ -1051,6 +1059,7 @@
       play: 'Gioca', resume: 'Riprendi', newGame: 'Nuova partita', again: 'Ancora',
       cardBack: 'Dorso delle carte', backCarpet: 'Tappeto', backTermeh: 'Termeh', cardSpeed: 'Velocità', speedSlow: 'Lenta', speedNormal: 'Normale', speedFast: 'Veloce', fourColor: 'Mazzo a quattro colori',
       faceToFace: 'Faccia a faccia', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Due telefoni', duoHost: 'Crea', duoJoin: 'Entra', duoPick: 'Un telefono crea la partita, l’altro entra.', duoSearching: 'Cerco l’altro telefono…', duoConnected: 'Connesso', duoLost: 'Connessione persa; cerco di nuovo…', duoMismatch: 'I due telefoni hanno versioni diverse; aggiornali entrambi', duoError: 'Impossibile connettersi; riprova', duoPermission: 'Il permesso per i dispositivi nelle vicinanze è disattivato: Impostazioni → App → Chogan Plus → Autorizzazioni', duoBluetooth: 'Il Bluetooth è spento; accendilo e riprova',
       seatOne: 'Giocatore 1',
       menu: 'Menu', back: 'Indietro', undo: 'Annulla', close: 'Chiudi', cancel: 'Annulla', result: 'Risultato', seeBoard: 'Guarda il tavolo',
       saveImage: 'Salva immagine', copyText: 'Copia testo',
@@ -1104,6 +1113,7 @@
       play: 'Παίξε', resume: 'Συνέχεια', newGame: 'Νέο παιχνίδι', again: 'Ξανά',
       cardBack: 'Πλάτη φύλλων', backCarpet: 'Χαλί', backTermeh: 'Τερμέχ', cardSpeed: 'Ταχύτητα', speedSlow: 'Αργή', speedNormal: 'Κανονική', speedFast: 'Γρήγορη', fourColor: 'Τετράχρωμη τράπουλα',
       faceToFace: 'Αντικριστά', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Δύο κινητά', duoHost: 'Δημιουργία', duoJoin: 'Συμμετοχή', duoPick: 'Το ένα κινητό δημιουργεί, το άλλο συμμετέχει.', duoSearching: 'Αναζήτηση του άλλου κινητού…', duoConnected: 'Συνδέθηκε', duoLost: 'Η σύνδεση χάθηκε· ξαναψάχνω…', duoMismatch: 'Τα δύο κινητά έχουν διαφορετικές εκδόσεις· ενημέρωσε και τα δύο', duoError: 'Δεν έγινε σύνδεση· δοκίμασε ξανά', duoPermission: 'Η άδεια για κοντινές συσκευές είναι απενεργοποιημένη: Ρυθμίσεις → Εφαρμογές → Chogan Plus → Άδειες', duoBluetooth: 'Το Bluetooth είναι κλειστό· άνοιξέ το και δοκίμασε ξανά',
       seatOne: 'Παίκτης 1',
       menu: 'Μενού', back: 'Πίσω', undo: 'Αναίρεση', close: 'Κλείσιμο', cancel: 'Άκυρο', result: 'Αποτέλεσμα', seeBoard: 'Δες το ταμπλό',
       saveImage: 'Αποθήκευση εικόνας', copyText: 'Αντιγραφή κειμένου',
@@ -1157,6 +1167,7 @@
       play: '开始', resume: '继续', newGame: '新游戏', again: '再来一局',
       cardBack: '牌背', backCarpet: '波斯地毯', backTermeh: '波斯织锦', cardSpeed: '速度', speedSlow: '慢', speedNormal: '正常', speedFast: '快', fourColor: '四色牌',
       faceToFace: '面对面', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: '两部手机', duoHost: '主机', duoJoin: '加入', duoPick: '一部手机做主机，另一部加入。', duoSearching: '正在寻找另一部手机…', duoConnected: '已连接', duoLost: '连接已断开，正在重新寻找…', duoMismatch: '两部手机版本不同，请都更新', duoError: '无法连接，请重试', duoPermission: '未授予“附近设备”权限：设置 → 应用 → Chogan Plus → 权限', duoBluetooth: '蓝牙已关闭，请打开后重试',
       seatOne: '玩家一',
       menu: '菜单', back: '返回', undo: '撤销', close: '关闭', cancel: '取消', result: '结果', seeBoard: '查看棋盘',
       saveImage: '保存图片', copyText: '复制文字',
@@ -1210,6 +1221,7 @@
       play: 'Spielen', resume: 'Weiter', newGame: 'Neues Spiel', again: 'Nochmal',
       cardBack: 'Kartenrücken', backCarpet: 'Teppich', backTermeh: 'Termeh-Brokat', cardSpeed: 'Tempo', speedSlow: 'Langsam', speedNormal: 'Normal', speedFast: 'Schnell', fourColor: 'Vierfarbiges Blatt',
       faceToFace: 'Gegenüber', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Zwei Handys', duoHost: 'Gastgeber', duoJoin: 'Beitreten', duoPick: 'Ein Handy ist Gastgeber, das andere tritt bei.', duoSearching: 'Suche das andere Handy…', duoConnected: 'Verbunden', duoLost: 'Verbindung verloren; suche erneut…', duoMismatch: 'Die Handys haben verschiedene Versionen; aktualisiere beide', duoError: 'Keine Verbindung; versuche es erneut', duoPermission: 'Die Berechtigung „Geräte in der Nähe“ fehlt: Einstellungen → Apps → Chogan Plus → Berechtigungen', duoBluetooth: 'Bluetooth ist aus; schalte es ein und versuche es erneut',
       seatOne: 'Spieler 1',
       menu: 'Menü', back: 'Zurück', undo: 'Rückgängig', close: 'Schließen', cancel: 'Abbrechen', result: 'Ergebnis', seeBoard: 'Spielfeld ansehen',
       saveImage: 'Bild speichern', copyText: 'Text kopieren',
@@ -1263,6 +1275,7 @@
       play: 'Jugar', resume: 'Seguir', newGame: 'Nueva partida', again: 'Otra vez',
       cardBack: 'Reverso', backCarpet: 'Alfombra', backTermeh: 'Termeh', cardSpeed: 'Velocidad', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Rápida', fourColor: 'Baraja de cuatro colores',
       faceToFace: 'Cara a cara', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Dos móviles', duoHost: 'Anfitrión', duoJoin: 'Unirse', duoPick: 'Un móvil es anfitrión y el otro se une.', duoSearching: 'Buscando el otro móvil…', duoConnected: 'Conectado', duoLost: 'Conexión perdida; buscando de nuevo…', duoMismatch: 'Los móviles tienen versiones distintas; actualiza ambos', duoError: 'No se pudo conectar; vuelve a intentarlo', duoPermission: 'Falta el permiso de dispositivos cercanos: Ajustes → Aplicaciones → Chogan Plus → Permisos', duoBluetooth: 'El Bluetooth está apagado; actívalo y vuelve a intentarlo',
       seatOne: 'Jugador 1',
       menu: 'Menú', back: 'Atrás', undo: 'Deshacer', close: 'Cerrar', cancel: 'Cancelar', result: 'Resultado', seeBoard: 'Ver el tablero',
       saveImage: 'Guardar imagen', copyText: 'Copiar texto',
@@ -1316,6 +1329,7 @@
       play: 'Juga', resume: 'Continua', newGame: 'Partida nova', again: 'Una altra vegada',
       cardBack: 'Revers', backCarpet: 'Catifa', backTermeh: 'Termeh', cardSpeed: 'Velocitat', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Ràpida', fourColor: 'Baralla de quatre colors',
       faceToFace: 'Cara a cara', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Dos telèfons', duoHost: 'Crea', duoJoin: 'Uneix-te', duoPick: 'Un telèfon crea la partida i l’altre s’hi uneix.', duoSearching: 'Buscant l’altre telèfon…', duoConnected: 'Connectat', duoLost: 'Connexió perduda; tornant a buscar…', duoMismatch: 'Els dos telèfons tenen versions diferents; actualitza’ls tots dos', duoError: 'No s’ha pogut connectar; torna-ho a provar', duoPermission: 'El permís de dispositius propers està desactivat: Configuració > Aplicacions > Chogan Plus > Permisos', duoBluetooth: 'El Bluetooth està desactivat; activa’l i torna-ho a provar',
       seatOne: 'Jugador 1',
       menu: 'Menú', back: 'Enrere', undo: 'Desfés', close: 'Tanca', cancel: 'Cancel·la', result: 'Resultat', seeBoard: 'Mostra el tauler',
       saveImage: 'Desa la imatge', copyText: 'Copia el text',
@@ -7005,8 +7019,13 @@
           // Another game or another build would read our moves wrongly: stop, don't guess
           if (m.game !== opts.game || (m.v || '') !== (opts.version || '')) {
             if (!said) hello(); // so the other phone says why too, instead of waiting forever
-            set('mismatch', { game: m.game, v: m.v });
+            // Closing reports 'idle', so the mismatch is said after it: the other way round the
+            // page showed "one phone hosts…" again and nobody learned to update
+            var told = opts;
             api.close();
+            opts = told;
+            set('mismatch', { game: m.game, v: m.v });
+            opts = null;
             return;
           }
           var restarted = false;
@@ -7071,6 +7090,140 @@
     };
   }
   Chogan.link = makeLink(nativeTransport);
+
+  // A turn-based board game over that link (choganhq/chogan-plus#4). Reversi, Tanks and
+  // Battleship each carry their own copy of this part; a game that joins later brings only
+  // its rules. Both phones hold the same list of moves, and all of it follows from three
+  // things a message may carry: g counts the games of this pairing, o the options both must
+  // share, moves the list so far.
+  //
+  // #752: Android may kill either app at any time, so on every connect both send their whole
+  // board. The newer one wins: a later game, else the longer of two lists that agree; if they
+  // disagree (a move lost both ways) the host's stands.
+  //
+  // cfg: game (id), opts() the shared options, moves() the list so far, mover() the side to
+  // move (1 the host, 2 the guest), over() whether the game has ended, take(o, moves) rebuilds
+  // the board from a list or returns false and changes nothing, play(m) makes the other
+  // phone's move by the rules, draw() repaints, save() stores.
+  function makeDuo(cfg, link) {
+    var want = null, synced = false;
+    var TEXT = { searching: 'duoSearching', connected: 'duoConnected', lost: 'duoLost', mismatch: 'duoMismatch', error: 'duoError' };
+    var d = { on: false, side: 0, g: 0, peer: '', status: 'idle', why: null };
+    function reset() { d.side = 0; d.g = 0; d.peer = ''; d.status = 'idle'; d.why = null; want = null; synced = false; }
+    function sameOpts(o) { return JSON.stringify(o) === JSON.stringify(cfg.opts()); }
+    function share() {
+      if (d.status !== 'connected') return; // connecting sends it
+      link.send({ t: 'sync', g: d.g, o: cfg.opts(), moves: cfg.moves(), name: String(Chogan.state.profile.name || '').slice(0, 16) });
+    }
+    function onSync(m) {
+      var theirs = Array.isArray(m.moves) ? m.moves : [], mine = cfg.moves(), g = m.g | 0;
+      synced = true;
+      d.peer = String(m.name || '').slice(0, 16);
+      var take = g > d.g;
+      if (g === d.g) {
+        var agree = sameOpts(m.o);
+        for (var k = 0; agree && k < Math.min(mine.length, theirs.length); k++) agree = mine[k] === theirs[k];
+        take = agree ? theirs.length > mine.length : d.side === 2;
+        // the guest may have shared before it saw ours, so it is told which board stands
+        if (!agree && d.side === 1) share();
+      }
+      if (take) {
+        var was = d.g;
+        d.g = g; // take() may save, and the save carries it
+        if (cfg.take(m.o || {}, theirs) === false) d.g = was; else cfg.save();
+      }
+      cfg.draw();
+    }
+    function onMessage(m) {
+      if (!d.on || !m) return;
+      if (m.t === 'sync') onSync(m);
+      // a move that does not fit the board both should share is ignored, not guessed
+      else if (m.t === 'move' && (m.g | 0) === d.g && m.n === cfg.moves().length && !cfg.over() && cfg.mover() !== d.side) cfg.play(m.m);
+    }
+    d.available = function () { return link.available(); };
+    // call after the board of a new game is made: the first one of a pairing waits for a role,
+    // each later one is sent to the other phone
+    d.fresh = function () {
+      if (!d.on) { reset(); d.on = true; return; }
+      if (!d.side) return;
+      d.g++;
+      share();
+    };
+    d.leave = function () { if (!d.on) return; d.on = false; reset(); link.close(); };
+    d.open = function () {
+      if (!d.on || !d.side) return;
+      want = d.side === 1 ? 'host' : 'guest';
+      synced = false; d.why = null;
+      link.open({
+        role: want, game: cfg.game, version: Chogan.version, name: Chogan.state.profile.name || '',
+        onStatus: function (st, info) {
+          if (!d.on) return;
+          d.status = st;
+          d.why = st === 'error' ? info : null;
+          if (st === 'mismatch') want = null;
+          if (st === 'lost' || (info && info.restarted)) synced = false;
+          if (st === 'connected') share();
+          cfg.draw();
+        },
+        onMessage: onMessage
+      });
+    };
+    d.pick = function (role) {
+      var side = role === 'host' ? 1 : 2;
+      if (side === d.side) {
+        // the same role again only retries: the board of a game under way stays
+        if (d.status === 'searching' || d.status === 'connected' || d.status === 'lost') return;
+      } else {
+        d.g = 0; d.peer = '';
+        d.side = side;
+        if (cfg.moves().length) { cfg.take(cfg.opts(), []); cfg.save(); }
+      }
+      d.open();
+      cfg.draw();
+    };
+    // nobody may move before both boards have been compared
+    d.busy = function () { return !d.side || d.status !== 'connected' || !synced || cfg.mover() !== d.side; };
+    // call once this phone's own move is in moves()
+    d.sent = function (m) { link.send({ t: 'move', g: d.g, n: cfg.moves().length - 1, m: m }); };
+    // "Again" on a result left open while the other phone already started the next game would
+    // throw that game away
+    d.again = function (start) { if (!d.on || cfg.over()) start(); };
+    d.data = function () { return { side: d.side, g: d.g, peer: d.peer }; };
+    // before restoring a saved two-phone board; false: no link here, so it goes on as one phone
+    d.resume = function (v) {
+      if (!link.available() || !v || (v.side !== 1 && v.side !== 2)) return false;
+      reset();
+      d.on = true; d.side = v.side; d.g = v.g | 0; d.peer = String(v.peer || '').slice(0, 16);
+      return true;
+    };
+    d.name = function (side) {
+      if (side === d.side) return Chogan.state.profile.name || Chogan.t('you');
+      return d.peer || Chogan.t('pnSeat', { n: Chogan.num(side) });
+    };
+    // #744: a refused permission and Bluetooth switched off each say what to do; any other
+    // failure carries Nearby's status code, so a player's report can name it
+    d.text = function () {
+      if (!d.side) return Chogan.t('duoPick');
+      var why = d.status === 'error' && d.why || {};
+      if (why.reason === 'permission') return Chogan.t('duoPermission');
+      if (why.reason === 'bluetooth') return Chogan.t('duoBluetooth');
+      return Chogan.t(TEXT[d.status] || 'duoPick') + (why.code ? ' (' + why.code + ')' : '');
+    };
+    // host or guest, and how the link is doing; for the options row while in this mode
+    d.controls = function () {
+      return [
+        ui.segmented([{ value: 'host', label: Chogan.t('duoHost') }, { value: 'guest', label: Chogan.t('duoJoin') }],
+          d.side ? (d.side === 1 ? 'host' : 'guest') : '', d.pick),
+        el('span', { class: 'ch-badge ch-duo', role: 'status', text: d.text() })
+      ];
+    };
+    // the entry for a game's mode chooser; none where the link does not exist
+    d.modes = function (value) { return link.available() || d.on ? [{ value: value, label: Chogan.t('duoPhones') }] : []; };
+    global.addEventListener('pagehide', function () { if (d.on) link.close(); });
+    Chogan.onResume(function () { if (d.on && want && link.status === 'idle') d.open(); });
+    return d;
+  }
+  Chogan.duo = function (cfg) { return makeDuo(cfg, Chogan.link); };
 
   // Chogan Plus keeps a copy of all progress in Play Games Saved Games (#702,
   // choganhq/chogan-plus#3), so a new phone or a reinstall starts where the old one was.

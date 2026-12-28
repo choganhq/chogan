@@ -109,7 +109,7 @@ righello | Listello graduato per tracciare linee dritte
 pala | Serve a spostare terra o sabbia
 scala | Ha i pioli per salire in alto
 chiave | Apre la serratura
-cacciavite | Gira le viti
+cacciavite | Attrezzo dalla punta piatta o a croce, per stringere e allentare
 
 ## Uccelli
 piccione | Uccello delle piazze che un tempo portava messaggi
@@ -156,7 +156,7 @@ bicchiere | Ci si beve l'acqua
 padella | Tegame basso con il manico, per friggere
 frigo | Tiene il latte al fresco
 forno | Ci si cuociono le lasagne
-teiera | Dal suo beccuccio si versa il tè
+teiera | Dal suo beccuccio esce l'infuso delle cinque
 mestolo | Grosso cucchiaio per servire la zuppa
 
 ## Il calendario
