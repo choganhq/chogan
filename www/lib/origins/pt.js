@@ -157,6 +157,7 @@ Chogan.originsLoaded('pt', {
   "wayout": ["Um quebra-cabeça lógico, resolvido por dedução e não por palpite. O primeiro é atribuído a Lewis Carroll, autor de Alice no País das Maravilhas.", "https://pt.wikipedia.org/wiki/Problemas_l%C3%B3gicos"],
   "wireup": ["Criado para o Chogan: um quebra-cabeça baseado em portas lógicas, que fazem uma operação lógica sobre entradas binárias.", "https://pt.wikipedia.org/wiki/Porta_l%C3%B3gica"],
   "wordfall": ["Feito para o Chogan, no género dos jogos de datilografia, nascido dos jogos educativos; várias empresas lançaram-nos no início dos anos 1980.", "https://en.wikipedia.org/wiki/Typing_game"],
+  "wordmill": ["Feito para o Chogan, da família dos jogos de adivinhar letras, como a forca. A origem é desconhecida; uma variante aparece num livro de jogos infantis de 1894.", "https://pt.wikipedia.org/wiki/Jogo_da_forca"],
   "wordsearch": ["Norman E. Gibat publicou-o em Oklahoma, EUA, em 1968, embora o espanhol Pedro Ocón de Oro já publicasse passatempos semelhantes antes.", "https://pt.wikipedia.org/wiki/Ca%C3%A7a-palavras"],
   "wrigglers": ["Pertence ao género “snake”, que começou com o jogo de arcada Blockade, da Gremlin Industries, em 1976.", "https://en.wikipedia.org/wiki/Snake_(video_game_genre)"],
   "xiangqi": ["Teve origem na China e pertence à mesma família do xadrez e do chaturanga. É muito jogado na China e no Vietname.", "https://pt.wikipedia.org/wiki/Xiangqi"],

@@ -157,6 +157,7 @@ Chogan.originsLoaded('ca', {
   "wayout": ["Un trencaclosques lògic, que es resol per deducció i no endevinant. El primer s'atribueix a Lewis Carroll, l'autor d'Alícia al país de les meravelles.", "https://ca.wikipedia.org/wiki/Trencaclosques_de_l%C3%B2gica"],
   "wireup": ["Creat per a Chogan: un trencaclosques basat en portes lògiques, que fan una operació lògica sobre entrades binàries.", "https://ca.wikipedia.org/wiki/Porta_l%C3%B2gica"],
   "wordfall": ["Fet per a Chogan, dins dels jocs de mecanografia, un gènere nascut dels jocs educatius; diverses empreses en van publicar a principis dels anys vuitanta.", "https://en.wikipedia.org/wiki/Typing_game"],
+  "wordmill": ["Creat per a Chogan, de la família dels jocs d'endevinar lletres, com el penjat. L'origen és desconegut; una variant apareix en un llibre de jocs infantils del 1894.", "https://ca.wikipedia.org/wiki/Penjat"],
   "wordsearch": ["Norman E. Gibat el va publicar a Oklahoma (EUA) el 1968, tot i que l’espanyol Pedro Ocón de Oro ja publicava passatemps semblants abans.", "https://ca.wikipedia.org/wiki/Sopa_de_lletres"],
   "wrigglers": ["Pertany al gènere «snake», que va començar el 1976 amb el joc recreatiu Blockade de Gremlin Industries.", "https://en.wikipedia.org/wiki/Snake_(video_game_genre)"],
   "xiangqi": ["Va néixer a la Xina i és de la mateixa família que els escacs i el chaturanga. Es juga molt a la Xina i al Vietnam.", "https://ca.wikipedia.org/wiki/Xiangqi"],

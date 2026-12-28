@@ -157,6 +157,7 @@ Chogan.originsLoaded('en', {
   "wayout": ["A logic puzzle, solved by deduction rather than guessing. The first logic puzzle is credited to Lewis Carroll, the author of Alice's Adventures in Wonderland.", "https://en.wikipedia.org/wiki/Logic_puzzle"],
   "wireup": ["Made for Chogan: a puzzle built on logic gates, devices that perform a logical operation on binary inputs.", "https://en.wikipedia.org/wiki/Logic_gate"],
   "wordfall": ["Made for Chogan, in the typing game genre, which began as a kind of educational game; several companies released typing games in the early 1980s.", "https://en.wikipedia.org/wiki/Typing_game"],
+  "wordmill": ["Made for Chogan, in the family of letter-guessing games such as hangman. Their origins are unknown; a variant appears in an 1894 book of children's games.", "https://en.wikipedia.org/wiki/Hangman_(game)"],
   "wordsearch": ["Norman E. Gibat published it in Oklahoma, USA, in 1968, though Spain’s Pedro Ocón de Oro was publishing similar puzzles earlier.", "https://en.wikipedia.org/wiki/Word_search"],
   "wrigglers": ["It belongs to the snake genre, which began with the 1976 arcade game Blockade by Gremlin Industries.", "https://en.wikipedia.org/wiki/Snake_(video_game_genre)"],
   "xiangqi": ["Originated in China and belongs to the same family as chess and chaturanga. It is widely played in China and Vietnam.", "https://en.wikipedia.org/wiki/Xiangqi"],

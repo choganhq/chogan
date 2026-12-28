@@ -157,6 +157,7 @@ Chogan.originsLoaded('it', {
   "wayout": ["Un rompicapo logico, che si risolve ragionando e non tirando a indovinare. Il primo è attribuito a Lewis Carroll, l'autore di Alice nel Paese delle Meraviglie.", "https://en.wikipedia.org/wiki/Logic_puzzle"],
   "wireup": ["Creato per Chogan: un rompicapo basato sulle porte logiche, che eseguono un’operazione logica su ingressi binari.", "https://it.wikipedia.org/wiki/Porta_logica"],
   "wordfall": ["Creato per Chogan, nel genere dei giochi di dattilografia, nato dai giochi educativi; diverse aziende ne pubblicarono nei primi anni '80.", "https://en.wikipedia.org/wiki/Typing_game"],
+  "wordmill": ["Creato per Chogan, della famiglia dei giochi in cui si indovinano le lettere, come l'impiccato. L'origine è sconosciuta; una variante compare in un libro di giochi per bambini del 1894.", "https://it.wikipedia.org/wiki/L%27impiccato"],
   "wordsearch": ["Norman E. Gibat lo pubblicò in Oklahoma nel 1968, anche se lo spagnolo Pedro Ocón de Oro pubblicava schemi simili già prima.", "https://it.wikipedia.org/wiki/Parole_intrecciate"],
   "wrigglers": ["Appartiene al genere “snake”, nato nel 1976 con il videogioco arcade Blockade di Gremlin Industries.", "https://en.wikipedia.org/wiki/Snake_(video_game_genre)"],
   "xiangqi": ["Nato in Cina, appartiene alla stessa famiglia degli scacchi e del chaturanga. È molto giocato in Cina e in Vietnam.", "https://it.wikipedia.org/wiki/Xiangqi"],
