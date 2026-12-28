@@ -461,27 +461,53 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourRowEng
   ctx.main.appendChild(wrap);
   ctx.mount();
 
+  /* ------------------------------------------------- two phones (Chogan Plus) */
+
+  // The host is player 1, the guest player 2. The core pairs the phones and compares the
+  // boards (choganhq/chogan-plus#4); the rules it needs are here.
+  var duo = C.duo({
+    game: 'fourrow',
+    opts: function () { return { first: G.first, start: G.S.first }; },
+    moves: function () { return G.moves; },
+    mover: function () { return G.S.turn + 1; },
+    over: function () { return G.done; },
+    take: take, play: act, draw: render, save: save
+  });
+  function take(o, moves) {
+    var N = E.newGame(o.start === 1 ? 1 : 0);
+    for (var k = 0; k < moves.length; k++) if (E.play(N, moves[k]) < 0) return false;
+    G = { mode: 'net', level: G.level, first: FIRSTS.indexOf(o.first) >= 0 ? o.first : 'p1', daily: null, S: N, hist: [], moves: moves.slice(),
+      resumed: moves.length > 0, startedAt: moves.length ? G.startedAt : C.now(), done: N.winner >= 0 };
+    fx = {}; winT = 0;
+    render();
+    if (G.done) finish();
+  }
+
   /* ------------------------------------------------------------ setup */
 
   function newGame(o) {
     stop();
-    var daily = o.daily || null, first = 0;
+    var daily = o.daily || null, first = 0, net = !daily && o.mode === 'net';
     if (!daily) {
       if (o.first === 'p2') first = 1;
+      // two phones take turns by the game before, which both know; altNext is this phone's own
+      else if (o.first === 'alt' && net) first = G && G.mode === 'net' ? 1 - G.S.first : 0;
       else if (o.first === 'alt') { first = prefs.altNext; prefs.altNext = 1 - first; }
-      prefs.mode = o.mode; prefs.level = o.level; prefs.first = o.first; ctx.store.set('prefs', prefs);
+      if (!net) prefs.mode = o.mode;
+      prefs.level = o.level; prefs.first = o.first; ctx.store.set('prefs', prefs);
     }
     // the daily game: you start, against the medium bot
     G = { mode: daily ? 'bot' : o.mode, level: daily ? 'medium' : o.level, first: daily ? 'p1' : o.first, daily: daily,
-      S: E.newGame(first), hist: [], startedAt: C.now(), done: false };
+      S: E.newGame(first), hist: [], moves: [], startedAt: C.now(), done: false };
     fx = {}; winT = 0; cur = 3;
+    if (net) duo.fresh(); else duo.leave();
     render(); save();
     maybeBot();
   }
   function current() { return { mode: G.mode, level: G.level, first: G.first }; }
 
   function isBot(seat) { return G.mode === 'bot' && seat === 1; }
-  function busy() { return !G || G.done || isBot(G.S.turn); }
+  function busy() { return !G || G.done || isBot(G.S.turn) || (G.mode === 'net' && duo.busy()); }
   function stop() { if (timer) { clearTimeout(timer); timer = null; } }
 
   function maybeBot() {
@@ -509,6 +535,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourRowEng
     var row = Math.floor(i / E.W);
     if (!C.ui.reduceMotion()) fx[i] = { t0: performance.now(), dur: 150 + 70 * Math.sqrt(row + 1) };
     C.feedback(isBot(who) ? 'soft' : 'place');
+    if (G.mode === 'net') { G.moves.push(c); if (who + 1 === duo.side) duo.sent(c); }
     if (G.S.winner >= 0) { G.done = true; winT = 0; render(); kick(); finish(); return true; }
     render(); kick(); save();
     maybeBot();
@@ -518,6 +545,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourRowEng
   // Against the bot one undo takes back its reply and your disc together
   function undo() {
     if (!G || G.done || !G.hist.length) return;
+    if (G.mode === 'net') { C.feedback('bad'); return; } // the other phone holds the same moves
     stop();
     var steps = G.mode === 'bot' ? (isBot(G.S.turn) ? 1 : 2) : 1;
     // when the bot started, its first disc stays: undo never hands the bot's turn back
@@ -534,6 +562,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourRowEng
   /* ------------------------------------------------------------ result */
 
   function pname(seat) {
+    if (G.mode === 'net') return duo.name(seat + 1);
     if (G.mode === 'bot') return seat === 0 ? (C.state.profile.name || C.t('you')) : C.t('bot');
     // #1299: player 2's name is the one the core keeps for every game
     if (seat === 0) return C.state.profile.name || C.t('playerN', { n: C.num(1) });
@@ -543,7 +572,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourRowEng
 
   function finish() {
     stop();
-    var S = G.S, vsBot = G.mode === 'bot', tie = S.winner === 2, won = vsBot ? S.winner === 0 : !tie;
+    var S = G.S, vsBot = G.mode === 'bot', net = G.mode === 'net', tie = S.winner === 2, won = vsBot ? S.winner === 0 : net ? S.winner + 1 === duo.side : !tie;
     var base = vsBot ? ({ easy: 5, medium: 10, hard: 18 }[G.level] || 10) : 8;
     var coins = Math.max(2, Math.round(won ? base : base * (tie ? 0.5 : 0.3))) + (G.daily ? 8 : 0);
     var points = Math.max(3, Math.round(won ? base * 4 : base * (tie ? 2 : 1.2))) + (G.daily ? 25 : 0);
@@ -552,23 +581,25 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourRowEng
       if (G.level === 'hard') C.achievements.unlock('fr-hard');
       if (G.daily) C.achievements.unlock('fr-daily');
     }
-    var title = tie ? C.t('tie') : (vsBot ? (won ? C.t('won') : C.t('lost')) : C.t('playerWon', { n: pname(S.winner) }));
+    var title = tie ? C.t('tie') : (vsBot || net ? (won ? C.t('won') : C.t('lost')) : C.t('playerWon', { n: pname(S.winner) }));
     if (G.daily) {
       var first = C.stats.daily('fourrow', G.daily, { label: title, win: won });
       if (!first) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
     }
     ctx.clearSave();
     var discs = [0, 1].map(function (p) { return S.b.filter(function (x) { return x === p; }).length; });
+    // read now: the other phone may start the next game before the result is up
+    var ms = C.now() - G.startedAt, card = cardPaint(), daily = G.daily;
     // after the last disc lands and the line is drawn
     setTimeout(function () {
       ctx.finish({
-        won: vsBot ? won : null,
+        won: vsBot || (net && !tie) ? won : null,
         title: title,
-        timeMs: C.now() - G.startedAt, coins: coins, points: points,
+        timeMs: ms, coins: coins, points: points,
         lines: [{ label: C.t('discsL'), value: C.num(discs[0]) + ' / ' + C.num(discs[1]) }],
-        shareText: C.shareHead(G.daily) + '\n' + title,
-        paint: cardPaint(),
-        onAgain: G.daily ? null : function () { newGame(current()); }
+        shareText: C.shareHead(daily) + '\n' + title,
+        paint: card,
+        onAgain: daily ? null : function () { duo.again(function () { newGame(current()); }); }
       });
     }, C.ui.reduceMotion() ? 150 : 1100);
   }
@@ -580,17 +611,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourRowEng
     // a reopened game has no undo history but is still a game in progress: without this the
     // first pause after "Continue" emptied the slot and the game was lost
     if (!G || G.done || !started()) return { inProgress: false };
-    return { g: { mode: G.mode, level: G.level, first: G.first, daily: G.daily, S: G.S, elapsed: C.now() - G.startedAt } };
+    var g = { mode: G.mode, level: G.level, first: G.first, daily: G.daily, S: G.S, elapsed: C.now() - G.startedAt };
+    if (G.mode === 'net') { g.moves = G.moves; g.duo = duo.data(); }
+    return { g: g };
   });
   function save() { ctx.save(); }
   function validSave(sv) {
     var g = sv && sv.g;
-    return !!(g && MODES.indexOf(g.mode) >= 0 && E.LEVELS.indexOf(g.level) >= 0 && FIRSTS.indexOf(g.first) >= 0 && E.valid(g.S) && g.S.winner === -1);
+    var net = g && g.mode === 'net' && Array.isArray(g.moves) && g.S && g.moves.length === g.S.plies;
+    return !!(g && (net || MODES.indexOf(g.mode) >= 0) && E.LEVELS.indexOf(g.level) >= 0 && FIRSTS.indexOf(g.first) >= 0 && E.valid(g.S) && g.S.winner === -1);
   }
   function restore(g) {
-    G = { mode: g.mode, level: g.level, first: g.first, daily: g.daily || null, S: g.S, hist: [], resumed: true, startedAt: C.now() - (g.elapsed || 0), done: false };
+    // without the link here a two-phone game goes on as two players on this phone
+    var net = g.mode === 'net' && duo.resume(g.duo);
+    G = { mode: g.mode === 'net' && !net ? 'two' : g.mode, level: g.level, first: g.first, daily: g.daily || null, S: g.S, hist: [], moves: g.moves || [], resumed: true, startedAt: C.now() - (g.elapsed || 0), done: false };
     fx = {}; cur = 3;
     render();
+    if (net) duo.open();
     maybeBot();
   }
 
@@ -605,11 +642,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourRowEng
     function rows() {
       body.innerHTML = '';
       body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('modeT') }));
-      body.appendChild(C.ui.segmented([{ value: 'bot', label: C.t('vsBot') }, { value: 'two', label: C.t('two') }], o.mode, function (v) { o.mode = v; rows(); }));
+      var modes = C.ui.segmented([{ value: 'bot', label: C.t('vsBot') }, { value: 'two', label: C.t('two') }].concat(duo.modes('net')), o.mode, function (v) { o.mode = v; rows(); });
+      // three modes in one row ran past the dialog's edges on a 390px phone
+      if (duo.available()) modes.classList.add('ch-seg--wrap');
+      body.appendChild(modes);
       if (o.mode === 'bot') body.appendChild(C.ui.segmented(E.LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), o.level, function (v) { o.level = v; }));
       body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('firstT') }));
       var who = o.mode === 'bot'
         ? [{ value: 'p1', label: C.t('firstMe') }, { value: 'p2', label: C.t('bot') }]
+        : o.mode === 'net' ? [{ value: 'p1', label: C.t('duoHost') }, { value: 'p2', label: C.t('duoJoin') }]
         : [{ value: 'p1', label: C.t('playerN', { n: C.num(1) }) }, { value: 'p2', label: C.t('playerN', { n: C.num(2) }) }];
       who.push({ value: 'alt', label: C.t('firstAlt') });
       body.appendChild(C.ui.segmented(who, o.first, function (v) { o.first = v; }));
@@ -774,11 +815,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourRowEng
       top.appendChild(el('span', { class: 'ch-badge', text: C.t('vsMedium') }));
       return;
     }
-    top.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: settings,
+    // the link's own controls name the two-phone mode; a badge as well took a second row
+    if (G.mode !== 'net') top.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: settings,
       text: G.mode === 'bot' ? C.t('vsBot') + ' · ' + C.t(G.level) : C.t('two') }));
     var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
     gear.addEventListener('click', settings);
     top.appendChild(gear);
+    if (G.mode === 'net') duo.controls().forEach(function (n) { top.appendChild(n); });
   }
   function renderSide() {
     players.innerHTML = '';

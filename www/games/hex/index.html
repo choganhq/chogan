@@ -601,25 +601,51 @@ if (typeof module !== 'undefined') module.exports = HexEngineFactory;
   ctx.main.appendChild(wrap);
   ctx.mount();
 
+  /* ------------------------------------------------- two phones (Chogan Plus) */
+
+  // The host is red, the guest blue. The core pairs the phones and compares the
+  // boards (choganhq/chogan-plus#4); the rules it needs are here.
+  // A move is a cell, or 's' for the swap.
+  var duo = C.duo({
+    game: 'hex',
+    opts: function () { return { swap: G.swap }; },
+    moves: function () { return G.moves; },
+    mover: function () { return G.S.turn + 1; },
+    over: function () { return G.done; },
+    take: take, draw: render, save: save,
+    play: function (m) { if (m === 's') doSwap(); else act(m); }
+  });
+  function take(o, moves) {
+    var N = E.newGame(o.swap === true);
+    for (var k = 0; k < moves.length; k++) if (!(moves[k] === 's' ? E.swap(N) : E.play(N, moves[k]))) return false;
+    G = { mode: 'net', level: G.level, swap: o.swap === true, daily: null, S: N, hist: [], moves: moves.slice(),
+      resumed: moves.length > 0, startedAt: moves.length ? G.startedAt : C.now(), done: N.winner >= 0 };
+    render();
+    if (G.done) finish();
+  }
+  // this phone's own move goes to the other one
+  function note(m, who) { if (G.mode === 'net') { G.moves.push(m); if (who + 1 === duo.side) duo.sent(m); } }
+
   /* ------------------------------------------------------------ setup */
 
   function newGame(o) {
     stop();
-    var daily = o.daily || null;
+    var daily = o.daily || null, net = !daily && o.mode === 'net';
     G = { mode: daily ? 'bot' : o.mode, level: daily ? 'medium' : o.level, swap: daily ? false : !!o.swap, daily: daily,
-      S: null, hist: [], startedAt: C.now(), done: false };
+      S: null, hist: [], moves: [], startedAt: C.now(), done: false };
     G.S = E.newGame(G.swap);
     // the day's game opens with the same red stone for everyone, then the bot answers
     if (daily) E.play(G.S, E.dailyOpening(C.daily('hex', daily).rng));
-    else { prefs.mode = o.mode; prefs.level = o.level; prefs.swap = !!o.swap; ctx.store.set('prefs', prefs); }
+    else { if (!net) prefs.mode = o.mode; prefs.level = o.level; prefs.swap = !!o.swap; ctx.store.set('prefs', prefs); }
     cur = 60;
+    if (net) duo.fresh(); else duo.leave();
     render(); save();
     maybeBot();
   }
   function current() { return { mode: G.mode, level: G.level, swap: G.swap }; }
 
   function isBot(side) { return G.mode === 'bot' && side === 1; }
-  function busy() { return !G || G.done || isBot(G.S.turn); }
+  function busy() { return !G || G.done || isBot(G.S.turn) || (G.mode === 'net' && duo.busy()); }
   function stop() { if (timer) { clearTimeout(timer); timer = null; } }
 
   function maybeBot() {
@@ -643,6 +669,7 @@ if (typeof module !== 'undefined') module.exports = HexEngineFactory;
     G.hist.push(before);
     if (G.hist.length > 140) G.hist.shift();
     C.feedback(isBot(who) ? 'soft' : 'place');
+    note(cell, who);
     if (G.S.winner >= 0) { G.done = true; render(); finish(); return true; }
     render(); save();
     maybeBot();
@@ -653,6 +680,7 @@ if (typeof module !== 'undefined') module.exports = HexEngineFactory;
     if (!E.swap(G.S)) { C.feedback('bad'); return; }
     G.hist.push(before);
     C.feedback('soft');
+    note('s', who);
     C.ui.toast({ icon: 'refresh', title: C.t('swapDid', { n: pname(who) }) });
     render(); save();
     maybeBot();
@@ -661,6 +689,7 @@ if (typeof module !== 'undefined') module.exports = HexEngineFactory;
   // Against the bot one undo takes back its reply and your stone together
   function undo() {
     if (!G || G.done || !G.hist.length) return;
+    if (G.mode === 'net') { C.feedback('bad'); return; } // the other phone holds the same moves
     stop();
     var steps = G.mode === 'bot' ? (isBot(G.S.turn) ? 1 : 2) : 1;
     if (G.hist.length < steps) steps = G.hist.length;
@@ -675,6 +704,7 @@ if (typeof module !== 'undefined') module.exports = HexEngineFactory;
   /* ------------------------------------------------------------ result */
 
   function pname(side) {
+    if (G.mode === 'net') return duo.name(side + 1);
     if (G.mode === 'bot') return side === 0 ? (C.state.profile.name || C.t('you')) : C.t('bot') + ' · ' + C.t(G.level);
     // #1299: player 2's name is the one the core keeps for every game
     if (side === 0) return C.state.profile.name || C.t('playerN', { n: C.num(1) });
@@ -685,7 +715,7 @@ if (typeof module !== 'undefined') module.exports = HexEngineFactory;
 
   function finish() {
     stop();
-    var S = G.S, vsBot = G.mode === 'bot', won = vsBot ? S.winner === 0 : true;
+    var S = G.S, vsBot = G.mode === 'bot', net = G.mode === 'net', won = vsBot ? S.winner === 0 : net ? S.winner + 1 === duo.side : true;
     var stones = [0, 1].map(function (t) { return S.cells.filter(function (o) { return o === t; }).length; });
     var base = vsBot ? ({ easy: 6, medium: 12, hard: 20 }[G.level] || 12) : 8;
     var coins = Math.max(2, Math.round(won ? base : base * 0.3)) + (G.daily ? 8 : 0);
@@ -700,16 +730,18 @@ if (typeof module !== 'undefined') module.exports = HexEngineFactory;
       if (!first) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
     }
     ctx.clearSave();
-    var title = vsBot ? (won ? C.t('won') : C.t('lost')) : C.t('playerWon', { n: pname(S.winner) });
+    var title = vsBot || net ? (won ? C.t('won') : C.t('lost')) : C.t('playerWon', { n: pname(S.winner) });
+    // read now: the other phone may start the next game before the result is up
+    var ms = C.now() - G.startedAt, card = cardPaint(), daily = G.daily;
     setTimeout(function () {
       ctx.finish({
-        won: vsBot ? won : null,
+        won: vsBot || net ? won : null,
         title: title,
-        timeMs: C.now() - G.startedAt, coins: coins, points: points,
+        timeMs: ms, coins: coins, points: points,
         lines: [{ label: C.t('stonesL'), value: C.num(stones[0]) + ' / ' + C.num(stones[1]) }],
-        shareText: C.shareHead(G.daily) + '\n' + title,
-        paint: cardPaint(),
-        onAgain: G.daily ? null : function () { newGame(current()); }
+        shareText: C.shareHead(daily) + '\n' + title,
+        paint: card,
+        onAgain: daily ? null : function () { duo.again(function () { newGame(current()); }); }
       });
     }, C.ui.reduceMotion() ? 150 : 700);
   }
@@ -721,16 +753,22 @@ if (typeof module !== 'undefined') module.exports = HexEngineFactory;
     // a reopened game has no undo history but is still a game in progress: without this the
     // first pause after "Continue" emptied the slot and the game was lost
     if (!G || G.done || !started()) return { inProgress: false };
-    return { g: { mode: G.mode, level: G.level, swap: G.swap, daily: G.daily, S: G.S, elapsed: C.now() - G.startedAt } };
+    var g = { mode: G.mode, level: G.level, swap: G.swap, daily: G.daily, S: G.S, elapsed: C.now() - G.startedAt };
+    if (G.mode === 'net') { g.moves = G.moves; g.duo = duo.data(); }
+    return { g: g };
   });
   function save() { ctx.save(); }
   function validSave(sv) {
     var g = sv && sv.g;
-    return !!(g && MODES.indexOf(g.mode) >= 0 && E.LEVELS.indexOf(g.level) >= 0 && E.valid(g.S) && g.S.winner < 0 && g.S.swap === !!g.swap);
+    var net = g && g.mode === 'net' && Array.isArray(g.moves) && g.S && g.moves.length === g.S.plies;
+    return !!(g && (net || MODES.indexOf(g.mode) >= 0) && E.LEVELS.indexOf(g.level) >= 0 && E.valid(g.S) && g.S.winner < 0 && g.S.swap === !!g.swap);
   }
   function restore(g) {
-    G = { mode: g.mode, level: g.level, swap: !!g.swap, daily: g.daily || null, S: g.S, hist: [], resumed: true, startedAt: C.now() - (g.elapsed || 0), done: false };
+    // without the link here a two-phone game goes on as two players on this phone
+    var net = g.mode === 'net' && duo.resume(g.duo);
+    G = { mode: g.mode === 'net' && !net ? 'two' : g.mode, level: g.level, swap: !!g.swap, daily: g.daily || null, S: g.S, hist: [], moves: g.moves || [], resumed: true, startedAt: C.now() - (g.elapsed || 0), done: false };
     render();
+    if (net) duo.open();
     maybeBot();
   }
 
@@ -745,7 +783,10 @@ if (typeof module !== 'undefined') module.exports = HexEngineFactory;
     function rows() {
       body.innerHTML = '';
       body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('modeT') }));
-      body.appendChild(C.ui.segmented([{ value: 'bot', label: C.t('vsBot') }, { value: 'two', label: C.t('two') }], o.mode, function (v) { o.mode = v; rows(); }));
+      var modes = C.ui.segmented([{ value: 'bot', label: C.t('vsBot') }, { value: 'two', label: C.t('two') }].concat(duo.modes('net')), o.mode, function (v) { o.mode = v; rows(); });
+      // three modes in one row ran past the dialog's edges on a 390px phone
+      if (duo.available()) modes.classList.add('ch-seg--wrap');
+      body.appendChild(modes);
       if (o.mode === 'bot') {
         body.appendChild(el('div', { class: 'ch-xs ch-dim', text: C.t('levelT') }));
         body.appendChild(C.ui.segmented(E.LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), o.level, function (v) { o.level = v; }));
@@ -754,7 +795,7 @@ if (typeof module !== 'undefined') module.exports = HexEngineFactory;
       body.appendChild(C.ui.segmented([{ value: 'off', label: C.t('swapOff') }, { value: 'on', label: C.t('swapOn') }], o.swap ? 'on' : 'off', function (v) { o.swap = v === 'on'; }));
       body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('swapNote') }));
       // #1802: applies at once, it is not part of the new game
-      body.appendChild(el('div', { class: 'ch-list', style: { width: '100%' } }, [C.faceToFace.row(ctx.store, function () { if (G) renderSide(); })]));
+      if (o.mode !== 'net') body.appendChild(el('div', { class: 'ch-list', style: { width: '100%' } }, [C.faceToFace.row(ctx.store, function () { if (G) renderSide(); })]));
       if (G && !G.done && started()) body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('endWarn') }));
     }
     rows();
@@ -885,11 +926,14 @@ if (typeof module !== 'undefined') module.exports = HexEngineFactory;
       top.appendChild(el('span', { class: 'ch-badge', text: C.t('vsMedium') }));
       return;
     }
-    top.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: settings,
-      text: (G.mode === 'bot' ? C.t('vsBot') + ' · ' + C.t(G.level) : C.t('two')) + (G.swap ? ' · ' + C.t('swapT') : '') }));
+    // the link's own controls name the two-phone mode; a badge as well took a second row and
+    // shrank the board. The swap rule still shows: the guest did not choose it.
+    if (G.mode !== 'net' || G.swap) top.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: settings,
+      text: G.mode === 'net' ? C.t('swapT') : (G.mode === 'bot' ? C.t('vsBot') + ' · ' + C.t(G.level) : C.t('two')) + (G.swap ? ' · ' + C.t('swapT') : '') }));
     var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
     gear.addEventListener('click', settings);
     top.appendChild(gear);
+    if (G.mode === 'net') duo.controls().forEach(function (n) { top.appendChild(n); });
   }
   function renderSide() {
     sides.innerHTML = '';
@@ -909,7 +953,7 @@ if (typeof module !== 'undefined') module.exports = HexEngineFactory;
     status.innerHTML = '';
     if (G.done) return;
     var line = isBot(t) ? C.t('thinking') : G.mode === 'bot' ? C.t('yourMove') : C.t('turnOf', { n: pname(t), c: colourName(t) });
-    if (E.canSwap(G.S) && !isBot(t)) {
+    if (E.canSwap(G.S) && !busy()) {
       line = C.t('swapCan');
       status.appendChild(el('span', { text: line }));
       status.appendChild(el('button', { class: 'ch-btn ch-btn--sm', type: 'button', onclick: doSwap }, [C.icon('refresh', 16), el('span', { text: C.t('swapBtn') })]));
