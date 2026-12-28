@@ -56,6 +56,10 @@
   .hr-carbtn .ch-icon { pointer-events: none; }
   .hr-gripnote { flex-basis: 100%; font-size: var(--fs-sm); }
   .hr-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  /* e-ink (#2002): the field is painted in black on white; the dark set inverts the whole canvas */
+  html[data-colors="eink"] .hr-canvas { box-shadow: 0 0 0 2px #000; }
+  html[data-colors="eink"][data-theme="dark"] .hr-canvas { -webkit-filter: invert(1); filter: invert(1); }
+  @media (prefers-color-scheme: dark) { html[data-colors="eink"]:not([data-theme="light"]) .hr-canvas { -webkit-filter: invert(1); filter: invert(1); } }
 </style>
 </head>
 <body>
@@ -1069,8 +1073,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = HillriderE
     return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
   }
   function lookOf() { return E.lookScene(S ? S.scene : 'sun', !!dailyDate, dark()); }
+  // e-ink: black on white only, for every scene; pedal is the start of an rgba (#2002)
+  function eink() { return !!(C.eink && C.eink()); }
+  function inkPalette() {
+    var P = basePalette(false), k;
+    for (k in P) P[k] = '#000';
+    P.dirt = P.gauge = P.coin = P.hub = P.tread = P.lamp = P.stripe = P.skin = '#FFF';
+    P.pedal = 'rgba(0,0,0,'; P.sheen = ''; P.beam = ''; P.drop = P.flake = '#000';
+    return P;
+  }
   // the theme's colours with the scene's on top (#805)
   function palette() {
+    if (eink()) return inkPalette();
     // sunny is daylight in either theme (#1498): a dark theme made it a dusk barely lighter than night
     var sc = lookOf(), P = basePalette(sc === 'sun' ? false : dark()), o = E.look(sc, sc === 'sun' ? false : dark());
     for (var k in o) P[k] = o[k];
@@ -1119,16 +1133,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = HillriderE
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     var sky = g.createLinearGradient(0, 0, 0, Z.h);
     sky.addColorStop(0, P.sky0); sky.addColorStop(1, P.sky1);
-    g.fillStyle = sky; g.fillRect(0, 0, Z.w, Z.h);
-    if (lookOf() === 'night') nightSky(g, Z, P);
-    else if (lookOf() === 'sun') daySky(g, Z, cam.x * ppm);
-    // three ranges of mountains, hazier the further they are, then the near hills (#806)
-    mountains(g, Z, P);
-    backHills(g, Z, P.near, 0.35, Z.h * 0.76, Z.h * 0.1, 0.019);
+    g.fillStyle = eink() ? '#FFF' : sky; g.fillRect(0, 0, Z.w, Z.h);
+    // e-ink: no sky, hills or roadside, which are only scenery (#2002)
+    if (!eink()) {
+      if (lookOf() === 'night') nightSky(g, Z, P);
+      else if (lookOf() === 'sun') daySky(g, Z, cam.x * ppm);
+      // three ranges of mountains, hazier the further they are, then the near hills (#806)
+      mountains(g, Z, P);
+      backHills(g, Z, P.near, 0.35, Z.h * 0.76, Z.h * 0.1, 0.019);
+    }
 
     // the world in metres, y up
     g.setTransform(dpr * ppm, 0, 0, -dpr * ppm, dpr * (ox - cam.x * ppm), dpr * (oy + cam.y * ppm));
-    roadside(g, P, x0, x1);
+    if (!eink()) roadside(g, P, x0, x1);
     // the bot's lane lies behind the road's edge, so the road covers its wheels' feet
     if (B) ghost(g, P, dpr);
     g.beginPath();
@@ -1161,6 +1178,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = HillriderE
       var fx = S.finish + E.START, fy = E.height(S, fx);
       g.fillStyle = P.post; g.fillRect(fx - 0.06, fy, 0.12, 3.2);
       for (var r = 0; r < 3; r++) for (var c = 0; c < 4; c++) { g.fillStyle = (r + c) % 2 ? '#FFFFFF' : '#1A1A1A'; g.fillRect(fx + 0.06 + c * 0.35, fy + 2.15 + r * 0.35, 0.35, 0.35); }
+      if (eink()) { g.strokeStyle = '#000'; g.lineWidth = 0.08; g.strokeRect(fx + 0.06, fy + 2.15, 1.4, 1.05); }
     }
 
     E.bumps(S, x0, x1).forEach(function (b) { bump(g, P, b); });
@@ -1170,6 +1188,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = HillriderE
       } else {
         g.fillStyle = P.coinDk; g.beginPath(); g.arc(p.x, p.y, 0.26, 0, Math.PI * 2); g.fill();
         g.fillStyle = P.coin; g.beginPath(); g.arc(p.x, p.y, 0.2, 0, Math.PI * 2); g.fill();
+        if (eink()) { g.fillStyle = '#000'; g.beginPath(); g.arc(p.x, p.y, 0.07, 0, Math.PI * 2); g.fill(); }
       }
     });
 
@@ -1197,6 +1216,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = HillriderE
     q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, ghostCv.width, ghostCv.height);
     q.setTransform(m);
     drawCar(q, P, VB, B.car);
+    // e-ink: the rival's car is the same drawing cut by white stripes, at full strength (#2002)
+    if (eink()) {
+      q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'source-atop'; q.fillStyle = '#FFF';
+      var step = Math.max(6, Math.round(7 * dpr));
+      for (var sx = 0; sx < ghostCv.width; sx += step) q.fillRect(sx, 0, step / 2, ghostCv.height);
+      q.globalCompositeOperation = 'source-over';
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(ghostCv, 0, 0); g.restore();
+      return;
+    }
     // one cool tint over the whole car, so beside the player's own paint it reads as the other car
     q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'source-atop'; q.globalAlpha = 0.6;
     q.fillStyle = dark() ? '#9FC2FF' : '#2F5FB8'; q.fillRect(0, 0, ghostCv.width, ghostCv.height);
@@ -1406,7 +1434,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = HillriderE
   var CAR_LOOK = { buggy: {}, jeep: { body: '#3F7F3A', bodyDk: '#2A5A27', stripe: '#F2C230' }, truck: { body: '#2E6BBF', bodyDk: '#1D4A87', stripe: '#FFFFFF' }, racer: { body: '#F2B01E', bodyDk: '#A8780A', stripe: '#1A1A1A' } };
   function drawCar(g, P0, V, carId) {
     var id = E.carOf(carId || (S && S.car)), P = P0, o = CAR_LOOK[id];
-    if (o.body) { P = {}; for (var pk in P0) P[pk] = P0[pk]; for (var ok2 in o) P[ok2] = o[ok2]; }
+    if (o.body && !eink()) { P = {}; for (var pk in P0) P[pk] = P0[pk]; for (var ok2 in o) P[ok2] = o[ok2]; }
     // springs from the body to each wheel first, so the body covers their tops
     g.strokeStyle = P.cage; g.lineWidth = 0.1;
     for (var k = 0; k < 2; k++) { var pt = E.ANCH[k], c = Math.cos(V.a), sn = Math.sin(V.a); g.beginPath(); g.moveTo(V.x + pt[0] * c - pt[1] * sn, V.y + pt[0] * sn + pt[1] * c); g.lineTo(V.wh[k].x, V.wh[k].y); g.stroke(); }
@@ -1459,6 +1487,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = HillriderE
     g.strokeStyle = P.skinDk; g.lineWidth = 0.14; g.beginPath(); g.moveTo(-0.22, 0.62); g.lineTo(hx, hy - 0.2); g.stroke();
     // the head, on the hitbox
     g.fillStyle = P.skin; g.beginPath(); g.arc(hx, hy, E.HEAD_R, 0, Math.PI * 2); g.fill();
+    if (eink()) { g.strokeStyle = '#000'; g.lineWidth = 0.05; g.stroke(); }
     g.fillStyle = P.skinDk; g.beginPath(); g.arc(hx + E.HEAD_R * 0.98, hy - 0.03, 0.045, 0, Math.PI * 2); g.fill();
     g.strokeStyle = P.mouth; g.lineWidth = 0.025; g.beginPath(); g.arc(hx + 0.1, hy - 0.1, 0.09, 0.3, 1.5); g.stroke();
     // a cap with its peak forward and a button on top
@@ -1489,7 +1518,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = HillriderE
     fuelCan(g, P, gx + 10 * u, gy + 6 * u, 26 * u, -1);
     g.fillStyle = P.gauge; C.rrect(g, gx + 26 * u, gy, gw, gh, gh / 2); g.fill();
     var f = S.fuel, low = f < 0.2, blink = low && !C.ui.reduceMotion() && Math.floor(S.t * 3) % 2 === 0;
-    if (f > 0 && !blink) { g.fillStyle = low ? '#D8382C' : f < 0.45 ? '#E8A21A' : '#3E9C3A'; C.rrect(g, gx + 26 * u, gy, Math.max(gh, gw * f), gh, gh / 2); g.fill(); }
+    if (eink()) { g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke(); }
+    if (f > 0 && !blink) { g.fillStyle = eink() ? '#000' : low ? '#D8382C' : f < 0.45 ? '#E8A21A' : '#3E9C3A'; C.rrect(g, gx + 26 * u, gy, Math.max(gh, gw * f), gh, gh / 2); g.fill(); }
     placeBuy(L);
     // coins picked up, top right
     g.font = font(14 * u); g.textBaseline = 'middle'; g.textAlign = 'right';
@@ -1512,9 +1542,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = HillriderE
     if (kmh !== null) {
       var D = L.dial, R = D.w / 2, cx = D.x + R, cy = D.y + R, a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
       var a = a0 + sweep * E.dialFrac(kmh, prefs.speed);
-      g.fillStyle = P.gauge; g.globalAlpha = 0.88; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+      g.fillStyle = P.gauge; g.globalAlpha = eink() ? 1 : 0.88; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+      if (eink()) { g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke(); }
       g.lineCap = 'round'; g.lineWidth = 4 * u;
-      g.strokeStyle = P.pedal + '0.2)'; g.beginPath(); g.arc(cx, cy, R - 6 * u, a0, a0 + sweep); g.stroke();
+      g.strokeStyle = P.pedal + (eink() ? '1)' : '0.2)'); if (eink()) g.lineWidth = u; g.beginPath(); g.arc(cx, cy, R - 6 * u, a0, a0 + sweep); g.stroke();
+      g.lineWidth = 4 * u;
       if (a > a0 + 0.01) { g.strokeStyle = P.body; g.beginPath(); g.arc(cx, cy, R - 6 * u, a0, a); g.stroke(); }
       // the needle is a pointer on the rim, so it never crosses the digits in the middle
       g.strokeStyle = P.text; g.lineWidth = 2.5 * u;
@@ -1533,15 +1565,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = HillriderE
     // clocks (#1837) hides this one too.
     if (C.state.settings.showTimer !== false) {
       var T = L.time;
-      g.fillStyle = P.gauge; g.globalAlpha = 0.88; C.rrect(g, T.x, T.y, T.w, T.h, T.h / 2); g.fill(); g.globalAlpha = 1;
+      g.fillStyle = P.gauge; g.globalAlpha = eink() ? 1 : 0.88; C.rrect(g, T.x, T.y, T.w, T.h, T.h / 2); g.fill(); g.globalAlpha = 1;
+      if (eink()) { g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke(); }
       g.fillStyle = P.text; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font(12 * u);
       g.fillText(C.time(Math.floor(S.t) * 1000), T.x + T.w / 2, T.y + T.h / 2);
     }
   }
   function pedal(g, x, y, w, h, on, gas, P) {
-    g.fillStyle = P.pedal + (on ? '0.55)' : '0.22)');
+    var ink = eink();
+    g.fillStyle = ink ? (on ? '#000' : '#FFF') : P.pedal + (on ? '0.55)' : '0.22)');
     C.rrect(g, x, y, w, h, 10); g.fill();
-    g.strokeStyle = P.pedal + (on ? '0.9)' : '0.5)'); g.lineWidth = 2.5; g.lineCap = 'round';
+    if (ink) { g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke(); }
+    g.strokeStyle = ink ? (on ? '#FFF' : '#000') : P.pedal + (on ? '0.9)' : '0.5)'); g.lineWidth = 2.5; g.lineCap = 'round';
     g.beginPath();
     // ridges: across on the brake, along on the gas, like the real pedals
     if (gas) for (var i = 1; i < 4; i++) { g.moveTo(x + w * i / 4, y + h * 0.22); g.lineTo(x + w * i / 4, y + h * 0.78); }

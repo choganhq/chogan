@@ -52,6 +52,18 @@
   /* The game's settings summary; a tap opens the new-game window */
   .cr-top .ch-tap { border: 0; font: inherit; font-size: var(--fs-sm); font-weight: 700; min-height: 44px; padding-inline: var(--s-4); cursor: pointer; }
   .cr-canvas { display: block; touch-action: manipulation; cursor: pointer; border-radius: var(--r-md); box-shadow: var(--sh-2); }
+  /* e-ink (#2002): the four players are told apart by shape, as their orbs are */
+  html:root[data-colors="eink"] { --cr-p1: #000; --cr-p2: #000; --cr-p3: #000; --cr-p4: #000; }
+  html[data-colors="eink"] .cr-player__dot { border: 2px solid var(--c-text); background: #000; box-shadow: inset 0 0 0 2px #fff; }
+  html[data-colors="eink"] .cr-player:nth-child(1) .cr-player__dot { box-shadow: inset 0 0 0 1px #000, inset 0 0 0 3px #fff; }
+  html[data-colors="eink"] .cr-player:nth-child(2) .cr-player__dot { background: #fff; box-shadow: inset 0 0 0 1px #000; border-color: #000; }
+  html[data-colors="eink"] .cr-player:nth-child(3) .cr-player__dot { background: repeating-linear-gradient(45deg, #000 0, #000 2px, #fff 2px, #fff 4px); box-shadow: none; border-color: #000; }
+  html[data-colors="eink"] .cr-player:nth-child(4) .cr-player__dot { background: radial-gradient(circle, #000 0, #000 30%, #fff 36%); box-shadow: none; border-color: #000; }
+  html[data-colors="eink"] .cr-player--on { border-width: 4px; }
+  html[data-colors="eink"] .cr-player--out { opacity: 1; border-style: dashed; }
+  /* e-ink (#2002): score cards are white paper in the dark theme too, so their markers look like the pieces on the board */
+  html[data-colors="eink"] .cr-player { --c-text: #000; --c-text-dim: #000; --c-bg: #FFF; --c-surface: #FFF; --c-line: #000; background: #FFF; color: #000; }
+  html[data-colors="eink"] .cr-player--on { border-color: #000; box-shadow: 0 0 0 2px #FFF; }
 </style>
 </head>
 <body>
@@ -692,6 +704,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ChainEngin
   function colors() {
     var cs = getComputedStyle(document.documentElement);
     var v = function (k, f) { return cs.getPropertyValue(k).trim() || f; };
+    // #2002: the four colours all print as black; paintOrb draws a shape per player instead
+    if (C.eink && C.eink()) return { p: [null, '#000', '#000', '#000', '#000'], cell: '#FFF', cell2: '#FFF', line: '#000', text: '#000', accent: '#000', eink: true };
     return {
       p: [null, v('--cr-p1', '#E5484D'), v('--cr-p2', '#2F6FDE'), v('--cr-p3', '#23A26D'), v('--cr-p4', '#E8A317')],
       cell: v('--c-surface', '#FFFFFF'), cell2: v('--c-surface-2', '#F7F1E8'), line: v('--c-line', '#E6DDD0'),
@@ -724,7 +738,24 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ChainEngin
     return [[-0.15, -0.15], [0.15, -0.15], [-0.15, 0.15], [0.15, 0.15]];
   }
 
-  function paintOrb(g, x, y, r, color) {
+  // #2002: 1 solid with a white ring, 2 hollow, 3 hatched, 4 hollow with a centre dot
+  function inkOrb(g, x, y, r, p) {
+    g.save();
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = p === 1 ? '#000' : '#FFF'; g.fill();
+    g.strokeStyle = '#000'; g.lineWidth = Math.max(2, r * 0.24); g.stroke();
+    if (p === 1) { g.strokeStyle = '#FFF'; g.lineWidth = Math.max(1.2, r * 0.18); g.beginPath(); g.arc(x, y, r * 0.55, 0, Math.PI * 2); g.stroke(); }
+    else if (p === 3) {
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.clip();
+      g.beginPath();
+      for (var d = -r * 2; d <= r * 2; d += r * 0.6) { g.moveTo(x + d - r, y + r); g.lineTo(x + d + r, y - r); }
+      g.lineWidth = Math.max(1.2, r * 0.2); g.stroke();
+    } else if (p === 4) { g.beginPath(); g.arc(x, y, r * 0.36, 0, Math.PI * 2); g.fillStyle = '#000'; g.fill(); }
+    g.restore();
+  }
+
+  function paintOrb(g, x, y, r, color, ink) {
+    if (ink) { inkOrb(g, x, y, r, ink); return; }
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
     g.fillStyle = color; g.fill();
     g.beginPath(); g.arc(x - r * 0.32, y - r * 0.34, r * 0.34, 0, Math.PI * 2);
@@ -741,14 +772,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ChainEngin
     g.fill();
     // The grid takes the colour of the player to move, so whose turn it is shows on the board
     g.strokeStyle = tint;
-    g.globalAlpha = 0.55;
-    g.lineWidth = Math.max(1, cell / 40);
+    g.globalAlpha = col.eink ? 1 : 0.55;
+    g.lineWidth = Math.max(col.eink ? 1.6 : 1, cell / 40);
     g.beginPath();
     for (var c = 1; c < s.cols; c++) { g.moveTo(c * cell, 0); g.lineTo(c * cell, H); }
     for (var r = 1; r < s.rows; r++) { g.moveTo(0, r * cell); g.lineTo(W, r * cell); }
     g.stroke();
     g.globalAlpha = 1;
-    var R = cell * 0.15, now = o.now || 0, still = C.ui.reduceMotion();
+    // the grid has no outer edge of its own, and the fill that framed it is white here
+    if (col.eink) g.strokeRect(1, 1, W - 2, H - 2);
+    var R = cell * (col.eink ? 0.17 : 0.15), now = o.now || 0, still = C.ui.reduceMotion();
     for (var i = 0; i < s.owner.length; i++) {
       var n = s.orbs[i] - (o.skip && o.skip[i] ? nb[i].length : 0);
       if (n <= 0 || !s.owner[i]) continue;
@@ -758,7 +791,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ChainEngin
       for (var k = 0; k < spots.length; k++) {
         var dx = spots[k][0], dy = spots[k][1];
         var rx = dx * Math.cos(a) - dy * Math.sin(a), ry = dx * Math.sin(a) + dy * Math.cos(a);
-        paintOrb(g, cx + rx * cell, cy + ry * cell, R, col.p[s.owner[i]]);
+        paintOrb(g, cx + rx * cell, cy + ry * cell, R, col.p[s.owner[i]], col.eink && s.owner[i]);
       }
     }
     if (o.flying) {
@@ -766,14 +799,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = ChainEngin
       o.flying.forEach(function (f) {
         var x0 = (f.from % s.cols + 0.5) * cell, y0 = (((f.from / s.cols) | 0) + 0.5) * cell;
         var x1 = (f.to % s.cols + 0.5) * cell, y1 = (((f.to / s.cols) | 0) + 0.5) * cell;
-        paintOrb(g, x0 + (x1 - x0) * e, y0 + (y1 - y0) * e, R, col.p[f.p]);
+        paintOrb(g, x0 + (x1 - x0) * e, y0 + (y1 - y0) * e, R, col.p[f.p], col.eink && f.p);
       });
     }
     if (o.last >= 0 && !o.flying) {
       g.strokeStyle = col.p[s.owner[o.last]] || tint;
-      g.globalAlpha = 0.5;
+      g.globalAlpha = col.eink ? 1 : 0.5;
       g.lineWidth = Math.max(1.5, cell / 28);
+      if (col.eink) g.setLineDash([4, 3]);
       g.strokeRect((o.last % s.cols) * cell + 3, ((o.last / s.cols) | 0) * cell + 3, cell - 6, cell - 6);
+      if (col.eink) g.setLineDash([]);
       g.globalAlpha = 1;
     }
     if (o.cursor) {

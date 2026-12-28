@@ -44,7 +44,8 @@
   }
   :root[data-theme="dark"] .ct-go--p2 { --ct-pad: #3D2E1E; --ct-pad-line: #D08A3C; --ct-pad-ink: #F7DDBE; }
   .ct-seg-row { display: flex; flex-direction: column; gap: var(--s-2); }
-  .ct-go--on { background: var(--game); border-color: var(--game); color: #fff; }
+  html[data-colors="eink"] .ct-go--p2.ct-go--on { background: var(--c-text); border-color: var(--c-text); color: var(--c-bg); }
+  .ct-go--on { background: var(--game); border-color: var(--game); color: var(--on-game, #fff); }
   .ct-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); }
   .ct-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px;
     border: 2px solid transparent; border-radius: var(--r-md); background: var(--c-surface-2); color: var(--c-text); cursor: pointer; font: inherit;
@@ -53,6 +54,12 @@
   .ct-lv--on { border-color: var(--game); }
   .ct-lv--done { background: var(--game-soft); }
   .ct-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
+  /* e-ink (#2002): the field is painted in black on white; the dark set inverts the whole canvas */
+  html[data-colors="eink"] .ct-canvas { box-shadow: 0 0 0 2px #000; }
+  html[data-colors="eink"][data-theme="dark"] .ct-canvas { -webkit-filter: invert(1); filter: invert(1); }
+  @media (prefers-color-scheme: dark) { html[data-colors="eink"]:not([data-theme="light"]) .ct-canvas { -webkit-filter: invert(1); filter: invert(1); } }
+  html[data-colors="eink"] .ct-go { background: var(--c-bg); border: 2px solid var(--c-text); box-shadow: none; color: var(--c-text); }
+  html[data-colors="eink"] .ct-go.ct-go--on { background: var(--c-text); color: var(--c-bg); }
 </style>
 </head>
 <body>
@@ -1254,6 +1261,20 @@ function CritterHopEngineFactory() {
     h = Math.max(120, h || 0);
     return { w: Math.round(h * E.W / E.H), h: h };
   }
+  // e-ink (#2002): every paint is turned into pure black or white by how light it is, so the worlds below keep
+  // their own drawing code; a gradient (sky, updraft) becomes plain paper. The setters come off again in colour.
+  function inkContext(g) {
+    var on = !!(C.eink && C.eink());
+    ['fillStyle', 'strokeStyle'].forEach(function (name) {
+      if (!on) { delete g[name]; return; }
+      var d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, name);
+      Object.defineProperty(g, name, { configurable: true, get: function () { return d.get.call(g); }, set: function (v) {
+        var m = typeof v === 'string' && (v.charAt(0) === '#' ? v.length === 4 ? [parseInt(v.charAt(1), 16) * 17, parseInt(v.charAt(2), 16) * 17, parseInt(v.charAt(3), 16) * 17] : [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16)] : v.match(/[\d.]+/g));
+        d.set.call(g, !m || 0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2] > 150 ? '#FFFFFF' : '#000000');
+      } });
+    });
+  }
+  function eink() { return !!(C.eink && C.eink()); }
   function draw(now) {
     if (!S) return;
     var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1261,6 +1282,7 @@ function CritterHopEngineFactory() {
     if (canvas.width !== Wp || canvas.height !== Hp) { canvas.width = Wp; canvas.height = Hp; }
     canvas.style.width = Z.w + 'px'; canvas.style.height = Z.h + 'px';
     var g = canvas.getContext('2d');
+    inkContext(g);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.save(); g.scale(Z.w / E.W, Z.w / E.W);
     paintField(g, S, now || 0);
@@ -1281,8 +1303,8 @@ function CritterHopEngineFactory() {
   function critter(g, c, i, x, dir, s, stun) {
     var big = !!c.big, w = E.chw(c), h = E.chh(c), col = CRIT[i % CRIT.length];
     g.save(); g.translate(x, c.y);
-    if (stun) g.globalAlpha = 0.55;
-    g.fillStyle = col[0]; g.strokeStyle = col[1]; g.lineWidth = 1.8;
+    if (stun) g.globalAlpha = eink() ? 1 : 0.55;
+    g.fillStyle = eink() ? '#000000' : col[0]; g.strokeStyle = col[1]; g.lineWidth = 1.8;
     rrect(g, -w, -h, w * 2, h, big ? 11 : 8); g.fill(); g.stroke();
     // little feet that shuffle while it walks
     var sh = Math.sin(s * 12) * 2;
@@ -1292,13 +1314,15 @@ function CritterHopEngineFactory() {
     g.fillStyle = '#fff'; g.beginPath(); g.arc(-w * 0.38 + ex * 0.4, ey, er, 0, 7); g.arc(w * 0.38 + ex * 0.4, ey, er, 0, 7); g.fill();
     g.fillStyle = '#1B1030'; g.beginPath(); g.arc(-w * 0.38 + ex, ey, er * 0.5, 0, 7); g.arc(w * 0.38 + ex, ey, er * 0.5, 0, 7); g.fill();
     if (big) { g.fillStyle = '#fff'; for (var k = 0; k < S.al[i]; k++) { g.beginPath(); g.arc(-8 + k * 8, -h * 0.25, 2.4, 0, 7); g.fill(); } }
+    // a stunned one loses its black: it turns into an outline with a bar through it
+    if (stun && eink()) { g.fillStyle = '#FFFFFF'; rrect(g, -w + 2, -h + 2, w * 2 - 4, h - 4, 6); g.fill(); g.fillStyle = '#000000'; g.fillRect(-w, -h / 2 - 2, w * 2, 4); }
     g.restore();
   }
   var VCOL = { hills: ['#6BAF52', '#3F7A2E'], cliffs: ['#B08A5A', '#6E4F2A'], water: ['#D9B36A', '#8A6528'] };
   function vehicle(g, v, now) {
     var top = v.y - v.h, col = VCOL[v.k] || VCOL.hills, sw = E.SPW, i;
     // body and flat deck
-    g.fillStyle = col[0]; g.strokeStyle = col[1]; g.lineWidth = 1.8;
+    g.fillStyle = eink() ? '#FFFFFF' : col[0]; g.strokeStyle = col[1]; g.lineWidth = 1.8;
     rrect(g, v.x0, top, v.x1 - v.x0, v.h, 4); g.fill(); g.stroke();
     g.fillStyle = '#F3EBD8'; g.fillRect(v.x0 + sw, top - 2, v.x1 - v.x0 - sw, 4);
     // wheels or a keel
@@ -1323,19 +1347,22 @@ function CritterHopEngineFactory() {
     var L = E.level(s.level), i, sk = g.createLinearGradient(0, 0, 0, E.H);
     sk.addColorStop(0, '#BDE6F6'); sk.addColorStop(1, '#F6F1D7');
     g.fillStyle = sk; g.fillRect(0, 0, E.W, E.H);
+    // e-ink: no hills or clouds, they are only scenery
+    if (!eink()) {
     hills(g, 220, 38, '#B9DBC2', 0.4);
     hills(g, 252, 22, '#8CC79B', 2.1);
     g.fillStyle = 'rgba(255,255,255,.7)';
     for (i = 0; i < 3; i++) { g.beginPath(); g.ellipse(70 + i * 170, 36 + (i % 2) * 20, 32, 8, 0, 0, 7); g.fill(); }
+    }
     // ground, water in the pits
     var gy = E.GROUND, wg = g.createLinearGradient(0, gy, 0, E.H);
     wg.addColorStop(0, '#4FA7D6'); wg.addColorStop(1, '#2D79B5');
-    g.fillStyle = '#7A5A38'; g.fillRect(0, gy, E.W, E.H - gy);
+    g.fillStyle = eink() ? '#FFFFFF' : '#7A5A38'; g.fillRect(0, gy, E.W, E.H - gy);
     g.fillStyle = '#5FA83A'; g.fillRect(0, gy, E.W, 5);
     for (i = 0; i < L.pits.length; i++) {
       var pt = L.pits[i];
-      g.fillStyle = wg; g.fillRect(pt.x0, gy, pt.x1 - pt.x0, E.H - gy);
-      g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.5; g.beginPath();
+      g.fillStyle = eink() ? '#000000' : wg; g.fillRect(pt.x0, gy, pt.x1 - pt.x0, E.H - gy);
+      g.strokeStyle = eink() ? '#FFFFFF' : 'rgba(255,255,255,.5)'; g.lineWidth = 1.5; g.beginPath();
       for (var x = pt.x0; x <= pt.x1; x += 6) { var yv = gy + 5 + Math.sin(x * 0.2 + now / 300) * 1.4; if (x === pt.x0) g.moveTo(x, yv); else g.lineTo(x, yv); }
       g.stroke();
     }
@@ -1403,24 +1430,30 @@ function CritterHopEngineFactory() {
       if (q.inv > 0 && Math.floor(s.tick / 5) % 2 === 0) continue;
       var sq = q.stand ? 1 : 1 + Math.min(0.2, Math.abs(q.vy) / 2000);
       g.save(); g.translate(q.x, q.y); g.scale(1 / sq, sq);
-      g.fillStyle = pi ? '#E69A2E' : '#2F6FD0'; g.strokeStyle = pi ? '#8A5410' : '#173F85'; g.lineWidth = 1.8;
+      g.fillStyle = eink() ? '#FFFFFF' : pi ? '#E69A2E' : '#2F6FD0'; g.strokeStyle = pi ? '#8A5410' : '#173F85'; g.lineWidth = eink() ? 2.8 : 1.8;
       rrect(g, -E.PW - 2, -E.PH, (E.PW + 2) * 2, E.PH, 7); g.fill(); g.stroke();
       g.fillStyle = pi ? '#2F6FD0' : '#E8466B'; g.fillRect(-E.PW - 2, -E.PH * 0.45, (E.PW + 2) * 2, 4);
       g.fillStyle = '#fff'; g.beginPath(); g.arc(-3, -E.PH * 0.72, 2.6, 0, 7); g.arc(3.4, -E.PH * 0.72, 2.6, 0, 7); g.fill();
+      if (eink()) {
+        // e-ink: the eyes need ink of their own on a white body; the first hero wears a cap, the second stripes
+        g.fillStyle = '#000000'; g.beginPath(); g.arc(-3, -E.PH * 0.72, 2.6, 0, 7); g.arc(3.4, -E.PH * 0.72, 2.6, 0, 7); g.fill();
+        if (pi) { g.fillRect(-4, -E.PH * 0.45, 2.5, E.PH * 0.45); g.fillRect(2, -E.PH * 0.45, 2.5, E.PH * 0.45); }
+        else g.fillRect(-E.PW - 2, -E.PH - 3, (E.PW + 2) * 2, 5);
+      }
       var lk = Math.max(-1, Math.min(1, q.vx / 128));
       g.fillStyle = '#10204A'; g.beginPath(); g.arc(-3 + lk, -E.PH * 0.72, 1.2, 0, 7); g.arc(3.4 + lk, -E.PH * 0.72, 1.2, 0, 7); g.fill();
-      if (q.shield) { g.strokeStyle = 'rgba(80,200,240,.9)'; g.lineWidth = 2; g.beginPath(); g.ellipse(0, -E.PH * 0.5, E.PW + 6, E.PH * 0.62, 0, 0, 7); g.stroke(); }
+      if (q.shield) { g.strokeStyle = eink() ? '#000000' : 'rgba(80,200,240,.9)'; g.lineWidth = 2; g.beginPath(); g.ellipse(0, -E.PH * 0.5, E.PW + 6, E.PH * 0.62, 0, 0, 7); g.stroke(); }
       g.restore();
     }
     // sparks and score pops
     for (i = 0; i < fx.length; i++) {
-      var f = fx[i]; g.globalAlpha = Math.max(0, 1 - f.t / f.life); g.fillStyle = f.c;
+      var f = fx[i]; g.globalAlpha = eink() ? 1 : Math.max(0, 1 - f.t / f.life); g.fillStyle = f.c;
       g.beginPath(); g.arc(f.x, f.y, 2.2, 0, 7); g.fill();
     }
     g.globalAlpha = 1;
     g.font = "800 13px Vazirmatn, system-ui, sans-serif"; g.textAlign = 'center';
     for (i = 0; i < pops.length; i++) {
-      var pp = pops[i]; g.globalAlpha = Math.max(0, 1 - pp.t / 0.8);
+      var pp = pops[i]; g.globalAlpha = eink() ? 1 : Math.max(0, 1 - pp.t / 0.8);
       g.lineWidth = 3; g.strokeStyle = 'rgba(30,20,50,.7)'; g.strokeText(pp.txt, pp.x, pp.y - pp.t * 26);
       g.fillStyle = '#FFE066'; g.fillText(pp.txt, pp.x, pp.y - pp.t * 26);
     }
