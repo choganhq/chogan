@@ -183,6 +183,16 @@ module.exports = function (T) {
       ok(used.length > 45, used.length + ' game strings are used');
       const missing = used.filter((k) => html.split('\n        ' + k + ': ').length - 1 !== LOCALE_CODES.length);
       ok(!missing.length, 'every used string is defined once per language ' + missing.join(' '));
+      // Restart opened the options without pausing, and the bots played on behind them.
+      const opens = html.split('function settings()').map((x) => x.match(/\bsettings\b(?=\)| \})/g) || []).reduce((n, x) => n + x.length, 0);
+      const paused = (html.match(/C\.ui\.asReading\(settings\)/g) || []).length;
+      ok(paused === 3 && opens === paused, 'the badge, the gear and restart all pause the bots while the options are open (' + paused + ' of ' + opens + ')');
+      // The last letter pays extra, and nothing told the players so.
+      ['wmRules', 'wmD2'].forEach((k) => {
+        const lines = html.split('\n        ' + k + ': ').slice(1).map((x) => x.split('\n')[0]);
+        ok(lines.length === LOCALE_CODES.length && lines.every((x) => x.indexOf('{l}') > 0), k + ' tells of the last-letter bonus in every language');
+        ok(new RegExp("C\\.t\\('" + k + "', \\{[^}]*\\bl: C\\.num\\(E\\.LAST\\)").test(html), k + ' takes the bonus from the engine');
+      });
       ok(/ctx\.autosave\(/.test(html) && /ctx\.loadSave\(\)/.test(html) && /ctx\.tutorialIfNew\(TUT\)/.test(html), 'saves, resumes and teaches');
       ok(!/\b(goBtn|noBtn|delBtn)\.hidden\b/.test(html) && /\.wm-off \{ visibility: hidden; \}/.test(html), 'an idle button keeps its room, so nothing moves under a finger');
       const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
