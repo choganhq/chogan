@@ -77,5 +77,47 @@ module.exports = function (T) {
     ok(/ctx\.autosave\(/.test(html) && /ctx\.tutorialIfNew\(TUT\)/.test(html) && /C\.undoKey\(e\)/.test(html) && /C\.keyIs\(e, 'r'\)/.test(html), 'it autosaves, shows its tutorial once, and takes the undo and restart keys');
   }
 
-  return { testLevels, testRules, testCatalogue };
+  // the page's own functions, cut out by name and run with stand-ins for the core
+  function cut(from, to) {
+    const a = html.indexOf(from), b = html.indexOf(to, a);
+    return a < 0 || b < 0 ? '' : html.slice(a, b);
+  }
+  function testLeaving() {
+    head('Long Hound: leaving a level');
+    const pickSrc = cut('  function pick(idx) {', '  function showLevels() {');
+    const finishSrc = cut('  function finish() {', '  /* ----');
+    ok(pickSrc && finishSrc, 'the level picker and the win are found in the page');
+    if (!pickSrc || !finishSrc) return;
+    const run = (state) => {
+      const log = { begun: [], asked: null };
+      const C = { t: (k) => k, ui: { confirm: (o) => { log.asked = o; } } };
+      const pick = new Function('S', 'over', 'lv', 'steps', 'begin', 'C', pickSrc + 'return pick;')(state.S, state.over, state.lv, state.steps, (i) => log.begun.push(i), C);
+      return { log, pick };
+    };
+    let t = run({ S: {}, over: false, lv: 4, steps: [1] });
+    t.pick(4);
+    ok(!t.log.begun.length && !t.log.asked, 'picking the level being played resumes it');
+    t.pick(7);
+    ok(!t.log.begun.length && !!t.log.asked && t.log.asked.body === 'resetWarn', 'another level asks before a started one is dropped');
+    if (t.log.asked) t.log.asked.onOk();
+    ok(t.log.begun.join() === '7', 'confirming begins the picked level');
+    t = run({ S: {}, over: false, lv: 4, steps: [] });
+    t.pick(7);
+    ok(t.log.begun.join() === '7' && !t.log.asked, 'an untouched level is left without a question');
+    t = run({ S: {}, over: true, lv: 4, steps: [1] });
+    t.pick(4);
+    ok(t.log.begun.join() === '4' && !t.log.asked, 'a won level can be played again');
+
+    const stored = [], later = [];
+    const C = { t: (k) => k, num: String, now: () => 0, achievements: { unlock: () => {} }, stats: { best: () => {} }, shareHead: () => '' };
+    const win = new Function('lv', 'steps', 'E', 'L', 'prog', 'ctx', 'C', 'setTimeout', 'PACK', 'N', 'startedAt',
+      'var winning = false, winTimer = 0;\n' + finishSrc + 'finish(); return function () { return winning; };');
+    const winning = win(0, [1, 1], E, { par: 2 }, { v: 1, stars: [0, 0] }, { store: { set: (k, v) => stored.push(k + ':' + v.stars.join()) }, finish: () => {} }, C, (fn) => { later.push(fn); return 1; }, 12, 2, 0);
+    ok(stored.join() === 'prog:3,0', 'the win is stored before the pause that shows the last step (' + stored.join() + ')');
+    ok(winning() && /function showLevels\(\) \{\s*if \(winning\) return;/.test(html), 'the level list stays shut during that pause');
+    later.forEach((fn) => fn());
+    ok(!winning(), 'and opens again once the result is up');
+  }
+
+  return { testLevels, testRules, testCatalogue, testLeaving };
 };
