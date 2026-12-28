@@ -162,6 +162,22 @@ module.exports = function (T) {
       ok(gm.files.join() === LOCALE_CODES.map((l) => 'games/wordmill/words/' + l + '.js').join(), 'the phrase files are listed for offline use');
       ok(LOCALE_CODES.every((l) => gm.name[l] && gm.summary[l] && html.indexOf(l + ": '" + gm.name[l] + "'") > 0), 'named in every language, page and list alike');
       ok(html.indexOf("var ACCENT = '" + gm.color + "'") > 0, 'the page draws the listed accent');
+      // The violets are crowded: three earlier shades each broke another game's own colour check.
+      const rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
+      const lin = (c) => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      const lab = (x) => {
+        const [r, g, b] = rgb(x).map(lin), t = (v) => v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116;
+        const X = (r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047, Y = r * 0.2126 + g * 0.7152 + b * 0.0722, Z = (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883;
+        return [116 * t(Y) - 16, 500 * (t(X) - t(Y)), 200 * (t(Y) - t(Z))];
+      };
+      const dE = (x, y) => { const A = lab(x), B = lab(y); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); };
+      const others = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games.filter((g) => g.id !== 'wordmill');
+      const guards = new Set(require('../accent-exclusions').ACCENT_GUARDS);
+      const near = (list) => list.map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
+      const close = near(others.filter((g) => g.cat === gm.cat || guards.has(g.id))), any = near(others);
+      ok(others.length > 100 && guards.size > 15 && close[1] >= 15 && any[1] >= 8, 'the accent is ΔE 15 from the puzzles and the games that ask it (nearest ' + close[0] + ', ' + close[1].toFixed(1) + '), 8 from the rest (nearest ' + any[0] + ', ' + any[1].toFixed(1) + ')');
+      const lum = rgb(gm.color).map(lin).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
+      ok(1.05 / (lum + 0.05) >= 4.5, 'white text on the accent keeps 4.5:1');
       ok(fs.readFileSync(path.join(DIR, 'icon.svg'), 'utf8').indexOf('fill="' + gm.soft + '"') > 0, 'the icon sits on the soft colour');
       const used = Array.from(new Set((html.match(/C\.t\('(wm\w+)'/g) || []).map((m) => m.slice(5, -1))));
       ok(used.length > 45, used.length + ' game strings are used');
