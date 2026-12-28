@@ -2,6 +2,7 @@
 // Checks the crossword content of one or more languages (#1590), for whoever writes a
 // new www/games/crossword/words/<lang>.js: every level must build into one grid, every
 // crossing must share a cell, and no clue may contain its own answer.
+// A pack's optional `hard` set (#1981) is checked the same way, and may repeat no answer.
 //   node tools/crossword-check.js fa en      check these languages
 //   node tools/crossword-check.js --all      every language in LOCALES
 //   SHOW=1 node tools/crossword-check.js fa  also print each grid
@@ -37,40 +38,54 @@ function locales() {
   return m ? [...m[1].matchAll(/code:\s*'([a-z]+)'/g)].map(x => x[1]) : [];
 }
 
-// every problem with one language's file, as lines; [] when it is good
-function check(E, lang, show) {
-  const P = pack(lang);
+// every problem with one language's file, as lines; [] when it is good. opts narrows the
+// sets or passes a pack in, for the tests
+function check(E, lang, show, opts) {
+  const P = (opts && opts.pack) || pack(lang);
   if (!P) return { missing: true, errs: ['www/games/crossword/words/' + lang + '.js is missing or does not set CROSSWORD_WORDS.' + lang] };
-  const errs = [], levels = E.parse(P);
-  if (levels.length < 8) errs.push(lang + ': ' + levels.length + ' levels, at least 8 wanted');
+  const sets = (opts && opts.sets) || (P.hard !== undefined ? ['levels', 'hard'] : ['levels']);
+  const errs = [], counts = {};
   if (P.keys !== undefined && (!Array.isArray(P.keys) || !P.keys.length)) errs.push(lang + ': keys must be a list of key rows');
   const letters = {};
   (P.keys || []).forEach(r => Array.from(r).forEach(c => { letters[c] = 1; }));
+  // answers already used: the whole normal set, then each hard one as it is met
+  const used = {};
+  E.parse(P).forEach(lv => lv.words.forEach(w => { used[w.cells.join('')] = 'the normal set'; }));
   let words = 0;
-  levels.forEach((lv, n) => {
-    const t0 = Date.now(), L = E.build(lv), ms = Date.now() - t0;
-    words += lv.words.length;
-    const tag = lang + ' level ' + (n + 1) + ' "' + lv.title + '"';
-    if (lv.words.length < 6 || lv.words.length > 14) errs.push(tag + ': ' + lv.words.length + ' words, 6 to 14 wanted');
-    E.validate(lv, L, P).forEach(e => errs.push(tag + ': ' + e));
-    // a cell the keyboard cannot type would make the level unsolvable
-    if (P.keys) lv.words.forEach(w => w.cells.forEach(c => { if (!letters[c]) errs.push(tag + ': "' + w.answer + '" needs "' + c + '", which is not on the keyboard'); }));
-    if (ms > 1500) errs.push(tag + ': took ' + ms + ' ms to build, keep it under 1500');
-    if (show && L) {
-      console.log('\n' + tag + ' (' + L.w + '×' + L.h + ', ' + ms + ' ms)');
-      for (let y = 0; y < L.h; y++) {
-        let row = '';
-        for (let x = 0; x < L.w; x++) { const c = L.grid[y * L.w + x]; row += (c === null ? '·' : c) + ' '; }
-        console.log('  ' + row);
+  sets.forEach(set => {
+    const hard = set === 'hard', levels = E.parse(P, set), where = lang + (hard ? ' hard' : '');
+    counts[set] = levels.length;
+    if (levels.length < 8) errs.push(where + ': ' + levels.length + ' levels, at least 8 wanted');
+    levels.forEach((lv, n) => {
+      const t0 = Date.now(), L = E.build(lv), ms = Date.now() - t0;
+      words += lv.words.length;
+      const tag = where + ' level ' + (n + 1) + ' "' + lv.title + '"';
+      if (lv.words.length < 6 || lv.words.length > 14) errs.push(tag + ': ' + lv.words.length + ' words, 6 to 14 wanted');
+      E.validate(lv, L, P).forEach(e => errs.push(tag + ': ' + e));
+      if (hard) lv.words.forEach(w => {
+        const a = w.cells.join('');
+        if (used[a]) errs.push(tag + ': "' + w.answer + '" is already in ' + used[a]);
+        used[a] = 'hard level ' + (n + 1);
+      });
+      // a cell the keyboard cannot type would make the level unsolvable
+      if (P.keys) lv.words.forEach(w => w.cells.forEach(c => { if (!letters[c]) errs.push(tag + ': "' + w.answer + '" needs "' + c + '", which is not on the keyboard'); }));
+      if (ms > 1500) errs.push(tag + ': took ' + ms + ' ms to build, keep it under 1500');
+      if (show && L) {
+        console.log('\n' + tag + ' (' + L.w + '×' + L.h + ', ' + ms + ' ms)');
+        for (let y = 0; y < L.h; y++) {
+          let row = '';
+          for (let x = 0; x < L.w; x++) { const c = L.grid[y * L.w + x]; row += (c === null ? '·' : c) + ' '; }
+          console.log('  ' + row);
+        }
       }
-    }
+    });
   });
   if (lang === 'fa') {
     // Persian is written with Persian ye and kaf; the Arabic forms look the same and
     // would make a typed ی never match
-    if (/[يك]/.test(P.levels)) errs.push('fa: Arabic ي or ك in the content, use ی and ک');
+    if (/[يك]/.test(P.levels + (P.hard || ''))) errs.push('fa: Arabic ي or ك in the content, use ی and ک');
   }
-  return { levels: levels.length, words, errs };
+  return { levels: counts.levels || 0, hard: counts.hard || 0, words, errs };
 }
 
 function main() {
@@ -84,7 +99,7 @@ function main() {
     const r = check(E, lang, !!process.env.SHOW);
     if (r.missing) { missing++; console.log(lang + ': no content yet'); continue; }
     const kb = (fs.statSync(path.join(DIR, 'words', lang + '.js')).size / 1024).toFixed(1);
-    console.log(lang + ': ' + r.levels + ' levels, ' + r.words + ' words, ' + kb + ' KB, ' + (r.errs.length ? r.errs.length + ' problems' : 'ok'));
+    console.log(lang + ': ' + r.levels + ' levels, ' + (r.hard ? r.hard + ' hard, ' : '') + r.words + ' words, ' + kb + ' KB, ' + (r.errs.length ? r.errs.length + ' problems' : 'ok'));
     r.errs.forEach(e => console.log('  ' + e));
     if (r.errs.length) bad++;
   }

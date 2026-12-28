@@ -169,5 +169,171 @@ grudzień | Ostatni miesiąc roku
 marzec | Miesiąc, w którym zaczyna się wiosna
 niedziela | Dzień wolny, który następuje po sobocie
 urodziny | Twoje święto ze świeczkami
+`,
+  // the hard set (#1981): rarer words and less direct clues, no answer from the set above
+  hard: `
+## Rzadziej w koszyku
+agrest | Kwaskowe, włochate kulki z kolczastego krzewu
+pigwa | Twardy żółty owoc, którego plasterki dodaje się do herbaty
+morela | Aksamitna kuzynka brzoskwini
+porzeczka | Drobne grona: czarne, czerwone lub białe
+żurawina | Cierpka jagoda z bagien, pasuje do pieczeni
+figa | Z makiem, czyli nic
+
+## Leśni sąsiedzi
+borsuk | Ma paski na pysku i porządną norę
+wydra | Zwinna pływaczka polująca na ryby
+zając | Szarak kicający po miedzy
+kuna | Zwinny drapieżnik, który lubi nocować pod maską auta
+jeleń | Na jesiennym rykowisku słychać go z daleka
+żubr | Kudłaty olbrzym z Puszczy Białowieskiej
+
+## Zakamarki domu
+poddasze | Mieszkanie tuż pod dachem, ze skosami
+spiżarnia | Królestwo słoików z przetworami
+poręcz | Trzymasz się jej na schodach
+komin | Którędy według legendy wchodzi Mikołaj
+próg | Przez niego pan młody przenosi wybrankę
+weranda | Zadaszone miejsce na herbatę przed domem
+
+## Od stóp do głów
+nadgarstek | Tu nosi się zegarek
+rzęsa | Ciemny włosek broniący powieki
+obojczyk | Smukła kość między mostkiem a barkiem
+łydka | W niej najczęściej łapie skurcz
+pięta | Słaby punkt Achillesa
+skroń | Pierwsze siwe włosy lubią się tam pojawiać
+
+## Ukształtowanie terenu
+lodowiec | Powolna rzeka, która nie płynie, lecz pełznie
+wąwóz | Głęboka dolina o stromych ścianach
+zatoka | Morze wcięte w ląd
+źródło | Tu zaczyna się strumień
+urwisko | Stroma krawędź, od której lepiej stać z daleka
+torfowisko | Mokradło, na którym rośnie rosiczka
+przełęcz | Obniżenie między szczytami
+wydma | Piaszczysty pagórek usypany przez wiatr
+
+## Dawne rzemiosła
+kowal | Kuje, póki żelazo gorące
+garncarz | Na kole toczy dzbany z gliny
+krawiec | Bierze miarę, zanim tnie materiał
+bednarz | Składa beczki z klepek
+tkacz | Przy krosnach zamienia nici w płótno
+jubiler | Oprawia kamienie w złoto
+szewc | Bez butów chodzi, jak mówi porzekadło
+pszczelarz | Odymia ule i wiruje plastry
+
+## Dla smakosza
+cynamon | Pachnąca kora do szarlotki
+wanilia | Czarne laski z tropikalnego storczyka
+imbir | Piekący korzeń na rozgrzewkę
+soczewica | Płaskie ziarenka na gęstą zupę
+twaróg | Podstawa sernika i pierogów ruskich
+piernik | Toruński przysmak korzenny
+chałwa | Krucha słodycz z sezamu
+obwarzanek | Krakowski krążek z makiem lub solą
+
+## Na biwaku
+namiot | Dom ze śledziami i linkami
+kompas | Jego igła wskazuje północ
+kociołek | Wisi nad ogniem, a w nim bulgocze strawa
+plecak | Cały dobytek wędrowca na ramionach
+ścieżka | Wąski trakt wydeptany w trawie
+ognisko | Przy nim piecze się kiełbaski
+postój | Przerwa w marszu dla złapania oddechu
+manierka | Płaskie naczynie na wodę przy pasie
+
+## Morskie stworzenia
+meduza | Galaretowaty parasol, który parzy
+kałamarnica | Głowonóg o wydłużonym ciele i dziesięciu ramionach
+delfin | Bystry ssak porozumiewający się gwizdami
+ośmiornica | Ma trzy serca i mnóstwo przyssawek
+homar | Krewniak raka z ogromnymi szczypcami
+płaszczka | Ryba falująca pod wodą niczym latający dywan
+krab | Chodzi bokiem po dnie
+koralowiec | Z jego szkieletów rosną rafy
+
+## Skrzydlaci goście
+gil | Czerwony brzuszek na ośnieżonej gałęzi
+sikora | Żółtobrzucha bywalczyni zimowego karmnika
+dzięcioł | Leśny doktor w czerwonej czapeczce
+czapla | Stoi bez ruchu w płyciźnie i czeka na rybę
+puchacz | Wielka sowa z pierzastymi „uszami”
+kukułka | Podrzuca jaja do cudzych gniazd
+jerzyk | Śpi nawet w locie, a na ziemi jest bezradny
+pelikan | Nosi połów w worku pod dziobem
+
+## Brzmienia
+obój | Podaje orkiestrze dźwięk do strojenia
+fagot | Długa drewniana rura o niskim głosie
+waltornia | Blaszany ślimak o ciepłym brzmieniu
+puzon | Wysokość dźwięku zmienia się w nim suwakiem
+kotły | Wielkie miedziane czasze obciągnięte membraną
+akordeon | Rozciągany miech i klawisze
+klawesyn | Przodek fortepianu szarpiący struny piórkiem
+okaryna | Gliniany gwizdek z otworami na palce
+mandolina | Neapolitańska kuzynka lutni
+organy | Tysiące piszczałek w jednym instrumencie
+
+## W warsztacie
+strug | Spod niego lecą wióry
+dłuto | Narzędzie rzeźbiarza uderzane pobijakiem
+pilnik | Stalowy pręt z nacięciami do wygładzania
+imadło | Ściska obrabiany przedmiot i nie puszcza
+wiertarka | Warczy, gdy robi otwory
+szydło | Nie ukryje się w worku
+pędzel | Kępka włosia na trzonku
+poziomica | Bąbelek powie, czy półka wisi równo
+sekator | Ogrodnicze cęgi do przycinania gałęzi
+taczka | Jedno koło i dwa uchwyty
+
+## Kwietnik
+konwalia | Białe dzwoneczki pachnące w maju
+chaber | Modry chwast w łanie zboża
+rumianek | Napar z niego łagodzi i uspokaja
+piwonia | Pełna, pachnąca kula płatków pod koniec wiosny
+tulipan | Cebulowa duma Holandii
+aster | Jesienny kwiat o gwiaździstej nazwie
+bratek | Aksamitna „twarzyczka” na rabatce
+krokus | Wiosną barwi na fioletowo tatrzańskie polany
+storczyk | Egzotyczna ozdoba parapetu o motylich płatkach
+nagietek | Pomarańczowy kwiat dodawany do maści
+
+## W szafie
+aksamit | Tkanina o gęstym, miękkim meszku
+atłas | Gładki i lśniący materiał na wstążki
+jedwab | Przędza z kokonu gąsienicy
+kamizelka | Bez rękawów, pod marynarkę
+mankiet | Zakończenie rękawa na spinkę
+rękawiczki | Osobny domek dla każdego palca
+kaptur | Nakrycie głowy, które zawsze wisi na plecach
+szalik | Owijasz nim szyję w mróz
+peleryna | Ulubione okrycie superbohaterów
+kożuch | Ciepłe okrycie z owczej skóry, a także błonka na mleku
+
+## Niebo i nauka
+gwiazdozbiór | Wzór na niebie z własną nazwą
+mgławica | Kosmiczny obłok gazu i pyłu
+orbita | Tor jednego ciała wokół drugiego
+zaćmienie | Gdy jedno ciało niebieskie zasłania drugie
+meteor | „Spadająca gwiazda”
+biegun | Tam kończy się każda droga na północ
+równik | Wyobrażony pas dzielący globus na półkule
+południk | Zerowy przechodzi przez Greenwich
+magnes | Przyciąga spinacze
+satelita | Krąży wokół planety i może przekazywać telewizję
+
+## W teatrze
+kulisy | Tam aktor czeka na swoje wejście
+kurtyna | Idzie w górę przed pierwszą kwestią
+antrakt | Pora na rozprostowanie nóg między aktami
+sufler | Podpowiada szeptem zapomniany tekst
+scenografia | Malowany las i zamek z dykty
+afisz | Ogłasza, co i kiedy grają
+balkon | Górne piętro widowni
+parter | Rzędy foteli tuż przed sceną
+szatnia | Płaszcz w zamian za numerek
+premiera | Pierwszy pokaz przedstawienia
 `
 };

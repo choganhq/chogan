@@ -170,5 +170,171 @@ Dezember | Letzter Monat des Jahres
 Montag | Kommt gleich nach dem Sonntag
 Ferien | Schulfreie Zeit
 Geburtstag | Dein Ehrentag mit Kerzen auf der Torte
+`,
+  // the hard set (#1981): rarer words and less direct clues, no answer from the set above
+  hard: `
+## Seltene Früchte
+Quitte | Roh steinhart, gekocht ein duftendes Gelee
+Pflaume | Getrocknet kennt man sie als Backobst, frisch mit blauer Haut
+Aprikose | In Österreich heißt sie Marille
+Holunder | Seine Blütendolden werden gern zu Sirup
+Feige | Sie trägt ihre Blüten gut versteckt im Inneren
+Mirabelle | Kleine gelbe Verwandte der Zwetschge aus Lothringen
+
+## Heimliche Waldbewohner
+Dachs | Grimbart mit schwarz-weiß gestreiftem Kopf
+Marder | Nächtlicher Kabelbeißer unter der Motorhaube
+Luchs | Pinselohren und Stummelschwanz
+Biber | Baumeister mit platter Kelle am Hinterteil
+Igel | Bei Gefahr eine stachelige Kugel
+Hermelin | Im Winter weiß, nur die Schwanzspitze bleibt dunkel
+
+## Ecken im Haus
+Speicher | Staubiges Reich direkt unter den Ziegeln
+Geländer | Daran hält sich die Hand auf der Treppe
+Kamin | Darin knistert es, und oben raucht es
+Diele | Erster Raum hinter der Haustür, oder ein Brett im Boden
+Schwelle | Über sie trägt man traditionell die Braut
+Erker | Vorgebauter Fensterplatz an der Fassade
+
+## Von Kopf bis Fuß
+Wimper | Ausgefallen darf man sie wegpusten und sich etwas wünschen
+Knöchel | Runder Knubbel, der nach dem Umknicken anschwillt
+Schienbein | Stößt im Dunkeln schmerzhaft an die Bettkante
+Nabel | Kleine Erinnerung an die Zeit vor der Geburt
+Schläfe | Dünne Stelle neben der Stirn
+Ferse | Hinterster Punkt, auf den man auftritt
+
+## Landschaften
+Gletscher | Eisstrom, der im Zeitlupentempo talwärts kriecht
+Schlucht | Tiefer, enger Einschnitt zwischen Felswänden
+Düne | Sandberg auf Wanderschaft
+Moor | Hier wird Torf gestochen
+Delta | Fächerförmige Mündung mit vielen Armen
+Lichtung | Heller Fleck mitten zwischen den Stämmen
+Watt | Zweimal täglich Meeresboden zum Spazieren
+Aue | Feuchtes Grünland, das der Strom gelegentlich überschwemmt
+
+## Handwerk und Beruf
+Schuster | Er soll angeblich bei seinen Leisten bleiben
+Glaser | Setzt neue Scheiben in alte Rahmen
+Töpfer | Formt Ton auf rotierender Scheibe
+Schneider | Nimmt Maß, bevor er den Stoff zerlegt
+Winzer | Lebt vom Ertrag der Rebstöcke
+Imker | Trägt Schleier und räuchert seine Völker
+Klempner | Retter beim Rohrbruch
+Förster | Hüter über Bäume und Wild
+
+## Aus der Speisekammer
+Ingwer | Scharfe Knolle für winterlichen Tee
+Walnuss | Ihr Kern erinnert an ein kleines Gehirn
+Linse | Flache Hülsenfrucht, in Schwaben zu Spätzle
+Essig | Saure Flüssigkeit, die Gurken haltbar macht
+Knödel | In Bayern die runde Beilage zum Braten
+Safran | Kostbare rote Fäden aus einem Krokus
+Mandel | Herzstück von Marzipan
+Zimt | Gewürz aus gerollter Baumrinde
+
+## Bewegung und Wettkampf
+Fechten | Duell mit Florett und Gittermaske
+Rodeln | Auf Kufen liegend die Eisbahn hinab
+Hürden | Hindernisse, über die Sprinter fliegen
+Staffel | Vier teilen sich die Strecke und reichen ein Holz weiter
+Ringen | Kräftemessen auf der Matte, Griff um Griff
+Kegeln | Wer alle neune trifft, jubelt
+Segeln | Kreuzen gegen den Wind
+Klettern | Mit Seil und Karabiner die Wand hinauf
+
+## Postkarten
+Lissabon | Gelbe Straßenbahnen quälen sich über sieben Hügel
+Oslo | Nordische Metropole am Ende eines Fjords
+Prag | Karlsbrücke und hundert Türme an der Moldau
+Venedig | Hier parkt man die Gondel vor der Haustür
+Bern | Hier sitzt die Schweizer Regierung, der Bär ziert das Wappen
+Dresden | Elbstadt mit Zwinger und Semperoper
+Lima | Von hier wird Peru regiert
+Bremen | Ziel von Esel, Hund, Katze und Hahn
+
+## Feine Farbtöne
+Purpur | Einst aus Schnecken gewonnen, Königen vorbehalten
+Indigo | Der Farbstoff der ersten Jeans
+Bernstein | Versteinertes Harz, warm wie Honiggold
+Ocker | Erdiger Gelbton der Höhlenmaler
+Türkis | Edelstein zwischen Himmel und Lagune
+Flieder | Zartvioletter Strauch, der im Mai betört
+Silber | Zweiter Platz auf dem Treppchen
+Oliv | Gedämpftes Grün, benannt nach einer Steinfrucht
+
+## In der Werkstatt
+Meißel | Mit ihm schlägt der Bildhauer Stück für Stück ab
+Hobel | Wo er arbeitet, fallen Späne
+Amboss | Klingende Unterlage des Schmieds
+Zwinge | Hält Bretter fest, bis der Leim trocken ist
+Trichter | Weit oben, eng unten, nichts geht daneben
+Scharnier | Daran schwingt die Tür
+Bohrer | Dreht sich Loch um Loch ins Holz
+Spachtel | Damit streicht man Ritzen und Löcher glatt
+Niete | Metallstift, der Bleche dauerhaft verbindet
+Schraube | Hat Gewinde und oft einen Kreuzschlitz
+
+## Gefiederte Gäste
+Reiher | Grauer Fischer, der reglos im Flachwasser wartet
+Elster | Schwarz-weiß und angeblich auf Glänzendes aus
+Falke | Er rüttelt über der Wiese, bevor er zustößt
+Schwalbe | Allein macht sie noch keinen Sommer
+Pelikan | Trägt seinen Einkaufsbeutel unter dem Schnabel
+Specht | Zimmert mit dem Kopf voran
+Lerche | Ihr Trillern begrüßt die Frühaufsteher
+Meise | Kleiner Gast am winterlichen Futterknödel
+Kuckuck | Lässt seine Jungen von anderen großziehen
+Schwan | Vom hässlichen Entlein zur weißen Schönheit
+
+## Sternstunden
+Komet | Eisiger Wanderer mit leuchtendem Schweif
+Meteor | Aufblitzende Spur, bei der man sich etwas wünscht
+Nebel | Geburtswolke junger Sonnen, oder trübe Herbstluft
+Krater | Narbe eines Einschlags
+Jupiter | Gasriese mit dem großen roten Fleck
+Venus | Wird Abendstern genannt
+Zenit | Punkt genau über dem Scheitel
+Umlauf | Eine volle Runde um das Zentralgestirn
+Merkur | Flinkster und kleinster unter den Planeten
+Neptun | Ferner blauer Riese am Rand des Sonnensystems
+
+## Im Konzertsaal
+Oboe | Sie gibt dem Orchester den Stimmton
+Fagott | Tiefer Holzbläser mit Doppelrohrblatt
+Pauke | Kessel mit Fell, der donnern kann
+Takt | Der Dirigent schlägt ihn
+Oktave | Abstand von einem c zum nächsten
+Zugabe | Lohn für anhaltenden Applaus
+Refrain | Teil, bei dem alle wieder mitsingen
+Posaune | Blechbläser mit beweglichem Zug
+Zither | Alpenländisches Saiteninstrument, flach auf dem Tisch
+Akkord | Mehrere Töne gleichzeitig angeschlagen
+
+## Küchenschublade
+Sieb | Lässt das Wasser durch und die Nudeln nicht
+Reibe | Verwandelt Muskat in feinen Staub
+Pfanne | Darin brutzeln Spiegeleier
+Schürze | Umgebunden gegen Kleckse
+Mörser | Gefäß, in dem der Stößel Körner zerstampft
+Quirl | Dreht sich zwischen den Händen durch den Teig
+Waage | Ohne sie wird das Backrezept zum Ratespiel
+Serviette | Liegt gefaltet neben dem Gedeck
+Nudelholz | Walze mit zwei Griffen für den Teig
+Schaber | Holt den letzten Rest Teig aus der Schüssel
+
+## Im Lauf der Zeit
+Epoche | Abschnitt der Geschichte mit ganz eigenem Gesicht
+Dämmerung | Zwielicht zwischen Tag und Nacht
+Pendel | Schwingt gemächlich in der Standuhr
+Sanduhr | Durch ihre enge Taille rieselt Korn um Korn
+Quartal | Ein Viertel vom Geschäftsjahr
+Lenz | Dichterwort für die Zeit der ersten Blüten
+Chronik | Hält Ereignisse schön der Reihe nach fest
+Kalender | Seine Blätter werden Monat für Monat gewendet
+Frist | Bis hierhin und keinen Tag später
+Zeiger | Er wandert übers Zifferblatt
 `
 };
