@@ -3140,7 +3140,10 @@
     { id: 'ac-win', icon: 'trophy' },
     { id: 'ac-stars', icon: 'star' },
     { id: 'ac-bounce', icon: 'sparkle' },
-    { id: 'ac-daily', icon: 'flag' }
+    { id: 'ac-daily', icon: 'flag' },
+    { id: 'ol-win', icon: 'medal' },
+    { id: 'ol-lane', icon: 'flag' },
+    { id: 'ol-bloom', icon: 'star' }
   ];
 
   // The game an award belongs to, by its id's prefix; null is an award for the whole
