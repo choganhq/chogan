@@ -43,7 +43,15 @@
   .rb-lv--on { border-color: var(--game); }
   .rb-lv--done { background: var(--game-soft); }
   .rb-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
-  .rb-zone--on { background: var(--game); border-color: var(--game); color: #fff; }
+  .rb-zone--on { background: var(--game); border-color: var(--game); color: var(--on-game, #fff); }
+  /* e-ink (#2002): the field is painted in black on white; the dark set inverts the whole canvas */
+  html[data-colors="eink"] .rb-canvas { box-shadow: 0 0 0 2px #000; }
+  html[data-colors="eink"][data-theme="dark"] .rb-canvas { -webkit-filter: invert(1); filter: invert(1); }
+  @media (prefers-color-scheme: dark) { html[data-colors="eink"]:not([data-theme="light"]) .rb-canvas { -webkit-filter: invert(1); filter: invert(1); } }
+  html[data-colors="eink"] .rb-zone { background: var(--c-surface); border-color: var(--c-text); color: var(--c-text); }
+  html[data-colors="eink"] .rb-zone--on { background: var(--c-text); color: var(--c-surface); }
+  html[data-colors="eink"] .rb-bar { background: var(--c-surface); box-shadow: 0 0 0 1px var(--c-text); }
+  html[data-colors="eink"] .rb-bar__fill, html[data-colors="eink"] .rb-bar--low .rb-bar__fill { background: var(--c-text); }
 </style>
 </head>
 <body>
@@ -1022,8 +1030,9 @@ function ReboundEngineFactory() {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     var w = g.measureText(t).width, k = Math.min(1, (E.W - 30) / w);
     g.save(); g.translate(x, y); g.scale(k, k);
-    g.lineWidth = 4; g.strokeStyle = 'rgba(40,16,4,.85)'; g.strokeText(t, 0, 0);
-    g.fillStyle = col; g.fillText(t, 0, 0);
+    var ink = !!(C.eink && C.eink());
+    g.lineWidth = 4; g.strokeStyle = ink ? '#FFF' : 'rgba(40,16,4,.85)'; g.strokeText(t, 0, 0);
+    g.fillStyle = ink ? '#000' : col; g.fillText(t, 0, 0);
     g.restore();
   }
 
@@ -1031,6 +1040,53 @@ function ReboundEngineFactory() {
     g.fillStyle = col; g.beginPath(); g.moveTo(0, E.H);
     for (var x = 0; x <= E.W + 8; x += 8) g.lineTo(x, base + Math.sin((x + cx * k) / 60) * amp + Math.sin((x + cx * k) / 23) * amp * 0.35);
     g.lineTo(E.W + 8, E.H); g.closePath(); g.fill();
+  }
+
+  function inkGround(g, k, shake, whole) {
+    var deep = k.c ? 12 : E.H, i;
+    g.beginPath(); g.moveTo(k.x0, k.y0 + shake); g.lineTo(k.x1, k.y1 + shake);
+    g.lineTo(k.x1, k.c ? k.y1 + deep : E.H); g.lineTo(k.x0, k.c ? k.y0 + deep : E.H); g.closePath();
+    g.fillStyle = k.c ? '#FFF' : '#000'; g.fill();
+    g.strokeStyle = '#000'; g.lineWidth = 2;
+    // a dashed edge says it is already giving way
+    if (k.c && whole && g.setLineDash && shake) g.setLineDash([5, 3]);
+    g.stroke(); if (g.setLineDash) g.setLineDash([]);
+    if (!k.c) return;
+    var n = Math.max(1, Math.floor((k.x1 - k.x0) / 14)), w = (k.x1 - k.x0) / n;
+    g.lineWidth = 1.5; g.beginPath();
+    for (i = 0; i < n; i++) {
+      var x = k.x0 + i * w, y = k.y0 + (k.y1 - k.y0) * i / n + shake, y2 = k.y0 + (k.y1 - k.y0) * (i + 1) / n + shake;
+      g.moveTo(x, y); g.lineTo(x + w, y2 + 12); g.moveTo(x, y + 12); g.lineTo(x + w, y2);
+    }
+    g.stroke();
+  }
+  function waves(g, k, gy, t) {
+    g.strokeStyle = '#000'; g.lineWidth = 2;
+    for (var y = gy + 10; y < E.H; y += 9) {
+      g.beginPath();
+      for (var x = k.x0; x <= k.x1; x += 2) g.lineTo(x, y + Math.sin(x / 4 + t * 4) * 2);
+      g.stroke();
+    }
+  }
+  function inkSpring(g, x, y) {
+    g.strokeStyle = '#000'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x - 8, y); g.lineTo(x + 8, y - 3); g.lineTo(x - 8, y - 6); g.lineTo(x + 8, y - 9); g.stroke();
+    g.fillStyle = '#FFF'; g.fillRect(x - 12, y - 14, 24, 5); g.strokeRect(x - 12, y - 14, 24, 5);
+  }
+  // white stripes tell a moving block from the ground it slides over
+  function inkBlock(g, rc) {
+    var w = rc.x1 - rc.x0, h = rc.y1 - rc.y0;
+    g.save(); g.beginPath(); g.rect(rc.x0, rc.y0, w, h); g.fillStyle = '#000'; g.fill(); g.clip();
+    g.strokeStyle = '#FFF'; g.lineWidth = 2.5; g.beginPath();
+    for (var x = -h; x < w; x += 9) { g.moveTo(rc.x0 + x, rc.y1); g.lineTo(rc.x0 + x + h, rc.y0); }
+    g.stroke(); g.restore();
+    g.strokeStyle = '#000'; g.lineWidth = 2; g.strokeRect(rc.x0, rc.y0, w, h);
+  }
+  // a black ball with a white rim, so it does not melt into the black ground
+  function inkBall(g, s) {
+    g.fillStyle = '#000'; g.beginPath(); g.arc(s.x, s.y, E.R, 0, 6.2832); g.fill();
+    g.strokeStyle = '#FFF'; g.lineWidth = 1.6; g.stroke();
+    g.fillStyle = '#FFF'; g.beginPath(); g.arc(s.x - 2.4, s.y - 2.6, 2, 0, 6.2832); g.fill();
   }
 
   // Everything the player sees of a level, in field units. `cx` is the camera.
@@ -1053,17 +1109,20 @@ function ReboundEngineFactory() {
       var gy = 0, best = 1e9, j, sg;
       for (j = 0; j < L.segs.length; j++) { sg = L.segs[j]; var d = Math.abs(sg.x1 - k.x0); if (d < best) { best = d; gy = sg.y1; } }
       if (k.water) {
+        if (ink) { waves(g, k, gy, t); continue; }
         g.fillStyle = '#2F7FC4'; g.fillRect(k.x0, gy + 8, k.x1 - k.x0, E.H - gy);
         g.fillStyle = '#8FD0F5'; g.beginPath();
         for (var wx = k.x0; wx <= k.x1; wx += 4) g.lineTo(wx, gy + 8 + Math.sin(wx / 5 + t * 4) * 1.6);
         g.lineTo(k.x1, gy + 14); g.lineTo(k.x0, gy + 14); g.closePath(); g.fill();
-      } else { g.fillStyle = '#3B2A22'; g.fillRect(k.x0, gy + 6, k.x1 - k.x0, E.H - gy); }
+      } else if (!ink) { g.fillStyle = '#3B2A22'; g.fillRect(k.x0, gy + 6, k.x1 - k.x0, E.H - gy); }
     }
     // ground
     for (i = 0; i < L.segs.length; i++) {
       k = L.segs[i];
       if (k.x1 < cx - 20 || k.x0 > cx + E.W + 20 || s.cr[i] === -1) continue;
       var shake = k.c && s.cr[i] !== 9 ? Math.sin(t * 60 + i) * 0.8 : 0;
+      // e-ink (#2002): solid ground is black, ground that crumbles is an outlined, crossed plank
+      if (ink) { inkGround(g, k, shake, s.cr[i] !== 9); continue; }
       g.globalAlpha = k.c && s.cr[i] !== 9 ? Math.max(0.35, s.cr[i] * 2) : 1;
       g.fillStyle = k.c ? '#C9A27A' : '#8A5A3E';
       g.beginPath(); g.moveTo(k.x0, k.y0 + shake);
@@ -1078,7 +1137,8 @@ function ReboundEngineFactory() {
       k = L.springs[i];
       if (k.x < cx - 30 || k.x > cx + E.W + 30) continue;
       var sy = E.groundY(L.segs[segOf(L, k.x)], k.x);
-      g.fillStyle = ink ? '#000' : '#E8C44A'; g.fillRect(k.x - 12, sy - 4, 24, 4);
+      if (ink) { inkSpring(g, k.x, sy); continue; }
+      g.fillStyle = '#E8C44A'; g.fillRect(k.x - 12, sy - 4, 24, 4);
       g.strokeStyle = '#6B6B73'; g.lineWidth = 2;
       g.beginPath(); g.moveTo(k.x - 8, sy); g.lineTo(k.x + 8, sy - 4); g.moveTo(k.x + 8, sy); g.lineTo(k.x - 8, sy - 4); g.stroke();
     }
@@ -1096,14 +1156,16 @@ function ReboundEngineFactory() {
       if (rc.x1 < cx - 20 || rc.x0 > cx + E.W + 20) continue;
       g.fillStyle = '#6A4C93'; g.fillRect(rc.x0, rc.y0, rc.x1 - rc.x0, rc.y1 - rc.y0);
       g.fillStyle = '#9E83C7'; g.fillRect(rc.x0, rc.y0, rc.x1 - rc.x0, 3);
+      if (ink) inkBlock(g, rc);
     }
     for (i = 0; i < L.rotors.length; i++) {
       k = L.rotors[i];
       if (k.x < cx - 40 || k.x > cx + E.W + 40) continue;
       var re = E.rotorEnd(k, t);
-      g.strokeStyle = '#B3262F'; g.lineWidth = 5; g.lineCap = 'round';
+      g.strokeStyle = ink ? '#000' : '#B3262F'; g.lineWidth = 5; g.lineCap = 'round';
       g.beginPath(); g.moveTo(k.x - re.dx, k.y - re.dy); g.lineTo(k.x + re.dx, k.y + re.dy); g.stroke();
-      g.fillStyle = '#4B4F57'; g.beginPath(); g.arc(k.x, k.y, 4, 0, 6.2832); g.fill();
+      g.fillStyle = ink ? '#FFF' : '#4B4F57'; g.beginPath(); g.arc(k.x, k.y, 4, 0, 6.2832); g.fill();
+      if (ink) { g.strokeStyle = '#000'; g.lineWidth = 1.5; g.stroke(); }
     }
     // orbs
     for (i = 0; i < L.orbs.length; i++) {
@@ -1115,25 +1177,27 @@ function ReboundEngineFactory() {
       g.beginPath(); g.arc(k.x, k.y + bob, 5.5, 0, 6.2832); g.fill(); g.stroke();
       // a centre dot keeps an orb apart from the ball
       if (ink) { g.fillStyle = '#000'; g.beginPath(); g.arc(k.x, k.y + bob, 2, 0, 6.2832); g.fill(); }
+      if (ink) continue;
       g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(k.x - 1.8, k.y + bob - 1.8, 1.6, 0, 6.2832); g.fill();
     }
     // the exit: shut until enough orbs are in
     var open = s.got >= L.need, ey = E.groundY(L.segs[L.segs.length - 1], L.w);
-    g.fillStyle = open ? '#2E9E57' : '#6B6B73';
+    g.fillStyle = ink ? '#000' : open ? '#2E9E57' : '#6B6B73';
     g.fillRect(L.w - 3, ey - 56, 6, 56);
-    g.fillStyle = open ? '#7BE3A0' : '#9A9AA5';
+    g.fillStyle = ink ? (open ? '#000' : '#FFF') : open ? '#7BE3A0' : '#9A9AA5';
     g.beginPath(); g.moveTo(L.w + 3, ey - 56); g.lineTo(L.w + 28, ey - 46); g.lineTo(L.w + 3, ey - 36); g.closePath(); g.fill();
-    if (ink) { g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#000'; g.fillRect(L.w - 3, ey - 56, 6, 56); }
-    if (!open) { g.strokeStyle = '#6B6B73'; g.lineWidth = 3; g.beginPath(); g.moveTo(L.w + 40, ey); g.lineTo(L.w + 40, ey - 56); g.stroke(); }
+    if (ink) { g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke(); }
+    if (!open) { g.strokeStyle = ink ? '#000' : '#6B6B73'; g.lineWidth = 3; g.beginPath(); g.moveTo(L.w + 40, ey); g.lineTo(L.w + 40, ey - 56); g.stroke(); }
     // particles
     for (i = 0; i < fx.length; i++) {
       k = fx[i];
-      g.globalAlpha = Math.max(0, 1 - k.t / k.life); g.fillStyle = k.c;
+      g.globalAlpha = ink ? 1 : Math.max(0, 1 - k.t / k.life); g.fillStyle = ink ? '#000' : k.c;
       g.fillRect(Math.round(k.x), Math.round(k.y), 3, 3);
     }
     g.globalAlpha = 1;
     // the ball
-    if (!s.dead) {
+    if (!s.dead && ink) inkBall(g, s);
+    else if (!s.dead) {
       g.fillStyle = 'rgba(0,0,0,.18)';
       var by = E.groundY(L.segs[Math.max(0, segOf(L, s.x))], s.x);
       g.beginPath(); g.ellipse(s.x, by + 1, Math.max(2, 7 - (by - s.y) / 14), 2, 0, 0, 6.2832); g.fill();
@@ -1144,7 +1208,9 @@ function ReboundEngineFactory() {
     }
     g.restore();
     if (held && !s.dead && !s.won) {
-      g.fillStyle = 'rgba(40,16,4,.5)'; g.fillRect(0, 0, E.W, E.H);
+      // a veil would be a grey sheet on e-ink: a white plate behind the words instead
+      if (C.eink && C.eink()) { g.fillStyle = '#FFF'; g.strokeStyle = '#000'; g.lineWidth = 2; g.fillRect(20, E.H / 2 - 26, E.W - 40, 52); g.strokeRect(20, E.H / 2 - 26, E.W - 40, 52); }
+      else { g.fillStyle = 'rgba(40,16,4,.5)'; g.fillRect(0, 0, E.W, E.H); }
       text(g, C.t('rbHeld'), E.W / 2, E.H / 2, 20, '#FFFFFF');
     } else if (s.tick < 90 && !s.dead) text(g, C.t('rbLevelN', { n: C.num(s.level) }), E.W / 2, 46, 22, '#FFFFFF');
   }

@@ -8,7 +8,7 @@ module.exports = function (T) {
   function testControlShadows() {
     head('Controls and icons carry a shadow in both themes (#1008)');
     // the e-ink set (#2002) flattens these tokens on purpose; eink.js checks its values
-    const css = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.css'), 'utf8').replace(/html\[data-colors="eink"\] \{[^}]*\}/g, '');
+    const css = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.css'), 'utf8').replace(/html\[data-colors="eink"\]\[data-colors\] \{[^}]*\}/g, '');
     for (const tok of ['--sh-rest', '--sh-lift', '--sh-groove']) {
       const n = css.split(tok + ':').length - 1;
       ok(n === 3, tok + ' is defined for light, auto-dark and forced-dark (found ' + n + ')');

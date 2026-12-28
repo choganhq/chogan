@@ -141,7 +141,7 @@
   // The look to show now, or null: the player's switch first, then a preview, then the date
   function current() {
     var C = global.Chogan;
-    if (C && C.state && C.state.settings && C.state.settings.seasonal === false) return null;
+    if (C && C.state && C.state.settings && (C.state.settings.seasonal === false || C.state.settings.colors === 'eink')) return null;
     var f = forced();
     return f === undefined ? at(new Date()) : f;
   }

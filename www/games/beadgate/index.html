@@ -17,6 +17,10 @@
   .bg-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; touch-action: none; border-radius: var(--r-lg); direction: ltr; user-select: none; -webkit-user-select: none; }
   .bg-top { display: flex; justify-content: center; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
   .bg-status { min-height: 1.6em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); }
+  /* e-ink (#2002): the field is painted in black on white; the dark set inverts the whole canvas */
+  html[data-colors="eink"] .bg-canvas { box-shadow: 0 0 0 2px #000; }
+  html[data-colors="eink"][data-theme="dark"] .bg-canvas { -webkit-filter: invert(1); filter: invert(1); }
+  @media (prefers-color-scheme: dark) { html[data-colors="eink"]:not([data-theme="light"]) .bg-canvas { -webkit-filter: invert(1); filter: invert(1); } }
 </style>
 </head>
 <body>
@@ -476,7 +480,14 @@ if (typeof module !== 'undefined') module.exports = BeadGateEngineFactory;
     if (t === 'light') return false;
     return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
   }
+  // e-ink: the four colours are their shapes alone, black on white; the canvas is inverted
+  // by CSS in the dark theme (#2002)
+  function eink() { return !!(C.eink && C.eink()); }
   function palette(dk) {
+    if (eink()) {
+      var w = '#FFF', k = '#000';
+      return { sky0: w, sky1: w, star: 'rgba(0,0,0,0)', edge: k, mark: k, markEdge: w, base: k, text: k, shade: w, veil: 'rgba(0,0,0,0)', fill: k, track: w, chk: w, chk2: k };
+    }
     return dk ? {
       sky0: '#1A1230', sky1: '#33204A', star: 'rgba(255,255,255,.18)', edge: 'rgba(0,0,0,.55)', mark: '#FFFFFF', markEdge: 'rgba(0,0,0,.6)',
       base: '#3F2A57', text: 'rgba(250,244,252,.98)', shade: 'rgba(0,0,0,.6)', veil: 'rgba(12,8,24,.5)', fill: '#E58BD0', track: 'rgba(255,255,255,.16)', chk: '#F4EAF8', chk2: '#2A1B3D'
@@ -516,6 +527,7 @@ if (typeof module !== 'undefined') module.exports = BeadGateEngineFactory;
 
   function drawRing(g, P, gt, alpha) {
     var cy = sy(gt.y), a0 = E.turn(gt, S.tick), k;
+    if (eink()) { inkRing(g, P, gt, cy, a0, alpha < 1); return; }
     g.globalAlpha = alpha;
     g.lineWidth = E.RING_T + 4; g.strokeStyle = P.edge;
     g.beginPath(); g.arc(BX, cy, E.RING_R, 0, Math.PI * 2); g.stroke();
@@ -531,8 +543,38 @@ if (typeof module !== 'undefined') module.exports = BeadGateEngineFactory;
     }
     g.globalAlpha = 1;
   }
+  // e-ink: a passed gate is a thin outline, a live one carries its shapes (#2002)
+  function inkRing(g, P, gt, cy, a0, passed) {
+    var k, t = E.RING_T;
+    g.strokeStyle = '#000'; g.lineWidth = t + 4; g.beginPath(); g.arc(BX, cy, E.RING_R, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = '#FFF'; g.lineWidth = t; g.beginPath(); g.arc(BX, cy, E.RING_R, 0, Math.PI * 2); g.stroke();
+    if (passed) return;
+    for (k = 0; k < 4; k++) {
+      var b = a0 + k * Math.PI / 2, c = Math.cos(b), s = Math.sin(b), r0 = E.RING_R - t / 2, r1 = E.RING_R + t / 2;
+      // set for every divider: glyph() leaves its own stroke behind
+      g.strokeStyle = '#000'; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(BX + c * r0, cy - s * r0); g.lineTo(BX + c * r1, cy - s * r1); g.stroke();
+      for (var m = -1; m <= 1; m++) {
+        var a = a0 + (k + 0.5) * Math.PI / 2 + m * 0.42;
+        glyph(g, P, gt.perm[k], BX + Math.cos(a) * E.RING_R, cy - Math.sin(a) * E.RING_R, 4);
+      }
+    }
+  }
+  function inkBar(g, P, gt, cy, off, passed) {
+    var SEG = E.SEG, h = E.BAR_T;
+    g.fillStyle = '#000'; g.fillRect(0, cy - h / 2 - 2, VW, h + 4);
+    g.fillStyle = '#FFF'; g.fillRect(0, cy - h / 2, VW, h);
+    if (passed) return;
+    var j0 = Math.floor((-SEG - off) / SEG), j1 = Math.ceil((VW - off) / SEG);
+    for (var j = j0; j <= j1; j++) {
+      var x = off + j * SEG;
+      g.fillStyle = '#000'; g.fillRect(x - 1.25, cy - h / 2, 2.5, h);
+      glyph(g, P, gt.perm[((j % 4) + 4) % 4], x + SEG / 2, cy, 4.5);
+    }
+  }
   function drawBar(g, P, gt, alpha) {
     var cy = sy(gt.y), off = E.turn(gt, S.tick), SEG = E.SEG, h = E.BAR_T;
+    if (eink()) { inkBar(g, P, gt, cy, off, alpha < 1); return; }
     g.globalAlpha = alpha;
     g.fillStyle = P.edge; g.fillRect(0, cy - h / 2 - 2, VW, h + 4);
     var j0 = Math.floor((-SEG - off) / SEG), j1 = Math.ceil((VW - off) / SEG);
@@ -554,6 +596,12 @@ if (typeof module !== 'undefined') module.exports = BeadGateEngineFactory;
     var y = sy(p.y);
     if (y < -20 || y > VH + 20) return;
     var s = 11;
+    if (eink()) {
+      // e-ink: a dashed ring says "take me", the shape says which colour (#2002)
+      g.strokeStyle = '#000'; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.arc(BX, y, s + 5, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      glyph(g, P, p.color, BX, y, 6);
+      return;
+    }
     g.save(); g.translate(BX, y);
     g.globalAlpha = 0.35 + 0.15 * Math.sin(S.tick / 12);
     g.strokeStyle = COLS[p.color]; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, s + 6, 0, Math.PI * 2); g.stroke();
@@ -572,6 +620,14 @@ if (typeof module !== 'undefined') module.exports = BeadGateEngineFactory;
   }
   function drawBead(g, P) {
     var x = BX, y = sy(S.y), r = E.R + swapT * 3;
+    if (eink()) {
+      g.fillStyle = '#FFF'; g.beginPath(); g.arc(x, y, r + 1, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#000'; g.lineWidth = 2.4; g.stroke();
+      glyph(g, P, S.colour, x, y, 5);
+      if (hurt > 0) { g.lineWidth = 2; g.strokeStyle = '#000'; g.beginPath(); g.arc(x, y, r + 8 * (1 - hurt) + 4, 0, Math.PI * 2); g.stroke(); }
+      bits.forEach(function (b) { g.fillStyle = '#000'; g.fillRect(b.x - 2, b.y - 2, 4, 4); });
+      return;
+    }
     g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(x + 1.5, y + 3, r, r * 0.9, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = COLS[S.colour]; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
     g.lineWidth = 2.4; g.strokeStyle = P.mark; g.stroke();
@@ -627,7 +683,7 @@ if (typeof module !== 'undefined') module.exports = BeadGateEngineFactory;
       // a finger mark under the bead says where to tap
       g.strokeStyle = P.text; g.lineWidth = 3;
       g.globalAlpha = 0.9; g.beginPath(); g.arc(VW / 2, VH * 0.62, 22, 0, Math.PI * 2); g.stroke();
-      g.globalAlpha = 0.3; g.fillStyle = P.text; g.beginPath(); g.arc(VW / 2, VH * 0.62, 22, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+      g.globalAlpha = eink() ? 0 : 0.3; g.fillStyle = P.text; g.beginPath(); g.arc(VW / 2, VH * 0.62, 22, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
       label(g, P, C.t('tapGo'), VH * 0.3, 22, 1);
     }
     if (pop) label(g, P, pop.text, VH * 0.4 - (1 - Math.min(1, pop.t)) * 10, 26, Math.max(0, Math.min(1, pop.t * 2)));

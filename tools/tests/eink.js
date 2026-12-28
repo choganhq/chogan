@@ -50,7 +50,7 @@ module.exports = function (T) {
     ['line', 'text', 'text-dim'].forEach((n) => ok(token(n) === '#000000', 'e-ink --c-' + n + ' is black'));
     ok(/html\[data-colors="eink"\] \.ch-seg\.ch-seg button\[aria-selected="true"\]/.test(css), 'the chosen segment is inverted, also in the dark theme');
     ok(/html\[data-colors="eink"\] \.ch-pcard\.ch-pcard\[class\*="-no"\]/.test(css), 'a card that cannot be played is dashed, not faded');
-    const flat = (css.match(/html\[data-colors="eink"\] \{([^}]*)\}/) || ['', ''])[1];
+    const flat = (css.match(/html\[data-colors="eink"\]\[data-colors\] \{([^}]*)\}/) || ['', ''])[1];
     const shadows = [...flat.matchAll(/--sh-[\w-]+: ([^;]+);/g)].map((m) => m[1]);
     ok(shadows.length === 7 && shadows.every((s) => /^0 0 0 (0 transparent|[12]px var\(--c-line\))$/.test(s)), 'e-ink shadows have no blur or offset (' + shadows.length + ' tokens)');
   }
