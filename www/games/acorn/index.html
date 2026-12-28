@@ -21,7 +21,7 @@
   .ac-canvas { display: block; touch-action: none; border-radius: var(--r-lg); box-shadow: var(--sh-2); direction: ltr; cursor: pointer; user-select: none; -webkit-user-select: none; }
   .ac-hud { display: flex; justify-content: center; align-items: stretch; gap: var(--s-2); width: 100%; max-width: 440px; }
   .ac-pill { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 8px; border-radius: var(--r-md); background: var(--c-surface-2); min-width: 0; min-height: 44px; border: 0; color: var(--c-text); font: inherit; }
-  .ac-pill__label { font-size: var(--fs-xs); color: var(--c-text-dim); white-space: nowrap; }
+  .ac-pill__label { font-size: var(--fs-xs); color: var(--c-text-dim); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .ac-pill__value { font-size: var(--fs-md); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.4; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
   button.ac-pill { cursor: pointer; }
   .ac-status { min-height: 3.2em; font-weight: 700; color: var(--c-text-dim); text-align: center; font-size: var(--fs-sm); max-width: 440px; }
@@ -33,6 +33,11 @@
   .ac-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
   .ac-lv--on { border-color: var(--game); }
   .ac-lv--done { background: var(--game-soft); }
+  .ac-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); margin-bottom: var(--s-3); }
+  .ac-mode { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; min-width: 0; min-height: 44px; border: 2px solid transparent; border-radius: var(--r-md);
+    background: var(--c-surface-2); color: var(--c-text); cursor: pointer; font: inherit; font-size: var(--fs-xs); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; touch-action: manipulation; }
+  .ac-mode svg { display: block; width: 100%; height: auto; border-radius: var(--r-sm); pointer-events: none; }
+  .ac-mode--on { border-color: var(--ac-go); }
   .ac-lv__stars { display: flex; gap: 1px; color: var(--c-gold); }
 </style>
 </head>
@@ -136,17 +141,18 @@ function AcornEngineFactory() {
     }
     return '';
   }
+  function puff(S, it, i, ev) {
+    if (it.k !== 'dandelion' || S.hit.indexOf(i) >= 0) return;
+    var dx = S.x - it.x, dy = S.y - it.h;
+    if (dx * dx + dy * dy > PUFF_R * PUFF_R) return;
+    S.hit.push(i); S.vx += 7; S.vy = Math.max(S.vy, 0) + 6; S.rolling = false; ev.push({ e: 'dandelion', i: i });
+  }
   function fly(S, course, ev) {
+    if (course.shape) return flyCone(S, course, ev);
     S.t++;
     if (!S.rolling) S.vy -= GRAV * DT;
     S.x += S.vx * DT; S.y += S.vy * DT;
-    for (var i = 0; i < course.items.length; i++) {
-      var it = course.items[i];
-      if (it.k !== 'dandelion' || S.hit.indexOf(i) >= 0) continue;
-      var dx = S.x - it.x, dy = S.y - it.h;
-      if (dx * dx + dy * dy > PUFF_R * PUFF_R) continue;
-      S.hit.push(i); S.vx += 7; S.vy = Math.max(S.vy, 0) + 6; S.rolling = false; ev.push({ e: 'dandelion', i: i });
-    }
+    for (var i = 0; i < course.items.length; i++) puff(S, course.items[i], i, ev);
     var stop = false;
     if (S.y <= R) {
       S.y = R;
@@ -176,7 +182,9 @@ function AcornEngineFactory() {
         if (S.t < apexTick(course.toss)) return ev;
         if (inZone(S.y)) {
           var c = contact(S.y), a = c.angle * Math.PI / 180;
-          S.k = c.k; S.phase = 2; S.t = 0; S.vx = c.speed * Math.cos(a); S.vy = c.speed * Math.sin(a);
+          S.k = c.k;
+          if (course.shape) { S.a = coneAngle(course, S.t); S.w = coneSpin(course, c.k); }
+          S.phase = 2; S.t = 0; S.vx = c.speed * Math.cos(a); S.vy = c.speed * Math.sin(a);
           ev.push({ e: 'hit', k: c.k, angle: c.angle });
         } else { S.phase = 3; ev.push({ e: 'miss', early: S.y > ZONE_HI }); }
         return ev;
@@ -225,10 +233,108 @@ function AcornEngineFactory() {
   function openLevels(p) { var out = [], n = Math.min(LEVELS, cleanProgress(p).done + 1); for (var i = 1; i <= n; i++) out.push(i); return out; }
   function recordWin(p, n) { var q = cleanProgress(p); if (n > q.done) q.done = n; return q; }
 
+
+  // ---------------------------------------------------------------- the other modes (#1945)
+  // Each is a small world of its own with the same contract as the bat: level(n), newRun(course) and
+  // step(S, course, tap, aim), fixed steps, nothing random, three tries. Phase DOWN is the pause after a try; the tap
+  // that ends it puts the next one in place. `used` counts tries, `best` is the best
+  // result of the run and a level is won when a try reaches course.target.
+  var DOWN = 9;
+  function modeRun(m, course) {
+    return { v: 1, m: m, level: course.n, phase: 0, used: 0, best: 0, last: 0, hold: 0, t: 0, x: 0, y: 0, vx: 0, vy: 0, won: false, over: false };
+  }
+  function endTry(S, course, result, ev) {
+    S.phase = DOWN; S.used++; S.last = result; if (result > S.best) S.best = result;
+    ev.push({ e: 'end', dist: result, x: S.x, y: S.y });
+    if (result >= course.target) { S.won = true; S.over = true; ev.push({ e: 'win' }); }
+    else if (S.used >= course.tries) { S.over = true; ev.push({ e: 'done' }); }
+  }
+  // A save holds only what stands between two tries, whatever is in the air at that moment.
+  function modeSnapshot(S) { return { v: 1, m: S.m, level: S.level, used: S.used, best: S.best, last: S.last, hold: S.m === 'climb' ? S.hold : 0 }; }
+  function modeRestore(m, o) {
+    var M = MODES[m];
+    if (!M || !o || typeof o !== 'object' || o.v !== 1 || o.m !== m || !isInt(o.level, 1, M.LEVELS)) return null;
+    if (!isInt(o.used, 0, TRIES - 1) || !isInt(o.best, 0, MAX_X) || !isInt(o.last, 0, MAX_X) || o.last > o.best) return null;
+    var course = M.level(o.level);
+    if (!isInt(o.hold, 0, m === 'climb' ? course.holds.length - 1 : 0) || o.best >= course.target) return null;
+    var S = M.newRun(course);
+    S.used = o.used; S.best = o.best; S.last = o.last; S.hold = o.hold;
+    if (M.place) M.place(S, course);
+    return S;
+  }
+  function modeProgress(p) {
+    var out = {};
+    for (var m in MODES) { var n = p && typeof p === 'object' ? p[m] : 0; out[m] = isInt(n, 0, MODES[m].LEVELS) ? n : 0; }
+    return out;
+  }
+  var MODES = {};
+
+  // ---------------------------------------------------------------- pine cone: the bat with a long ball
+  // The same toss and bat, but the ball is an ellipse of half-lengths p and q that keeps tumbling. Where its long side
+  // happens to point when it lands decides whether the ground throws it up, forward or back.
+  // [target, toss, p, q, tumble in the air (rad/s), items]
+  var CONES = [
+    [120, 5.5, 0.5, 0.38, 2, []],
+    [125, 6, 0.5, 0.36, 3, [['mushroom', 33]]],
+    [140, 6, 0.55, 0.34, -3, [['mushroom', 38], ['mud', 74]]],
+    [155, 6.5, 0.55, 0.32, 4, [['leaves', 41], ['dandelion', 82, 12], ['mushroom', 111]]],
+    [170, 6.5, 0.6, 0.34, -4, [['mushroom', 40], ['mud', 81], ['dandelion', 101, 9], ['leaves', 137]]],
+    [180, 7, 0.6, 0.32, 5, [['mud', 30], ['mushroom', 64], ['leaves', 84], ['dandelion', 103, 10], ['mud', 137]]],
+    [195, 7.5, 0.65, 0.32, -5, [['leaves', 40], ['mushroom', 86], ['mud', 121], ['mushroom', 165], ['dandelion', 184, 8], ['mud', 204]]],
+    [210, 8, 0.7, 0.32, 6, [['mud', 29], ['mushroom', 55], ['dandelion', 98, 11], ['mud', 142], ['mushroom', 180], ['leaves', 200], ['dandelion', 226, 10]]]
+  ];
+  var CONE_E = 0.5, CONE_MU = 0.45, CONE_DRAG = 3.2;
+  var CONE_CACHE = {};
+  function coneLevel(n) {
+    if (!CONE_CACHE[n]) {
+      var t = CONES[n - 1];
+      CONE_CACHE[n] = { n: n, target: t[0], tries: TRIES, toss: t[1], shape: { p: t[2], q: t[3], spin: t[4] }, items: t[5].map(item) };
+    }
+    return CONE_CACHE[n];
+  }
+  // how far the middle of an ellipse turned by `a` is above the ground it touches, and where along the ground it touches
+  function coneTouch(sh, a) {
+    var s = Math.sin(a), c = Math.cos(a), h = Math.sqrt(sh.p * sh.p * s * s + sh.q * sh.q * c * c);
+    return { h: h, x: -(sh.p * sh.p - sh.q * sh.q) * s * c / h };
+  }
+  function flyCone(S, course, ev) {
+    var sh = course.shape, i;
+    S.t++;
+    S.vy -= GRAV * DT; S.x += S.vx * DT; S.y += S.vy * DT; S.a += S.w * DT;
+    for (i = 0; i < course.items.length; i++) puff(S, course.items[i], i, ev);
+    var c = coneTouch(sh, S.a), stop = false;
+    if (S.y <= c.h) {
+      S.y = c.h;
+      var g = ground(S, course, ev);
+      if (g === 'stop') stop = true;
+      else if (g !== 'up') {
+        // a rigid body meeting the ground at one point beside its middle: that offset turns part of the fall into spin
+        var inert = (sh.p * sh.p + sh.q * sh.q) / 4, down = S.vy + S.w * c.x;
+        if (down < 0) {
+          var j = -(1 + (down < -1.2 ? CONE_E : 0)) * down / (1 + c.x * c.x / inert);
+          var slip = -(S.vx + S.w * c.h) / (1 + c.h * c.h / inert), jt = Math.max(-CONE_MU * j, Math.min(CONE_MU * j, slip));
+          S.vy += j; S.vx += jt; S.w += (c.x * j + c.h * jt) / inert;
+          if (down < -2) ev.push({ e: 'bounce' });
+        }
+        var keep = 1 - CONE_DRAG * DT;
+        S.vx *= keep; S.w *= keep;
+        if (Math.abs(S.vx) + Math.abs(S.vy) + Math.abs(S.w) * sh.p < 1.1) stop = true;
+      }
+    }
+    if (stop || S.x >= MAX_X || S.t >= MAX_TICKS) endSwing(S, course, Math.max(0, Math.floor(Math.min(S.x, MAX_X))), ev);
+  }
+  // it tumbles from the toss on, so the moment of the tap sets its angle as well as its height
+  function coneAngle(course, tick) { return course.shape.spin * tick * DT; }
+  // hit from above the sweet spot it leaves with backspin, from below with topspin
+  function coneSpin(course, k) { return course.shape.spin * 1.5 + (k - SWEET) * 6; }
+  function coneRun(course) { var S = newRun(course); S.m = 'cone'; S.a = 0; S.w = 0; S.hold = 0; return S; }
+  MODES.cone = { LEVELS: CONES.length, level: coneLevel, newRun: coneRun, step: step, touch: coneTouch, angle: coneAngle };
+
   return { DT: DT, LEVELS: LEVELS, TRIES: TRIES, R: R, VMAX: VMAX, ZONE_LO: ZONE_LO, ZONE_HI: ZONE_HI, SWEET: SWEET, TOSS_Y: TOSS_Y, APEX: APEX,
     WIDTH: W, PUFF_R: PUFF_R, MAX_X: MAX_X, level: level, dailyCourse: dailyCourse, newRun: newRun, step: step, clone: clone, swingAt: swingAt,
     tossY: tossY, apexTick: apexTick, inZone: inZone, contact: contact, stars: stars, snapshot: snapshot, restore: restore,
-    cleanProgress: cleanProgress, openLevels: openLevels, recordWin: recordWin };
+    cleanProgress: cleanProgress, openLevels: openLevels, recordWin: recordWin,
+    MODES: MODES, DOWN: DOWN, modeSnapshot: modeSnapshot, modeRestore: modeRestore, modeProgress: modeProgress };
 }
 /* ==== ENGINE END ==== */
 </script>
@@ -279,7 +385,18 @@ function AcornEngineFactory() {
         acT2: 'اگر بالای کادر بزنی بلوط بلند می‌رود، اگر پایین بزنی صاف و تخت. خط وسط کادر پرقدرت‌ترین ضربه است.',
         acT3T: 'به پرچم برس',
         acT3: 'سه ضربه داری. قارچ دوباره بلوط را می‌پراند و قاصدک جلو می‌برد؛ کپه‌ی برگ سرعتش را می‌گیرد و گِل همان‌جا نگهش می‌دارد. نقشه‌ی بالای تصویر همه‌شان را نشان می‌دهد.',
-        acKSwing: 'پرتاب و ضربه'
+        acKSwing: 'پرتاب و ضربه',
+        acMode: 'حالت بازی',
+        acMBat: 'چوب',
+        acMCone: 'میوه‌ی کاج',
+        acThings: 'حواست باشد',
+        acConeToss: 'پرتاب',
+        acConeReady: 'لمس کن تا میوه‌ی کاج به هوا برود.',
+        acConeHow: 'همان دو لمسِ ضربه با چوب است، ولی توپ دراز است و در هوا می‌چرخد.',
+        acConeTip: 'اگر با نوکش زمین بخورد بلند یا کج می‌پرد و اگر با پهلو بخورد کوتاه. شکل و چرخشش در هر مرحله فرق دارد.',
+        acTurns: 'نوبت‌ها',
+        acMade: 'رسیدی!',
+        acNotYet: 'این بار نرسید'
       },
       en: {
         acField: 'A meadow: tap to toss the acorn, tap again to swing the bat',
@@ -313,7 +430,18 @@ function AcornEngineFactory() {
         acT2: 'Hit near the top of the frame for a high lob, near the bottom for a flat drive. The line inside the frame is the hardest hit.',
         acT3T: 'Reach the flag',
         acT3: 'You have three swings. Mushrooms bounce the acorn up and dandelions puff it on; leaf piles slow it and mud stops it dead. The strip at the top shows them all.',
-        acKSwing: 'Toss and swing'
+        acKSwing: 'Toss and swing',
+        acMode: 'Way to play',
+        acMBat: 'Bat',
+        acMCone: 'Pine cone',
+        acThings: 'Good to know',
+        acConeToss: 'Toss',
+        acConeReady: 'Tap to toss the pine cone.',
+        acConeHow: 'The same two taps as with the acorn, but the ball is long and tumbles through the air.',
+        acConeTip: 'Landing on its tip it kicks up high or sideways, landing on its side it stays low. Its shape and spin change from level to level.',
+        acTurns: 'Tries',
+        acMade: 'You made it!',
+        acNotYet: 'Not this time'
       },
       zh: {
         acField: '草地：点一下抛起橡果，再点一下挥棒',
@@ -347,7 +475,18 @@ function AcornEngineFactory() {
         acT2: '在方框上部击球飞得高，下部击球飞得平。框内的那条线是最有力的位置。',
         acT3T: '到达旗子',
         acT3: '你有三次挥棒机会。蘑菇把橡果弹起，蒲公英把它吹向前；落叶堆让它减速，泥坑让它停下。顶部的长条标出了它们。',
-        acKSwing: '抛起与挥棒'
+        acKSwing: '抛起与挥棒',
+        acMode: '玩法',
+        acMBat: '挥棒',
+        acMCone: '松果',
+        acThings: '小提示',
+        acConeToss: '抛起',
+        acConeReady: '点一下抛起松果。',
+        acConeHow: '和打橡果一样点两下，但这个球是长的，会在空中翻滚。',
+        acConeTip: '尖端着地会高高弹起或弹偏，侧面着地则弹得很低。每一关的形状和旋转都不同。',
+        acTurns: '尝试',
+        acMade: '到达了！',
+        acNotYet: '这次没到'
       },
       de: {
         acField: 'Eine Wiese: tippe, um die Eichel hochzuwerfen, und tippe erneut zum Schlagen',
@@ -381,7 +520,18 @@ function AcornEngineFactory() {
         acT2: 'Oben im Rahmen getroffen fliegt sie hoch, unten flach. Die Linie im Rahmen ist der härteste Schlag.',
         acT3T: 'Erreiche die Fahne',
         acT3: 'Du hast drei Schläge. Pilze schleudern die Eichel hoch, Pusteblumen treiben sie weiter; Laubhaufen bremsen, Schlamm stoppt sie. Der Streifen oben zeigt alles.',
-        acKSwing: 'Werfen und schlagen'
+        acKSwing: 'Werfen und schlagen',
+        acMode: 'Spielart',
+        acMBat: 'Schläger',
+        acMCone: 'Zapfen',
+        acThings: 'Gut zu wissen',
+        acConeToss: 'Hochwerfen',
+        acConeReady: 'Tippe, um den Zapfen hochzuwerfen.',
+        acConeHow: 'Dieselben zwei Tipper wie bei der Eichel, aber der Ball ist länglich und überschlägt sich in der Luft.',
+        acConeTip: 'Landet er auf der Spitze, springt er hoch oder schräg weg, auf der Seite bleibt er flach. Form und Drall ändern sich mit jedem Level.',
+        acTurns: 'Versuche',
+        acMade: 'Geschafft!',
+        acNotYet: 'Diesmal nicht'
       },
       es: {
         acField: 'Un prado: toca para lanzar la bellota y vuelve a tocar para batear',
@@ -415,7 +565,18 @@ function AcornEngineFactory() {
         acT2: 'Golpea arriba del marco para elevarla y abajo para que salga rasa. La línea del marco es el golpe más fuerte.',
         acT3T: 'Llega a la bandera',
         acT3: 'Tienes tres golpes. Las setas la rebotan y los dientes de león la impulsan; las hojas la frenan y el barro la detiene. La franja de arriba lo muestra todo.',
-        acKSwing: 'Lanzar y batear'
+        acKSwing: 'Lanzar y batear',
+        acMode: 'Modo de juego',
+        acMBat: 'Bate',
+        acMCone: 'Piña',
+        acThings: 'Conviene saber',
+        acConeToss: 'Lanzar',
+        acConeReady: 'Toca para lanzar la piña.',
+        acConeHow: 'Los mismos dos toques que con la bellota, pero la pelota es alargada y da vueltas en el aire.',
+        acConeTip: 'Si cae de punta salta alto o torcida; si cae de lado se queda baja. Su forma y su giro cambian en cada nivel.',
+        acTurns: 'Intentos',
+        acMade: '¡Lo lograste!',
+        acNotYet: 'Esta vez no'
       },
       pl: {
         acField: 'Łąka: dotknij, aby podrzucić żołądź, i dotknij ponownie, by uderzyć kijem',
@@ -449,7 +610,18 @@ function AcornEngineFactory() {
         acT2: 'Uderz u góry ramki, by poleciał wysoko, u dołu — płasko. Linia w ramce to najmocniejsze uderzenie.',
         acT3T: 'Dotrzyj do flagi',
         acT3: 'Masz trzy uderzenia. Grzyby wybijają żołądź w górę, dmuchawce niosą go dalej; sterty liści go hamują, a błoto zatrzymuje. Pasek u góry pokazuje wszystko.',
-        acKSwing: 'Podrzut i uderzenie'
+        acKSwing: 'Podrzut i uderzenie',
+        acMode: 'Tryb gry',
+        acMBat: 'Kij',
+        acMCone: 'Szyszka',
+        acThings: 'Warto wiedzieć',
+        acConeToss: 'Podrzuć',
+        acConeReady: 'Dotknij, aby podrzucić szyszkę.',
+        acConeHow: 'Te same dwa stuknięcia co przy żołędziu, ale piłka jest podłużna i koziołkuje w powietrzu.',
+        acConeTip: 'Gdy spadnie na czubek, odbije się wysoko lub w bok, a na płask – nisko. Kształt i obrót zmieniają się z poziomu na poziom.',
+        acTurns: 'Próby',
+        acMade: 'Udało się!',
+        acNotYet: 'Tym razem nie'
       },
       fr: {
         acField: 'Une prairie : touche pour lancer le gland, touche encore pour frapper',
@@ -483,7 +655,18 @@ function AcornEngineFactory() {
         acT2: 'Frappe en haut du cadre pour une cloche, en bas pour un tir tendu. La ligne du cadre donne la frappe la plus forte.',
         acT3T: 'Atteins le drapeau',
         acT3: 'Tu as trois coups. Les champignons font rebondir le gland, les pissenlits le poussent ; les tas de feuilles le freinent et la boue l’arrête. La bande du haut les montre tous.',
-        acKSwing: 'Lancer et frapper'
+        acKSwing: 'Lancer et frapper',
+        acMode: 'Mode de jeu',
+        acMBat: 'Batte',
+        acMCone: 'Pomme de pin',
+        acThings: 'Bon à savoir',
+        acConeToss: 'Lancer',
+        acConeReady: 'Touche pour lancer la pomme de pin.',
+        acConeHow: 'Les deux mêmes touches qu’avec le gland, mais la balle est allongée et tournoie en l’air.',
+        acConeTip: 'Sur la pointe, elle rebondit haut ou de travers ; sur le côté, elle reste basse. Sa forme et sa rotation changent à chaque niveau.',
+        acTurns: 'Essais',
+        acMade: 'Réussi !',
+        acNotYet: 'Pas cette fois'
       },
       ar: {
         acField: 'مرج: المس لرمي ثمرة البلوط للأعلى، والمس ثانية لضربها بالمضرب',
@@ -517,7 +700,18 @@ function AcornEngineFactory() {
         acT2: 'اضرب قرب أعلى الإطار لتطير عاليًا، وقرب أسفله لتنطلق منبسطة. الخط داخل الإطار هو أقوى ضربة.',
         acT3T: 'ابلغ العلم',
         acT3: 'لديك ثلاث ضربات. الفطر يقذف البلوطة للأعلى والهندباء تدفعها للأمام؛ أكوام الورق تبطئها والطين يوقفها. الشريط العلوي يعرضها كلها.',
-        acKSwing: 'الرمي والضرب'
+        acKSwing: 'الرمي والضرب',
+        acMode: 'طريقة اللعب',
+        acMBat: 'المضرب',
+        acMCone: 'كوز الصنوبر',
+        acThings: 'من المفيد أن تعرف',
+        acConeToss: 'ارمِ',
+        acConeReady: 'المس لرمي كوز الصنوبر.',
+        acConeHow: 'اللمستان نفسهما كما مع البلوطة، لكن الكرة طويلة وتتقلّب في الهواء.',
+        acConeTip: 'إن سقطت على رأسها قفزت عاليًا أو مالت، وإن سقطت على جنبها بقيت منخفضة. يتغيّر شكلها ودورانها من مرحلة إلى أخرى.',
+        acTurns: 'المحاولات',
+        acMade: 'وصلت!',
+        acNotYet: 'ليس هذه المرة'
       },
       hi: {
         acField: 'घास का मैदान: बलूत उछालने के लिए छुएँ, फिर बल्ला घुमाने के लिए दोबारा छुएँ',
@@ -551,7 +745,18 @@ function AcornEngineFactory() {
         acT2: 'चौखट के ऊपर मारें तो ऊँची जाए, नीचे मारें तो सपाट। चौखट की रेखा सबसे ज़ोरदार वार है।',
         acT3T: 'झंडे तक पहुँचें',
         acT3: 'आपके पास तीन वार हैं। कुकुरमुत्ते बलूत को उछालते और सिंहपर्णी आगे धकेलती है; पत्तों का ढेर धीमा करता है और कीचड़ रोक देता है। ऊपर की पट्टी सब दिखाती है।',
-        acKSwing: 'उछालें और मारें'
+        acKSwing: 'उछालें और मारें',
+        acMode: 'खेल का तरीका',
+        acMBat: 'बल्ला',
+        acMCone: 'चीड़ का फल',
+        acThings: 'जानने लायक',
+        acConeToss: 'उछालें',
+        acConeReady: 'चीड़ का फल उछालने के लिए छुएँ।',
+        acConeHow: 'बलूत जैसे ही दो टैप, पर यह गेंद लंबी है और हवा में लुढ़कती जाती है।',
+        acConeTip: 'नोक पर गिरे तो ऊँची या तिरछी उछलती है, करवट पर गिरे तो नीची रहती है। हर स्तर में इसका आकार और घुमाव बदलता है।',
+        acTurns: 'कोशिशें',
+        acMade: 'पहुँच गए!',
+        acNotYet: 'इस बार नहीं'
       },
       ru: {
         acField: 'Луг: коснись, чтобы подбросить жёлудь, и коснись ещё раз, чтобы ударить битой',
@@ -585,7 +790,18 @@ function AcornEngineFactory() {
         acT2: 'Бей у верха рамки — полетит высоко, у низа — по низкой дуге. Черта в рамке даёт самый сильный удар.',
         acT3T: 'Долети до флажка',
         acT3: 'У тебя три удара. Грибы подбрасывают жёлудь, одуванчики несут дальше; кучи листьев тормозят, а грязь останавливает. Полоса сверху показывает всё.',
-        acKSwing: 'Подбросить и ударить'
+        acKSwing: 'Подбросить и ударить',
+        acMode: 'Режим игры',
+        acMBat: 'Бита',
+        acMCone: 'Шишка',
+        acThings: 'Полезно знать',
+        acConeToss: 'Подбросить',
+        acConeReady: 'Коснись, чтобы подбросить шишку.',
+        acConeHow: 'Те же два касания, что и с жёлудем, но мяч продолговатый и кувыркается в воздухе.',
+        acConeTip: 'Упав на кончик, она подскочит высоко или вбок, а плашмя – низко. Форма и вращение меняются от уровня к уровню.',
+        acTurns: 'Попытки',
+        acMade: 'Получилось!',
+        acNotYet: 'Не в этот раз'
       },
       pt: {
         acField: 'Um prado: toque para lançar a bolota e toque de novo para rebater',
@@ -619,7 +835,18 @@ function AcornEngineFactory() {
         acT2: 'Rebata no alto do quadro para subir, embaixo para sair rasteira. A linha no quadro é a tacada mais forte.',
         acT3T: 'Chegue à bandeira',
         acT3: 'Você tem três tacadas. Cogumelos fazem a bolota saltar e dentes-de-leão a empurram; montes de folhas freiam e a lama para. A faixa no alto mostra tudo.',
-        acKSwing: 'Lançar e rebater'
+        acKSwing: 'Lançar e rebater',
+        acMode: 'Modo de jogo',
+        acMBat: 'Taco',
+        acMCone: 'Pinha',
+        acThings: 'Bom saber',
+        acConeToss: 'Lançar',
+        acConeReady: 'Toque para lançar a pinha.',
+        acConeHow: 'Os mesmos dois toques da bolota, mas a bola é comprida e dá voltas no ar.',
+        acConeTip: 'Se cair de ponta, salta alto ou torta; se cair de lado, fica baixa. A forma e o giro mudam a cada nível.',
+        acTurns: 'Tentativas',
+        acMade: 'Conseguiste!',
+        acNotYet: 'Desta vez não'
       },
       it: {
         acField: 'Un prato: tocca per lanciare la ghianda, tocca di nuovo per colpire',
@@ -653,7 +880,18 @@ function AcornEngineFactory() {
         acT2: 'Colpisci in alto nel riquadro per un pallonetto, in basso per un tiro teso. La linea nel riquadro è il colpo più forte.',
         acT3T: 'Raggiungi la bandiera',
         acT3: 'Hai tre colpi. I funghi la fanno rimbalzare e i soffioni la spingono; i mucchi di foglie la frenano e il fango la ferma. La striscia in alto li mostra tutti.',
-        acKSwing: 'Lanciare e colpire'
+        acKSwing: 'Lanciare e colpire',
+        acMode: 'Modalità',
+        acMBat: 'Mazza',
+        acMCone: 'Pigna',
+        acThings: 'Buono a sapersi',
+        acConeToss: 'Lancia',
+        acConeReady: 'Tocca per lanciare la pigna.',
+        acConeHow: 'Gli stessi due tocchi della ghianda, ma la palla è allungata e ruota in aria.',
+        acConeTip: 'Se cade di punta rimbalza in alto o di traverso, se cade di lato resta bassa. Forma e rotazione cambiano a ogni livello.',
+        acTurns: 'Tentativi',
+        acMade: 'Ce l’hai fatta!',
+        acNotYet: 'Non questa volta'
       },
       el: {
         acField: 'Λιβάδι: άγγιξε για να πετάξεις το βελανίδι ψηλά και ξανά για να χτυπήσεις',
@@ -687,7 +925,18 @@ function AcornEngineFactory() {
         acT2: 'Χτύπα ψηλά στο πλαίσιο για καμπύλη, χαμηλά για ευθεία βολή. Η γραμμή στο πλαίσιο δίνει το δυνατότερο χτύπημα.',
         acT3T: 'Φτάσε στη σημαία',
         acT3: 'Έχεις τρία χτυπήματα. Τα μανιτάρια πετούν το βελανίδι ψηλά και τα ραδίκια το σπρώχνουν· τα φύλλα το φρενάρουν και η λάσπη το σταματά. Η λωρίδα πάνω τα δείχνει όλα.',
-        acKSwing: 'Πέταγμα και χτύπημα'
+        acKSwing: 'Πέταγμα και χτύπημα',
+        acMode: 'Τρόπος παιχνιδιού',
+        acMBat: 'Ρόπαλο',
+        acMCone: 'Κουκουνάρι',
+        acThings: 'Καλό να ξέρεις',
+        acConeToss: 'Πέτα',
+        acConeReady: 'Άγγιξε για να πετάξεις το κουκουνάρι.',
+        acConeHow: 'Τα ίδια δύο αγγίγματα όπως με το βελανίδι, αλλά η μπάλα είναι μακρόστενη και στριφογυρίζει στον αέρα.',
+        acConeTip: 'Αν πέσει με τη μύτη, πετάγεται ψηλά ή στραβά· αν πέσει με το πλάι, μένει χαμηλά. Το σχήμα και η περιστροφή αλλάζουν σε κάθε επίπεδο.',
+        acTurns: 'Προσπάθειες',
+        acMade: 'Τα κατάφερες!',
+        acNotYet: 'Όχι αυτή τη φορά'
       },
       ca: {
         acField: 'Un prat: toca per llançar la gla i torna a tocar per batejar',
@@ -721,12 +970,26 @@ function AcornEngineFactory() {
         acT2: 'Colpeja a dalt del marc perquè pugi i a baix perquè surti rasa. La línia del marc és el cop més fort.',
         acT3T: 'Arriba a la bandera',
         acT3: 'Tens tres cops. Els bolets la fan rebotar i els pixallits l’empenyen; les piles de fulles la frenen i el fang l’atura. La franja de dalt ho mostra tot.',
-        acKSwing: 'Llançar i batejar'
+        acKSwing: 'Llançar i batejar',
+        acMode: 'Mode de joc',
+        acMBat: 'Bat',
+        acMCone: 'Pinya',
+        acThings: 'Convé saber',
+        acConeToss: 'Llança',
+        acConeReady: 'Toca per llançar la pinya.',
+        acConeHow: 'Els mateixos dos tocs que amb el gla, però la bola és allargada i fa tombs en l’aire.',
+        acConeTip: 'Si cau de punta salta amunt o de costat; si cau de pla es queda baixa. La forma i el gir canvien a cada nivell.',
+        acTurns: 'Intents',
+        acMade: 'Ho has aconseguit!',
+        acNotYet: 'Aquesta vegada no'
       }
     }
   });
 
   var W = 480, H = 300, GROUND = 262, REST_VH = 7;
+  // mode: what is played. G is its engine; V is the picture of a mode that is a world of its own, null for the bat and
+  // the pine cone, which share the meadow.
+  var BAT = { LEVELS: E.LEVELS, level: E.level, newRun: E.newRun, step: E.step }, VIEW = {}, mode = 'bat', G = BAT, V = null, downAge = 0, camY = null;
   // S: the run being played. rest: a copy from before the swing in the air, which is what a save keeps, so
   // nobody comes back into an acorn already halfway across the meadow.
   var S = null, course = null, rest = null, daily = null, raf = 0, last = 0, acc = 0, ended = false, endWait = 0, startedAt = 0;
@@ -736,6 +999,17 @@ function AcornEngineFactory() {
   var prog = E.cleanProgress(ctx.store.get('progress', null));
   var stars = ctx.store.get('stars', null);
   if (!stars || typeof stars !== 'object' || Array.isArray(stars)) stars = {};
+
+  // The other modes keep their progress under keys of their own, so what the bat saved is never touched.
+  var prog2 = E.modeProgress(ctx.store.get('progress2', null)), stars2 = ctx.store.get('stars2', null);
+  if (!stars2 || typeof stars2 !== 'object' || Array.isArray(stars2)) stars2 = {};
+  function starsOf(m) {
+    if (m === 'bat') return stars;
+    if (!stars2[m] || typeof stars2[m] !== 'object') stars2[m] = {};
+    return stars2[m];
+  }
+  function levelsOf(m) { return m === 'bat' ? E.LEVELS : E.MODES[m].LEVELS; }
+  function openOf(m) { return Math.min(levelsOf(m), (m === 'bat' ? prog.done : prog2[m]) + 1); }
 
   /* ---------------------------------------------------------- layout */
 
@@ -754,6 +1028,7 @@ function AcornEngineFactory() {
     el('div', { class: 'ch-side' }, [el('div', { class: 'ac-hud' }, [pLevel.box, pTarget.box, pTries.box]), status, go])]);
 
   ctx.stat('score', C.t('acBest'));
+  if (!dailyDate) ctx.button({ icon: 'grid', label: C.t('acMode'), onClick: showLevels });
   ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
   ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () {
     if (!S) return;
@@ -766,22 +1041,54 @@ function AcornEngineFactory() {
 
   /* ---------------------------------------------------------- run control */
 
-  function courseFor(n) { return n === 0 ? E.dailyCourse(C.daily('acorn', daily).rng) : E.level(n); }
+  function courseFor(n) { return n === 0 ? E.dailyCourse(C.daily('acorn', daily).rng) : G.level(n); }
+  function setMode(m) {
+    mode = m; G = m === 'bat' ? BAT : E.MODES[m]; V = VIEW[m] || null;
+    W = V ? V.w : 480; H = V ? V.h : 300;
+    canvas.setAttribute('aria-label', V ? V.field : C.t('acField'));
+    pTries.label.textContent = V ? C.t('acTurns') : C.t('acTries');
+    wrap.firstChild.style.setProperty('--fit-ar', 'calc(' + W + ' / ' + H + ')');
+    ctx.main.dispatchEvent(new Event('ch-refit'));
+  }
+  // the first visit to a mode explains it, as the first visit to the game does
+  function intro() {
+    var seen = ctx.store.get('modeSeen', null);
+    if (!seen || typeof seen !== 'object' || Array.isArray(seen)) seen = {};
+    if (mode === 'bat' || seen[mode]) return;
+    seen[mode] = 1; ctx.store.set('modeSeen', seen);
+    ctx.showTutorial(INFO[mode].tut);
+  }
+  function ready() { return V ? V.ready : mode === 'cone' ? C.t('acConeReady') : C.t('acReady'); }
   function fresh() {
     rest = null; ended = false; acc = 0; last = 0; landing = null; swingT = -1; trail = []; mushrooms = 0;
-    cam.x = -5; cam.vh = REST_VH; cache = '';
+    cam.x = -5; cam.vh = REST_VH; cache = ''; downAge = 0; camY = null;
   }
-  function start(n) {
-    course = courseFor(n); S = E.newRun(course);
+  function start(n, m) {
+    var other = !!m && m !== mode;
+    if (other) { setMode(m); ctx.store.set('mode', m); }
+    course = courseFor(n); S = G.newRun(course);
     fresh(); endWait = 0; startedAt = C.now();
-    hud(); say(C.t('acReady'));
+    // the bar of the last result goes with it: its 'Next level' stayed over a level of another mode
+    opening = true; ctx.save(); opening = false;
+    hud(); say(ready());
     kick();
+    if (other) intro();
   }
   function say(t) { status.textContent = t || ''; }
   function meters(n) { return C.t('acMeters', { n: C.num(n) }); }
+  function result(n) { return V && V.result ? V.result(n) : meters(n); }
 
-  function tap() {
+  function tap(px, py) {
     if (!S || ended || S.over) return;
+    if (V) {
+      var down = S.phase === E.DOWN;
+      // the tap that was meant for the last moment of a try does not start the next one
+      if (down && downAge < 0.4) return;
+      events(G.step(S, course, true, V.aim && S.phase === 1 ? V.aim(px, py) : null));
+      if (down) say(ready());
+      hud(); kick();
+      return;
+    }
     if (landing) {
       // the first moments are not skippable: the tap that was meant for the swing often lands late
       if (landing.age > 0.4) { landing = null; hud(); }
@@ -790,7 +1097,7 @@ function AcornEngineFactory() {
     if (S.phase === 0) { rest = E.snapshot(S); trail = []; mushrooms = 0; swingT = -1; }
     else if (S.phase === 1) { if (S.t >= E.apexTick(course.toss)) swingT = 0; }
     else return;
-    events(E.step(S, course, true));
+    events(G.step(S, course, true));
     acc = 0; last = 0; hud();
     kick();
   }
@@ -807,13 +1114,14 @@ function AcornEngineFactory() {
     if (!blocked()) {
       if (swingT >= 0 && swingT < 1) swingT = Math.min(1, swingT + dt / 0.18);
       if (landing) { landing.age += dt; if (landing.age > 2 && !ended) landing = null; }
-      if (!ended && S.phase !== 0) {
+      if (V && !ended) world(dt);
+      else if (!ended && S.phase !== 0) {
         // a flight is about nine seconds of meadow time, shown a little faster; the toss stays in real time
         acc += S.phase === 2 ? dt * 1.5 : dt;
         var n = 0;
         while (acc >= E.DT && n < 18 && S.phase !== 0 && !S.over) {
           var px = S.x, py = S.y;
-          events(E.step(S, course, false)); acc -= E.DT; n++;
+          events(G.step(S, course, false)); acc -= E.DT; n++;
           if (S.phase === 2 && S.t % 8 === 0) trail.push({ x: px, y: py });
           if (trail.length > 60) trail.shift();
         }
@@ -826,8 +1134,21 @@ function AcornEngineFactory() {
     draw();
   }
 
+  // The small worlds move all the time, also while they wait for a tap; after a lost try they pause and go on by themselves.
+  function world(dt) {
+    if (S.phase === E.DOWN) {
+      downAge += dt; acc = 0;
+      if (downAge > 1.6) { G.step(S, course, true); say(ready()); }
+      return;
+    }
+    acc += dt;
+    for (var n = 0; acc >= E.DT && n < 18 && S.phase !== E.DOWN && !S.over; n++) { events(G.step(S, course, false)); acc -= E.DT; }
+    if (n >= 18) acc = 0;
+  }
+
   // The view grows when the acorn climbs and keeps it a third of the way in, then glides back to the batter.
   function follow(dt) {
+    if (V) { if (V.follow) V.follow(dt); return; }
     var vh = REST_VH, x = -5;
     if (landing) { vh = 10; x = landing.x - vh * W / GROUND * 0.55; }
     else if (S.phase === 2) { vh = Math.max(REST_VH + 3, S.y * 1.2 + 4); x = S.x - vh * W / GROUND * 0.3; }
@@ -842,7 +1163,9 @@ function AcornEngineFactory() {
   function events(ev) {
     for (var i = 0; i < ev.length; i++) {
       var e = ev[i];
-      if (e.e === 'toss') { C.audio.sfx('tap'); say(C.t('acWait')); }
+      if (e.e === 'win' || e.e === 'done') { ended = true; endWait = 1.2; if (e.e === 'win') C.audio.sfx('good'); }
+      else if (V) { V.on(e); if (e.e === 'end') downAge = 0; }
+      else if (e.e === 'toss') { C.audio.sfx('tap'); say(C.t('acWait')); }
       else if (e.e === 'hit') {
         C.audio.sfx('good'); C.feedback('good');
         say(C.t(Math.abs(e.k - E.SWEET) < 0.08 ? 'acSweet' : e.k > E.SWEET ? 'acHigh' : 'acLow'));
@@ -856,15 +1179,15 @@ function AcornEngineFactory() {
       else if (e.e === 'end') {
         landing = { x: e.dist, age: 0 }; rest = null;
         if (e.dist > 0) say(meters(e.dist));
-      } else if (e.e === 'win' || e.e === 'done') { ended = true; endWait = 1.2; if (e.e === 'win') C.audio.sfx('good'); }
+      }
     }
   }
 
   /* ---------------------------------------------------------- the end */
 
   function finish() {
-    var snap = E.clone(S), n = snap.level, won = snap.won, st = E.stars(snap);
-    var elapsed = C.now() - startedAt, lastLevel = n >= E.LEVELS;
+    var snap = V ? S : E.clone(S), n = snap.level, won = snap.won, st = E.stars(snap);
+    var elapsed = C.now() - startedAt, lastLevel = n >= G.LEVELS, crs = course;
     ctx.clearSave();
     var lines, note = null, share, title;
     if (n === 0) {
@@ -874,7 +1197,11 @@ function AcornEngineFactory() {
       lines = [{ label: C.t('acBest'), value: meters(snap.best) }];
       share = C.shareHead(daily) + ' · ' + meters(snap.best);
     } else {
-      if (won) {
+      if (won && mode !== 'bat') {
+        var mine = starsOf(mode);
+        if (n > prog2[mode]) { prog2[mode] = n; ctx.store.set('progress2', prog2); }
+        if (!(mine[n] >= st)) { mine[n] = st; ctx.store.set('stars2', stars2); }
+      } else if (won) {
         prog = E.recordWin(prog, n);
         ctx.store.set('progress', prog);
         if (!(stars[String(n)] >= st)) { stars[String(n)] = st; ctx.store.set('stars', stars); }
@@ -884,14 +1211,14 @@ function AcornEngineFactory() {
         if (gold >= 8) C.achievements.unlock('ac-stars');
         if (prog.done >= E.LEVELS) C.achievements.unlock('ac-win');
       }
-      title = won ? C.t('acWon') : C.t('acLost');
-      if (won && lastLevel && prog.done >= E.LEVELS) note = C.t('acAllDone');
+      title = V ? (won ? C.t('acMade') : C.t('acNotYet')) : won ? C.t('acWon') : C.t('acLost');
+      if (won && lastLevel) note = C.t('acAllDone');
       lines = [
-        { label: C.t('acLevel'), value: C.num(n) + '/' + C.num(E.LEVELS) },
-        { label: C.t('acBest'), value: meters(snap.best) },
-        { label: C.t('acTarget'), value: meters(course.target) }
+        { label: C.t('acLevel'), value: C.num(n) + '/' + C.num(G.LEVELS) },
+        { label: C.t('acBest'), value: result(snap.best) },
+        { label: C.t('acTarget'), value: result(course.target) }
       ];
-      share = C.shareHead() + '\n' + C.t('acLevelN', { n: C.num(n) }) + ' · ' + meters(snap.best);
+      share = C.shareHead() + '\n' + (mode === 'bat' ? '' : INFO[mode].name + ' · ') + C.t('acLevelN', { n: C.num(n) }) + ' · ' + result(snap.best);
     }
     ctx.finish({
       won: n === 0 ? true : won,
@@ -903,8 +1230,9 @@ function AcornEngineFactory() {
         var k = Math.min(w / W, h / H);
         g.save(); g.translate((w - W * k) / 2, (h - H * k) / 2); g.scale(k, k);
         g.beginPath(); g.rect(0, 0, W, H); g.clip();
-        var vh = 10;
-        scene(g, { x: Math.max(-5, snap.best - vh * W / GROUND * 0.55), vh: vh }, { x: snap.best, y: E.R }, false);
+        var vh = 10, keep = camY;
+        if (V) { V.draw(g, snap, crs, true); camY = keep; }
+        else scene(g, { x: Math.max(-5, snap.best - vh * W / GROUND * 0.55), vh: vh }, { x: snap.best, y: lying() }, false);
         g.restore();
       },
       againLabel: n === 0 ? undefined : won && !lastLevel ? C.t('acNext') : C.t('acRetry'),
@@ -915,29 +1243,32 @@ function AcornEngineFactory() {
   /* ---------------------------------------------------------- saving */
 
   // Only the moment between two swings can be saved; an acorn in the air is saved as it was before the swing.
+  var opening = false;
   ctx.autosave(function () {
+    if (opening) return { keep: true, inProgress: true };
     if (!S || S.over || ended) return { inProgress: false };
-    var s = S.phase === 0 ? S : rest;
-    if (!s || s.used === 0) return { inProgress: false };
-    return { s: E.snapshot(s), daily: s.level === 0 ? daily : null, elapsed: C.now() - startedAt };
+    var s = V || S.phase === 0 ? S : rest;
+    if (!s || (s.used === 0 && !E.modeSnapshot(s).hold)) return { inProgress: false };
+    return { mode: mode, s: mode === 'bat' ? E.snapshot(s) : E.modeSnapshot(s), daily: s.level === 0 ? daily : null, elapsed: C.now() - startedAt };
   });
 
   /* ---------------------------------------------------------- hud */
 
   function hud() {
     if (!S) return;
-    var key = [S.level, S.used, S.best, S.phase, !!landing].join('|');
+    var key = [mode, S.level, S.used, S.best, S.phase, S.left, !!landing].join('|');
     if (cache === key) return;
     cache = key;
     var d = S.level === 0;
-    pLevel.label.textContent = d ? C.t('daily') : C.t('acLevel');
-    pLevel.val.textContent = d ? C.t('acDaily') : C.num(S.level) + '/' + C.num(E.LEVELS);
+    pLevel.label.textContent = d ? C.t('daily') : mode === 'bat' ? C.t('acLevel') : INFO[mode].name;
+    pLevel.val.textContent = d ? C.t('acDaily') : C.num(S.level) + '/' + C.num(G.LEVELS);
     pLevel.box.disabled = d;
     pTarget.label.textContent = d ? C.t('acBest') : C.t('acTarget');
-    pTarget.val.textContent = meters(d ? S.best : course.target);
+    pTarget.val.textContent = result(d ? S.best : course.target);
     pTries.val.textContent = C.num(Math.min(S.used + (S.over ? 0 : 1), E.TRIES)) + '/' + C.num(E.TRIES);
-    ctx.setStat('score', meters(S.best));
-    go.textContent = S.phase === 0 || landing ? C.t('acToss') : C.t('acSwing');
+    ctx.setStat('score', V && V.result ? C.num(S.best) : meters(S.best));
+    if (V) { go.textContent = V.go(); go.disabled = S.over || (V.spent ? V.spent() : S.phase === 1); return; }
+    go.textContent = S.phase === 0 || landing ? (mode === 'cone' ? C.t('acConeToss') : C.t('acToss')) : C.t('acSwing');
     go.disabled = S.over || S.phase > 1;
   }
 
@@ -957,7 +1288,8 @@ function AcornEngineFactory() {
     var g = canvas.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.save(); g.scale(Z.w / W, Z.w / W);
-    var a = landing ? { x: landing.x, y: E.R } : S.phase === 0 ? null : { x: S.x, y: S.y };
+    if (V) { V.draw(g, S, course, false); g.restore(); return; }
+    var a = landing ? { x: landing.x, y: lying() } : S.phase === 0 ? null : { x: S.x, y: S.y };
     scene(g, cam, a, !landing && S.phase === 1);
     strip(g, a);
     g.restore();
@@ -1004,7 +1336,8 @@ function AcornEngineFactory() {
       g.beginPath(); g.moveTo(X(-0.75), mid); g.lineTo(X(0.75), mid); g.stroke();
     }
     var ax = acorn ? acorn.x : 0, ay = acorn ? acorn.y : E.TOSS_Y;
-    drawAcorn(g, X(ax), Y(ay), Math.max(6, E.R * s));
+    if (course.shape) drawCone(g, X(ax), Y(ay), course.shape, Math.max(s, 5 / course.shape.q), turned());
+    else drawAcorn(g, X(ax), Y(ay), Math.max(6, E.R * s));
     // above the view's top the acorn would be lost, so say how high it is
     if (Y(ay) < 0) { g.fillStyle = '#3C2C04'; g.beginPath(); g.moveTo(X(ax), 34); g.lineTo(X(ax) - 6, 44); g.lineTo(X(ax) + 6, 44); g.fill(); }
   }
@@ -1053,6 +1386,19 @@ function AcornEngineFactory() {
     g.fillRect(x - r * 0.1, y - r * 1.25, r * 0.2, r * 0.4);
     g.strokeStyle = '#3A2208'; g.lineWidth = 1; g.beginPath(); g.ellipse(x, y + r * 0.15, r * 0.82, r, 0, 0, Math.PI); g.stroke();
   }
+  // How far the pine cone is turned right now, and how high the middle of a ball that has come to rest lies.
+  function turned() { return S.phase === 1 || S.phase === 3 ? E.MODES.cone.angle(course, S.t) : S.phase === 2 || landing || ended ? S.a : 0; }
+  function lying() { return course.shape ? E.MODES.cone.touch(course.shape, S.a).h : E.R; }
+  function drawCone(g, x, y, sh, k, a) {
+    var p = sh.p * k, q = sh.q * k, i;
+    g.save(); g.translate(x, y); g.rotate(-a);
+    g.fillStyle = '#5B3A1E'; g.fillRect(-p * 1.25, -q * 0.15, p * 0.4, q * 0.3);
+    g.fillStyle = '#8A5A2B'; g.strokeStyle = '#3A2208'; g.lineWidth = 1.2; g.beginPath(); g.ellipse(0, 0, p, q, 0, 0, 6.2832); g.fill(); g.stroke();
+    // the scales, which are what makes the tumbling visible
+    g.strokeStyle = '#E0B070'; g.lineWidth = Math.max(1, q * 0.14);
+    for (i = -1; i <= 2; i++) { g.beginPath(); g.ellipse(p * (i * 0.4 - 0.45), 0, p * 0.28, q * Math.sqrt(1 - Math.pow(i * 0.4 - 0.2, 2)) * 0.8, 0, -1.2, 1.2); g.stroke(); }
+    g.restore();
+  }
   // The batter: a squirrel on its hind legs with a stick. The stick goes from over the shoulder through the
   // hitting zone when it swings.
   function squirrel(g, x, y, s, holding) {
@@ -1099,7 +1445,8 @@ function AcornEngineFactory() {
       g.fill(); g.stroke();
     }
     if (course.target) flag(g, X(course.target), y + 7, 16);
-    drawAcorn(g, X(acorn ? acorn.x : 0), y, 6);
+    if (course.shape) drawCone(g, X(acorn ? acorn.x : 0), y, course.shape, 5 / course.shape.q, 0);
+    else drawAcorn(g, X(acorn ? acorn.x : 0), y, 6);
   }
 
   /* ---------------------------------------------------------- input */
@@ -1108,8 +1455,11 @@ function AcornEngineFactory() {
   function press(ev) {
     if (ev.button > 0) return;
     ev.preventDefault();
-    tap();
+    if (ev.currentTarget === canvas) { var p = spot(ev); tap(p.x, p.y); } else tap();
   }
+  function spot(ev) { var r = canvas.getBoundingClientRect(); return { x: (ev.clientX - r.left) * W / r.width, y: (ev.clientY - r.top) * H / r.height }; }
+  // a mouse carries the crosshair along; a finger only puts it down
+  canvas.addEventListener('pointermove', function (ev) { if (V && V.aim && ev.pointerType === 'mouse') { var p = spot(ev); V.aim(p.x, p.y); } });
   canvas.addEventListener('pointerdown', press);
   go.addEventListener('pointerdown', press);
   // a click with no pointer behind it comes from a keyboard or a screen reader on the focused button
@@ -1122,7 +1472,9 @@ function AcornEngineFactory() {
   window.addEventListener('keydown', function (e) {
     if (!S || typing(e) || document.querySelector('.ch-scrim')) return;
     if (e.target && e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
-    if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp') { if (!e.repeat) tap(); }
+    var arrow = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    if (V && V.nudge && arrow) V.nudge(arrow[0], arrow[1]);
+    else if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp') { if (!e.repeat) tap(); }
     else if (C.keyIs(e, 'l') && S.level) showLevels();
     else return;
     e.preventDefault();
@@ -1132,9 +1484,22 @@ function AcornEngineFactory() {
 
   function showLevels() {
     if (!S || !S.level) return;
-    var m = null, list = el('div', { class: 'ac-levels' });
-    E.openLevels(prog).forEach(function (n) {
-      var st = stars[String(n)] || 0, kids = [el('b', { text: C.num(n) })];
+    var m = null, shown = mode, list = el('div', { class: 'ac-levels' }), tiles = {};
+    var modes = el('div', { class: 'ac-modes', role: 'group', 'aria-label': C.t('acMode') });
+    function choose(n) {
+      if (m) m.close();
+      if (shown === mode && n === S.level && S.used === 0 && !ended) return;
+      var to = shown;
+      if ((S.used > 0 || S.hold > 0) && !ended) C.ui.confirm({ title: C.t('acChoose'), body: C.t('resetWarn'), onOk: function () { start(n, to); } });
+      else start(n, to);
+    }
+    function fill() {
+      list.textContent = '';
+      for (var k in tiles) { tiles[k].classList.toggle('ac-mode--on', k === shown); tiles[k].setAttribute('aria-pressed', String(k === shown)); }
+      for (var n = 1; n <= openOf(shown); n++) list.appendChild(levelButton(n));
+    }
+    function levelButton(n) {
+      var st = starsOf(shown)[String(n)] || 0, kids = [el('b', { text: C.num(n) })];
       if (st) {
         var row = el('span', { class: 'ac-lv__stars' });
         for (var k = 1; k <= 3; k++) {
@@ -1144,16 +1509,20 @@ function AcornEngineFactory() {
         }
         kids.push(row);
       }
-      var b = el('button', { class: 'ac-lv' + (n === S.level ? ' ac-lv--on' : '') + (st ? ' ac-lv--done' : ''), type: 'button', 'aria-label': C.t('acLevelN', { n: C.num(n) }) }, kids);
-      b.addEventListener('click', function () {
-        if (m) m.close();
-        if (n === S.level && S.used === 0 && !ended) return;
-        if (S.used > 0 && !ended) C.ui.confirm({ title: C.t('acChoose'), body: C.t('resetWarn'), onOk: function () { start(n); } });
-        else start(n);
-      });
-      list.appendChild(b);
+      var on = shown === mode && n === S.level;
+      var b = el('button', { class: 'ac-lv' + (on ? ' ac-lv--on' : '') + (st ? ' ac-lv--done' : ''), type: 'button', 'aria-label': C.t('acLevelN', { n: C.num(n) }) }, kids);
+      b.addEventListener('click', function () { choose(n); });
+      return b;
+    }
+    Object.keys(INFO).forEach(function (k) {
+      var b = el('button', { class: 'ac-mode', type: 'button' });
+      b.innerHTML = INFO[k].tut[0].art;
+      b.appendChild(el('span', { text: INFO[k].name }));
+      b.addEventListener('click', function () { shown = k; fill(); });
+      tiles[k] = b; modes.appendChild(b);
     });
-    m = C.ui.modal({ title: C.t('acChoose'), body: [list], actions: [{ label: C.t('cancel') }] });
+    fill();
+    m = C.ui.modal({ title: C.t('acChoose'), body: [modes, list], actions: [{ label: C.t('cancel') }] });
   }
   pLevel.box.addEventListener('click', showLevels);
 
@@ -1171,18 +1540,12 @@ function AcornEngineFactory() {
   function showHelp() {
     C.ui.modal({
       title: C.t('help'),
-      body: [
-        el('p', { class: 'ch-dim', text: C.t('acT1') }),
-        el('p', { class: 'ch-dim', text: C.t('acT2') }),
-        el('p', { class: 'ch-dim', text: C.t('acT3') }),
+      body: INFO[mode].tut.map(function (p) { return el('p', { class: 'ch-dim', text: p.text }); }).concat([
         el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
-        el('div', { class: 'ch-list' }, [
-          kbRow('Space ↑', C.t('acKSwing')),
-          kbRow('L', C.t('acChoose'))
-        ])
-      ],
+        el('div', { class: 'ch-list' }, INFO[mode].keys.map(function (k) { return kbRow(k[0], k[1]); }))
+      ]),
       actions: [
-        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } },
+        { label: C.t('tutorial'), onClick: function () { ctx.showTutorial(INFO[mode].tut); } },
         { label: C.t('done'), kind: 'primary' }
       ]
     });
@@ -1202,21 +1565,46 @@ function AcornEngineFactory() {
       art: art('<path d="M12 70Q40 30 62 80Q96 6 128 56Q150 74 164 86" fill="none" stroke="#3C2C04" stroke-width="2" stroke-dasharray="4 4"/><path d="M50 94a13 12 0 0 1 26 0z" fill="#C8362B"/><ellipse cx="108" cy="94" rx="18" ry="4" fill="#5B3A1E"/><ellipse cx="140" cy="90" rx="10" ry="6" fill="#D98A1F"/><path d="M172 94V30" stroke="#3C2C04" stroke-width="3"/><path d="M173 30L192 37L173 45Z" fill="#D7263D"/>' + nut(14, 68)) }
   ];
 
+  // What each mode is called, taught with and played with. The bat keeps its own tutorial.
+  var INFO = {
+    bat: { name: C.t('acMBat'), tut: TUT, keys: [['Space ↑', C.t('acKSwing')], ['L', C.t('acChoose')]] }
+  };
+  function teach(m, name, how, tip, pic, pic2, keys) {
+    INFO[m] = { name: name, tut: [{ title: name, text: how, art: art(pic) }, { title: C.t('acThings'), text: tip, art: art(pic2) }], keys: keys.concat([['L', C.t('acChoose')]]) };
+  }
+  // the little squirrel of the pictures, its paws up; (x, y) is the middle of its body
+  function kit(x, y) {
+    return '<g transform="translate(' + x + ' ' + y + ')"><path d="M-3 10Q-18 8-13-6" fill="none" stroke="#B45F28" stroke-width="7" stroke-linecap="round"/><ellipse cy="3" rx="7" ry="10" fill="#B45F28"/><ellipse cx="2" cy="4" rx="4" ry="7" fill="#F2D9B0"/><circle cx="1" cy="-10" r="7" fill="#B45F28"/><path d="M-3-15l-1-6 5 4zM4-16l2-5 2 6z" fill="#8E461C"/><circle cx="4" cy="-11" r="1.5" fill="#20120A"/></g>';
+  }
+  function cone(x, y, turn) {
+    return '<g transform="translate(' + x + ' ' + y + ') rotate(' + turn + ')"><ellipse rx="14" ry="8" fill="#8A5A2B" stroke="#3A2208"/><path d="M-7-6L0 6M0-8L7 6M-9 4L-2-7M-2 7L6-6" stroke="#E0B070" stroke-width="1.6"/></g>';
+  }
+  teach('cone', C.t('acMCone'), C.t('acConeHow'), C.t('acConeTip'),
+    batter + frameArt + cone(82, 54, 35) + '<path d="M100 44Q132 6 172 44" fill="none" stroke="#3C2C04" stroke-width="2.5" stroke-dasharray="4 4"/>' + cone(172, 56, -40),
+    cone(46, 80, 90) + '<path d="M46 60V26" stroke="#3C2C04" stroke-width="2.5"/><path d="M46 18l-6 10h12z" fill="#3C2C04"/>' + cone(134, 86, 0) + '<path d="M156 84H178" stroke="#3C2C04" stroke-width="2.5"/><path d="M188 84l-10-6v12z" fill="#3C2C04"/>',
+    [['Space ↑', C.t('acKSwing')]]);
+
   /* ---------------------------------------------------------- start */
 
   function restore(sv) {
-    var s = sv && sv.s ? E.restore(sv.s) : null;
-    if (!s || s.used === 0) return false;
+    // a save from before there were modes is one of the bat
+    var m = sv && sv.mode || 'bat', s = sv && sv.s ? (m === 'bat' ? E.restore(sv.s) : E.modeRestore(m, sv.s)) : null;
+    if (!s || (s.used === 0 && !s.hold)) return false;
     // the daily keeps to its own day, and a level that is not open yet is not believed
-    if (dailyDate ? s.level !== 0 || sv.daily !== dailyDate : s.level === 0 || E.openLevels(prog).indexOf(s.level) < 0) return false;
+    if (dailyDate ? s.level !== 0 || sv.daily !== dailyDate : s.level === 0 || s.level > openOf(m)) return false;
+    setMode(m);
     daily = dailyDate; course = courseFor(s.level); S = s;
     fresh();
     startedAt = C.now() - (typeof sv.elapsed === 'number' && sv.elapsed > 0 ? sv.elapsed : 0);
-    hud(); say(C.t('acReady'));
+    hud(); say(ready());
     return true;
   }
   daily = dailyDate;
-  if (!restore(ctx.loadSave())) start(dailyDate ? 0 : Math.min(E.LEVELS, prog.done + 1)); else kick();
+  if (!restore(ctx.loadSave())) {
+    var lastMode = ctx.store.get('mode', 'bat');
+    if (!dailyDate && Object.keys(E.MODES).indexOf(lastMode) >= 0) setMode(lastMode);
+    start(dailyDate ? 0 : openOf(mode));
+  } else kick();
   if (dailyDate && C.stats.dailyDone('acorn', dailyDate)) {
     var rec = C.stats.dailyOf(dailyDate).acorn;
     C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec.label });

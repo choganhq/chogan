@@ -1,0 +1,146 @@
+'use strict';
+// Acorn Swat, the modes beside the bat (#1945): a bot wins every level of each one by the real physics, tapping where
+// it has room to be late, and the bat itself plays exactly as it did before they came.
+module.exports = function (T) {
+  const { ok, head, loadEngine, fs, path, ROOT, LOCALE_CODES, vm } = T;
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const page = read('www/games/acorn/index.html');
+  const code = page.split('/* ==== ENGINE START ==== */')[1].split('/* ==== ENGINE END ==== */')[0];
+  const fresh = () => loadEngine('acorn', 'AcornEngineFactory');
+  const copy = S => JSON.parse(JSON.stringify(S));
+  function broken(from, to) {
+    if (!code.includes(from)) return null;
+    const box = {};
+    vm.createContext(box);
+    vm.runInContext(code.replace(from, () => to) + ';this.f = AcornEngineFactory;', box);
+    return box.f();
+  }
+  const each = (M, f) => { const out = []; for (let n = 1; n <= M.LEVELS; n++) out.push(f(M.level(n), n)); return out; };
+
+  // Where letting go leads from this moment on, tick by tick for a turn and a half, as windows with the same end.
+  function windows(M, S0, course) {
+    const S = copy(S0), out = [];
+    let cur = null;
+    for (let k = 0; k < 540 && S.phase === 0; k++) {
+      const Q = copy(S);
+      let g = 0;
+      M.step(Q, course, true);
+      while (Q.phase === 1 && g++ < 2400) M.step(Q, course, false);
+      const to = Q.won ? 99 : Q.used > S0.used ? -1 : Q.hold;
+      if (cur && cur.to === to) cur.len++; else out.push(cur = { to, at: k, len: 1 });
+      M.step(S, course, false);
+    }
+    return out;
+  }
+  // The bot always lets go in the middle of a window at least `slack` ticks wide, and goes back a hold if stuck.
+  function climbUp(M, course, slack) {
+    let nodes = 0;
+    function from(S, deep) {
+      if (S.won) return S;
+      if (deep > 14 || nodes++ > 120) return null;
+      const ways = windows(M, S, course).filter(w => w.to > S.hold && w.len >= slack).sort((a, b) => b.to - a.to || b.len - a.len);
+      for (const w of ways) {
+        const Q = copy(S);
+        for (let k = 0; k < w.at + (w.len >> 1); k++) M.step(Q, course, false);
+        M.step(Q, course, true);
+        for (let g = 0; Q.phase === 1 && g < 2400; g++) M.step(Q, course, false);
+        const end = from(Q, deep + 1);
+        if (end) return end;
+      }
+      return null;
+    }
+    return from(M.newRun(course), 0);
+  }
+
+  // One toss and one hit of the pine cone, `tick` steps after the toss
+  function bat(E, course, tick) {
+    const M = E.MODES.cone, S = M.newRun(course);
+    M.step(S, course, true);
+    while (S.phase === 1 && S.t < tick) M.step(S, course, false);
+    M.step(S, course, true);
+    if (S.phase !== 2) return null;
+    for (let g = 0; S.phase === 2 && g < 5000; g++) M.step(S, course, false);
+    return S;
+  }
+  function coneWindow(E, course) {
+    let best = 0, cur = 0, hits = 0;
+    for (let t = E.apexTick(course.toss); t < 260; t++) {
+      const S = bat(E, course, t);
+      if (S) hits++;
+      cur = S && S.won ? cur + 1 : 0; best = Math.max(best, cur);
+    }
+    return { best, hits };
+  }
+
+  return {
+    testAcornBatUnchanged() {
+      head('Acorn Swat: the bat is as it was before the other modes');
+      const E = fresh();
+      let sum = 7, n = 0;
+      for (let l = 1; l <= 12; l++) {
+        const c = E.level(l);
+        for (let t = E.apexTick(c.toss); ; t++) {
+          const r = E.swingAt(c, t);
+          if (!r.hit && n && E.tossY(c.toss, t) < E.ZONE_LO) break;
+          sum = (sum * 31 + r.dist) % 1000003; n++;
+        }
+      }
+      // the sum of every possible swing on the twelve levels, taken from the game before #1945
+      ok(n === 1504 && sum === 566208, 'every swing of the twelve bat levels flies as far as before', n + ' swings, sum ' + sum);
+      const S = E.newRun(E.level(3));
+      S.used = 1; S.best = 90; S.last = 90;
+      ok(E.restore(JSON.parse(JSON.stringify(E.snapshot(S)))) !== null, 'a save of the bat still loads');
+    },
+
+    testAcornModeSaves() {
+      head('Acorn Swat modes: saves and progress');
+      const E = fresh(), names = Object.keys(E.MODES);
+      ok(names.length > 0 && names.includes('cone'), 'there are modes to check', names.join());
+      for (const m of names) {
+        const M = E.MODES[m], c = M.level(2), S = M.newRun(c);
+        ok(M.LEVELS === 8 && each(M, (x, n) => x.n === n && x.tries === 3 && x.target > 0).every(Boolean), m + ': eight levels with a goal and three tries');
+        S.used = 1; S.best = 0; S.last = 0;
+        const back = E.modeRestore(m, copy(E.modeSnapshot(S)));
+        ok(back && back.used === 1 && back.level === 2 && back.phase === 0, m + ': a save between two tries comes back');
+        const good = E.modeSnapshot(S);
+        const bad = [null, 5, {}, { ...good, level: 0 }, { ...good, level: 9 }, { ...good, used: 3 }, { ...good, used: -1 }, { ...good, best: c.target }, { ...good, last: 1 }, { ...good, m: 'bat' }, { ...good, hold: 50 }, { ...good, v: 2 }];
+        ok(bad.every(b => E.modeRestore(m, b) === null), m + ': a damaged save is refused');
+      }
+      ok(E.modeRestore('constructor', { v: 1, m: 'constructor', level: 1 }) === null, 'a mode that does not exist is refused');
+      const p = E.modeProgress({ cone: 4, other: 3 }), q = E.modeProgress({ cone: 99 }), r = E.modeProgress(null);
+      ok(p.cone === 4 && !('other' in p) && q.cone === 0 && r.cone === 0, 'progress is cleaned');
+    },
+
+    testAcornModePage() {
+      head('Acorn Swat modes: the page');
+      const E = fresh(), names = Object.keys(E.MODES);
+      for (const m of names) ok(page.includes("teach('" + m + "', C.t("), m + ' has a name, a tutorial and keys');
+      ok(names.filter(m => m !== 'cone').every(m => page.includes('VIEW.' + m + ' = {')), 'every world mode has a picture');
+      ok(/var m = sv && sv\.mode \|\| 'bat'/.test(page), 'a save from before the modes is read as one of the bat');
+      ok(page.includes("ctx.store.set('progress2'") && page.includes("ctx.store.set('stars2'"), 'the modes keep their progress beside that of the bat');
+      const keys = ['acMode', 'acMBat', 'acMade', 'acNotYet', 'acTurns'].concat(names.flatMap(m => { const K = 'acM' + m[0].toUpperCase() + m.slice(1), k = K.replace('acM', 'ac'); return [K, k + 'How', k + 'Tip']; }));
+      const n = k => (page.match(new RegExp("^ {8}" + k + ": '[^'\\n]+',?$", 'gm')) || []).length;
+      const off = keys.filter(k => n(k) !== LOCALE_CODES.length);
+      ok(keys.length >= 8 && off.length === 0, 'the names and rules of the modes are in every language', off.join());
+    },
+
+    testAcornCone() {
+      head('Acorn Swat: the pine cone');
+      const E = fresh(), M = E.MODES.cone;
+      const w = each(M, c => coneWindow(E, c));
+      ok(w.every(x => x.hits > 40 && x.best >= 8), 'every level can be won with at least eight steps of room', w.map(x => x.best).join());
+      const c = M.level(1), flat = M.touch(c.shape, 0), up = M.touch(c.shape, Math.PI / 2);
+      ok(Math.abs(flat.h - c.shape.q) < 1e-9 && Math.abs(up.h - c.shape.p) < 1e-9, 'lying it is as high as its short side, standing as its long one');
+      const lean = M.touch(c.shape, 0.6);
+      ok(lean.x < 0 && lean.h > flat.h && lean.h < up.h, 'leaning it touches the ground beside its middle');
+      // the same hit with a round ball: only the shape can make the difference
+      const round = { ...c, shape: { ...c.shape, p: 0.4, q: 0.4 } }, d = [];
+      for (let t = E.apexTick(c.toss); t < 300; t += 5) { const a = bat(E, c, t), b = bat(E, round, t); if (a && b) d.push(Math.abs(a.last - b.last)); }
+      ok(d.length > 5 && Math.max(...d) >= 10, 'its shape changes where it ends', d.join());
+      const t0 = 236;
+      ok(bat(E, c, t0) !== null && JSON.stringify(bat(E, c, t0)) === JSON.stringify(bat(E, c, t0)), 'the same tap flies the same way twice');
+      const weak = broken('var CONE_E = 0.5', 'var CONE_E = 0');
+      ok(weak && each(weak.MODES.cone, x => coneWindow(weak, x).best).some(b => b < 8), 'the bot notices a cone that does not bounce');
+    },
+  };
+};
