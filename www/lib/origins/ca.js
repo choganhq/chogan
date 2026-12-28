@@ -83,6 +83,7 @@ Chogan.originsLoaded('ca', {
   "liarsdice": ["Una família de jocs de daus basats en el catxe. Es diu que prové del Dudo, un joc de l'Imperi inca del segle XV, i que va arribar a Europa amb els conqueridors espanyols.", "https://en.wikipedia.org/wiki/Liar%27s_dice"],
   "lights": ["Els trencaclosques d'apagar una graella de llums van aparèixer en jocs electrònics de butxaca: una versió 3×3 als anys setanta i una de 5×5 molt coneguda el 1995.", "https://en.wikipedia.org/wiki/Lights_Out_(game)"],
   "linkup": ["Un joc de connexió conegut com a Gale, inventat pel matemàtic nord-americà David Gale a finals dels anys cinquanta.", "https://en.wikipedia.org/wiki/Shannon_switching_game"],
+  "longhound": ["El teckel, llarg i de potes curtes, es va criar a Alemanya per entrar als caus de teixó; el seu nom alemany vol dir «gos teixoner».", "https://ca.wikipedia.org/wiki/Teckel"],
   "ludo": ["Pertany a la mateixa família que el joc indi pachisi i es va comercialitzar com a «Ludo» a Anglaterra el 1896.", "https://ca.wikipedia.org/wiki/Ludo"],
   "mahjong": ["Brodie Lockard va crear el joc d'ordinador el 1981 al sistema PLATO. Fa servir les fitxes del mahjong, però no té relació amb el joc de quatre jugadors.", "https://en.wikipedia.org/wiki/Mahjong_solitaire"],
   "mancala": ["El mancala és una família de jocs de clots i llavors presents arreu del món, sobretot a l'Àfrica i l'Àsia. Es creu que moltes variants es van inventar de manera independent.", "https://ca.wikipedia.org/wiki/Joc_de_mancala"],

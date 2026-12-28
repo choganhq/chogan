@@ -83,6 +83,7 @@ Chogan.originsLoaded('pl', {
   "liarsdice": ["Rodzina gier w kości z blefem. Podobno wywodzi się z Dudo, XV-wiecznej gry z państwa Inków, i trafiła do Europy z hiszpańskimi konkwistadorami.", "https://pl.wikipedia.org/wiki/Blef_(gra_w_ko%C5%9Bci)"],
   "lights": ["Łamigłówki z gaszeniem świateł na siatce pojawiły się w elektronicznych grach kieszonkowych: wersja 3×3 w latach 70. i znana 5×5 w 1995 roku.", "https://en.wikipedia.org/wiki/Lights_Out_(game)"],
   "linkup": ["Gra w łączenie znana jako Gale, wymyślona przez amerykańskiego matematyka Davida Gale’a pod koniec lat 50.", "https://en.wikipedia.org/wiki/Shannon_switching_game"],
+  "longhound": ["Jamnik, długi i krótkonogi, został wyhodowany w Niemczech do wchodzenia do borsuczych nor; jego niemiecka nazwa znaczy „borsuczy pies”.", "https://pl.wikipedia.org/wiki/Jamnik"],
   "ludo": ["Należy do tej samej rodziny gier co indyjskie pachisi, a w 1896 roku trafiła na rynek w Anglii pod nazwą „Ludo”.", "https://en.wikipedia.org/wiki/Ludo"],
   "mahjong": ["Grę komputerową stworzył w 1981 roku Brodie Lockard w systemie PLATO. Używa kamieni do mahjonga, ale zasady nie mają związku z czteroosobowym mahjongiem.", "https://pl.wikipedia.org/wiki/Mad%C5%BCong_jednoosobowy"],
   "mancala": ["Mankala to rodzina gier z dołkami i ziarnami, spotykanych na świecie, zwłaszcza w Afryce i Azji. Uważa się, że wiele jej odmian powstało niezależnie od siebie.", "https://pl.wikipedia.org/wiki/Mankala"],
