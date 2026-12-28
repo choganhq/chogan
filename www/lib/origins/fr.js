@@ -157,6 +157,7 @@ Chogan.originsLoaded('fr', {
   "wayout": ["Un casse-tête logique, résolu par déduction et non au hasard. Le premier est attribué à Lewis Carroll, l'auteur d'Alice au pays des merveilles.", "https://en.wikipedia.org/wiki/Logic_puzzle"],
   "wireup": ["Créé pour Chogan : un casse-tête fondé sur les portes logiques, qui effectuent une opération logique sur des entrées binaires.", "https://fr.wikipedia.org/wiki/Porte_logique"],
   "wordfall": ["Créé pour Chogan, dans le genre des jeux de dactylographie, issu du jeu éducatif ; plusieurs éditeurs en ont publié au début des années 1980.", "https://en.wikipedia.org/wiki/Typing_game"],
+  "wordmill": ["Créé pour Chogan, dans la famille des jeux où l'on devine des lettres, comme le pendu. Leur origine est inconnue ; une variante figure dans un livre de jeux d'enfants de 1894.", "https://fr.wikipedia.org/wiki/Pendu_(jeu)"],
   "wordsearch": ["Norman E. Gibat l’a publié dans l’Oklahoma en 1968, bien que l’Espagnol Pedro Ocón de Oro ait publié des grilles semblables auparavant.", "https://fr.wikipedia.org/wiki/Mots_m%C3%AAl%C3%A9s"],
   "wrigglers": ["Il appartient au genre du « snake », né avec le jeu d'arcade Blockade de Gremlin Industries en 1976.", "https://fr.wikipedia.org/wiki/Snake_(genre_de_jeu_vid%C3%A9o)"],
   "xiangqi": ["Né en Chine, il appartient à la même famille que les échecs et le chaturanga. Il est très pratiqué en Chine et au Vietnam.", "https://fr.wikipedia.org/wiki/Xiangqi"],
