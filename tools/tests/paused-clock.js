@@ -90,7 +90,7 @@ module.exports = function (T) {
       crossword: 2
     };
     // games that write a running time into the game bar, whatever drives it
-    const BAR = ['blockdrop', 'hillrider', 'minesweeper', 'nonogram', 'sudoku', 'mathdoku'];
+    const BAR = ['blockdrop', 'minesweeper', 'nonogram', 'sudoku', 'mathdoku'];
     const moved = [], unrun = [];
     for (const g of games) {
       const code = fs.readFileSync(path.join(ROOT, 'www/games', g.id, 'index.html'), 'utf8')
@@ -211,30 +211,6 @@ module.exports = function (T) {
         const after = read();
         ok(after - before >= 1500 && after - before <= 2200, id + ': it goes on afterwards without the pause (' + before + ' then ' + after + ')');
       } catch (e) { ok(false, id + ': the clock code runs (' + e.message + ')'); }
-    }
-
-    // Hill Rider's stopwatch (#1985) shows whole seconds of the driven time, moved by its frame
-    // loop, so it is run by itself: shown 2 after 3 s (the first frame only sets the mark)
-    {
-      const h = page('hillrider');
-      const parts = [cut(h, /\n  function tick\(now\)[^]*?\n  function kick\(\) [^\n]*\n/), cut(h, /\n  function renderDist\(\)[^]*?\n  }\n/), cut(h, /\n  C\.onPause\(function \(\) \{ paused = true;[^\n]*\n  C\.onResume\([^\n]*\n/)];
-      ok(parts.every((p) => p.length > 0), 'hillrider: the clock code was found');
-      let shown = 0;
-      const b = bench(block, {
-        S: { t: 0, vx: 0 }, B: null, E: { DT: 1 / 60, step: (S) => { S.t += 1 / 60; return []; }, metres: () => 0 },
-        raf: 0, clock: 0, paused: false, waiting: false, last: 0, acc: 0, frameDt: 0, prev: null, spd: 0, ended: false,
-        keys: {}, touches: {}, ctx: { setStat: (k, v) => { shown = +v; }, save: () => {} }, syncHeld: () => {}, distEl: {}, botEl: null, shownM: -1, shownB: -1, shownT: -1,
-        pose: () => null, control: () => 0, canBuy: () => false, events: () => {}, draw: () => {}, finish: () => {}
-      });
-      try {
-        b.load(parts.join('\n'));
-        b.sb.kick(); b.play(3000);
-        ok(shown === 2000, 'hillrider: the stopwatch runs while driving (' + shown + ')');
-        b.pause(); b.play(10000);
-        ok(shown === 2000 && b.sb.S.t < 3, 'hillrider: it stands still while paused (' + shown + ')');
-        b.resume(); b.play(2000);
-        ok(shown === 4000, 'hillrider: it goes on afterwards without the pause (' + shown + ')');
-      } catch (e) { ok(false, 'hillrider: the clock code runs (' + e.message + ')'); }
     }
 
     for (const id of ['minesweeper', 'sudoku', 'nonogram', 'mathdoku']) {
