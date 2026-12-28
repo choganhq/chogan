@@ -229,7 +229,7 @@ fioraio | Compone mazzi e bouquet
 zenzero | Radice pungente da grattugiare
 noce | Il suo gheriglio sembra un piccolo cervello
 lenticchia | Legume tondo e piatto
-aceto | Condisce e conserva i sottaceti
+aceto | Condisce l'insalata e conserva le verdure
 zafferano | Stimmi preziosi che colorano il risotto
 mandorla | Ingrediente principe del marzapane
 cannella | Corteccia arrotolata dal profumo caldo
@@ -322,19 +322,19 @@ grembiule | Legato in vita contro gli schizzi
 mortaio | Il pestello vi schiaccia il basilico
 setaccio | Vi passa la farina senza grumi
 brocca | Vi si tiene l'acqua in tavola
-coperchio | Chiude la casseruola
+stampo | Dà la forma al budino
 teglia | Vi si cuoce la pizza fatta in casa
 
 ## Il tempo che passa
-sera | Quando il sole se n'è andato
-secolo | Cento anni
+epoca | Periodo della storia con un volto tutto suo
+lustro | Cinque anni in una parola
 decennio | Dieci giri intorno al sole
-tramonto | Il cielo si fa arancione a ovest
-annata | I dodici mesi visti dal contadino
+vigilia | Il giorno che precede un grande evento
+ricorrenza | Data che torna ogni anno e si festeggia
 almanacco | Raccolta annuale di lune e proverbi
 meridiana | Segna l'ora con un'ombra
 clessidra | La sabbia vi scorre per la strettoia
 aurora | Luce rosata che annuncia il giorno
-istante | Un attimo appena
+pendolo | Oscilla lento nell'orologio a cassa
 `
 };

@@ -206,7 +206,7 @@ calcanhar | O ponto fraco de Aquiles
 
 ## Formas da paisagem
 penhasco | Rocha alta que despenca sobre o mar
-planalto | Terreno plano lá nas alturas
+planalto | Terras elevadas e achatadas
 geleira | Rio de gelo que anda bem devagar
 mangue | Berçário lamacento entre o rio e o mar
 duna | Morro que o vento muda de lugar
@@ -252,7 +252,7 @@ garoa | Chuvinha fina, marca de São Paulo
 relâmpago | Clarão que vem antes do trovão
 neblina | Nuvem rente ao chão que esconde a estrada
 mormaço | Calor abafado de céu encoberto
-ventania | Vento forte que arranca chapéus
+ventania | Sopro furioso que arranca chapéus
 
 ## Caixa de costura
 dedal | Capinha que protege das picadas
@@ -278,7 +278,7 @@ marreta | Parente pesada do martelo
 trena | Fita que mede e se recolhe sozinha
 prumo | Peso num fio que confere a vertical
 
-## Miudezas voadoras
+## Miudezas do quintal
 vagalume | Carrega uma lanterna no abdômen
 libélula | Quatro asas transparentes sobre o brejo
 joaninha | Vermelha de bolinhas pretas
@@ -296,7 +296,7 @@ cacaueiro | Dá o fruto de onde sai o chocolate
 seringueira | Dela se tira o látex
 palmeira | Tronco sem galhos e folhas em leque ou penas
 carvalho | Dá bolotas e madeira nobre
-pinheiro | Dele vem o pinhão
+pinheiro | Conífera de copa larga que nos dá sementes para comer no inverno
 salgueiro | Deixa os ramos chorarem sobre a água
 jabuticaba | Bolinha escura que brota colada ao tronco
 bambu | Colmo oco que verga sem quebrar

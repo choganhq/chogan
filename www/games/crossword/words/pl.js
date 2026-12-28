@@ -250,7 +250,7 @@ kałamarnica | Głowonóg o wydłużonym ciele i dziesięciu ramionach
 delfin | Bystry ssak porozumiewający się gwizdami
 ośmiornica | Ma trzy serca i mnóstwo przyssawek
 homar | Krewniak raka z ogromnymi szczypcami
-płaszczka | Spłaszczona ryba falująca jak latający dywan
+płaszczka | Ryba falująca pod wodą niczym latający dywan
 krab | Chodzi bokiem po dnie
 koralowiec | Z jego szkieletów rosną rafy
 

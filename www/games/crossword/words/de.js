@@ -316,25 +316,25 @@ Akkord | Mehrere Töne gleichzeitig angeschlagen
 ## Küchenschublade
 Sieb | Lässt das Wasser durch und die Nudeln nicht
 Reibe | Verwandelt Muskat in feinen Staub
-Pfanne | Darin wendet man Pfannkuchen
+Pfanne | Darin brutzeln Spiegeleier
 Schürze | Umgebunden gegen Kleckse
 Mörser | Gefäß, in dem der Stößel Körner zerstampft
 Quirl | Dreht sich zwischen den Händen durch den Teig
-Zwiebel | Bringt Köche beim Schneiden zum Weinen
+Waage | Ohne sie wird das Backrezept zum Ratespiel
 Serviette | Liegt gefaltet neben dem Gedeck
-Deckel | Jeder Topf findet angeblich den passenden
-Schüssel | Tiefes Gefäß zum Anrühren
+Nudelholz | Walze mit zwei Griffen für den Teig
+Schaber | Holt den letzten Rest Teig aus der Schüssel
 
 ## Im Lauf der Zeit
-Stunde | Der große Zeiger braucht sie für eine Runde
+Epoche | Abschnitt der Geschichte mit ganz eigenem Gesicht
 Dämmerung | Zwielicht zwischen Tag und Nacht
-Morgen | Die Zeit, in der der Hahn kräht
-Sanduhr | Durch ihre enge Taille rieselt die Frist
-Abend | Wenn die Sonne sich verabschiedet hat
-Februar | Kürzester Monat
-Minute | Sechzig Sekunden
+Pendel | Schwingt gemächlich in der Standuhr
+Sanduhr | Durch ihre enge Taille rieselt Korn um Korn
+Quartal | Ein Viertel vom Geschäftsjahr
+Lenz | Dichterwort für die Zeit der ersten Blüten
+Chronik | Hält Ereignisse schön der Reihe nach fest
 Kalender | Seine Blätter werden Monat für Monat gewendet
-Termin | Verabredung mit Datum und Uhrzeit
-Moment | Ein kurzer Augenblick
+Frist | Bis hierhin und keinen Tag später
+Zeiger | Er wandert übers Zifferblatt
 `
 };
