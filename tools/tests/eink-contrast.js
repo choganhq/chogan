@@ -136,5 +136,97 @@ module.exports = function (T) {
     ok(!!forced, 'the core inverts a pressed button whatever the game styled it with');
   }
 
-  return { testEinkPressed };
+  /* A game's own dark rule (`:root[data-theme="dark"] .x`, three classes) outranks a plain
+     `html[data-colors="eink"] .x` (two), so the set lost in the dark theme while every check
+     of the light one passed: Sittuyin's legal dots were white on white. For every pair of
+     rules on the same element that set the same kind of property, the e-ink one must win. */
+  function testEinkDarkRank() {
+    head('e-ink: no dark-theme rule outranks an e-ink one (#2002)');
+    const bare = (s) => s.replace(/:not\([^)]*\)/g, '');
+    const spec = (sel) => {
+      let a = 0, b = 0, c = 0;
+      let s = sel.replace(/:not\(([^)]*)\)/g, ' $1 ').replace(/::[\w-]+/g, () => { c++; return ''; });
+      s = s.replace(/\[[^\]]*\]/g, () => { b++; return ' '; }).replace(/#[\w-]+/g, () => { a++; return ' '; });
+      s = s.replace(/\.[\w-]+/g, () => { b++; return ' '; }).replace(/:[\w-]+(\([^)]*\))?/g, () => { b++; return ' '; });
+      c += (s.match(/(^|[\s>+~(])[a-z][\w-]*/g) || []).length;
+      return a * 10000 + b * 100 + c;
+    };
+    // the element a rule lands on: the last compound, without the theme prefix on the root
+    const subject = (sel) => {
+      const rest = sel.replace(/^(html|:root)((\[[^\]]*\])|(:not\([^)]*\))|:root)*\s*/, '');
+      const parts = rest.split(/\s*[\s>+~]\s*(?![^([]*[)\]])/);
+      const last = parts[parts.length - 1] || '';
+      const pseudo = (last.match(/::?(before|after|placeholder)/) || [])[1] || '';
+      const plain = last.replace(/::?[\w-]+(\([^)]*\))?/g, '');
+      const classes = plain.match(/\.[\w-]+/g) || [];
+      const names = classes.length ? classes : (plain.match(/\[[^\]]*\]/g) || []).concat((plain.match(/^[a-z][\w-]*/) || []).slice(0, 1));
+      return { rest, pseudo, names };
+    };
+    const kind = (p) => /^background/.test(p) ? 'background' : /radius/.test(p) ? null : /^(border|outline)/.test(p) ? 'border'
+      : /^(color|fill|stroke|box-shadow|filter|opacity)$/.test(p) || p.startsWith('--') ? p : null;
+    const important = (v) => /!important/.test(v);
+    function lost(rules) {
+      rules.forEach((r, n) => { r.n = n; });
+      const eink = rules.filter((r) => /\[data-colors="eink"\]/.test(bare(r.sel)) && !/data-theme="light"\]|\.ch-swatch/.test(bare(r.sel)))
+        .map((r) => Object.assign({ s: subject(r.sel), w: spec(r.sel) }, r));
+      const dark = rules.filter((r) => !/data-colors/.test(bare(r.sel)) && (r.dark || /data-theme="dark"\]/.test(bare(r.sel))));
+      const out = [];
+      let compared = 0;
+      for (const d of dark) {
+        const sd = subject(d.sel), wd = spec(d.sel);
+        if (!sd.rest || !sd.names.length) continue;
+        const over = (e, ev) => important(ev) !== important(e.dv) ? important(ev) : e.w > wd || (e.w === wd && e.n > d.n);
+        for (const p in d.decls) {
+          const g = kind(p);
+          if (!g) continue;
+          const same = eink.filter((e) => e.s.rest && e.s.pseudo === sd.pseudo && e.s.names.length &&
+            (e.s.names.every((x) => sd.names.includes(x)) || sd.names.every((x) => e.s.names.includes(x))) &&
+            Object.keys(e.decls).some((q) => kind(q) === g));
+          if (!same.length) continue;
+          compared++;
+          const wins = (e) => Object.keys(e.decls).some((q) => kind(q) === g && over(Object.assign({ dv: d.decls[p] }, e), e.decls[q]));
+          // one that covers every such element and wins settles it
+          if (same.some((e) => !wins(e)) && !same.some((e) => e.s.names.every((x) => sd.names.includes(x)) && wins(e))) out.push(d.sel + ' {' + p + '}');
+        }
+      }
+      return { out, compared };
+    }
+    const style = (id) => (read('www/games/' + id + '/index.html').match(/<style>[\s\S]*?<\/style>/g) || []).join('\n').replace(/<\/?style>/g, '');
+    const ids = JSON.parse(read('www/games.json')).games.map((g) => g.id);
+    const bad = [];
+    let looked = 0, compared = 0;
+    for (const [id, css] of [['core', read('www/lib/chogan.css')]].concat(ids.map((i) => [i, style(i)]))) {
+      const r = lost(parse(css));
+      looked++;
+      compared += r.compared;
+      for (const x of new Set(r.out)) bad.push(id + ' ' + x);
+    }
+    ok(ids.length > 100 && looked === ids.length + 1, 'the core and every game in games.json were compared (' + looked + ')');
+    ok(compared > 30, 'dark rules met e-ink ones ' + compared + ' times');
+    ok(!bad.length, 'the e-ink rule wins every time' + (bad.length ? ' (' + bad.length + ': ' + bad.slice(0, 40).join('; ') + ')' : ''));
+  }
+
+  // the rest of what the re-check found: each was invisible or lost on a real screen
+  function testEinkRecheck() {
+    head('e-ink: lifted tubes, board ink and words that match the screen (#2002)');
+    const game = (id) => read('www/games/' + id + '/index.html');
+    ok(/\.ws-tube\[aria-pressed="true"\] \* \{ color: #000 !important/.test(game('watersort')), 'a lifted tube keeps its black symbols');
+    ok(/\.ol-board \{ color: #000; background: #FFF; \}/.test(game('orchard')), 'Orchard writes ink on a white board in both themes');
+    ok(/\.kk-svg \{ --c-bg: #FFF; --c-text: #000;/.test(game('kakuro')), 'Kakuro keeps white entry cells');
+    ok(/if \(col\.eink\) \{ g\.fillStyle = '#FFF'; g\.fillRect\(0, 0, W, H\); \}/.test(game('hex')), 'Hex draws its black edges on white');
+    ok(/\.hm-slot\.hm-next \{ box-shadow: inset 0 0 0 4px #000/.test(game('hamlet')), 'Hamlet outlines the next building in ink');
+    ok(/\.tk-player__dot \{ box-shadow: 0 0 0 1\.5px var\(--c-text\)/.test(game('tanks')), 'Tanks rings the player dots');
+    ok(/\.wu-tab \.wu-no, [^{]*\{ color: var\(--c-text\)/.test(game('wireup')), 'Wire Up writes its marks in the page ink');
+    const codes = [...read('www/lib/chogan.js').match(/var LOCALES = \[[\s\S]*?\n  \];/)[0].matchAll(/code: '(\w+)'/g)].map((m) => m[1]);
+    ok(codes.length > 10, 'read ' + codes.length + ' languages');
+    for (const [id, keys] of [['hex', ['inkRed', 'inkBlue', 'inkGoalR', 'inkGoalB', 'inkYourMove', 'inkSwapCan', 'inkKey']], ['linkup', ['inkOrange', 'inkBlue', 'inkYourMove', 'inkKey']]]) {
+      const src = game(id);
+      const short = keys.filter((k) => (src.match(new RegExp('\\b' + k + ": '", 'g')) || []).length !== codes.length);
+      ok(!short.length, id + ' has its black-and-white words in every language' + (short.length ? ' (short: ' + short.join(', ') + ')' : ''));
+      const unused = keys.filter((k) => !src.includes("C.t('" + k + "')"));
+      ok(!unused.length, id + ' uses them' + (unused.length ? ' (unused: ' + unused.join(', ') + ')' : ''));
+    }
+  }
+
+  return { testEinkPressed, testEinkDarkRank, testEinkRecheck };
 };
