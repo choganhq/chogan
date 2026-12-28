@@ -5,6 +5,7 @@ module.exports = function (T) {
   // Every app language has puzzles. A new language with none yet is listed here (the page
   // then plays English), so the check below never passes a language by accident.
   const PENDING = [];
+  const packOf = (l) => require(path.join(T.ROOT, 'tools/crossword-check.js')).pack(l);
 
   function testCrossword() {
     head('Crossword (#1590)');
@@ -50,7 +51,7 @@ module.exports = function (T) {
     };
     // the command line itself runs on one language, below
     const checker = require(path.join(T.ROOT, 'tools/crossword-check.js'));
-    const bad = have.map((l) => checker.check(Object.assign({}, E, { build }), l)).reduce((a, r) => a.concat(r.errs || [r.missing]), []);
+    const bad = have.map((l) => checker.check(Object.assign({}, E, { build }), l, false, { sets: ['levels'] })).reduce((a, r) => a.concat(r.errs || [r.missing]), []);
     ok(have.length && !bad.length, 'tools/crossword-check.js passes every written language' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
 
     // The key check: every level of every written language builds, and every crossing,
@@ -97,7 +98,11 @@ module.exports = function (T) {
     const faSrc = fs.readFileSync(path.join(DIR, 'words/fa.js'), 'utf8');
     ok(faSrc.length > 2000 && !/[يك]/.test(faSrc.replace(/fold:[^}]*\}/, '')), 'Persian content uses ی and ک, never the Arabic ي and ك');
     const sizes = have.map((l) => l + ' ' + (fs.statSync(path.join(DIR, 'words', l + '.js')).size / 1024).toFixed(1) + ' KB');
-    ok(have.every((l) => fs.statSync(path.join(DIR, 'words', l + '.js')).size < 24 * 1024), 'each language file stays small (' + sizes.join(', ') + ')');
+    // the hard set is a second set of puzzles in the same file, with its own budget of the same size
+    ok(have.every((l) => {
+      const hard = Buffer.byteLength((pack(l) || {}).hard || '');
+      return hard < 24 * 1024 && fs.statSync(path.join(DIR, 'words', l + '.js')).size - hard < 24 * 1024;
+    }), 'each set of puzzles stays small (' + sizes.join(', ') + ')');
 
     // play rules on a real level
     const P = pack('en'), L = E.build(E.parse(P)[0]);
@@ -164,5 +169,29 @@ module.exports = function (T) {
     ok(wrong.length === LOCALE_CODES.length && !counted.length, 'the wrong-squares line reads right for a count of one in every language (' + counted.join(' | ') + ')');
     ok(Date.now() - t0 < 6000, 'the Crossword tests finish in under 6 s (' + (Date.now() - t0) + ' ms)');
   }
-  return { testCrossword };
+  // #1981: the hard sets are their own group, so twice the grids does not eat the time
+  // limit of the group above
+  function testCrosswordHard() {
+    head('Crossword hard puzzles (#1981)');
+    const t0 = Date.now();
+    const E = loadEngine('crossword', 'CrosswordEngineFactory');
+    const checker = require(path.join(T.ROOT, 'tools/crossword-check.js'));
+    const html = fs.readFileSync(path.join(T.ROOT, 'www/games/crossword/index.html'), 'utf8');
+    const withHard = LOCALE_CODES.filter((l) => (packOf(l) || {}).hard !== undefined);
+    ok(withHard.indexOf('en') >= 0, 'English has a hard set (languages with one: ' + withHard.join(', ') + ')');
+    const res = withHard.map((l) => checker.check(E, l, false, { sets: ['hard'] }));
+    const errs = res.reduce((a, r) => a.concat(r.errs), []);
+    ok(withHard.length && res.every((r) => r.hard === 16) && !errs.length, 'every hard set has 16 puzzles that build, fit the keyboard, keep the answer out of the clue and repeat no answer (' +
+      res.reduce((a, r) => a + r.words, 0) + ' words' + (errs.length ? '; ' + errs.slice(0, 4).join('; ') : '') + ')');
+    // the rules must bite: a repeated answer and a clue that gives its answer away
+    const bad = { levels: '## A\nlemon | Sour\n', hard: '## B\nlemon | Yellow\nmelon | A melon is one\n' };
+    const got = checker.check(E, 'xx', false, { pack: bad, sets: ['hard'] }).errs.join('\n');
+    ok(/"lemon" is already in the normal set/.test(got) && /clue of "melon" gives the answer away/.test(got), 'and the check refuses a normal answer used again or a clue that holds its answer');
+    ok(E.parse(bad).length === 1 && E.parse(bad)[0].title === 'A' && E.parse(bad, 'hard')[0].title === 'B' && E.parse({ levels: '' }, 'hard').length === 0,
+      'the normal set stays what the page read before; the hard set is read only when asked for');
+    ok(/if \(HARD\.length\) body\.unshift/.test(html) && /prefs\.hard = v === 'hard'; ctx\.store\.set\('prefs', prefs\)/.test(html) && /if \(S\.hard\) o\.hard = true;/.test(html),
+      'the puzzle list offers the choice only with a hard set, remembers it, and marks only a hard save');
+    ok(Date.now() - t0 < 8000, 'the hard Crossword tests finish in under 8 s (' + (Date.now() - t0) + ' ms)');
+  }
+  return { testCrossword, testCrosswordHard };
 };
