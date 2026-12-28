@@ -49,7 +49,7 @@ neve | Cai em flocos brancos
 estrela | Brilha no céu à noite
 
 ## Profissões
-padeiro | Acorda cedo para fazer o pão
+padeiro | Acorda cedo para tirar a primeira fornada
 professor | Dá aulas na escola
 médico | Escuta o seu coração com o estetoscópio
 fazendeiro | Dono de terras com gado e plantações
@@ -185,7 +185,7 @@ tamanduá | Usa a língua comprida no formigueiro
 capivara | O maior roedor do mundo, adora um banho
 preguiça | Vive pendurada e não tem pressa alguma
 tucano | Ave de bico enorme e colorido
-ouriço | Vira uma bolinha de espinhos
+ouriço | Sobe em árvores e se defende com espinhos
 lontra | Nadadora brincalhona de água doce
 
 ## Cantos da casa
