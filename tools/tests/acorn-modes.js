@@ -174,5 +174,64 @@ module.exports = function (T) {
       const heavy = broken('THROW = 14.5', 'THROW = 9');
       ok(heavy && !climbUp(heavy.MODES.climb, heavy.MODES.climb.level(8), 8), 'the bot notices a throw that is too weak');
     },
+
+    testAcornGlide() {
+      head('Acorn Swat: the jay glide');
+      const E = fresh(), M = E.MODES.glide;
+      // every jump over two rounds of the first jay: how many in a row catch one, and three of the rides they give
+      function rides(c) {
+        const S = M.newRun(c), P = Math.round(120 * c.birds[0][3]), on = [];
+        let cur = 0, best = 0;
+        for (let k = 0; k < P * 2; k++) {
+          const Q = copy(S);
+          M.step(Q, c, true);
+          for (let g = 0; Q.phase === 1 && g < 900; g++) M.step(Q, c, false);
+          if (Q.phase === 2) { on.push(Q); best = Math.max(best, ++cur); } else cur = 0;
+          M.step(S, c, false);
+        }
+        return { best, hits: on.length, all: P * 2, on: [0.1, 0.4, 0.7].map(q => on[Math.floor(on.length * q)]) };
+      }
+      // a player who beats the wings when low or before a tree, `late` steps after seeing it
+      function fly(S0, c, low, ahead, late) {
+        const S = copy(S0);
+        let d = 0;
+        for (let g = 0; S.phase === 2 && g < 6000; g++) {
+          const tree = c.items.find(i => i.k === 'tree' && i.x > S.x - 1 && i.x - S.x < ahead);
+          if ((S.y < low && S.vy < 0 || tree && S.y < tree.y + 2.2 && S.vy < 1) && S.beat > 30 && S.flaps > 0 && d++ >= late) { M.step(S, c, true); d = 0; }
+          M.step(S, c, false);
+        }
+        return S;
+      }
+      const r = each(M, c => {
+        const a = rides(c);
+        return { a, won: a.on.map(S => {
+          let won = 0;
+          for (const low of [2, 3, 4, 6]) for (const ahead of [6, 9, 12]) for (const late of [0, 8]) if (fly(S, c, low, ahead, late).won) won++;
+          return won;
+        }), lazy: a.on.some(S => fly(S, c, -9, 0, 0).won) };
+      });
+      ok(r.every(x => x.a.best >= 12), 'every level has a moment to jump on a jay with room to be late', r.map(x => x.a.best).join());
+      ok(r.every(x => x.a.hits < x.a.all), 'a jump at the wrong moment misses the jays', r.map(x => x.a.hits + '/' + x.a.all).join());
+      ok(r.every(x => x.won.every(w => w >= 4)), 'the bot flies every level home in several ways, wherever it got on', r.map(x => x.won.join('/')).join(' '));
+      ok(r.every(x => !x.lazy), 'nobody gets there without beating the wings');
+      const c = M.level(4), S = r[3].a.on[0];
+      const F = copy(S);
+      F.t = 100; F.y = 10;
+      for (let k = 0; k < 20; k++) M.step(F, c, true);
+      ok(F.flaps === 0 && S.flaps === c.flaps, 'the wing beats run out');
+      const B = copy(S), berry = c.items.findIndex(i => i.k === 'berry');
+      B.x = c.items[berry].x; B.y = c.items[berry].y; B.flaps = 2;
+      M.step(B, c, false); M.step(B, c, false);
+      ok(B.flaps === 3 && B.hit.includes(berry), 'berries give one beat, once');
+      const A = copy(S), N = copy(S);
+      A.x = c.items[0].x; N.x = 5; A.y = N.y = 6; A.vy = N.vy = 0;
+      for (let k = 0; k < 30; k++) { M.step(A, c, false); M.step(N, c, false); }
+      ok(c.items[0].k === 'air' && A.y > 6 && N.y < 6, 'warm air lifts, still air does not');
+      const X = copy(S), tree = c.items.find(i => i.k === 'tree');
+      X.x = tree.x - 0.5; X.y = 2;
+      let ev = [];
+      for (let g = 0; X.phase === 2 && g < 60; g++) ev = ev.concat(M.step(X, c, false));
+      ok(ev.some(e => e.e === 'crash') && X.used === 1, 'a tree ends the flight');
+    },
   };
 };

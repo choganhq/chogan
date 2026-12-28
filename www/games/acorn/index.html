@@ -409,6 +409,85 @@ function AcornEngineFactory() {
   }
   MODES.climb = { LEVELS: CLIMBS.length, level: climbLevel, newRun: climbRun, step: climbStep, place: climbPlace, WIDE: WIDE, TWIRL: TWIRL, CATCH: CATCH, NUT: NUT, SPAN: SPAN, KNOT: KNOT };
 
+
+  // ---------------------------------------------------------------- jay glide
+  // Jays fly to and fro over a springy twig. The first tap springs the squirrel up; if it touches a jay it rides on,
+  // and from then on a tap is a wing beat, of which there are only a few.
+  // birds: [height, middle of its path, half its path, seconds there and back, head start 0..1]
+  // items: air (a column of warm air), cloud (a push down), tree (ends the flight), berry (one more wing beat)
+  var GLIDES = [
+    { target: 75, flaps: 5, birds: [[7, 6, 4, 4, 0]], items: [] },
+    { target: 95, flaps: 5, birds: [[7, 6, 4, 4, 0], [9, 7, 4, 5, 0.5]], items: [['air', 28]] },
+    { target: 110, flaps: 6, birds: [[8, 6, 4.5, 3.6, 0]], items: [['air', 41], ['tree', 76, 5]] },
+    { target: 125, flaps: 6, birds: [[8.5, 6, 5, 3.2, 0.2]], items: [['air', 28], ['tree', 57, 5], ['berry', 77, 5], ['air', 105]] },
+    { target: 140, flaps: 7, birds: [[7.5, 7, 5, 3, 0], [10, 5, 4, 4, 0.5]], items: [['tree', 36, 6], ['air', 52], ['cloud', 68, 7], ['berry', 82, 5], ['air', 104], ['tree', 118, 6]] },
+    { target: 155, flaps: 7, birds: [[9, 6, 5, 2.8, 0]], items: [['air', 32], ['tree', 46, 6], ['cloud', 61, 10], ['tree', 73, 5], ['air', 88], ['berry', 109, 5], ['air', 121], ['tree', 136, 5]] },
+    { target: 170, flaps: 8, birds: [[8, 6.5, 5, 2.6, 0.3]], items: [['tree', 29, 5], ['air', 47], ['cloud', 60, 7], ['air', 72], ['tree', 82, 5], ['berry', 97, 7], ['cloud', 113, 9], ['tree', 128, 5], ['air', 140], ['air', 155]] },
+    { target: 185, flaps: 9, birds: [[9, 6.5, 5.5, 2.4, 0]], items: [['tree', 29, 8], ['air', 42], ['tree', 52, 8], ['cloud', 68, 10], ['air', 77], ['berry', 87, 6], ['tree', 98, 5], ['air', 109], ['cloud', 124, 6], ['tree', 133, 6], ['berry', 147, 4], ['air', 158], ['air', 169]] }
+  ];
+  var HOP_X = 5, HOP_Y = 13.5, TOUCH = 1.1, CRUISE = 9, SINK_G = 6, DRAG = 2.4, BEAT = 6.5, SKY = 16, LOW = 0.6;
+  var AIR = 8, AIR_UP = 10, TREE = 1.3, CLOUD = 2.4, BERRY = 1.8, MAX_FLAPS = 12;
+  function glideLevel(n) {
+    var t = GLIDES[n - 1];
+    return { n: n, target: t.target, tries: TRIES, flaps: t.flaps, birds: t.birds,
+      items: t.items.map(function (i) { return { k: i[0], x: i[1], y: i[2] || 0 }; }) };
+  }
+  // S.c is the clock the jays fly by: it runs all the time, also while the squirrel waits
+  function birdAt(b, c) {
+    var a = (c * DT / b[3] + b[4]) * 2 * Math.PI;
+    return { x: b[1] + b[2] * Math.sin(a), y: b[0] + 0.25 * Math.sin(3 * a), right: Math.cos(a) >= 0 };
+  }
+  function glidePlace(S, course) { S.phase = 0; S.t = 0; S.x = 0; S.y = 1; S.vx = 0; S.vy = 0; S.flaps = course.flaps; S.hit = []; S.bird = -1; S.beat = 999; }
+  function glideRun(course) { var S = modeRun('glide', course); S.c = 0; glidePlace(S, course); return S; }
+  function glideStep(S, course, tap) {
+    var ev = [], i, dx, dy;
+    if (S.over) return ev;
+    if (S.phase === DOWN) { if (tap) glidePlace(S, course); return ev; }
+    if (tap) {
+      if (S.phase === 0) { S.phase = 1; S.t = 0; S.vx = HOP_X; S.vy = HOP_Y; ev.push({ e: 'hop' }); }
+      else if (S.phase === 2 && S.t > 12) {
+        if (S.flaps > 0) { S.flaps--; S.vy = BEAT; S.beat = 0; ev.push({ e: 'flap' }); } else ev.push({ e: 'tired' });
+      }
+      return ev;
+    }
+    S.c++;
+    if (S.phase === 0) return ev;
+    S.t++; S.beat++;
+    if (S.phase === 1) {
+      S.vy -= GRAV * DT; S.x += S.vx * DT; S.y += S.vy * DT;
+      for (i = 0; i < course.birds.length; i++) {
+        var b = birdAt(course.birds[i], S.c); dx = S.x - b.x; dy = S.y - b.y;
+        if (dx * dx + dy * dy > TOUCH * TOUCH) continue;
+        S.phase = 2; S.t = 0; S.bird = i; S.x = b.x; S.y = b.y; S.vx = CRUISE; S.vy = 1; ev.push({ e: 'ride', i: i });
+        return ev;
+      }
+      if (S.y <= LOW) { ev.push({ e: 'nobird' }); endTry(S, course, 0, ev); }
+      return ev;
+    }
+    var up = 0, crash = false;
+    for (i = 0; i < course.items.length; i++) {
+      var it = course.items[i]; dx = S.x - it.x; dy = S.y - it.y;
+      if (it.k === 'air') { if (Math.abs(dx) <= AIR / 2) up = AIR_UP; }
+      else if (it.k === 'tree') { if (S.y < it.y + 0.5 && Math.abs(dx) <= 0.4 + TREE * (1 - Math.max(0, S.y) / (it.y + 0.5))) crash = true; }
+      else if (S.hit.indexOf(i) < 0) {
+        var r = it.k === 'cloud' ? CLOUD : BERRY;
+        if (dx * dx + dy * dy > r * r) continue;
+        S.hit.push(i); ev.push({ e: it.k, i: i });
+        if (it.k === 'cloud') S.vy = -7; else S.flaps = Math.min(MAX_FLAPS, S.flaps + 1);
+      }
+    }
+    S.vy += (up - SINK_G - DRAG * S.vy) * DT;
+    S.x += S.vx * DT; S.y += S.vy * DT;
+    if (S.y > SKY) { S.y = SKY; if (S.vy > 0) S.vy = 0; }
+    if (S.x >= course.target) { endTry(S, course, course.target, ev); return ev; }
+    if (crash || S.y <= LOW) {
+      if (crash) ev.push({ e: 'crash' });
+      endTry(S, course, Math.max(0, Math.floor(S.x)), ev);
+    }
+    return ev;
+  }
+  MODES.glide = { LEVELS: GLIDES.length, level: glideLevel, newRun: glideRun, step: glideStep, place: glidePlace, birdAt: birdAt, SKY: SKY, AIR: AIR, TREE: TREE, CLOUD: CLOUD, BERRY: BERRY, LOW: LOW };
+
   return { DT: DT, LEVELS: LEVELS, TRIES: TRIES, R: R, VMAX: VMAX, ZONE_LO: ZONE_LO, ZONE_HI: ZONE_HI, SWEET: SWEET, TOSS_Y: TOSS_Y, APEX: APEX,
     WIDTH: W, PUFF_R: PUFF_R, MAX_X: MAX_X, level: level, dailyCourse: dailyCourse, newRun: newRun, step: step, clone: clone, swingAt: swingAt,
     tossY: tossY, apexTick: apexTick, inZone: inZone, contact: contact, stars: stars, snapshot: snapshot, restore: restore,
@@ -484,7 +563,17 @@ function AcornEngineFactory() {
         acClimbReady: 'وقتی پیکان رو به بالا بود، لمس کن.',
         acCaught: 'گرفتش!',
         acThorn: 'به خار خورد.',
-        acFell: 'افتاد.'
+        acFell: 'افتاد.',
+        acMGlide: 'سواری جی‌جاق',
+        acGlideHow: 'لمس اول سنجاب را بالا می‌پراند. اگر به پرنده‌ای برسد سوارش می‌شود و بعد هر لمس یک بال زدن است.',
+        acGlideTip: 'تعداد بال زدن کم است؛ نگهش دار برای وقتی که لازم است. هوای گرم بالا می‌برد، تمشک یک بال زدن اضافه می‌دهد، ابر پایین هل می‌دهد و درخت پرواز را تمام می‌کند.',
+        acGlideField: 'آسمان بالای چمنزار: لمس کن تا بپرد، بعد لمس کن تا بال بزند',
+        acJump: 'بپر',
+        acFlap: 'بال بزن',
+        acGlideReady: 'وقتی پرنده نزدیک شد، بپر.',
+        acFlapsLeft: 'بال زدن‌های مانده: {n}',
+        acNoBird: 'به پرنده نرسید.',
+        acCrash: 'به درخت خورد.'
       },
       en: {
         acField: 'A meadow: tap to toss the acorn, tap again to swing the bat',
@@ -538,7 +627,17 @@ function AcornEngineFactory() {
         acClimbReady: 'Tap when the arrow points up.',
         acCaught: 'Got it!',
         acThorn: 'Into the thorns.',
-        acFell: 'It fell.'
+        acFell: 'It fell.',
+        acMGlide: 'Jay glide',
+        acGlideHow: 'The first tap springs the squirrel up. If it reaches a jay it rides on, and from then on each tap is one wing beat.',
+        acGlideTip: 'There are only a few wing beats, so save them. Warm air lifts you, a berry gives one more beat, a cloud pushes you down and a tree ends the flight.',
+        acGlideField: 'The sky over the meadow: tap to jump, then tap to flap',
+        acJump: 'Jump',
+        acFlap: 'Flap',
+        acGlideReady: 'Jump when a jay comes near.',
+        acFlapsLeft: 'Wing beats left: {n}',
+        acNoBird: 'No jay there.',
+        acCrash: 'Into a tree.'
       },
       zh: {
         acField: '草地：点一下抛起橡果，再点一下挥棒',
@@ -592,7 +691,17 @@ function AcornEngineFactory() {
         acClimbReady: '箭头朝上时点一下。',
         acCaught: '接住了！',
         acThorn: '撞上刺了。',
-        acFell: '掉下去了。'
+        acFell: '掉下去了。',
+        acMGlide: '松鸦滑翔',
+        acGlideHow: '第一下让松鼠弹起。碰到松鸦就会骑上去，之后每点一下就扇一次翅膀。',
+        acGlideTip: '扇翅次数有限，省着用。暖气流会托起你，浆果多给一次扇翅，乌云把你往下压，撞上树就结束。',
+        acGlideField: '草地上空：点一下跳起，再点扇翅',
+        acJump: '跳',
+        acFlap: '扇翅',
+        acGlideReady: '松鸦靠近时跳起来。',
+        acFlapsLeft: '剩余扇翅：{n}',
+        acNoBird: '没碰到松鸦。',
+        acCrash: '撞上树了。'
       },
       de: {
         acField: 'Eine Wiese: tippe, um die Eichel hochzuwerfen, und tippe erneut zum Schlagen',
@@ -646,7 +755,17 @@ function AcornEngineFactory() {
         acClimbReady: 'Tippe, wenn der Pfeil nach oben zeigt.',
         acCaught: 'Gefangen!',
         acThorn: 'In die Dornen.',
-        acFell: 'Abgestürzt.'
+        acFell: 'Abgestürzt.',
+        acMGlide: 'Häherflug',
+        acGlideHow: 'Der erste Tipp lässt das Eichhörnchen hochspringen. Erreicht es einen Häher, reitet es mit, und jeder weitere Tipp ist ein Flügelschlag.',
+        acGlideTip: 'Es gibt nur wenige Flügelschläge, spar sie dir auf. Warme Luft hebt dich, eine Beere gibt einen Schlag dazu, eine Wolke drückt dich runter, ein Baum beendet den Flug.',
+        acGlideField: 'Der Himmel über der Wiese: Tippe zum Springen, dann zum Flattern',
+        acJump: 'Springen',
+        acFlap: 'Flattern',
+        acGlideReady: 'Spring, wenn ein Häher nahe ist.',
+        acFlapsLeft: 'Flügelschläge übrig: {n}',
+        acNoBird: 'Kein Häher da.',
+        acCrash: 'Gegen einen Baum.'
       },
       es: {
         acField: 'Un prado: toca para lanzar la bellota y vuelve a tocar para batear',
@@ -700,7 +819,17 @@ function AcornEngineFactory() {
         acClimbReady: 'Toca cuando la flecha apunte hacia arriba.',
         acCaught: '¡Atrapada!',
         acThorn: 'A las espinas.',
-        acFell: 'Se cayó.'
+        acFell: 'Se cayó.',
+        acMGlide: 'Vuelo en arrendajo',
+        acGlideHow: 'El primer toque lanza a la ardilla hacia arriba. Si alcanza un arrendajo, se monta, y cada toque es un aleteo.',
+        acGlideTip: 'Hay pocos aleteos, guárdalos. El aire cálido te eleva, una baya da un aleteo más, una nube te empuja abajo y un árbol termina el vuelo.',
+        acGlideField: 'El cielo sobre el prado: toca para saltar y luego para aletear',
+        acJump: 'Saltar',
+        acFlap: 'Aletear',
+        acGlideReady: 'Salta cuando se acerque un arrendajo.',
+        acFlapsLeft: 'Aleteos restantes: {n}',
+        acNoBird: 'No había arrendajo.',
+        acCrash: 'Contra un árbol.'
       },
       pl: {
         acField: 'Łąka: dotknij, aby podrzucić żołądź, i dotknij ponownie, by uderzyć kijem',
@@ -754,7 +883,17 @@ function AcornEngineFactory() {
         acClimbReady: 'Stuknij, gdy strzałka wskaże w górę.',
         acCaught: 'Złapane!',
         acThorn: 'Prosto w kolce.',
-        acFell: 'Spadło.'
+        acFell: 'Spadło.',
+        acMGlide: 'Lot na sójce',
+        acGlideHow: 'Pierwsze stuknięcie wybija wiewiórkę w górę. Gdy dosięgnie sójki, leci na niej, a każde stuknięcie to jedno machnięcie skrzydłami.',
+        acGlideTip: 'Machnięć jest niewiele, więc je oszczędzaj. Ciepłe powietrze unosi, jagoda daje jedno machnięcie, chmura spycha w dół, a drzewo kończy lot.',
+        acGlideField: 'Niebo nad łąką: stuknij, by skoczyć, potem by machnąć',
+        acJump: 'Skok',
+        acFlap: 'Machnij',
+        acGlideReady: 'Skacz, gdy sójka jest blisko.',
+        acFlapsLeft: 'Pozostałe machnięcia: {n}',
+        acNoBird: 'Nie było tam sójki.',
+        acCrash: 'Prosto w drzewo.'
       },
       fr: {
         acField: 'Une prairie : touche pour lancer le gland, touche encore pour frapper',
@@ -808,7 +947,17 @@ function AcornEngineFactory() {
         acClimbReady: 'Touche quand la flèche pointe vers le haut.',
         acCaught: 'Attrapé !',
         acThorn: 'Dans les épines.',
-        acFell: 'C’est tombé.'
+        acFell: 'C’est tombé.',
+        acMGlide: 'Vol en geai',
+        acGlideHow: 'La première touche fait bondir l’écureuil. S’il atteint un geai, il monte dessus, et chaque touche est alors un battement d’ailes.',
+        acGlideTip: 'Les battements sont comptés, garde-les. L’air chaud te soulève, une baie en donne un de plus, un nuage te rabat et un arbre arrête le vol.',
+        acGlideField: 'Le ciel au-dessus du pré : touche pour sauter, puis pour battre des ailes',
+        acJump: 'Sauter',
+        acFlap: 'Battre des ailes',
+        acGlideReady: 'Saute quand un geai s’approche.',
+        acFlapsLeft: 'Battements restants : {n}',
+        acNoBird: 'Pas de geai ici.',
+        acCrash: 'Dans un arbre.'
       },
       ar: {
         acField: 'مرج: المس لرمي ثمرة البلوط للأعلى، والمس ثانية لضربها بالمضرب',
@@ -862,7 +1011,17 @@ function AcornEngineFactory() {
         acClimbReady: 'المس عندما يشير السهم إلى الأعلى.',
         acCaught: 'أمسك بها!',
         acThorn: 'في الأشواك.',
-        acFell: 'سقطت.'
+        acFell: 'سقطت.',
+        acMGlide: 'ركوب القيق',
+        acGlideHow: 'اللمسة الأولى تقفز بالسنجاب. إن بلغ طائر القيق ركبه، وبعدها كل لمسة خفقة جناح.',
+        acGlideTip: 'الخفقات قليلة فوفّرها. الهواء الدافئ يرفعك، والتوتة تزيد خفقة، والسحابة تدفعك إلى الأسفل، والشجرة تنهي الطيران.',
+        acGlideField: 'السماء فوق المرج: المس لتقفز ثم المس لتخفق',
+        acJump: 'اقفز',
+        acFlap: 'اخفق',
+        acGlideReady: 'اقفز عندما يقترب القيق.',
+        acFlapsLeft: 'الخفقات الباقية: {n}',
+        acNoBird: 'لا طائر هناك.',
+        acCrash: 'اصطدم بشجرة.'
       },
       hi: {
         acField: 'घास का मैदान: बलूत उछालने के लिए छुएँ, फिर बल्ला घुमाने के लिए दोबारा छुएँ',
@@ -916,7 +1075,17 @@ function AcornEngineFactory() {
         acClimbReady: 'जब तीर ऊपर की ओर हो, तब टैप करो।',
         acCaught: 'पकड़ लिया!',
         acThorn: 'काँटों में गया।',
-        acFell: 'गिर गया।'
+        acFell: 'गिर गया।',
+        acMGlide: 'नीलकंठ सवारी',
+        acGlideHow: 'पहला टैप गिलहरी को ऊपर उछालता है। पक्षी तक पहुँचे तो वह उस पर सवार हो जाती है, फिर हर टैप एक बार पंख मारना है।',
+        acGlideTip: 'पंख मारने की गिनती कम है, बचाकर रखो। गर्म हवा ऊपर उठाती है, बेरी एक और बार देती है, बादल नीचे धकेलता है और पेड़ उड़ान खत्म कर देता है।',
+        acGlideField: 'मैदान के ऊपर आसमान: कूदने के लिए टैप, फिर पंख मारने के लिए टैप',
+        acJump: 'कूदो',
+        acFlap: 'पंख मारो',
+        acGlideReady: 'पक्षी पास आए तो कूदो।',
+        acFlapsLeft: 'बाकी बार: {n}',
+        acNoBird: 'वहाँ पक्षी नहीं था।',
+        acCrash: 'पेड़ से टकराया।'
       },
       ru: {
         acField: 'Луг: коснись, чтобы подбросить жёлудь, и коснись ещё раз, чтобы ударить битой',
@@ -970,7 +1139,17 @@ function AcornEngineFactory() {
         acClimbReady: 'Коснись, когда стрелка смотрит вверх.',
         acCaught: 'Поймано!',
         acThorn: 'Прямо в шипы.',
-        acFell: 'Упало.'
+        acFell: 'Упало.',
+        acMGlide: 'Полёт на сойке',
+        acGlideHow: 'Первое касание подбрасывает белку. Если она достанет до сойки, то полетит верхом, и каждое касание – один взмах крыльев.',
+        acGlideTip: 'Взмахов мало, береги их. Тёплый воздух поднимает, ягода даёт ещё один взмах, туча толкает вниз, а дерево обрывает полёт.',
+        acGlideField: 'Небо над лугом: коснись для прыжка, потом для взмаха',
+        acJump: 'Прыжок',
+        acFlap: 'Взмах',
+        acGlideReady: 'Прыгай, когда сойка рядом.',
+        acFlapsLeft: 'Осталось взмахов: {n}',
+        acNoBird: 'Сойки там не было.',
+        acCrash: 'Врезались в дерево.'
       },
       pt: {
         acField: 'Um prado: toque para lançar a bolota e toque de novo para rebater',
@@ -1024,7 +1203,17 @@ function AcornEngineFactory() {
         acClimbReady: 'Toque quando a seta apontar para cima.',
         acCaught: 'Apanhou!',
         acThorn: 'Nos espinhos.',
-        acFell: 'Caiu.'
+        acFell: 'Caiu.',
+        acMGlide: 'Voo no gaio',
+        acGlideHow: 'O primeiro toque lança o esquilo para cima. Se alcançar um gaio, monta nele, e cada toque é um bater de asas.',
+        acGlideTip: 'Há poucos bateres de asas, poupe-os. O ar quente sobe-o, uma baga dá mais um, uma nuvem empurra para baixo e uma árvore acaba o voo.',
+        acGlideField: 'O céu sobre o prado: toque para saltar, depois para bater as asas',
+        acJump: 'Saltar',
+        acFlap: 'Bater asas',
+        acGlideReady: 'Salte quando um gaio se aproximar.',
+        acFlapsLeft: 'Bateres restantes: {n}',
+        acNoBird: 'Não havia gaio ali.',
+        acCrash: 'Contra uma árvore.'
       },
       it: {
         acField: 'Un prato: tocca per lanciare la ghianda, tocca di nuovo per colpire',
@@ -1078,7 +1267,17 @@ function AcornEngineFactory() {
         acClimbReady: 'Tocca quando la freccia punta in alto.',
         acCaught: 'Presa!',
         acThorn: 'Tra le spine.',
-        acFell: 'È caduta.'
+        acFell: 'È caduta.',
+        acMGlide: 'Volo in ghiandaia',
+        acGlideHow: 'Il primo tocco fa saltare lo scoiattolo. Se raggiunge una ghiandaia le sale in groppa, e ogni tocco è un battito d’ali.',
+        acGlideTip: 'I battiti sono pochi, risparmiali. L’aria calda ti solleva, una bacca ne dà uno in più, una nuvola ti spinge giù e un albero ferma il volo.',
+        acGlideField: 'Il cielo sul prato: tocca per saltare, poi per battere le ali',
+        acJump: 'Salta',
+        acFlap: 'Batti le ali',
+        acGlideReady: 'Salta quando passa una ghiandaia.',
+        acFlapsLeft: 'Battiti rimasti: {n}',
+        acNoBird: 'Lì non c’era nessuna ghiandaia.',
+        acCrash: 'Contro un albero.'
       },
       el: {
         acField: 'Λιβάδι: άγγιξε για να πετάξεις το βελανίδι ψηλά και ξανά για να χτυπήσεις',
@@ -1132,7 +1331,17 @@ function AcornEngineFactory() {
         acClimbReady: 'Άγγιξε όταν το βέλος δείχνει πάνω.',
         acCaught: 'Το έπιασε!',
         acThorn: 'Στα αγκάθια.',
-        acFell: 'Έπεσε.'
+        acFell: 'Έπεσε.',
+        acMGlide: 'Πτήση με κίσσα',
+        acGlideHow: 'Το πρώτο άγγιγμα πετάει τον σκίουρο ψηλά. Αν φτάσει μια κίσσα, την καβαλάει, και κάθε άγγιγμα είναι ένα φτερούγισμα.',
+        acGlideTip: 'Τα φτερουγίσματα είναι λίγα, κράτα τα. Ο ζεστός αέρας σε ανεβάζει, ένα μούρο δίνει ένα ακόμη, ένα σύννεφο σε σπρώχνει κάτω και ένα δέντρο τελειώνει την πτήση.',
+        acGlideField: 'Ο ουρανός πάνω από το λιβάδι: άγγιξε για άλμα, μετά για φτερούγισμα',
+        acJump: 'Πήδα',
+        acFlap: 'Φτερούγισε',
+        acGlideReady: 'Πήδα όταν πλησιάζει μια κίσσα.',
+        acFlapsLeft: 'Φτερουγίσματα που μένουν: {n}',
+        acNoBird: 'Δεν ήταν κίσσα εκεί.',
+        acCrash: 'Πάνω σε δέντρο.'
       },
       ca: {
         acField: 'Un prat: toca per llançar la gla i torna a tocar per batejar',
@@ -1186,7 +1395,17 @@ function AcornEngineFactory() {
         acClimbReady: 'Toca quan la fletxa apunti amunt.',
         acCaught: 'Agafat!',
         acThorn: 'A les espines.',
-        acFell: 'Ha caigut.'
+        acFell: 'Ha caigut.',
+        acMGlide: 'Vol en gaig',
+        acGlideHow: 'El primer toc fa saltar l’esquirol. Si arriba a un gaig hi puja, i cada toc és un cop d’ales.',
+        acGlideTip: 'Hi ha pocs cops d’ales, guarda’ls. L’aire calent t’enlaira, una baia en dona un més, un núvol t’empeny avall i un arbre acaba el vol.',
+        acGlideField: 'El cel sobre el prat: toca per saltar i després per aletejar',
+        acJump: 'Salta',
+        acFlap: 'Aleteja',
+        acGlideReady: 'Salta quan s’acosti un gaig.',
+        acFlapsLeft: 'Cops d’ales restants: {n}',
+        acNoBird: 'Allà no hi havia cap gaig.',
+        acCrash: 'Contra un arbre.'
       }
     }
   });
@@ -1639,13 +1858,13 @@ function AcornEngineFactory() {
     function X(m) { return x0 + Math.max(0, Math.min(1, m / end)) * (x1 - x0); }
     g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(16, 6, W - 32, 24);
     g.fillStyle = '#6E8A34'; g.fillRect(x0, y + 5, x1 - x0, 2);
-    var col = { mushroom: '#C8362B', mud: '#5B3A1E', leaves: '#D98A1F', dandelion: '#FFFFFF' };
+    var col = { mushroom: '#C8362B', mud: '#5B3A1E', leaves: '#D98A1F', dandelion: '#FFFFFF', air: '#F08C28', berry: '#8E1B4B', tree: '#2F5B2A', cloud: '#6B7785' };
     for (var i = 0; i < course.items.length; i++) {
       var it = course.items[i];
       if (it.x > end) continue;
       g.fillStyle = col[it.k]; g.strokeStyle = '#3C2C04'; g.lineWidth = 1; g.beginPath();
       // the two that slow the acorn are flat bars and the two that help it are round, so colour is not the only sign
-      if (it.k === 'mud' || it.k === 'leaves') g.rect(X(it.x) - 5, y + 1, 10, 5);
+      if (it.k === 'mud' || it.k === 'leaves' || it.k === 'tree' || it.k === 'cloud') g.rect(X(it.x) - 5, y + 1, 10, 5);
       else g.arc(X(it.x), y - (it.k === 'dandelion' ? 4 : 0), 4, 0, 6.2832);
       g.fill(); g.stroke();
     }
@@ -1765,6 +1984,93 @@ function AcornEngineFactory() {
         pointer(g, ax, ay, -Math.sin(R.a) * way, -Math.cos(R.a) * way);
       }
       drawAcorn(g, ax, ay, M.NUT * SC);
+    }
+  };
+
+  var GS = 14;
+  function jay(g, x, y, right, wing) {
+    g.save(); g.translate(x, y); g.scale(right ? 1 : -1, 1);
+    g.fillStyle = '#2F5F9E'; g.beginPath(); g.moveTo(-10, 0); g.lineTo(-27, -5); g.lineTo(-25, 5); g.closePath(); g.fill();
+    g.fillStyle = '#C9A08A'; g.beginPath(); g.ellipse(0, 1, 15, 8.5, 0, 0, 6.2832); g.fill();
+    g.fillStyle = '#B58771'; g.beginPath(); g.arc(14, -5, 7, 0, 6.2832); g.fill();
+    g.fillStyle = '#20120A'; g.beginPath(); g.moveTo(20, -6); g.lineTo(28, -3); g.lineTo(20, -1); g.fill();
+    g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(16, -6, 2.4, 0, 6.2832); g.fill();
+    g.fillStyle = '#20120A'; g.beginPath(); g.arc(16.6, -6, 1.3, 0, 6.2832); g.fill();
+    g.fillStyle = '#3F78BF'; g.strokeStyle = '#1D3F70'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(7, -2); g.quadraticCurveTo(-6, -2 - wing * 26, -16, -2 - wing * 20); g.quadraticCurveTo(-10, 2, -6, 3); g.closePath(); g.fill(); g.stroke();
+    g.restore();
+  }
+  VIEW.glide = {
+    w: 480, h: 300, field: C.t('acGlideField'), ready: C.t('acGlideReady'),
+    go: function () { return C.t(S.phase === 2 ? 'acFlap' : 'acJump'); },
+    on: function (e) {
+      if (e.e === 'hop') { C.audio.sfx('tap'); say(''); }
+      else if (e.e === 'ride') { C.audio.sfx('good'); C.feedback('good'); }
+      else if (e.e === 'flap') C.audio.sfx('tap');
+      else if (e.e === 'berry') C.audio.sfx('good');
+      else if (e.e === 'cloud') C.audio.sfx('select');
+      else if (e.e === 'nobird') { C.audio.sfx('select'); C.feedback('bad'); say(C.t('acNoBird')); }
+      else if (e.e === 'crash') { C.audio.sfx('boom'); C.feedback('bad'); }
+      if (e.e === 'ride' || e.e === 'flap' || e.e === 'berry' || e.e === 'tired') say(C.t('acFlapsLeft', { n: C.num(S.flaps) }));
+      if (e.e === 'end' && e.dist > 0) say((S.y > 1 && !S.won ? C.t('acCrash') + ' ' : '') + meters(e.dist));
+    },
+    draw: function (g, R, crs) {
+      var M = E.MODES.glide, left = Math.max(-4, R.x - 8.5), i, W0 = 480, G0 = 270;
+      function X(x) { return (x - left) * GS; }
+      function Y(y) { return G0 - y * GS; }
+      var sky = g.createLinearGradient(0, 0, 0, G0);
+      sky.addColorStop(0, '#A9D3EC'); sky.addColorStop(1, '#F6EBD3');
+      g.fillStyle = sky; g.fillRect(0, 0, W0, 300);
+      g.fillStyle = '#D9C894';
+      var shift = (left * GS * 0.15) % 220;
+      for (i = -1; i < 4; i++) { g.beginPath(); g.ellipse(i * 220 - shift + 60, G0 + 6, 150, 52, 0, Math.PI, 0); g.fill(); }
+      g.fillStyle = '#8FA84C'; g.fillRect(0, G0, W0, 30); g.fillStyle = '#6E8A34'; g.fillRect(0, G0, W0, 3);
+      g.font = '700 11px Vazirmatn, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
+      for (i = Math.max(10, Math.ceil(left / 10) * 10); X(i) < W0 + 20; i += 10) {
+        g.fillStyle = '#F6EBD3'; g.fillRect(X(i) - 1, G0 + 3, 2, 7); g.fillStyle = '#20300A'; g.fillText(C.num(i), X(i), G0 + 12);
+      }
+      crs.items.forEach(function (it, n) {
+        var x = X(it.x), y = Y(it.y), used = R.hit.indexOf(n) >= 0, k;
+        if (x < -90 || x > W0 + 90) return;
+        if (it.k === 'air') {
+          var w = M.AIR * GS, up = g.createLinearGradient(0, G0, 0, 36);
+          up.addColorStop(0, 'rgba(240,140,40,.5)'); up.addColorStop(1, 'rgba(240,140,40,.12)');
+          g.fillStyle = up; g.fillRect(x - w / 2, 36, w, G0 - 36);
+          g.strokeStyle = '#A8481A'; g.lineWidth = 2.5; g.lineCap = 'round'; g.lineJoin = 'round';
+          for (k = 0; k < 6; k++) { var ax = x + (k % 2 ? 26 : -26), ay = 70 + k * 34; g.beginPath(); g.moveTo(ax - 8, ay + 8); g.lineTo(ax, ay); g.lineTo(ax + 8, ay + 8); g.stroke(); }
+        } else if (it.k === 'tree') {
+          var h = (it.y + 0.4) * GS, b = 1.7 * GS;
+          g.fillStyle = '#6B4A26'; g.fillRect(x - 4, G0 - 12, 8, 12);
+          g.fillStyle = '#2F5B2A'; g.beginPath(); g.moveTo(x, G0 - h); g.lineTo(x + b, G0 - 8); g.lineTo(x - b, G0 - 8); g.closePath(); g.fill();
+          g.strokeStyle = '#4F8045'; g.lineWidth = 2; for (k = 1; k < 4; k++) { var q = k / 4; g.beginPath(); g.moveTo(x - b * q * 0.8, G0 - h + (h - 8) * q); g.lineTo(x + b * q * 0.8, G0 - h + (h - 8) * q); g.stroke(); }
+        } else if (it.k === 'cloud') {
+          g.globalAlpha = used ? 0.35 : 1; g.fillStyle = '#6B7785';
+          var r = M.CLOUD * GS * 0.62;
+          g.beginPath(); g.arc(x - r * 0.75, y + 3, r * 0.62, 0, 6.2832); g.arc(x, y - 4, r * 0.85, 0, 6.2832); g.arc(x + r * 0.8, y + 3, r * 0.6, 0, 6.2832); g.fill();
+          g.strokeStyle = '#FFFFFF'; g.lineWidth = 3; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x, y + 7); g.moveTo(x - 6, y + 1); g.lineTo(x, y + 7); g.lineTo(x + 6, y + 1); g.stroke();
+          g.globalAlpha = 1;
+        } else if (!used) {
+          g.strokeStyle = '#3B5A1E'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 6, y + 2); g.quadraticCurveTo(x, y - 16, x + 9, y - 14); g.moveTo(x + 6, y + 2); g.lineTo(x + 3, y - 13); g.stroke();
+          g.fillStyle = '#8E1B4B'; [[-6, 5], [7, 5], [0, 12]].forEach(function (d) { g.beginPath(); g.arc(x + d[0], y + d[1] - 2, 6.5, 0, 6.2832); g.fill(); });
+          g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(x - 8, y + 1, 1.8, 0, 6.2832); g.fill();
+        }
+      });
+      if (X(crs.target) < W0 + 60) flag(g, X(crs.target), G0, 60);
+      // the twig it jumps from
+      if (X(0) > -40) { limb(g, X(-1.6), G0, X(-1.2), Y(0.6), 5, '#7A5122'); limb(g, X(-1.2), Y(0.6), X(0.9), Y(0.35), 4, '#7A5122'); }
+      crs.birds.forEach(function (b, n) {
+        if (n === R.bird) return;
+        var p = M.birdAt(b, R.c); jay(g, X(p.x), Y(p.y), p.right, Math.sin(R.c * 0.13 + n * 2));
+      });
+      var x = X(R.x), y = Y(R.y);
+      if (R.bird >= 0) {
+        critter(g, x - 2, y - 17, 15, false); jay(g, x, y, true, R.beat < 40 ? Math.cos(R.beat / 40 * 6.2832) : 0.45);
+      } else { critter(g, x, y - 5, 18, false); if (R.phase === 1) { limb(g, x + 4, y - 6, x + 13, y - 20, 4, '#9C4F1F'); } }
+      // the way still to go, and one feather for each wing beat left
+      strip(g, { x: R.x });
+      for (i = 0; i < R.flaps; i++) {
+        g.fillStyle = '#3F78BF'; g.strokeStyle = '#FFFFFF'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(26 + i * 15, 45, 4.5, 9, 0.5, 0, 6.2832); g.fill(); g.stroke();
+        limb(g, 30 + i * 15, 39, 21 + i * 15, 54, 1.3, '#1D3F70');
+      }
     }
   };
 
@@ -1907,6 +2213,11 @@ function AcornEngineFactory() {
     trunk + kit(62, 88) + '<circle cx="62" cy="58" r="20" fill="none" stroke="#7A5122" stroke-width="2" stroke-dasharray="4 4"/><path d="M80 52L112 24" stroke="#8E1B2B" stroke-width="4"/><path d="M122 15l-14 4 8 9z" fill="#8E1B2B"/>' + nut(80, 56) + kit(146, 34),
     trunk + '<path d="M16 20l16 7-16 7zM16 36l16 7-16 7z" fill="#3B5A1E"/><ellipse cx="180" cy="42" rx="10" ry="18" fill="#C8362B"/><circle cx="178" cy="36" r="3" fill="#fff"/><circle cx="178" cy="49" r="3" fill="#fff"/><circle cx="100" cy="52" r="17" fill="#7A5122"/><circle cx="100" cy="52" r="10" fill="none" stroke="#C79A5C" stroke-width="2"/>' + nut(66, 78),
     [['Space ↑', C.t('acLetGo')]]);
+  function bird(x, y) { return '<g transform="translate(' + x + ' ' + y + ')"><path d="M-10 0l-16-5 2 10z" fill="#2F5F9E"/><ellipse rx="14" ry="8" fill="#C9A08A"/><circle cx="13" cy="-5" r="6.5" fill="#B58771"/><path d="M19-6l8 3-8 2z" fill="#20120A"/><circle cx="15" cy="-6" r="1.8" fill="#20120A"/><path d="M6-1Q-6-26-18-20Q-10 2-5 4z" fill="#3F78BF"/></g>'; }
+  teach('glide', C.t('acMGlide'), C.t('acGlideHow'), C.t('acGlideTip'),
+    kit(28, 76) + '<path d="M42 62Q58 26 84 34" fill="none" stroke="#3C2C04" stroke-width="2.5" stroke-dasharray="4 4"/>' + kit(110, 26) + bird(114, 46) + '<path d="M144 48Q164 52 184 66" fill="none" stroke="#3C2C04" stroke-width="2.5" stroke-dasharray="4 4"/>',
+    '<rect x="18" y="8" width="34" height="86" fill="#F08C28" opacity=".4"/><path d="M27 40l8-9 8 9M27 66l8-9 8 9" fill="none" stroke="#A8481A" stroke-width="3"/><path d="M88 34l16 58H72z" fill="#2F5B2A"/><g fill="#6B7785"><circle cx="128" cy="34" r="9"/><circle cx="140" cy="29" r="12"/><circle cx="152" cy="34" r="9"/></g><path d="M140 22v13M135 30l5 6 5-6" fill="none" stroke="#fff" stroke-width="2.5"/><g fill="#8E1B4B"><circle cx="174" cy="66" r="6"/><circle cx="186" cy="66" r="6"/><circle cx="180" cy="75" r="6"/></g>',
+    [['Space ↑', C.t('acJump') + ' / ' + C.t('acFlap')]]);
 
   /* ---------------------------------------------------------- start */
 
