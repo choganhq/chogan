@@ -49,7 +49,7 @@ nieve | Cae en copos blancos
 estrella | Brilla en el cielo nocturno
 
 ## Oficios
-panadero | Madruga para hornear el pan
+panadero | Madruga para tener listas las barras y los bollos
 maestro | Enseña en la escuela
 médico | Te ausculta con el estetoscopio
 granjero | Cuida vacas y gallinas
@@ -155,7 +155,7 @@ vaso | En él se bebe agua
 sartén | En ella se fríen los huevos
 nevera | Mantiene fría la leche
 horno | Allí se cuece el bizcocho
-tetera | Por su pitorro se sirve el té
+tetera | Por su pitorro se sirve la infusión
 cazo | Recipiente pequeño con mango para calentar leche
 
 ## El calendario

@@ -13,7 +13,7 @@ module.exports = function (T) {
     if (!(Array.isArray(games) && games.length)) return;
     const uses = games.filter((g) => {
       const f = path.join(ROOT, 'www/games', g.id, 'index.html');
-      return fs.existsSync(f) && /\b(C|Chogan)\.link\.open\(/.test(fs.readFileSync(f, 'utf8'));
+      return fs.existsSync(f) && /\b(C|Chogan)\.(link\.open|duo)\(/.test(fs.readFileSync(f, 'utf8'));
     }).map((g) => g.id).sort();
     const declared = games.filter((g) => g.link === true).map((g) => g.id).sort();
     ok(uses.length > 0, 'at least one game opens the two-phone link (' + uses.join(', ') + ')');
