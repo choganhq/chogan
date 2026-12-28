@@ -12,7 +12,7 @@ module.exports = function (T) {
       'pool: the sub-line wraps instead of cutting its end');
     ok(/\.eb-player__grp \{[^}]*text-overflow:\s*ellipsis/.test(src), 'pool: only the group name may be ellipsised');
     ok(!/\.eb-player__cnt \{[^}]*(text-overflow|overflow:\s*hidden)/.test(src), 'pool: the count is never ellipsised');
-    ok(/class: i \? 'eb-player__cnt' : 'eb-player__grp'/.test(src), 'pool: the card draws the name and the count as separate spans');
+    ok(/class: i \|\| nine\(\) \? 'eb-player__cnt' : 'eb-player__grp'/.test(src), 'pool: the card draws the name and the count as separate spans');
   }
   return { testPoolRemaining };
 };
