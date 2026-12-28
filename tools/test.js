@@ -8832,7 +8832,7 @@ function testSudokuRipple() {
   const grid = new Array(81).fill(0);
   for (let c = 0; c < 9; c++) grid[c] = sol[c];          // row 0 complete
   const cells = Array.from({ length: 81 }, () => ({ classList: { list: [], add(x) { this.list.push(x); }, remove() {} }, style: {} }));
-  const run = (reduced) => { const sb = { S: { grid, solution: sol }, cells, Math, Object, Number, setTimeout() {}, C: { ui: { reduceMotion: () => reduced } } }; vm.runInNewContext(fn + ';this.ripple = ripple;', sb); return sb.ripple; };
+  const run = (reduced) => { const sb = { prefs: {}, S: { grid, solution: sol }, cells, Math, Object, Number, setTimeout() {}, C: { ui: { reduceMotion: () => reduced } } }; vm.runInNewContext(fn + ';this.ripple = ripple;', sb); return sb.ripple; };
   let out = run(false)(4);
   ok(out.length === 9 && out.every((c) => c < 9) && cells[4].style.animationDelay === '0ms' && cells[0].style.animationDelay === '140ms', 'the finished row ripples out from the last digit, 35 ms a step');
   grid[9] = sol[9]; grid[18] = sol[18];
@@ -8843,7 +8843,8 @@ function testSudokuRipple() {
   out = run(false)(0);
   ok(out.length === 9 && out.every((c) => c % 9 === 0), 'an unfinished row stays still');
   ok(run(true)(0).length === 0, 'nothing ripples with reduced motion');
-  ok(/if \(v && !note && v === S\.solution\[selected\]\) ripple\(selected\);/.test(sd), 'a correct digit placed triggers the ripple; notes and mistakes do not');
+  // since #2000 `fits` is also "repeats nowhere" when the player hides the answer; notes and erasing leave it false
+  ok(/noteMode : !!asNote, fits = false;/.test(sd) && /fits = prefs\.conflictsOnly === true \? [^\n]+ : v === S\.solution\[selected\];/.test(sd) && /\n    if \(fits\) ripple\(selected\);/.test(sd), 'a correct digit placed triggers the ripple; notes and mistakes do not');
 }
 
 function testReversiMotion() {
