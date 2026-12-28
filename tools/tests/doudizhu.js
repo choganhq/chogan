@@ -33,11 +33,11 @@ module.exports = function (T) {
     ok(order.length === 15 && order.every((v, i) => v === i), 'the ranks go 3 to 10, J, Q, K, A, 2, small joker, big joker');
     const good = [['7', 'one:4:1'], ['B', 'one:14:1'], ['7 7', 'two:4:1'], ['7 7 7', 'three:4:1'], ['7 7 7 3', 'three1:4:1'], ['7 7 7 B', 'three1:4:1'], ['7 7 7 3 3', 'three2:4:1'],
       ['3 4 5 6 7', 'run:0:5'], ['10 J Q K A', 'run:7:5'], ['3 4 5 6 7 8 9 10 J Q K A', 'run:0:12'], ['3 3 4 4 5 5', 'pairs:0:3'], ['3 3 3 4 4 4', 'plane:0:2'],
-      ['3 3 3 4 4 4 7 9', 'plane1:0:2'], ['3 3 3 4 4 4 7 7 9 9', 'plane2:0:2'], ['K K K A A A 2 s', 'plane1:10:2'], ['5 5 5 5 7 9', 'four1:2:1'], ['5 5 5 5 7 7', 'four1:2:1'],
+      ['3 3 3 4 4 4 7 9', 'plane1:0:2'], ['3 3 3 4 4 4 7 7 9 9', 'plane2:0:2'], ['K K K A A A 2 s', 'plane1:10:2'], ['5 5 5 5 7 9', 'four1:2:1'],
       ['5 5 5 5 7 7 9 9', 'four2:2:1'], ['5 5 5 5', 'bomb:2:1'], ['s B', 'rocket:13:1']];
     ok(all(good) === '', 'every combination of the rules is recognised (' + good.length + '; ' + (all(good) || 'all right') + ')');
-    const none = ['3 4', '3 4 5 6', 'J Q K A 2', '2 3 4 5 6', '3 3 4 4', 'K K A A 2 2', 'A A A 2 2 2', '3 3 3 5 5 5', '3 3 3 4 5', '3 3 3 s B', '5 5 5 5 s B', '5 5 5 5 7', '3 3 3 4 4 4 7', '3 3 3 4 4 4 7 7 9', '10 J Q K s'].map((x) => [x, 'none']);
-    ok(all(none) === '', 'near misses are refused: short runs, runs through a 2 or a joker, both jokers carried along (' + none.length + '; ' + (all(none) || 'all right') + ')');
+    const none = ['3 4', '3 4 5 6', 'J Q K A 2', '2 3 4 5 6', '3 3 4 4', 'K K A A 2 2', 'A A A 2 2 2', '3 3 3 5 5 5', '3 3 3 4 5', '3 3 3 s B', '5 5 5 5 s B', '5 5 5 5 7 7', '5 5 5 5 7', '3 3 3 4 4 4 7', '3 3 3 4 4 4 7 7 9', '10 J Q K s'].map((x) => [x, 'none']);
+    ok(all(none) === '', 'near misses are refused: short runs, runs through a 2 or a joker, both jokers carried along, a pair as the two singles of a four (' + none.length + '; ' + (all(none) || 'all right') + ')');
 
     // what beats what
     ok(beat('8', '7') && beat('2', 'A') && beat('B', 's') && !beat('7', '7') && !beat('7', '8') && beat('9 9', '8 8') && !beat('9 9', '8'),
@@ -66,6 +66,17 @@ module.exports = function (T) {
       if (want.size) hands++;
     }
     ok(hands > 40 && diff === '', 'the moves offered are exactly those a search of every subset finds (' + hands + ' hands with a move; ' + (diff || 'no difference') + ')');
+
+    // the cards carried along: never two of one rank as singles, and either joker may go when both are held
+    const kick = (line, t) => {
+      const hand = cs(line);
+      return E.gen(E.count(hand), null).filter((m) => m.t === t).map((m) => { const c = E.cardsOf(hand, m); return { legal: !!E.classify(c), s: c.includes(E.SMALL), b: c.includes(E.BIG) }; });
+    };
+    const K4 = kick('5 5 5 5 7 7', 'four1'), K4b = kick('5 5 5 5 7 7 9', 'four1');
+    ok(K4.length === 0 && K4b.length > 0 && K4b.every((k) => k.legal), 'four with two singles is not offered with a pair as the singles (' + K4.length + ' and ' + K4b.length + ' moves)');
+    const twins = [['3 3 3 s B', 'three1'], ['5 5 5 5 7 s B', 'four1'], ['3 3 3 4 4 4 7 s B', 'plane1']].map((x) => kick(x[0], x[1]));
+    ok(twins.every((ks) => ks.some((k) => k.b && !k.s) && ks.some((k) => k.s && !k.b) && ks.every((k) => k.legal && !(k.s && k.b))),
+      'a hand with both jokers may carry either of them, never both (' + twins.map((ks) => ks.length).join(' ') + ' moves)');
 
     // the deal and the bidding
     const D = E.deal(E.newMatch(3, 1), rng(5));
@@ -138,6 +149,45 @@ module.exports = function (T) {
       bad((x) => { x.lord = 5; }) && bad((x) => { x.bid = 0; }) && bad((x) => { x.score = [1, 1, 1]; }) && bad((x) => { x.deal = 3; }) && bad((x) => { x.said = ['x', null, null]; }),
       'a save is checked before it is restored (missing, doubled or foreign cards, landlord, bid, scores, deals)');
     ok(/ctx\.autosave\(/.test(html) && /ctx\.store\./.test(html) && !/localStorage/.test(html), 'progress is saved through the core, never localStorage directly');
+
+    // A reload in the 0.9 s after the last card lost the match: nothing was recorded until the dialog came
+    const cut = (s, a, b) => { const i = s.indexOf(a), j = i < 0 ? -1 : s.indexOf(b, i); return j < 0 ? '' : s.slice(i, j); };
+    const end = cut(html, 'function dealEnd() {', 'function sideWon()');
+    let log = [];
+    if (end) {
+      const run = (phase) => {
+        log = [];
+        new Function('M', 'C', 'stopBot', 'save', 'finish', 'showDeal', 'setTimeout', 'status', 'var botTimer = null;' + end + 'dealEnd();')(
+          { G: { phase, gain: [2, -1, -1], lord: 0, bid: 1 } }, { cards: { pace: (x) => x }, achievements: { unlock() {} }, audio: { sfx() {} }, ui: { burst() {} } },
+          () => {}, () => log.push('save'), (w) => log.push('finish ' + w), () => log.push('deal'), () => { log.push('timer'); return 1; }, null);
+        return log.join();
+      };
+      log = [run('over'), run('scored')];
+    }
+    ok(log.join(' | ') === 'finish 900 | save,timer' && /wait: look,/.test(cut(html, 'function finish(look) {', '\n  }\n')),
+      'the last card of a match records it at once and only its dialog waits; between deals the match is saved (' + log.join(' | ') + ')');
+    const fin = cut(core, 'finish: function (o) {', 'lastResult: function').replace(/,\s*$/, ''), hide = cut(core, 'function hideResultBtn() {', '// The bar floats');
+    const seen = [], timers = {};
+    let ids = 0;
+    if (fin && hide) {
+      const node = () => ({ appendChild() {}, classList: { add() {} } });
+      const api = new Function('log', 'node', 'setTimeout', 'clearTimeout', "var lastFinish, resultBtn, afterBar, reopenResult, waiting = null, standalone = true, cfg = { id: 'x' }, state = { settings: {} }, el = node;" +
+        "var ctx = { clearSave: function () { log.push('clear'); } }, statsApi = { record: function () { log.push('record'); return {}; } }, audioApi = { sfx: function (n) { log.push(n); } };" +
+        "var ui = { confetti: function () {}, modal: function () { log.push('dialog'); return {}; } }, Chogan = { t: String, num: String, icon: node, haptic: function () {} };" +
+        hide + 'return { ' + fin + ', hide: hideResultBtn };')(seen, node, (f, ms) => { timers[++ids] = { f, ms }; return ids; }, (id) => { delete timers[id]; });
+      api.finish({ won: true }); seen.push('|');
+      api.finish({ won: true, wait: 900 }); seen.push('|');
+      Object.keys(timers).forEach((id) => { const q = timers[id]; delete timers[id]; seen.push(q.ms); q.f(); }); seen.push('|');
+      api.finish({ won: false, wait: 900 }); api.hide(); seen.push(Object.keys(timers).length);
+    }
+    ok(seen.join() === 'record,clear,win,dialog,|,record,clear,|,900,win,dialog,|,record,clear,0',
+      'the core records a finished round and drops its save before the wait, shows the dialog after it, and a new round cancels a dialog still to come (' + seen.join() + ')');
+
+    // the hand must be seen whole on a short phone: the last row lay under the edge at 360x640, 390x664 and 740x360
+    const css = cut(html, '<style>', '</style>');
+    ok(/@container game \(max-height: 660px\) \{\s*\.dz-wrap \{ --cw: clamp\(44px,/.test(css) && /@container game \(max-height: 575px\) \{\s*\.dz-wrap \{ --table-rows: 1; \}/.test(css) &&
+      /@container game \(min-aspect-ratio: 4 \/ 3\) and \(max-height: 560px\)/.test(css) && /--table-rows/.test(cut(html, 'function renderField', '\n  }\n')) && /\.ch-nocq \.dz-wrap \{ --cw: clamp\(44px, 12vw/.test(css),
+      'short screens get smaller tables and gaps, one row on the table, and an old WebView a card width it can read');
 
     // the page
     const aw = ['ddz-win', 'ddz-land', 'ddz-hard'];

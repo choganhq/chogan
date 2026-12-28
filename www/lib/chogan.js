@@ -6536,7 +6536,7 @@
 
     var stats = {};
     var saveFn = null;
-    var lastFinish = null, resultBtn = null, reopenResult = null, afterBar = null;
+    var lastFinish = null, resultBtn = null, reopenResult = null, afterBar = null, waiting = null;
 
     var ctx = {
       id: cfg.id,
@@ -6657,6 +6657,8 @@
       showHelp: function (rows) { readingOpen(); ui.help(Chogan.t('help'), rows, readingClosed); },
 
       /* ---- پایان یک دور ---- */
+      // o.wait: the round is recorded at once and only its dialog comes that many ms later, so a
+      // last move can be seen. A game that delayed the whole call lost the result to a reload (#1986)
       finish: function (o) {
         lastFinish = o;
         var rec = statsApi.record({
@@ -6669,8 +6671,11 @@
         });
         // keepSave: the finished game was not the one in the slot (#1612)
         if (!o.keepSave) ctx.clearSave();
-        if (o.won) { audioApi.sfx('win'); Chogan.haptic('win'); ui.confetti(); }
-        else { audioApi.sfx('lose'); Chogan.haptic('error'); }
+        var cheer = function () {
+          if (o.won) { audioApi.sfx('win'); Chogan.haptic('win'); ui.confetti(); }
+          else { audioApi.sfx('lose'); Chogan.haptic('error'); }
+        };
+        if (!o.wait) cheer();
 
         var lines = el('div', { class: 'ch-list' });
         (o.lines || []).forEach(function (l) {
@@ -6742,7 +6747,9 @@
           }));
         };
         hideResultBtn();
-        return reopenResult();
+        if (!o.wait) return reopenResult();
+        waiting = setTimeout(function () { waiting = null; cheer(); reopenResult(); }, o.wait);
+        return null;
       },
 
       lastResult: function () { return lastFinish; }
@@ -6762,6 +6769,8 @@
     function hideResultBtn() {
       if (resultBtn) resultBtn.hidden = true;
       if (afterBar) { afterBar.remove(); afterBar = null; afterBarRoom(); }
+      // a round started while the last result was still to come: that dialog must not cover it
+      if (waiting) { clearTimeout(waiting); waiting = null; }
     }
     // The bar floats, so the game area ends above it while it is up: it lay over the score,
     // next block and best of Number Drop and nothing could scroll them out (#1274)
