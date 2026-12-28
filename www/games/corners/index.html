@@ -77,6 +77,23 @@
      never repaints the page under it */
   .cn-drag { position: fixed; left: 0; top: 0; width: 64px; height: 64px; pointer-events: none; z-index: 50;
     will-change: transform; opacity: .9; }
+  /* e-ink (#2002): side A solid black with a white dot, side B white with a black edge and stripes */
+  html:root[data-colors="eink"] { --cn-cell: #FFF; --cn-line: #000; --cn-a: #000; --cn-b: #FFF; --cn-a-mark: #FFF; --cn-b-mark: #000; --cn-ink: #000; --cn-ok: #000; --cn-bad: #000; }
+  html[data-colors="eink"] .cn-wrap svg rect[style*="--cn-b"] { stroke: #000; stroke-width: 1.4px; }
+  html[data-colors="eink"] .cn-wrap svg circle[style*="--cn-a-mark"] { r: 1.1px; }
+  /* in the dark theme a black piece would vanish on the black page */
+  html[data-colors="eink"] .cn-tray { background: #FFF; border-radius: var(--r-md); }
+  html[data-colors="eink"] .cn-side svg rect[style*="--cn-a"] { stroke: #FFF; stroke-width: .9px; }
+  html[data-colors="eink"] .cn-side { border: 2px solid var(--c-line); box-shadow: none; }
+  html[data-colors="eink"] .cn-side--on { border: 5px solid var(--c-text); }
+  html[data-colors="eink"] .cn-piece--on { border: 4px solid #000; box-shadow: none; }
+  html[data-colors="eink"] .cn-piece:disabled { opacity: 1; border: 1px dashed #000; }
+  html[data-colors="eink"] .cn-piece:disabled svg { visibility: hidden; }
+  /* a black piece on a black card would vanish in the dark theme (#2002) */
+  html[data-colors="eink"] .cn-wrap .cn-piece { background: #FFF; }
+  /* e-ink (#2002): score cards are white paper in the dark theme too, so their markers look like the pieces on the board */
+  html[data-colors="eink"] .cn-side { --c-text: #000; --c-text-dim: #000; --c-bg: #FFF; --c-surface: #FFF; --c-line: #000; background: #FFF; color: #000; }
+  html[data-colors="eink"] .cn-side--on { border-color: #000; box-shadow: 0 0 0 2px #FFF; }
 </style>
 </head>
 <body>
@@ -836,7 +853,7 @@ if (typeof module !== 'undefined') module.exports = CornersEngineFactory;
     var v = function (k, f) { return cs.getPropertyValue(k).trim() || f; };
     return { cell: v('--cn-cell', '#F3EDE3'), line: v('--cn-line', '#D9CDBB'), a: v('--cn-a', '#B85A00'), b: v('--cn-b', '#1F65A8'),
       aMark: v('--cn-a-mark', '#FFD9A8'), bMark: v('--cn-b-mark', '#BFE0FA'), ink: v('--cn-ink', '#5A4E40'),
-      ok: v('--cn-ok', '#1E8E3E'), bad: v('--cn-bad', '#C62828') };
+      ok: v('--cn-ok', '#1E8E3E'), bad: v('--cn-bad', '#C62828'), eink: !!(C.eink && C.eink()) };
   }
 
   // Shared by drawing and by reading a tap, so a tap lands on what is drawn under it
@@ -864,50 +881,63 @@ if (typeof module !== 'undefined') module.exports = CornersEngineFactory;
     g.restore();
   }
   function square(g, x, y, d, side, col) {
-    var in1 = Math.max(0.5, d * 0.05);
+    var in1 = Math.max(0.5, d * (col.eink ? 0.03 : 0.05));
     g.fillStyle = side === 0 ? col.a : col.b;
     rr(g, x + in1, y + in1, d - 2 * in1, d - 2 * in1, d * 0.14); g.fill();
     if (side === 0) markA(g, x, y, d, col); else markB(g, x, y, d, col);
+    // white on white needs an edge; rr() again, because markB leaves its own path
+    if (col.eink && side === 1) { g.strokeStyle = '#000'; g.lineWidth = Math.max(1.6, d * 0.12); rr(g, x + d * 0.08, y + d * 0.08, d * 0.84, d * 0.84, d * 0.12); g.stroke(); }
   }
 
   function paintBoard(g, W, H, o, col) {
     var S = o.S, Q = geo(W, H), d = Q.d, i, x, y;
+    // a white ring keeps the black frame visible on the dark theme's black page
+    if (col.eink) { g.fillStyle = '#FFF'; rr(g, Q.ox - 3.5, Q.oy - 3.5, d * N + 7, d * N + 7, Math.max(5, d * 0.35)); g.fill(); }
     g.fillStyle = col.line;
     rr(g, Q.ox - 2, Q.oy - 2, d * N + 4, d * N + 4, Math.max(4, d * 0.3)); g.fill();
     for (i = 0; i < E.CELLS; i++) {
       x = Q.ox + (i % N) * d; y = Q.oy + Math.floor(i / N) * d;
       if (S.cells[i] >= 0) { square(g, x, y, d, S.cells[i], col); continue; }
       g.fillStyle = col.cell;
-      rr(g, x + d * 0.05, y + d * 0.05, d * 0.9, d * 0.9, d * 0.14); g.fill();
+      // thinner gaps on e-ink: the black between the cells is the grid
+      var gap = col.eink ? Math.max(0.85, d * 0.04) : d * 0.05;
+      rr(g, x + gap, y + gap, d - 2 * gap, d - 2 * gap, d * (col.eink ? 0.04 : 0.14)); g.fill();
     }
     // the two start corners, a ring in each side's colour while still empty
     [0, 1].forEach(function (s) {
       var k = E.START[s];
       if (S.cells[k] !== -1) return;
       x = Q.ox + (k % N) * d; y = Q.oy + Math.floor(k / N) * d;
-      g.strokeStyle = s === 0 ? col.a : col.b; g.lineWidth = Math.max(1.5, d * 0.1);
+      g.strokeStyle = s === 0 || col.eink ? col.a : col.b; g.lineWidth = Math.max(1.5, d * 0.1);
       g.beginPath(); g.arc(x + d / 2, y + d / 2, d * 0.28, 0, Math.PI * 2); g.stroke();
     });
     // where the hand's side may start a piece, while it is that side's turn
     (o.anchors || []).forEach(function (k) {
       x = Q.ox + (k % N) * d; y = Q.oy + Math.floor(k / N) * d;
-      g.fillStyle = o.handSide === 0 ? col.a : col.b; g.globalAlpha = 0.45;
+      g.fillStyle = o.handSide === 0 || col.eink ? col.a : col.b; g.globalAlpha = col.eink ? 1 : 0.45;
       g.beginPath(); g.arc(x + d / 2, y + d / 2, Math.max(1.5, d * 0.1), 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
     });
     (o.last || []).forEach(function (k) {
       if (S.cells[k] < 0) return;
       x = Q.ox + (k % N) * d; y = Q.oy + Math.floor(k / N) * d;
       g.strokeStyle = col.ink; g.lineWidth = Math.max(1.5, d * 0.08);
+      // the last move on a black square is a white ring
+      if (col.eink) { g.strokeStyle = S.cells[k] === 0 ? '#FFF' : '#000'; g.lineWidth = Math.max(2, d * 0.12); }
       rr(g, x + d * 0.1, y + d * 0.1, d * 0.8, d * 0.8, d * 0.12); g.stroke();
     });
     if (o.ghost && o.ghost.cells.length) {
       var gc = o.ghost.cells, ok = o.ghost.ok;
-      g.globalAlpha = 0.55;
+      g.globalAlpha = col.eink ? 1 : 0.55;
       gc.forEach(function (k) { square(g, Q.ox + (k % N) * d, Q.oy + Math.floor(k / N) * d, d, o.ghost.side, col); });
       g.globalAlpha = 1;
       g.strokeStyle = ok ? col.ok : col.bad; g.lineWidth = Math.max(2, d * 0.12);
       g.setLineDash(ok ? [] : [Math.max(3, d * 0.22), Math.max(2, d * 0.14)]);
-      gc.forEach(function (k) { x = Q.ox + (k % N) * d; y = Q.oy + Math.floor(k / N) * d; rr(g, x + d * 0.08, y + d * 0.08, d * 0.84, d * 0.84, d * 0.14); g.stroke(); });
+      gc.forEach(function (k) {
+        x = Q.ox + (k % N) * d; y = Q.oy + Math.floor(k / N) * d; rr(g, x + d * 0.08, y + d * 0.08, d * 0.84, d * 0.84, d * 0.14);
+        // a white band under the line, so the held piece shows on black squares and on white ones
+        if (col.eink) { g.save(); g.setLineDash([]); g.strokeStyle = '#FFF'; g.lineWidth = d * 0.3; g.stroke(); g.restore(); }
+        g.stroke();
+      });
       g.setLineDash([]);
       if (!ok) {
         // a cross on the middle square, so a refused place reads without colour
@@ -915,7 +945,9 @@ if (typeof module !== 'undefined') module.exports = CornersEngineFactory;
         x = Q.ox + (mk % N) * d; y = Q.oy + Math.floor(mk / N) * d;
         g.strokeStyle = col.bad; g.lineWidth = Math.max(2, d * 0.14);
         g.beginPath(); g.moveTo(x + d * 0.28, y + d * 0.28); g.lineTo(x + d * 0.72, y + d * 0.72);
-        g.moveTo(x + d * 0.72, y + d * 0.28); g.lineTo(x + d * 0.28, y + d * 0.72); g.stroke();
+        g.moveTo(x + d * 0.72, y + d * 0.28); g.lineTo(x + d * 0.28, y + d * 0.72);
+        if (col.eink) { g.save(); g.strokeStyle = '#FFF'; g.lineWidth = d * 0.32; g.stroke(); g.restore(); }
+        g.stroke();
       }
     }
   }
@@ -1178,6 +1210,12 @@ if (typeof module !== 'undefined') module.exports = CornersEngineFactory;
       actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
     });
   }
+  // #2002: the tutorial pictures use fixed colours, so on e-ink they are mapped to black and white
+  function inkArt(svg) {
+    if (!(C.eink && C.eink())) return svg;
+    return svg.replace(/#D9CDBB/g, '#000').replace(/#F3EDE3|#FFD9A8/g, '#FFF').replace(/fill="#1F65A8"/g, 'fill="#FFF" stroke="#000" stroke-width="1.6"')
+      .replace(/#B85A00|#BFE0FA|#5A4E40|#1E8E3E/g, '#000').replace(/ opacity="\.55" stroke="#000" stroke-width="2"/g, ' stroke="#FFF" stroke-width="2"');
+  }
   // a 7×7 corner of the board for the tutorial: orange squares carry a dot, as on the board
   function tArt(kind) {
     var n = 7, s = 14, ox = (200 - n * s) / 2, oy = 6, out = '<svg viewBox="0 0 200 110" width="100%">';
@@ -1195,7 +1233,7 @@ if (typeof module !== 'undefined') module.exports = CornersEngineFactory;
       // the corner where the new piece meets the old one
       out += '<circle cx="' + (ox + 2 * s) + '" cy="' + (oy + 5 * s) + '" r="4.5" fill="none" stroke="#1E8E3E" stroke-width="2.2"/>';
     }
-    return out + '</svg>';
+    return inkArt(out + '</svg>');
   }
   // a piece below the board and where a tap would try it
   function placeArt() {
@@ -1207,7 +1245,7 @@ if (typeof module !== 'undefined') module.exports = CornersEngineFactory;
       out += sq(30 + p[1] * s, 78 + p[0] * s, '#B85A00');
     });
     out += '<path d="M66 82 Q 80 50 108 46" stroke="#1E8E3E" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M99 41 l 10 5 -9 7" stroke="#1E8E3E" stroke-width="3" fill="none" stroke-linecap="round"/>';
-    return out + '</svg>';
+    return inkArt(out + '</svg>');
   }
   var TUT = [
     { title: C.t('tutTitle0'), text: C.t('tutText0'), art: placeArt() },

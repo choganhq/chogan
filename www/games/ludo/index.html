@@ -96,6 +96,18 @@
   @keyframes lu-nudge { 0%, 70%, 100% { transform: none; } 80% { transform: rotate(-8deg) scale(1.05); } 90% { transform: rotate(8deg) scale(1.05); } }
   @keyframes lu-spin { to { transform: rotate(90deg); } }
   @media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .lu-die--ready, :root:not([data-motion="on"]) .lu-die--roll svg { animation: none; } }
+  /* E-ink (#2002): the four seats are told apart by fill, as on the board */
+  html[data-colors="eink"][data-colors] { --lu-c0: #000; --lu-c1: #000; --lu-c2: #000; --lu-c3: #000; }
+  html[data-colors="eink"] .lu-canvas { box-shadow: 0 0 0 2px #000; }
+  /* #2002: a legend chip is the piece on the board, drawn on its own white paper so it reads in the dark theme too */
+  html[data-colors="eink"] .lu-player__dot { width: 16px; height: 16px; flex: 0 0 16px; border: 0 !important; border-radius: 3px !important; box-shadow: none !important; }
+  html[data-colors="eink"] .lu-player__dot { background: radial-gradient(circle closest-side, #000 80%, #fff 84%) !important; }
+  html[data-colors="eink"] .lu-player[style*="lu-c1"] .lu-player__dot { background: radial-gradient(circle closest-side, transparent 56%, #000 60%, #000 80%, #fff 84%), #fff !important; }
+  html[data-colors="eink"] .lu-player[style*="lu-c2"] .lu-player__dot { background: radial-gradient(circle closest-side, transparent 56%, #000 60%, #000 80%, #fff 84%), repeating-linear-gradient(45deg, #000 0, #000 2px, #fff 2px, #fff 4px) !important; }
+  html[data-colors="eink"] .lu-player[style*="lu-c3"] .lu-player__dot { background: radial-gradient(circle closest-side, transparent 56%, #000 60%, #000 80%, #fff 84%), radial-gradient(circle closest-side, #000 26%, #fff 30%) !important; }
+  /* #2002: the die stays white paper (black pips in the dark theme too) and its faint plus is drawn solid */
+  html[data-colors="eink"] .lu-die { background: #fff; }
+  html[data-colors="eink"] .lu-die svg path { opacity: 1; stroke: #000; }
 </style>
 </head>
 <body>
@@ -938,7 +950,36 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
 
   /* --------------------------------------------------------------- draw */
 
+  // E-ink (#2002): four colours are the same black on a 1-bit reader, so each gets a fill:
+  // solid, white, diagonal stripes, dots. Fills the path just built; size sets the pattern.
+  function inkFill(g, i, size) {
+    g.save();
+    g.fillStyle = i === 0 ? '#000' : '#FFF'; g.fill();
+    if (i > 1) {
+      // only fillRect below: a new path here would replace the caller's, which it strokes next
+      g.clip();
+      var m = g.getTransform ? g.getTransform() : null;
+      var reach = g.canvas.width / (m ? Math.max(1, Math.hypot(m.a, m.b)) : 1);
+      var step = size * 0.3, a, b;
+      g.fillStyle = '#000';
+      if (i === 2) {
+        g.rotate(Math.PI / 4);
+        for (a = -reach * 1.5; a < reach * 1.5; a += step) g.fillRect(-reach, a, reach * 3, step * 0.34);
+      } else for (a = 0; a < reach; a += step) for (b = 0; b < reach; b += step) g.fillRect(a, b, step * 0.42, step * 0.42);
+    }
+    g.restore();
+  }
+  function inkToken(g, x, y, R, i) {
+    g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2);
+    g.lineWidth = Math.max(2, R * 0.4); g.strokeStyle = '#FFF'; g.stroke();
+    if (i === 3) { g.fillStyle = '#FFF'; g.fill(); } else inkFill(g, i, R * 1.6);
+    g.lineWidth = Math.max(1.5, R * 0.2); g.strokeStyle = '#000'; g.stroke();
+    if (i === 0) { g.beginPath(); g.arc(x, y, R * 0.55, 0, Math.PI * 2); g.lineWidth = Math.max(1, R * 0.16); g.strokeStyle = '#FFF'; g.stroke(); }
+    if (i === 3) { g.beginPath(); g.arc(x, y, R * 0.42, 0, Math.PI * 2); g.fillStyle = '#000'; g.fill(); }
+  }
+
   function colors() {
+    if (C.eink && C.eink()) return { ink: true, c: ['#000000', '#000000', '#000000', '#000000'], cell: '#FFFFFF', bg: '#FFFFFF', line: '#000000', text: '#000000', dim: '#000000' };
     var cs = getComputedStyle(document.documentElement);
     var v = function (k, f) { return cs.getPropertyValue(k).trim() || f; };
     return {
@@ -1021,14 +1062,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
       var b = BASE[c], playing = s.colours.indexOf(c) >= 0;
       g.fillStyle = playing ? col.c[c] : tint(col.c[c], 0.25);
       C.rrect(g, b[0] * u + u * 0.15, b[1] * u + u * 0.15, 6 * u - u * 0.3, 6 * u - u * 0.3, u * 0.6);
-      g.fill();
+      if (col.ink) { inkFill(g, c, u * 2); g.strokeStyle = '#000'; g.lineWidth = u * 0.1; g.stroke(); }
+      else g.fill();
       g.fillStyle = col.cell;
       C.rrect(g, (b[0] + 1) * u, (b[1] + 1) * u, 4 * u, 4 * u, u * 0.5);
       g.fill();
       for (var k = 0; k < 4; k++) {
         g.beginPath();
         g.arc((b[0] + BASE_SPOT[k][0]) * u, (b[1] + BASE_SPOT[k][1]) * u, u * 0.55, 0, Math.PI * 2);
-        g.fillStyle = tint(col.c[c], playing ? 0.22 : 0.1); g.fill();
+        g.fillStyle = tint(col.c[c], playing ? 0.22 : 0.1);
+        if (col.ink) { g.strokeStyle = '#000'; g.lineWidth = u * 0.08; g.stroke(); }
+        else g.fill();
       }
     }
     // the loop and the home columns
@@ -1051,16 +1095,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
           g.fill();
         }
       }
+      // E-ink: a start square, or every square in flying chess, carries its owner's fill
+      if (col.ink && (s.fly || colour >= 0)) { g.beginPath(); g.rect(q[0] * u, q[1] * u, u, u); inkFill(g, s.fly ? E.tileColour(i) : colour, u); }
       g.strokeStyle = col.line;
       g.strokeRect(q[0] * u, q[1] * u, u, u);
       if (E.SAFE.indexOf(i) >= 0 && colour < 0) star(g, (q[0] + 0.5) * u, (q[1] + 0.5) * u, u * 0.32, s.fly ? col.text : col.dim, turns);
-      if (colour >= 0) star(g, (q[0] + 0.5) * u, (q[1] + 0.5) * u, u * 0.3, 'rgba(255,255,255,.75)', turns);
+      if (colour >= 0) star(g, (q[0] + 0.5) * u, (q[1] + 0.5) * u, u * 0.3, col.ink ? (colour === 0 ? '#FFF' : '#000') : 'rgba(255,255,255,.75)', turns);
     });
     for (c = 0; c < 4; c++) {
       for (var p = E.LAST + 1; p < E.HOME; p++) {
         var h = E.cell(c, p);
         g.fillStyle = tint(col.c[c], 0.85);
-        g.fillRect(h[0] * u, h[1] * u, u, u);
+        if (col.ink) { g.beginPath(); g.rect(h[0] * u, h[1] * u, u, u); inkFill(g, c, u); }
+        else g.fillRect(h[0] * u, h[1] * u, u, u);
         g.strokeStyle = col.line;
         g.strokeRect(h[0] * u, h[1] * u, u, u);
       }
@@ -1073,7 +1120,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
       g.lineTo(tri[c][1][0] * u, tri[c][1][1] * u);
       g.lineTo(cx, cy);
       g.closePath();
-      g.fillStyle = col.c[c]; g.fill();
+      g.fillStyle = col.c[c];
+      if (col.ink) { inkFill(g, c, u); g.strokeStyle = '#000'; g.lineWidth = u * 0.08; g.stroke(); }
+      else g.fill();
     }
     if (s.fly) s.colours.forEach(function (fc) { flightLine(g, u, E.cell(fc, E.FLY_FROM), E.cell(fc, E.FLY_TO), col.c[fc]); });
     // tokens; several on one cell sit side by side and a little smaller
@@ -1115,16 +1164,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = LudoEngine
       var movable = o.movable && t.seat === s.turn && o.movable.indexOf(t.k) >= 0;
       if (movable) {
         g.beginPath(); g.arc(x, y, R * (1.35 + pulse * 0.15), 0, Math.PI * 2);
-        g.fillStyle = tint(col.c[c3], 0.3); g.fill();
+        g.fillStyle = tint(col.c[c3], 0.3);
+        if (col.ink) { g.lineWidth = u * 0.1; g.setLineDash([u * 0.2, u * 0.14]); g.strokeStyle = '#000'; g.stroke(); g.setLineDash([]); }
+        else g.fill();
       }
-      g.beginPath(); g.arc(x + R * shade[0], y + R * shade[1], R, 0, Math.PI * 2);
-      g.fillStyle = 'rgba(0,0,0,.25)'; g.fill();
-      g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2);
-      g.fillStyle = col.c[c3]; g.fill();
-      g.lineWidth = Math.max(1.5, R * 0.22);
-      g.strokeStyle = '#FFFFFF'; g.stroke();
-      g.beginPath(); g.arc(x + R * shine[0], y + R * shine[1], R * 0.28, 0, Math.PI * 2);
-      g.fillStyle = 'rgba(255,255,255,.45)'; g.fill();
+      if (col.ink) inkToken(g, x, y, R, c3);
+      else {
+        g.beginPath(); g.arc(x + R * shade[0], y + R * shade[1], R, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(0,0,0,.25)'; g.fill();
+        g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2);
+        g.fillStyle = col.c[c3]; g.fill();
+        g.lineWidth = Math.max(1.5, R * 0.22);
+        g.strokeStyle = '#FFFFFF'; g.stroke();
+        g.beginPath(); g.arc(x + R * shine[0], y + R * shine[1], R * 0.28, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(255,255,255,.45)'; g.fill();
+      }
       if (o.sel === t.k && movable) {
         g.beginPath(); g.arc(x, y, R * 1.55, 0, Math.PI * 2);
         g.lineWidth = Math.max(2, u / 12); g.strokeStyle = col.text; g.stroke();

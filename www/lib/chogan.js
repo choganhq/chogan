@@ -470,7 +470,7 @@
     pattern: 'dots'      // one of MENU_PATTERNS, the faint pattern behind the menu (#883)
   };
   // the ids of the [data-colors] palettes in chogan.css; the first is the default
-  var COLOR_THEMES = ['default', 'paper', 'slate', 'forest', 'rose', 'contrast'];
+  var COLOR_THEMES = ['default', 'paper', 'slate', 'forest', 'rose', 'contrast', 'eink'];
 
   function randomId() {
     var s = '';
@@ -653,7 +653,7 @@
       streak: 'پیوستگی', dayStreak: 'روز پیوسته', locked: 'قفل',
       unlockedAt: 'باز شد', totalPlays: 'بازی', playTime: 'زمان بازی', thisWeek: 'این هفته', lastWeek: 'هفته‌ی قبل', weekMinutes: 'زمان بازی (دقیقه)', weekWins: 'برد', weekDays: 'روز بازی', weekGames: 'بازی‌های مختلف',
       language: 'زبان', theme: 'تم', themeAuto: 'خودکار', themeLight: 'روشن', themeDark: 'تاریک', motion: 'انیمیشن', motionAuto: 'خودکار', motionOn: 'روشن', motionOff: 'خاموش',
-      colors: 'رنگ‌بندی', colorsDefault: 'پیش‌فرض', colorsPaper: 'کاغذ کاهی', colorsSlate: 'خاکستری سرد', colorsForest: 'جنگل', colorsRose: 'گلبهی', colorsContrast: 'کنتراست بالا',
+      colors: 'رنگ‌بندی', colorsDefault: 'پیش‌فرض', colorsPaper: 'کاغذ کاهی', colorsSlate: 'خاکستری سرد', colorsForest: 'جنگل', colorsRose: 'گلبهی', colorsContrast: 'کنتراست بالا', colorsEink: 'جوهر الکترونیک',
       pattern: 'پس‌زمینه‌ی منو', patternNone: 'ساده', patternDots: 'نقطه‌ها', patternStripes: 'راه‌راه', patternLattice: 'شبکه‌ی مورب', patternGrid: 'شطرنجی', patternWaves: 'موج', patternRings: 'حلقه‌ها',
       sfx: 'افکت صوتی', music: 'موسیقی', haptics: 'لرزش', keepAwake: 'روشن ماندن صفحه',
       resetGame: 'بازنشانی داده‌ی بازی', resetAsk: 'داده‌ی این بازی کامل پاک شود؟',
@@ -707,7 +707,7 @@
       streak: 'Streak', dayStreak: 'day streak', locked: 'Locked',
       unlockedAt: 'Unlocked', totalPlays: 'Games', playTime: 'Play time', thisWeek: 'This week', lastWeek: 'Last week', weekMinutes: 'Play time (min)', weekWins: 'Wins', weekDays: 'Days played', weekGames: 'Different games',
       language: 'Language', theme: 'Theme', themeAuto: 'Auto', themeLight: 'Light', themeDark: 'Dark', motion: 'Animations', motionAuto: 'Auto', motionOn: 'On', motionOff: 'Off',
-      colors: 'Colours', colorsDefault: 'Default', colorsPaper: 'Warm paper', colorsSlate: 'Cool slate', colorsForest: 'Forest', colorsRose: 'Rose', colorsContrast: 'High contrast',
+      colors: 'Colours', colorsDefault: 'Default', colorsPaper: 'Warm paper', colorsSlate: 'Cool slate', colorsForest: 'Forest', colorsRose: 'Rose', colorsContrast: 'High contrast', colorsEink: 'E-ink',
       pattern: 'Menu background', patternNone: 'Plain', patternDots: 'Dots', patternStripes: 'Stripes', patternLattice: 'Lattice', patternGrid: 'Grid', patternWaves: 'Waves', patternRings: 'Rings',
       sfx: 'Sound effects', music: 'Music', haptics: 'Vibration', keepAwake: 'Keep screen on',
       resetGame: 'Reset game data', resetAsk: 'Erase all data for this game?',
@@ -761,7 +761,7 @@
       streak: 'Seria', dayStreak: 'dni z rzędu', locked: 'Zablokowane',
       unlockedAt: 'Odblokowano', totalPlays: 'Rozegrane gry', playTime: 'Czas gry', thisWeek: 'Ten tydzień', lastWeek: 'Poprzedni tydzień', weekMinutes: 'Czas gry (min)', weekWins: 'Wygrane', weekDays: 'Dni gry', weekGames: 'Różne gry',
       language: 'Język', theme: 'Motyw', themeAuto: 'Automatyczny', themeLight: 'Jasny', themeDark: 'Ciemny', motion: 'Animacje', motionAuto: 'Auto', motionOn: 'Włączone', motionOff: 'Wyłączone',
-      colors: 'Kolorystyka', colorsDefault: 'Domyślny', colorsPaper: 'Ciepły papier', colorsSlate: 'Chłodny łupek', colorsForest: 'Las', colorsRose: 'Róż', colorsContrast: 'Wysoki kontrast',
+      colors: 'Kolorystyka', colorsDefault: 'Domyślny', colorsPaper: 'Ciepły papier', colorsSlate: 'Chłodny łupek', colorsForest: 'Las', colorsRose: 'Róż', colorsContrast: 'Wysoki kontrast', colorsEink: 'E-papier',
       pattern: 'Tło menu', patternNone: 'Gładkie', patternDots: 'Kropki', patternStripes: 'Paski', patternLattice: 'Kratka ukośna', patternGrid: 'Siatka', patternWaves: 'Fale', patternRings: 'Kółka',
       sfx: 'Efekty dźwiękowe', music: 'Muzyka', haptics: 'Wibracje', keepAwake: 'Nie wygaszaj ekranu',
       resetGame: 'Resetuj dane gry', resetAsk: 'Usunąć wszystkie dane tej gry?',
@@ -815,7 +815,7 @@
       streak: 'Série', dayStreak: 'jours d’affilée', locked: 'Verrouillé',
       unlockedAt: 'Débloqué', totalPlays: 'Parties', playTime: 'Temps de jeu', thisWeek: 'Cette semaine', lastWeek: 'Semaine dernière', weekMinutes: 'Temps de jeu (min)', weekWins: 'Victoires', weekDays: 'Jours joués', weekGames: 'Jeux différents',
       language: 'Langue', theme: 'Thème', themeAuto: 'Auto', themeLight: 'Clair', themeDark: 'Sombre', motion: 'Animations', motionAuto: 'Auto', motionOn: 'Activées', motionOff: 'Désactivées',
-      colors: 'Couleurs', colorsDefault: 'Par défaut', colorsPaper: 'Papier chaud', colorsSlate: 'Ardoise', colorsForest: 'Forêt', colorsRose: 'Rose', colorsContrast: 'Contraste élevé',
+      colors: 'Couleurs', colorsDefault: 'Par défaut', colorsPaper: 'Papier chaud', colorsSlate: 'Ardoise', colorsForest: 'Forêt', colorsRose: 'Rose', colorsContrast: 'Contraste élevé', colorsEink: 'Encre électronique',
       pattern: 'Fond du menu', patternNone: 'Uni', patternDots: 'Points', patternStripes: 'Rayures', patternLattice: 'Treillis', patternGrid: 'Quadrillage', patternWaves: 'Vagues', patternRings: 'Anneaux',
       sfx: 'Effets sonores', music: 'Musique', haptics: 'Vibrations', keepAwake: 'Garder l\'écran allumé',
       resetGame: 'Effacer les données du jeu', resetAsk: 'Effacer toutes les données de ce jeu ?',
@@ -869,7 +869,7 @@
       streak: 'السلسلة', dayStreak: 'أيام متتالية', locked: 'مقفل',
       unlockedAt: 'فُتح', totalPlays: 'الألعاب', playTime: 'وقت اللعب', thisWeek: 'هذا الأسبوع', lastWeek: 'الأسبوع الماضي', weekMinutes: 'وقت اللعب (دقيقة)', weekWins: 'الانتصارات', weekDays: 'أيام اللعب', weekGames: 'ألعاب مختلفة',
       language: 'اللغة', theme: 'المظهر', themeAuto: 'تلقائي', themeLight: 'فاتح', themeDark: 'داكن', motion: 'الحركة', motionAuto: 'تلقائي', motionOn: 'تشغيل', motionOff: 'إيقاف',
-      colors: 'الألوان', colorsDefault: 'افتراضي', colorsPaper: 'ورق دافئ', colorsSlate: 'أردوازي بارد', colorsForest: 'غابة', colorsRose: 'وردي', colorsContrast: 'تباين عالٍ',
+      colors: 'الألوان', colorsDefault: 'افتراضي', colorsPaper: 'ورق دافئ', colorsSlate: 'أردوازي بارد', colorsForest: 'غابة', colorsRose: 'وردي', colorsContrast: 'تباين عالٍ', colorsEink: 'الحبر الإلكتروني',
       pattern: 'خلفية القائمة', patternNone: 'سادة', patternDots: 'نقاط', patternStripes: 'خطوط', patternLattice: 'شبكة مائلة', patternGrid: 'مربعات', patternWaves: 'أمواج', patternRings: 'حلقات',
       sfx: 'المؤثرات الصوتية', music: 'الموسيقى', haptics: 'الاهتزاز', keepAwake: 'إبقاء الشاشة مضاءة',
       resetGame: 'مسح بيانات اللعبة', resetAsk: 'أتمسح كل بيانات هذه اللعبة؟',
@@ -923,7 +923,7 @@
       streak: 'लगातार', dayStreak: 'दिन लगातार', locked: 'बंद',
       unlockedAt: 'खुला', totalPlays: 'खेल', playTime: 'खेलने का समय', thisWeek: 'इस हफ़्ते', lastWeek: 'पिछले हफ़्ते', weekMinutes: 'खेलने का समय (मिनट)', weekWins: 'जीत', weekDays: 'खेले गए दिन', weekGames: 'अलग-अलग खेल',
       language: 'भाषा', theme: 'थीम', themeAuto: 'अपने-आप', themeLight: 'हल्की', themeDark: 'गहरी', motion: 'एनिमेशन', motionAuto: 'अपने-आप', motionOn: 'चालू', motionOff: 'बंद',
-      colors: 'रंग-योजना', colorsDefault: 'सामान्य', colorsPaper: 'गर्म काग़ज़', colorsSlate: 'ठंडा स्लेटी', colorsForest: 'जंगल', colorsRose: 'गुलाबी', colorsContrast: 'उच्च कंट्रास्ट',
+      colors: 'रंग-योजना', colorsDefault: 'सामान्य', colorsPaper: 'गर्म काग़ज़', colorsSlate: 'ठंडा स्लेटी', colorsForest: 'जंगल', colorsRose: 'गुलाबी', colorsContrast: 'उच्च कंट्रास्ट', colorsEink: 'ई-इंक',
       pattern: 'मेनू की पृष्ठभूमि', patternNone: 'सादा', patternDots: 'बिंदु', patternStripes: 'धारियाँ', patternLattice: 'तिरछी जाली', patternGrid: 'चौखाना', patternWaves: 'लहरें', patternRings: 'छल्ले',
       sfx: 'ध्वनि प्रभाव', music: 'संगीत', haptics: 'कंपन', keepAwake: 'स्क्रीन चालू रखें',
       resetGame: 'खेल का डेटा मिटाएँ', resetAsk: 'इस खेल का सारा डेटा मिटा दें?',
@@ -977,7 +977,7 @@
       streak: 'Серия', dayStreak: 'дн. подряд', locked: 'Закрыто',
       unlockedAt: 'Получено', totalPlays: 'Игры', playTime: 'Время в игре', thisWeek: 'Эта неделя', lastWeek: 'Прошлая неделя', weekMinutes: 'Время в игре (мин)', weekWins: 'Победы', weekDays: 'Дни игры', weekGames: 'Разные игры',
       language: 'Язык', theme: 'Тема', themeAuto: 'Авто', themeLight: 'Светлая', themeDark: 'Тёмная', motion: 'Анимация', motionAuto: 'Авто', motionOn: 'Вкл', motionOff: 'Выкл',
-      colors: 'Цвета', colorsDefault: 'Стандарт', colorsPaper: 'Тёплая бумага', colorsSlate: 'Холодный сланец', colorsForest: 'Лес', colorsRose: 'Роза', colorsContrast: 'Высокий контраст',
+      colors: 'Цвета', colorsDefault: 'Стандарт', colorsPaper: 'Тёплая бумага', colorsSlate: 'Холодный сланец', colorsForest: 'Лес', colorsRose: 'Роза', colorsContrast: 'Высокий контраст', colorsEink: 'Электронные чернила',
       pattern: 'Фон меню', patternNone: 'Без узора', patternDots: 'Точки', patternStripes: 'Полосы', patternLattice: 'Решётка', patternGrid: 'Сетка', patternWaves: 'Волны', patternRings: 'Кольца',
       sfx: 'Звуки', music: 'Музыка', haptics: 'Вибрация', keepAwake: 'Не гасить экран',
       resetGame: 'Сбросить данные игры', resetAsk: 'Стереть все данные этой игры?',
@@ -1031,7 +1031,7 @@
       streak: 'Sequência', dayStreak: 'dias seguidos', locked: 'Bloqueada',
       unlockedAt: 'Desbloqueada', totalPlays: 'Partidas', playTime: 'Tempo de jogo', thisWeek: 'Esta semana', lastWeek: 'Semana passada', weekMinutes: 'Tempo de jogo (min)', weekWins: 'Vitórias', weekDays: 'Dias jogados', weekGames: 'Jogos diferentes',
       language: 'Idioma', theme: 'Tema', themeAuto: 'Automático', themeLight: 'Claro', themeDark: 'Escuro', motion: 'Animações', motionAuto: 'Automático', motionOn: 'Ligadas', motionOff: 'Desligadas',
-      colors: 'Cores', colorsDefault: 'Padrão', colorsPaper: 'Papel quente', colorsSlate: 'Ardósia fria', colorsForest: 'Floresta', colorsRose: 'Rosa', colorsContrast: 'Alto contraste',
+      colors: 'Cores', colorsDefault: 'Padrão', colorsPaper: 'Papel quente', colorsSlate: 'Ardósia fria', colorsForest: 'Floresta', colorsRose: 'Rosa', colorsContrast: 'Alto contraste', colorsEink: 'Tinta eletrônica',
       pattern: 'Fundo do menu', patternNone: 'Liso', patternDots: 'Bolinhas', patternStripes: 'Listras', patternLattice: 'Treliça', patternGrid: 'Grade', patternWaves: 'Ondas', patternRings: 'Anéis',
       sfx: 'Efeitos sonoros', music: 'Música', haptics: 'Vibração', keepAwake: 'Manter a tela ligada',
       resetGame: 'Apagar dados do jogo', resetAsk: 'Apagar todos os dados deste jogo?',
@@ -1085,7 +1085,7 @@
       streak: 'Serie', dayStreak: 'giorni di fila', locked: 'Bloccato',
       unlockedAt: 'Sbloccato', totalPlays: 'Partite', playTime: 'Tempo di gioco', thisWeek: 'Questa sett.', lastWeek: 'Sett. scorsa', weekMinutes: 'Tempo di gioco (min)', weekWins: 'Vittorie', weekDays: 'Giorni di gioco', weekGames: 'Giochi diversi',
       language: 'Lingua', theme: 'Tema', themeAuto: 'Automatico', themeLight: 'Chiaro', themeDark: 'Scuro', motion: 'Animazioni', motionAuto: 'Automatiche', motionOn: 'Attive', motionOff: 'Disattivate',
-      colors: 'Colori', colorsDefault: 'Predefiniti', colorsPaper: 'Carta calda', colorsSlate: 'Ardesia fredda', colorsForest: 'Foresta', colorsRose: 'Rosa', colorsContrast: 'Alto contrasto',
+      colors: 'Colori', colorsDefault: 'Predefiniti', colorsPaper: 'Carta calda', colorsSlate: 'Ardesia fredda', colorsForest: 'Foresta', colorsRose: 'Rosa', colorsContrast: 'Alto contrasto', colorsEink: 'Inchiostro elettronico',
       pattern: 'Sfondo del menu', patternNone: 'Tinta unita', patternDots: 'Pois', patternStripes: 'Righe', patternLattice: 'Graticcio', patternGrid: 'Griglia', patternWaves: 'Onde', patternRings: 'Anelli',
       sfx: 'Effetti sonori', music: 'Musica', haptics: 'Vibrazione', keepAwake: 'Schermo sempre acceso',
       resetGame: 'Cancella i dati del gioco', resetAsk: 'Cancellare tutti i dati di questo gioco?',
@@ -1139,7 +1139,7 @@
       streak: 'Σερί', dayStreak: 'μέρες στη σειρά', locked: 'Κλειδωμένο',
       unlockedAt: 'Ξεκλειδώθηκε', totalPlays: 'Παιχνίδια', playTime: 'Χρόνος παιχνιδιού', thisWeek: 'Αυτή την εβδ.', lastWeek: 'Προηγ. εβδ.', weekMinutes: 'Χρόνος παιχνιδιού (λεπτά)', weekWins: 'Νίκες', weekDays: 'Μέρες παιχνιδιού', weekGames: 'Διαφορετικά παιχνίδια',
       language: 'Γλώσσα', theme: 'Θέμα', themeAuto: 'Αυτόματο', themeLight: 'Φωτεινό', themeDark: 'Σκοτεινό', motion: 'Κινήσεις', motionAuto: 'Αυτόματα', motionOn: 'Ναι', motionOff: 'Όχι',
-      colors: 'Χρώματα', colorsDefault: 'Προεπιλογή', colorsPaper: 'Ζεστό χαρτί', colorsSlate: 'Ψυχρός σχιστόλιθος', colorsForest: 'Δάσος', colorsRose: 'Τριαντάφυλλο', colorsContrast: 'Υψηλή αντίθεση',
+      colors: 'Χρώματα', colorsDefault: 'Προεπιλογή', colorsPaper: 'Ζεστό χαρτί', colorsSlate: 'Ψυχρός σχιστόλιθος', colorsForest: 'Δάσος', colorsRose: 'Τριαντάφυλλο', colorsContrast: 'Υψηλή αντίθεση', colorsEink: 'Ηλεκτρονικό μελάνι',
       pattern: 'Φόντο μενού', patternNone: 'Απλό', patternDots: 'Πουά', patternStripes: 'Ρίγες', patternLattice: 'Δικτυωτό', patternGrid: 'Πλέγμα', patternWaves: 'Κύματα', patternRings: 'Κύκλοι',
       sfx: 'Ηχητικά εφέ', music: 'Μουσική', haptics: 'Δόνηση', keepAwake: 'Οθόνη πάντα αναμμένη',
       resetGame: 'Διαγραφή δεδομένων παιχνιδιού', resetAsk: 'Να διαγραφούν όλα τα δεδομένα αυτού του παιχνιδιού;',
@@ -1193,7 +1193,7 @@
       streak: '连续', dayStreak: '天连续', locked: '未解锁',
       unlockedAt: '解锁于', totalPlays: '局数', playTime: '游戏时长', thisWeek: '本周', lastWeek: '上周', weekMinutes: '游戏时长（分钟）', weekWins: '胜局', weekDays: '游戏天数', weekGames: '玩过的游戏',
       language: '语言', theme: '主题', themeAuto: '自动', themeLight: '浅色', themeDark: '深色', motion: '动画', motionAuto: '自动', motionOn: '开', motionOff: '关',
-      colors: '配色', colorsDefault: '默认', colorsPaper: '暖纸', colorsSlate: '冷石板', colorsForest: '森林', colorsRose: '玫瑰', colorsContrast: '高对比度',
+      colors: '配色', colorsDefault: '默认', colorsPaper: '暖纸', colorsSlate: '冷石板', colorsForest: '森林', colorsRose: '玫瑰', colorsContrast: '高对比度', colorsEink: '墨水屏',
       pattern: '菜单背景', patternNone: '纯色', patternDots: '圆点', patternStripes: '条纹', patternLattice: '斜格', patternGrid: '方格', patternWaves: '波浪', patternRings: '圆环',
       sfx: '音效', music: '音乐', haptics: '振动', keepAwake: '保持屏幕常亮',
       resetGame: '重置游戏数据', resetAsk: '确定清除这个游戏的全部数据？',
@@ -1247,7 +1247,7 @@
       streak: 'Serie', dayStreak: 'Tage in Folge', locked: 'Gesperrt',
       unlockedAt: 'Freigeschaltet', totalPlays: 'Spiele', playTime: 'Spielzeit', thisWeek: 'Diese Woche', lastWeek: 'Letzte Woche', weekMinutes: 'Spielzeit (Min.)', weekWins: 'Siege', weekDays: 'Spieltage', weekGames: 'Verschiedene Spiele',
       language: 'Sprache', theme: 'Design', themeAuto: 'Auto', themeLight: 'Hell', themeDark: 'Dunkel', motion: 'Animationen', motionAuto: 'Auto', motionOn: 'An', motionOff: 'Aus',
-      colors: 'Farbschema', colorsDefault: 'Standard', colorsPaper: 'Warmes Papier', colorsSlate: 'Kühler Schiefer', colorsForest: 'Wald', colorsRose: 'Rosé', colorsContrast: 'Hoher Kontrast',
+      colors: 'Farbschema', colorsDefault: 'Standard', colorsPaper: 'Warmes Papier', colorsSlate: 'Kühler Schiefer', colorsForest: 'Wald', colorsRose: 'Rosé', colorsContrast: 'Hoher Kontrast', colorsEink: 'E-Ink',
       pattern: 'Menühintergrund', patternNone: 'Schlicht', patternDots: 'Punkte', patternStripes: 'Streifen', patternLattice: 'Gitter schräg', patternGrid: 'Karo', patternWaves: 'Wellen', patternRings: 'Ringe',
       sfx: 'Soundeffekte', music: 'Musik', haptics: 'Vibration', keepAwake: 'Bildschirm anlassen',
       resetGame: 'Spieldaten zurücksetzen', resetAsk: 'Alle Daten dieses Spiels löschen?',
@@ -1301,7 +1301,7 @@
       streak: 'Racha', dayStreak: 'días seguidos', locked: 'Bloqueado',
       unlockedAt: 'Desbloqueado', totalPlays: 'Partidas', playTime: 'Tiempo de juego', thisWeek: 'Esta semana', lastWeek: 'Semana pasada', weekMinutes: 'Tiempo de juego (min)', weekWins: 'Victorias', weekDays: 'Días jugados', weekGames: 'Juegos distintos',
       language: 'Idioma', theme: 'Tema', themeAuto: 'Auto', themeLight: 'Claro', themeDark: 'Oscuro', motion: 'Animaciones', motionAuto: 'Auto', motionOn: 'Activadas', motionOff: 'Desactivadas',
-      colors: 'Colores', colorsDefault: 'Predeterminado', colorsPaper: 'Papel cálido', colorsSlate: 'Pizarra fría', colorsForest: 'Bosque', colorsRose: 'Rosa', colorsContrast: 'Alto contraste',
+      colors: 'Colores', colorsDefault: 'Predeterminado', colorsPaper: 'Papel cálido', colorsSlate: 'Pizarra fría', colorsForest: 'Bosque', colorsRose: 'Rosa', colorsContrast: 'Alto contraste', colorsEink: 'Tinta electrónica',
       pattern: 'Fondo del menú', patternNone: 'Liso', patternDots: 'Puntos', patternStripes: 'Rayas', patternLattice: 'Celosía', patternGrid: 'Cuadrícula', patternWaves: 'Ondas', patternRings: 'Anillos',
       sfx: 'Efectos de sonido', music: 'Música', haptics: 'Vibración', keepAwake: 'Mantener la pantalla encendida',
       resetGame: 'Borrar datos del juego', resetAsk: '¿Borrar todos los datos de este juego?',
@@ -1355,7 +1355,7 @@
       streak: 'Ratxa', dayStreak: 'dies seguits', locked: 'Bloquejat',
       unlockedAt: 'Desbloquejat', totalPlays: 'Partides', playTime: 'Temps de joc', thisWeek: 'Aquesta setmana', lastWeek: 'Setmana passada', weekMinutes: 'Temps de joc (min)', weekWins: 'Victòries', weekDays: 'Dies jugats', weekGames: 'Jocs diferents',
       language: 'Idioma', theme: 'Tema', themeAuto: 'Auto', themeLight: 'Clar', themeDark: 'Fosc', motion: 'Animacions', motionAuto: 'Auto', motionOn: 'Activades', motionOff: 'Desactivades',
-      colors: 'Colors', colorsDefault: 'Per defecte', colorsPaper: 'Paper càlid', colorsSlate: 'Pissarra freda', colorsForest: 'Bosc', colorsRose: 'Rosa', colorsContrast: 'Contrast alt',
+      colors: 'Colors', colorsDefault: 'Per defecte', colorsPaper: 'Paper càlid', colorsSlate: 'Pissarra freda', colorsForest: 'Bosc', colorsRose: 'Rosa', colorsContrast: 'Contrast alt', colorsEink: 'Tinta electrònica',
       pattern: 'Fons del menú', patternNone: 'Llis', patternDots: 'Punts', patternStripes: 'Ratlles', patternLattice: 'Gelosia', patternGrid: 'Quadrícula', patternWaves: 'Ones', patternRings: 'Anells',
       sfx: 'Efectes de so', music: 'Música', haptics: 'Vibració', keepAwake: 'Mantén la pantalla encesa',
       resetGame: 'Esborra les dades del joc', resetAsk: 'Vols esborrar totes les dades d’aquest joc?',
@@ -1531,6 +1531,8 @@
     if (known) document.documentElement.setAttribute('data-colors', c);
     else document.documentElement.removeAttribute('data-colors');
   };
+  // for games that paint their own board: true while the e-ink colour set is chosen (#2002)
+  Chogan.eink = function () { return state.settings.colors === 'eink'; };
   // the faint pattern behind the menu only; the first id is the default and needs no attribute
   var MENU_PATTERNS = ['dots', 'none', 'stripes', 'lattice', 'grid', 'waves', 'rings'];
   Chogan.MENU_PATTERNS = MENU_PATTERNS;
@@ -1549,13 +1551,15 @@
     saveSettings();
     Chogan.applyColors();
     Chogan.applyTheme(); // the browser bar follows the new background
+    Chogan.applyMotion(); // the e-ink set turns animation off
   };
 
   // Chrome on Android reports "reduce" when the system animation scale is 0, which some
   // people set only to make the phone snappier; the app then lost every animation (#881).
   // Auto keeps following the system, On and Off are the player's own word.
   Chogan.applyMotion = function () {
-    var m = state.settings.motion;
+    // the e-ink colour set stills everything without touching the saved choice (#2002)
+    var m = state.settings.colors === 'eink' ? 'off' : state.settings.motion;
     if (m === 'on' || m === 'off') document.documentElement.setAttribute('data-motion', m);
     else document.documentElement.removeAttribute('data-motion');
   };
