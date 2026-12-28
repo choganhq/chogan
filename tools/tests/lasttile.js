@@ -91,5 +91,19 @@ module.exports = function (T) {
     ok(/ctx\.autosave\(/.test(page) && /ctx\.tutorialIfNew\(TUT\)/.test(page) && /C\.undoKey\(e\)/.test(page) && /C\.keyIs\(e, 'h'\)/.test(page), 'save, tutorial, undo and hint keys are wired');
   }
 
-  return { testRules, testBoards, testPage };
+  // The numbers stayed at 26px on a desktop board 850px wide, lost in 200px tiles
+  function testDigits() {
+    head('Last Tile: the numbers grow with the board');
+    const html = fs.readFileSync(path.join(ROOT, 'www/games/lasttile/index.html'), 'utf8');
+    for (const [sel, px] of [['.lt-tile', 26], ['.lt-board[data-n="5"] .lt-tile', 22], ['.lt-board[data-n="5"] .lt-d4', 17], ['.lt-board[data-n="6"] .lt-tile', 19], ['.lt-board[data-n="6"] .lt-d4', 14]]) {
+      const esc = sel.replace(/[.[\]]/g, '\\$&');
+      const rule = html.match(new RegExp('^\\s*' + esc + ' \\{[^}]*\\}', 'm'));
+      ok(rule && new RegExp('font-size: ' + px + 'px; font-size: max\\(' + px + 'px, [\\d.]+cqmin\\);').test(rule[0]), sel + ' scales with the board and keeps ' + px + 'px for old WebViews');
+    }
+    const sums = fs.readFileSync(path.join(ROOT, 'www/games/sums/index.html'), 'utf8');
+    const cap = sums.match(/w \/ \(S\.n \+ 1\) \* 0\.42, (\d+)\)/);
+    ok(cap && +cap[1] >= 64, 'Sums: the cap on the digits does not stop them at 34px on a desktop board (#2008)');
+  }
+
+  return { testRules, testBoards, testPage, testDigits };
 };
