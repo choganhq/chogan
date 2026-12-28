@@ -330,6 +330,85 @@ function AcornEngineFactory() {
   function coneRun(course) { var S = newRun(course); S.m = 'cone'; S.a = 0; S.w = 0; S.hold = 0; return S; }
   MODES.cone = { LEVELS: CONES.length, level: coneLevel, newRun: coneRun, step: step, touch: coneTouch, angle: coneAngle };
 
+
+  // ---------------------------------------------------------------- twirl: up the inside of a hollow tree
+  // A squirrel on a ledge twirls the acorn round and round; a tap lets go and it flies off along the circle. The two
+  // walls bounce it, a squirrel on a higher ledge catches it by itself, and an acorn that falls back is a lost try,
+  // thrown again from the same ledge.
+  // holds: [x, y, turns per second, negative is clockwise]; items: [kind, x, y], x = 0 or 10 for the walls
+  var CLIMBS = [
+    { target: 12, holds: [[5, 1.6, 0.34], [7.8, 5.9, -0.34]], items: [] },
+    { target: 19, holds: [[5, 1.6, 0.36], [3.2, 6.3, -0.36], [5.1, 12.3, 0.36]], items: [['spring', 10, 10.4]] },
+    { target: 20, holds: [[5, 1.6, 0.4], [3.5, 6.6, -0.4], [7.3, 12.7, 0.4]], items: [['spring', 10, 11.8], ['thorn', 10, 17.6]] },
+    { target: 26, holds: [[5, 1.6, 0.42], [3.4, 7.5, -0.42], [6.1, 13.1, 0.42], [6.2, 18.7, -0.42]], items: [['spring', 10, 11.2], ['thorn', 0, 22.4], ['thorn', 10, 20]] },
+    { target: 28, holds: [[5, 1.6, 0.42], [5.8, 8.1, -0.42], [2.3, 13.4, 0.42], [6.9, 19.6, -0.42]], items: [['spring', 10, 18.9], ['spring', 10, 7.5], ['thorn', 10, 16], ['thorn', 0, 23.6], ['knot', 2.9, 22.3]] },
+    { target: 34, holds: [[5, 1.6, 0.44], [3.7, 8.2, -0.44], [2.7, 14.2, 0.44], [7.1, 20.2, -0.44], [5.1, 26.1, 0.44]], items: [['spring', 10, 27.3], ['spring', 0, 14.3], ['thorn', 0, 24.5], ['thorn', 10, 9.5], ['thorn', 0, 20.5], ['knot', 6.8, 12.2], ['knot', 7.9, 7.8]] },
+    { target: 38, holds: [[5, 1.6, 0.46], [3, 8.6, -0.46], [5.7, 15.1, 0.46], [6.6, 22.8, -0.46], [6.1, 28.9, 0.46]], items: [['spring', 10, 20], ['spring', 10, 23.1], ['spring', 10, 29.2], ['thorn', 0, 16.9], ['thorn', 0, 21.4], ['thorn', 0, 4.9], ['thorn', 10, 17.3], ['knot', 3.8, 21.2], ['knot', 2.6, 34.1]] },
+    { target: 45, holds: [[5, 1.6, 0.48], [6.7, 8.7, -0.48], [6.7, 15.3, 0.48], [5.8, 22.6, -0.48], [2.8, 29.7, 0.48], [4, 36.1, -0.48]], items: [['spring', 0, 29.1], ['spring', 10, 15.3], ['spring', 0, 38.5], ['thorn', 0, 15], ['thorn', 0, 20], ['thorn', 10, 30], ['thorn', 10, 24.3], ['thorn', 10, 10.5], ['knot', 2.7, 6.5], ['knot', 2.9, 12.9], ['knot', 6.5, 30.9]] }
+  ];
+  var WIDE = 10, TWIRL = 1.15, THROW = 14.5, CATCH = 1.35, NUT = 0.35, SPAN = 1.1, KNOT = 0.75;
+  function climbLevel(n) {
+    var t = CLIMBS[n - 1];
+    return { n: n, target: t.target, tries: TRIES, holds: t.holds, items: t.items.map(function (i) { return { k: i[0], x: i[1], y: i[2] }; }) };
+  }
+  // S.a is where on the circle the acorn is
+  function climbPlace(S, course) { S.a = -Math.PI / 2; climbHold(S, course); }
+  function climbHold(S, course) {
+    var h = course.holds[S.hold];
+    S.phase = 0; S.t = 0; S.vx = 0; S.vy = 0; S.peak = h[1];
+    S.x = h[0] + Math.cos(S.a) * TWIRL; S.y = h[1] + Math.sin(S.a) * TWIRL;
+  }
+  function climbRun(course) { var S = modeRun('climb', course); climbPlace(S, course); return S; }
+  function climbStep(S, course, tap) {
+    var ev = [], i, h = course.holds[S.hold], dx, dy, d;
+    if (S.over) return ev;
+    if (S.phase === DOWN) { if (tap) climbPlace(S, course); return ev; }
+    if (S.phase === 0) {
+      var way = h[2] < 0 ? -1 : 1;
+      if (tap) {
+        S.phase = 1; S.t = 0; S.vx = -Math.sin(S.a) * THROW * way; S.vy = Math.cos(S.a) * THROW * way;
+        ev.push({ e: 'throw' });
+        return ev;
+      }
+      S.t++; S.a = (S.a + h[2] * 2 * Math.PI * DT) % (2 * Math.PI);
+      S.x = h[0] + Math.cos(S.a) * TWIRL; S.y = h[1] + Math.sin(S.a) * TWIRL;
+      return ev;
+    }
+    if (tap) return ev;
+    S.t++; S.vy -= GRAV * DT; S.x += S.vx * DT; S.y += S.vy * DT;
+    if (S.y > S.peak) S.peak = S.y;
+    var wall = S.x <= NUT ? 0 : S.x >= WIDE - NUT ? WIDE : -1, lost = false;
+    for (i = 0; i < course.items.length; i++) {
+      var it = course.items[i];
+      if (it.k === 'knot') {
+        dx = S.x - it.x; dy = S.y - it.y; d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= KNOT + NUT || d === 0) continue;
+        dx /= d; dy /= d;
+        var into = S.vx * dx + S.vy * dy;
+        S.x = it.x + dx * (KNOT + NUT); S.y = it.y + dy * (KNOT + NUT);
+        if (into < 0) { S.vx -= 1.6 * into * dx; S.vy -= 1.6 * into * dy; ev.push({ e: 'bounce' }); }
+      } else if (wall === it.x && Math.abs(S.y - it.y) <= SPAN) {
+        if (it.k === 'thorn') { lost = true; ev.push({ e: 'thorn' }); }
+        else if (it.k === 'spring') { S.vy = 14; S.vx = wall ? -5 : 5; S.x = wall ? WIDE - NUT : NUT; wall = -1; ev.push({ e: 'spring', i: i }); }
+      }
+    }
+    if (wall >= 0 && !lost) { S.x = wall ? WIDE - NUT : NUT; S.vx = (wall ? -1 : 1) * Math.abs(S.vx) * 0.85; ev.push({ e: 'bounce' }); }
+    if (!lost && S.y >= course.target) { endTry(S, course, course.target, ev); return ev; }
+    for (i = S.hold + 1; !lost && i < course.holds.length; i++) {
+      dx = S.x - course.holds[i][0]; dy = S.y - course.holds[i][1];
+      if (dx * dx + dy * dy > CATCH * CATCH) continue;
+      S.hold = i; S.a = Math.atan2(dy, dx); S.best = Math.max(S.best, Math.floor(S.y));
+      climbHold(S, course); ev.push({ e: 'catch', i: i });
+      return ev;
+    }
+    if (lost || S.y < h[1] - 3) {
+      if (!lost) ev.push({ e: 'fell' });
+      endTry(S, course, Math.max(0, Math.min(course.target - 1, Math.floor(S.peak))), ev);
+    }
+    return ev;
+  }
+  MODES.climb = { LEVELS: CLIMBS.length, level: climbLevel, newRun: climbRun, step: climbStep, place: climbPlace, WIDE: WIDE, TWIRL: TWIRL, CATCH: CATCH, NUT: NUT, SPAN: SPAN, KNOT: KNOT };
+
   return { DT: DT, LEVELS: LEVELS, TRIES: TRIES, R: R, VMAX: VMAX, ZONE_LO: ZONE_LO, ZONE_HI: ZONE_HI, SWEET: SWEET, TOSS_Y: TOSS_Y, APEX: APEX,
     WIDTH: W, PUFF_R: PUFF_R, MAX_X: MAX_X, level: level, dailyCourse: dailyCourse, newRun: newRun, step: step, clone: clone, swingAt: swingAt,
     tossY: tossY, apexTick: apexTick, inZone: inZone, contact: contact, stars: stars, snapshot: snapshot, restore: restore,
@@ -396,7 +475,16 @@ function AcornEngineFactory() {
         acConeTip: 'اگر با نوکش زمین بخورد بلند یا کج می‌پرد و اگر با پهلو بخورد کوتاه. شکل و چرخشش در هر مرحله فرق دارد.',
         acTurns: 'نوبت‌ها',
         acMade: 'رسیدی!',
-        acNotYet: 'این بار نرسید'
+        acNotYet: 'این بار نرسید',
+        acMClimb: 'چرخاندن',
+        acClimbHow: 'سنجاب بلوط را دور سرش می‌چرخاند. لمس کن تا رها شود؛ بلوط در همان جهتی می‌رود که پیکان نشان می‌دهد. سنجاب بالایی خودش آن را می‌گیرد.',
+        acClimbTip: 'دیوارها بلوط را برمی‌گردانند و قارچِ دیوار به بالا پرتابش می‌کند. به خارها نخور. اگر بیفتد یک نوبت کم می‌شود و از همان سنجاب ادامه می‌دهی.',
+        acClimbField: 'تنه‌ی توخالی درخت: لمس کن تا بلوط رها شود',
+        acLetGo: 'رها کن',
+        acClimbReady: 'وقتی پیکان رو به بالا بود، لمس کن.',
+        acCaught: 'گرفتش!',
+        acThorn: 'به خار خورد.',
+        acFell: 'افتاد.'
       },
       en: {
         acField: 'A meadow: tap to toss the acorn, tap again to swing the bat',
@@ -441,7 +529,16 @@ function AcornEngineFactory() {
         acConeTip: 'Landing on its tip it kicks up high or sideways, landing on its side it stays low. Its shape and spin change from level to level.',
         acTurns: 'Tries',
         acMade: 'You made it!',
-        acNotYet: 'Not this time'
+        acNotYet: 'Not this time',
+        acMClimb: 'Twirl',
+        acClimbHow: 'The squirrel whirls the acorn round. Tap to let go: it flies the way the arrow points. A squirrel higher up catches it by itself.',
+        acClimbTip: 'Walls bounce it back and a mushroom on the wall throws it upward. Keep off the thorns. A fall costs one try, and you go on from the same squirrel.',
+        acClimbField: 'A hollow tree: tap to let the acorn go',
+        acLetGo: 'Let go',
+        acClimbReady: 'Tap when the arrow points up.',
+        acCaught: 'Got it!',
+        acThorn: 'Into the thorns.',
+        acFell: 'It fell.'
       },
       zh: {
         acField: '草地：点一下抛起橡果，再点一下挥棒',
@@ -486,7 +583,16 @@ function AcornEngineFactory() {
         acConeTip: '尖端着地会高高弹起或弹偏，侧面着地则弹得很低。每一关的形状和旋转都不同。',
         acTurns: '尝试',
         acMade: '到达了！',
-        acNotYet: '这次没到'
+        acNotYet: '这次没到',
+        acMClimb: '旋抛',
+        acClimbHow: '松鼠把橡果转圈甩动。点一下松手，橡果会朝箭头的方向飞出，上面的松鼠会自动接住。',
+        acClimbTip: '树壁会把它弹回，壁上的蘑菇会把它往上弹。别碰到刺。掉下来会用掉一次机会，然后从同一只松鼠继续。',
+        acClimbField: '空心树干：点一下松开橡果',
+        acLetGo: '松手',
+        acClimbReady: '箭头朝上时点一下。',
+        acCaught: '接住了！',
+        acThorn: '撞上刺了。',
+        acFell: '掉下去了。'
       },
       de: {
         acField: 'Eine Wiese: tippe, um die Eichel hochzuwerfen, und tippe erneut zum Schlagen',
@@ -531,7 +637,16 @@ function AcornEngineFactory() {
         acConeTip: 'Landet er auf der Spitze, springt er hoch oder schräg weg, auf der Seite bleibt er flach. Form und Drall ändern sich mit jedem Level.',
         acTurns: 'Versuche',
         acMade: 'Geschafft!',
-        acNotYet: 'Diesmal nicht'
+        acNotYet: 'Diesmal nicht',
+        acMClimb: 'Wirbeln',
+        acClimbHow: 'Das Eichhörnchen wirbelt die Eichel herum. Tippe zum Loslassen: Sie fliegt in Pfeilrichtung. Ein Eichhörnchen weiter oben fängt sie von selbst.',
+        acClimbTip: 'Wände werfen sie zurück, ein Pilz an der Wand schleudert sie nach oben. Meide die Dornen. Ein Absturz kostet einen Versuch, weiter geht es beim selben Eichhörnchen.',
+        acClimbField: 'Ein hohler Baum: Tippe, um die Eichel loszulassen',
+        acLetGo: 'Loslassen',
+        acClimbReady: 'Tippe, wenn der Pfeil nach oben zeigt.',
+        acCaught: 'Gefangen!',
+        acThorn: 'In die Dornen.',
+        acFell: 'Abgestürzt.'
       },
       es: {
         acField: 'Un prado: toca para lanzar la bellota y vuelve a tocar para batear',
@@ -576,7 +691,16 @@ function AcornEngineFactory() {
         acConeTip: 'Si cae de punta salta alto o torcida; si cae de lado se queda baja. Su forma y su giro cambian en cada nivel.',
         acTurns: 'Intentos',
         acMade: '¡Lo lograste!',
-        acNotYet: 'Esta vez no'
+        acNotYet: 'Esta vez no',
+        acMClimb: 'Molinete',
+        acClimbHow: 'La ardilla hace girar la bellota. Toca para soltarla: sale hacia donde apunta la flecha. Otra ardilla más arriba la atrapa sola.',
+        acClimbTip: 'Las paredes la devuelven y una seta en la pared la lanza hacia arriba. Evita las espinas. Una caída cuesta un intento y sigues desde la misma ardilla.',
+        acClimbField: 'Un árbol hueco: toca para soltar la bellota',
+        acLetGo: 'Soltar',
+        acClimbReady: 'Toca cuando la flecha apunte hacia arriba.',
+        acCaught: '¡Atrapada!',
+        acThorn: 'A las espinas.',
+        acFell: 'Se cayó.'
       },
       pl: {
         acField: 'Łąka: dotknij, aby podrzucić żołądź, i dotknij ponownie, by uderzyć kijem',
@@ -621,7 +745,16 @@ function AcornEngineFactory() {
         acConeTip: 'Gdy spadnie na czubek, odbije się wysoko lub w bok, a na płask – nisko. Kształt i obrót zmieniają się z poziomu na poziom.',
         acTurns: 'Próby',
         acMade: 'Udało się!',
-        acNotYet: 'Tym razem nie'
+        acNotYet: 'Tym razem nie',
+        acMClimb: 'Młynek',
+        acClimbHow: 'Wiewiórka kręci żołędziem w kółko. Stuknij, by puścić: poleci tam, gdzie wskazuje strzałka. Wiewiórka wyżej złapie go sama.',
+        acClimbTip: 'Ściany go odbijają, a grzyb na ścianie wyrzuca w górę. Uważaj na kolce. Upadek kosztuje jedną próbę, a grasz dalej od tej samej wiewiórki.',
+        acClimbField: 'Dziuplasty pień: stuknij, by puścić żołądź',
+        acLetGo: 'Puść',
+        acClimbReady: 'Stuknij, gdy strzałka wskaże w górę.',
+        acCaught: 'Złapane!',
+        acThorn: 'Prosto w kolce.',
+        acFell: 'Spadło.'
       },
       fr: {
         acField: 'Une prairie : touche pour lancer le gland, touche encore pour frapper',
@@ -666,7 +799,16 @@ function AcornEngineFactory() {
         acConeTip: 'Sur la pointe, elle rebondit haut ou de travers ; sur le côté, elle reste basse. Sa forme et sa rotation changent à chaque niveau.',
         acTurns: 'Essais',
         acMade: 'Réussi !',
-        acNotYet: 'Pas cette fois'
+        acNotYet: 'Pas cette fois',
+        acMClimb: 'Moulinet',
+        acClimbHow: 'L’écureuil fait tournoyer le gland. Touche pour lâcher : il part dans le sens de la flèche. Un écureuil plus haut l’attrape tout seul.',
+        acClimbTip: 'Les parois le renvoient et un champignon sur la paroi le propulse vers le haut. Évite les épines. Une chute coûte un essai et tu repars du même écureuil.',
+        acClimbField: 'Un arbre creux : touche pour lâcher le gland',
+        acLetGo: 'Lâcher',
+        acClimbReady: 'Touche quand la flèche pointe vers le haut.',
+        acCaught: 'Attrapé !',
+        acThorn: 'Dans les épines.',
+        acFell: 'C’est tombé.'
       },
       ar: {
         acField: 'مرج: المس لرمي ثمرة البلوط للأعلى، والمس ثانية لضربها بالمضرب',
@@ -711,7 +853,16 @@ function AcornEngineFactory() {
         acConeTip: 'إن سقطت على رأسها قفزت عاليًا أو مالت، وإن سقطت على جنبها بقيت منخفضة. يتغيّر شكلها ودورانها من مرحلة إلى أخرى.',
         acTurns: 'المحاولات',
         acMade: 'وصلت!',
-        acNotYet: 'ليس هذه المرة'
+        acNotYet: 'ليس هذه المرة',
+        acMClimb: 'التدوير',
+        acClimbHow: 'السنجاب يدوّر البلوطة. المس ليتركها فتطير في اتجاه السهم، ويلتقطها السنجاب الأعلى وحده.',
+        acClimbTip: 'الجدران تردّها، والفطر على الجدار يقذفها إلى الأعلى. تجنّب الأشواك. السقوط يكلّف محاولة، ثم تتابع من السنجاب نفسه.',
+        acClimbField: 'جذع أجوف: المس لتترك البلوطة',
+        acLetGo: 'اترك',
+        acClimbReady: 'المس عندما يشير السهم إلى الأعلى.',
+        acCaught: 'أمسك بها!',
+        acThorn: 'في الأشواك.',
+        acFell: 'سقطت.'
       },
       hi: {
         acField: 'घास का मैदान: बलूत उछालने के लिए छुएँ, फिर बल्ला घुमाने के लिए दोबारा छुएँ',
@@ -756,7 +907,16 @@ function AcornEngineFactory() {
         acConeTip: 'नोक पर गिरे तो ऊँची या तिरछी उछलती है, करवट पर गिरे तो नीची रहती है। हर स्तर में इसका आकार और घुमाव बदलता है।',
         acTurns: 'कोशिशें',
         acMade: 'पहुँच गए!',
-        acNotYet: 'इस बार नहीं'
+        acNotYet: 'इस बार नहीं',
+        acMClimb: 'घुमाना',
+        acClimbHow: 'गिलहरी बलूत को गोल-गोल घुमाती है। छोड़ने के लिए टैप करो: वह तीर की दिशा में उड़ेगा। ऊपर वाली गिलहरी उसे खुद पकड़ लेती है।',
+        acClimbTip: 'दीवारें उसे लौटाती हैं और दीवार का मशरूम ऊपर उछालता है। काँटों से बचो। गिरने पर एक कोशिश जाती है और उसी गिलहरी से आगे खेलते हो।',
+        acClimbField: 'खोखला पेड़: बलूत छोड़ने के लिए टैप करो',
+        acLetGo: 'छोड़ो',
+        acClimbReady: 'जब तीर ऊपर की ओर हो, तब टैप करो।',
+        acCaught: 'पकड़ लिया!',
+        acThorn: 'काँटों में गया।',
+        acFell: 'गिर गया।'
       },
       ru: {
         acField: 'Луг: коснись, чтобы подбросить жёлудь, и коснись ещё раз, чтобы ударить битой',
@@ -801,7 +961,16 @@ function AcornEngineFactory() {
         acConeTip: 'Упав на кончик, она подскочит высоко или вбок, а плашмя – низко. Форма и вращение меняются от уровня к уровню.',
         acTurns: 'Попытки',
         acMade: 'Получилось!',
-        acNotYet: 'Не в этот раз'
+        acNotYet: 'Не в этот раз',
+        acMClimb: 'Раскрутка',
+        acClimbHow: 'Белка крутит жёлудь по кругу. Коснись, чтобы отпустить: он полетит туда, куда смотрит стрелка. Белка выше поймает его сама.',
+        acClimbTip: 'Стенки отбивают его, а гриб на стенке подбрасывает вверх. Берегись шипов. Падение стоит попытки, а продолжаешь с той же белки.',
+        acClimbField: 'Полое дерево: коснись, чтобы отпустить жёлудь',
+        acLetGo: 'Отпустить',
+        acClimbReady: 'Коснись, когда стрелка смотрит вверх.',
+        acCaught: 'Поймано!',
+        acThorn: 'Прямо в шипы.',
+        acFell: 'Упало.'
       },
       pt: {
         acField: 'Um prado: toque para lançar a bolota e toque de novo para rebater',
@@ -846,7 +1015,16 @@ function AcornEngineFactory() {
         acConeTip: 'Se cair de ponta, salta alto ou torta; se cair de lado, fica baixa. A forma e o giro mudam a cada nível.',
         acTurns: 'Tentativas',
         acMade: 'Conseguiste!',
-        acNotYet: 'Desta vez não'
+        acNotYet: 'Desta vez não',
+        acMClimb: 'Rodopio',
+        acClimbHow: 'O esquilo faz a bolota rodopiar. Toque para soltar: ela voa para onde a seta aponta. Um esquilo mais acima apanha-a sozinho.',
+        acClimbTip: 'As paredes devolvem-na e um cogumelo na parede atira-a para cima. Evite os espinhos. Uma queda custa uma tentativa e continua do mesmo esquilo.',
+        acClimbField: 'Uma árvore oca: toque para soltar a bolota',
+        acLetGo: 'Soltar',
+        acClimbReady: 'Toque quando a seta apontar para cima.',
+        acCaught: 'Apanhou!',
+        acThorn: 'Nos espinhos.',
+        acFell: 'Caiu.'
       },
       it: {
         acField: 'Un prato: tocca per lanciare la ghianda, tocca di nuovo per colpire',
@@ -891,7 +1069,16 @@ function AcornEngineFactory() {
         acConeTip: 'Se cade di punta rimbalza in alto o di traverso, se cade di lato resta bassa. Forma e rotazione cambiano a ogni livello.',
         acTurns: 'Tentativi',
         acMade: 'Ce l’hai fatta!',
-        acNotYet: 'Non questa volta'
+        acNotYet: 'Non questa volta',
+        acMClimb: 'Mulinello',
+        acClimbHow: 'Lo scoiattolo fa roteare la ghianda. Tocca per lasciarla: vola dove punta la freccia. Uno scoiattolo più in alto la prende da solo.',
+        acClimbTip: 'Le pareti la rimandano e un fungo sulla parete la lancia in alto. Evita le spine. Una caduta costa un tentativo e riparti dallo stesso scoiattolo.',
+        acClimbField: 'Un albero cavo: tocca per lasciare la ghianda',
+        acLetGo: 'Lascia',
+        acClimbReady: 'Tocca quando la freccia punta in alto.',
+        acCaught: 'Presa!',
+        acThorn: 'Tra le spine.',
+        acFell: 'È caduta.'
       },
       el: {
         acField: 'Λιβάδι: άγγιξε για να πετάξεις το βελανίδι ψηλά και ξανά για να χτυπήσεις',
@@ -936,7 +1123,16 @@ function AcornEngineFactory() {
         acConeTip: 'Αν πέσει με τη μύτη, πετάγεται ψηλά ή στραβά· αν πέσει με το πλάι, μένει χαμηλά. Το σχήμα και η περιστροφή αλλάζουν σε κάθε επίπεδο.',
         acTurns: 'Προσπάθειες',
         acMade: 'Τα κατάφερες!',
-        acNotYet: 'Όχι αυτή τη φορά'
+        acNotYet: 'Όχι αυτή τη φορά',
+        acMClimb: 'Περιστροφή',
+        acClimbHow: 'Ο σκίουρος στριφογυρίζει το βελανίδι. Άγγιξε για να το αφήσει: πετάει όπου δείχνει το βέλος. Ένας σκίουρος πιο ψηλά το πιάνει μόνος του.',
+        acClimbTip: 'Τα τοιχώματα το γυρίζουν πίσω και ένα μανιτάρι στο τοίχωμα το πετάει ψηλά. Πρόσεχε τα αγκάθια. Μια πτώση κοστίζει μία προσπάθεια και συνεχίζεις από τον ίδιο σκίουρο.',
+        acClimbField: 'Κούφιο δέντρο: άγγιξε για να αφήσεις το βελανίδι',
+        acLetGo: 'Άφησέ το',
+        acClimbReady: 'Άγγιξε όταν το βέλος δείχνει πάνω.',
+        acCaught: 'Το έπιασε!',
+        acThorn: 'Στα αγκάθια.',
+        acFell: 'Έπεσε.'
       },
       ca: {
         acField: 'Un prat: toca per llançar la gla i torna a tocar per batejar',
@@ -981,7 +1177,16 @@ function AcornEngineFactory() {
         acConeTip: 'Si cau de punta salta amunt o de costat; si cau de pla es queda baixa. La forma i el gir canvien a cada nivell.',
         acTurns: 'Intents',
         acMade: 'Ho has aconseguit!',
-        acNotYet: 'Aquesta vegada no'
+        acNotYet: 'Aquesta vegada no',
+        acMClimb: 'Molinet',
+        acClimbHow: 'L’esquirol fa voltar el gla. Toca per deixar-lo anar: vola cap on apunta la fletxa. Un esquirol de més amunt l’agafa tot sol.',
+        acClimbTip: 'Les parets el retornen i un bolet a la paret el llança amunt. Evita les espines. Una caiguda costa un intent i continues des del mateix esquirol.',
+        acClimbField: 'Un arbre buit: toca per deixar anar el gla',
+        acLetGo: 'Deixa anar',
+        acClimbReady: 'Toca quan la fletxa apunti amunt.',
+        acCaught: 'Agafat!',
+        acThorn: 'A les espines.',
+        acFell: 'Ha caigut.'
       }
     }
   });
@@ -1449,6 +1654,120 @@ function AcornEngineFactory() {
     else drawAcorn(g, X(acorn ? acorn.x : 0), y, 6);
   }
 
+  /* ---------------------------------------------------------- the small worlds (#1945) */
+
+  // A squirrel seen from the side without its arms, which each world draws to whatever it holds. (x, y) is its middle.
+  function critter(g, x, y, u, flip, rot) {
+    g.save(); g.translate(x, y); g.rotate(rot || 0); g.scale(flip ? -u : u, u);
+    function oval(px, py, rx, ry, r, col) { g.fillStyle = col; g.beginPath(); g.ellipse(px, py, rx, ry, r, 0, 6.2832); g.fill(); }
+    g.lineCap = 'round';
+    g.strokeStyle = '#B45F28'; g.lineWidth = 0.42; g.beginPath(); g.moveTo(-0.25, 0.5); g.quadraticCurveTo(-1.15, 0.45, -0.85, -0.35); g.stroke();
+    g.strokeStyle = '#D9863F'; g.lineWidth = 0.3; g.beginPath(); g.moveTo(-0.85, -0.35); g.quadraticCurveTo(-0.72, -0.78, -0.45, -0.55); g.stroke();
+    oval(0.06, 0.62, 0.3, 0.12, 0, '#8E461C');
+    oval(0, 0.18, 0.36, 0.5, 0, '#B45F28'); oval(0.1, 0.2, 0.2, 0.36, 0, '#F2D9B0');
+    oval(-0.1, -0.86, 0.09, 0.19, -0.3, '#8E461C'); oval(0.16, -0.88, 0.09, 0.19, 0.12, '#B45F28');
+    oval(0.07, -0.53, 0.34, 0.31, 0, '#B45F28');
+    oval(0.2, -0.58, 0.055, 0.075, 0, '#20120A'); oval(0.39, -0.46, 0.06, 0.05, 0, '#4A2410');
+    g.restore();
+  }
+  function limb(g, x0, y0, x1, y1, w, col) { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
+  // which way it would fly if it were let go this instant: the whole aim of the two whirling modes
+  function pointer(g, x, y, dx, dy) {
+    var d = Math.sqrt(dx * dx + dy * dy) || 1; dx /= d; dy /= d;
+    var x0 = x + dx * 16, y0 = y + dy * 16, x1 = x + dx * 48, y1 = y + dy * 48;
+    limb(g, x0, y0, x1, y1, 7, '#FFFFFF'); limb(g, x0, y0, x1, y1, 3.5, '#8E1B2B');
+    g.beginPath(); g.moveTo(x1 + dx * 13, y1 + dy * 13); g.lineTo(x1 - dy * 9, y1 + dx * 9); g.lineTo(x1 + dy * 9, y1 - dx * 9); g.closePath();
+    g.lineWidth = 3; g.strokeStyle = '#FFFFFF'; g.stroke(); g.fillStyle = '#8E1B2B'; g.fill();
+  }
+  // The two worlds that go up share the view: ten metres across, SC pixels a metre, and a camera that only climbs or falls.
+  var SC = 32, SIDE = 20, TALL = { w: 360, h: 460 };
+  function tallX(x) { return SIDE + x * SC; }
+  function tallY(y) { return TALL.h - (y - camY) * SC; }
+  function climbTo(want, dt) { camY = camY === null || dt === 0 || C.ui.reduceMotion() ? want : camY + (want - camY) * Math.min(1, dt * 6); }
+  function heights(g, x, from, to, col) {
+    g.font = '700 12px Vazirmatn, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col;
+    for (var m = Math.max(5, Math.ceil(from / 5) * 5); m <= to; m += 5) g.fillText(C.num(m), x, tallY(m));
+  }
+  // what has left the picture at a side is marked at the edge, so it is never simply gone
+  function offside(g, x, y) {
+    if (x > -8 && x < TALL.w + 8) return;
+    var left = x <= -8, ex = left ? 4 : TALL.w - 4, d = left ? 12 : -12; y = Math.max(16, Math.min(TALL.h - 16, y));
+    g.fillStyle = '#8E1B2B'; g.beginPath(); g.moveTo(ex, y); g.lineTo(ex + d, y - 8); g.lineTo(ex + d, y + 8); g.fill();
+  }
+
+  VIEW.climb = {
+    w: TALL.w, h: TALL.h, field: C.t('acClimbField'), ready: C.t('acClimbReady'),
+    go: function () { return C.t('acLetGo'); },
+    on: function (e) {
+      if (e.e === 'throw') { C.audio.sfx('tap'); say(''); }
+      else if (e.e === 'catch') { C.audio.sfx('good'); C.feedback('good'); say(C.t('acCaught')); }
+      else if (e.e === 'spring') C.audio.sfx('good');
+      else if (e.e === 'bounce') C.audio.sfx('tap');
+      else if (e.e === 'thorn') { C.audio.sfx('boom'); C.feedback('bad'); say(C.t('acThorn')); }
+      else if (e.e === 'fell') { C.audio.sfx('select'); C.feedback('bad'); say(C.t('acFell')); }
+    },
+    follow: function (dt) {
+      var foot = course.holds[S.hold][1] - 3.6;
+      climbTo(S.phase === 0 ? foot : Math.max(foot, S.y - 9), dt);
+    },
+    draw: function (g, R, crs, still) {
+      if (still) camY = R.won ? crs.target - 10 : crs.holds[R.hold][1] - 3.6;
+      var M = E.MODES.climb, i, top = tallY(crs.target), W0 = TALL.w, H0 = TALL.h;
+      var sky = g.createLinearGradient(0, 0, 0, H0);
+      sky.addColorStop(0, '#BFE0F2'); sky.addColorStop(1, '#F6EBD3');
+      g.fillStyle = sky; g.fillRect(0, 0, W0, H0);
+      // the hollow trunk ends where the flag is, and above it is open sky
+      var y0 = Math.max(0, top);
+      if (y0 < H0) {
+        g.fillStyle = '#E3C592'; g.fillRect(0, y0, W0, H0 - y0);
+        g.strokeStyle = 'rgba(122,81,34,.2)'; g.lineWidth = 2;
+        for (i = 0; i < 6; i++) { var gx = 48 + i * 53; g.beginPath(); g.moveTo(gx, y0); g.lineTo(gx + (i % 2 ? 5 : -5), H0); g.stroke(); }
+        g.fillStyle = '#6B4A26'; g.fillRect(0, y0, SIDE, H0 - y0); g.fillRect(W0 - SIDE, y0, SIDE, H0 - y0);
+        g.fillStyle = '#8A6236'; g.fillRect(SIDE - 4, y0, 4, H0 - y0); g.fillRect(W0 - SIDE, y0, 4, H0 - y0);
+      }
+      heights(g, SIDE + 14, camY, Math.min(camY + 15, crs.target - 1), '#5B3A1E');
+      g.setLineDash([8, 6]); limb(g, SIDE, top, W0 - SIDE, top, 2, '#3C2C04'); g.setLineDash([]);
+      flag(g, W0 - SIDE - 34, top, 40);
+      crs.items.forEach(function (it) {
+        var x = tallX(it.x), y = tallY(it.y), h = M.SPAN * SC, d = it.x ? -1 : 1;
+        if (y < -60 || y > H0 + 60) return;
+        if (it.k === 'knot') {
+          var r = M.KNOT * SC;
+          g.fillStyle = '#7A5122'; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
+          g.strokeStyle = '#C79A5C'; g.lineWidth = 2; [0.7, 0.4].forEach(function (q) { g.beginPath(); g.arc(x, y, r * q, 0, 6.2832); g.stroke(); });
+        } else if (it.k === 'thorn') {
+          g.fillStyle = '#3B5A1E'; g.strokeStyle = '#1E3010'; g.lineWidth = 1;
+          for (var k = 0; k < 5; k++) {
+            var ty = y - h + (k + 0.5) * h * 2 / 5;
+            g.beginPath(); g.moveTo(x, ty - h / 5); g.lineTo(x + d * 20, ty); g.lineTo(x, ty + h / 5); g.closePath(); g.fill(); g.stroke();
+          }
+        } else {
+          g.fillStyle = '#F4E9D2'; g.fillRect(d > 0 ? x : x - 9, y - 7, 9, 14);
+          g.fillStyle = '#C8362B'; g.beginPath(); g.ellipse(x + d * 7, y, 15, h, 0, d > 0 ? -Math.PI / 2 : Math.PI / 2, d > 0 ? Math.PI / 2 : Math.PI * 1.5); g.fill();
+          g.fillStyle = '#FFFFFF'; [-0.5, 0, 0.5].forEach(function (q) { g.beginPath(); g.arc(x + d * (14 - Math.abs(q) * 5), y + q * h, 3.5, 0, 6.2832); g.fill(); });
+        }
+      });
+      for (i = 0; i < crs.holds.length; i++) {
+        var h = crs.holds[i], hx = tallX(h[0]), hy = tallY(h[1]), mine = i === R.hold;
+        if (hy < -80 || hy > H0 + 80) continue;
+        g.fillStyle = '#8A6236'; g.beginPath(); g.ellipse(hx, hy + 52, 30, 8, 0, 0, 6.2832); g.fill();
+        g.fillStyle = '#5B3A1E'; g.beginPath(); g.ellipse(hx, hy + 55, 24, 7, 0, 0, Math.PI); g.fill();
+        // a squirrel that can still catch shows how far its paws reach
+        if (i > R.hold) { g.setLineDash([4, 5]); g.strokeStyle = '#7A5122'; g.lineWidth = 1.5; g.beginPath(); g.arc(hx, hy, M.CATCH * SC, 0, 6.2832); g.stroke(); g.setLineDash([]); }
+        critter(g, hx, hy + 30, 27, h[2] < 0);
+        limb(g, hx - 6, hy + 28, mine ? hx : hx - 13, mine ? hy : hy + 4, 5, '#9C4F1F');
+        limb(g, hx + 6, hy + 28, mine ? hx : hx + 13, mine ? hy : hy + 4, 5, '#9C4F1F');
+      }
+      var ax = tallX(R.x), ay = tallY(R.y);
+      if (R.phase === 0 && !R.over) {
+        var now = crs.holds[R.hold], way = now[2] < 0 ? -1 : 1;
+        limb(g, tallX(now[0]), tallY(now[1]), ax, ay, 2, '#5B3A1E');
+        pointer(g, ax, ay, -Math.sin(R.a) * way, -Math.cos(R.a) * way);
+      }
+      drawAcorn(g, ax, ay, M.NUT * SC);
+    }
+  };
+
   /* ---------------------------------------------------------- input */
 
   // On pointerdown, not on click: the swing is timed, and a click only arrives when the finger lifts.
@@ -1583,6 +1902,11 @@ function AcornEngineFactory() {
     batter + frameArt + cone(82, 54, 35) + '<path d="M100 44Q132 6 172 44" fill="none" stroke="#3C2C04" stroke-width="2.5" stroke-dasharray="4 4"/>' + cone(172, 56, -40),
     cone(46, 80, 90) + '<path d="M46 60V26" stroke="#3C2C04" stroke-width="2.5"/><path d="M46 18l-6 10h12z" fill="#3C2C04"/>' + cone(134, 86, 0) + '<path d="M156 84H178" stroke="#3C2C04" stroke-width="2.5"/><path d="M188 84l-10-6v12z" fill="#3C2C04"/>',
     [['Space ↑', C.t('acKSwing')]]);
+  var trunk = '<rect width="200" height="110" fill="#E3C592"/><rect width="16" height="110" fill="#6B4A26"/><rect x="184" width="16" height="110" fill="#6B4A26"/>';
+  teach('climb', C.t('acMClimb'), C.t('acClimbHow'), C.t('acClimbTip'),
+    trunk + kit(62, 88) + '<circle cx="62" cy="58" r="20" fill="none" stroke="#7A5122" stroke-width="2" stroke-dasharray="4 4"/><path d="M80 52L112 24" stroke="#8E1B2B" stroke-width="4"/><path d="M122 15l-14 4 8 9z" fill="#8E1B2B"/>' + nut(80, 56) + kit(146, 34),
+    trunk + '<path d="M16 20l16 7-16 7zM16 36l16 7-16 7z" fill="#3B5A1E"/><ellipse cx="180" cy="42" rx="10" ry="18" fill="#C8362B"/><circle cx="178" cy="36" r="3" fill="#fff"/><circle cx="178" cy="49" r="3" fill="#fff"/><circle cx="100" cy="52" r="17" fill="#7A5122"/><circle cx="100" cy="52" r="10" fill="none" stroke="#C79A5C" stroke-width="2"/>' + nut(66, 78),
+    [['Space ↑', C.t('acLetGo')]]);
 
   /* ---------------------------------------------------------- start */
 

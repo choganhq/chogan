@@ -142,5 +142,37 @@ module.exports = function (T) {
       const weak = broken('var CONE_E = 0.5', 'var CONE_E = 0');
       ok(weak && each(weak.MODES.cone, x => coneWindow(weak, x).best).some(b => b < 8), 'the bot notices a cone that does not bounce');
     },
+
+    testAcornClimb() {
+      head('Acorn Swat: twirl up the hollow tree');
+      const E = fresh(), M = E.MODES.climb;
+      const won = each(M, c => climbUp(M, c, 8));
+      ok(won.every(S => S && S.won && S.used === 1 && S.best >= S.last), 'the bot climbs every level in one try, always with eight steps of room', won.map(S => S ? 1 : 0).join(''));
+      const c = M.level(2), S = M.newRun(c);
+      let wrong = 0;
+      for (let k = 0; k < 400; k++) { M.step(S, c, false); if (Math.abs(Math.hypot(S.x - c.holds[0][0], S.y - c.holds[0][1]) - M.TWIRL) > 1e-9) wrong++; }
+      ok(wrong === 0 && S.used === 0, 'it twirls on a circle for as long as you like');
+      const Q = copy(S), px = Q.x - c.holds[0][0], py = Q.y - c.holds[0][1];
+      M.step(Q, c, true);
+      ok(Math.abs(Q.vx * px + Q.vy * py) < 1e-9 && Q.vx * -py + Q.vy * px > 0, 'let go, it leaves along the circle, the way it was turning');
+      // straight down: the try is spent, the squirrel it was on is kept
+      const D = M.newRun(c);
+      D.hold = 1; M.place(D, c);
+      D.phase = 1; D.x = 5; D.vx = 0; D.vy = -5;
+      let ev = [];
+      for (let g = 0; D.phase === 1 && g < 2000; g++) ev = ev.concat(M.step(D, c, false));
+      ok(D.phase === E.DOWN && D.used === 1 && D.hold === 1 && ev.some(e => e.e === 'fell'), 'a fall costs a try');
+      M.step(D, c, true);
+      ok(D.phase === 0 && D.hold === 1, 'and the next one starts from the same squirrel');
+      const t = M.level(3), H = M.newRun(t), th = t.items.find(i => i.k === 'thorn');
+      H.phase = 1; H.y = th.y; H.x = th.x ? 9 : 1; H.vx = th.x ? 12 : -12; H.vy = 0;
+      ev = [];
+      for (let g = 0; H.phase === 1 && g < 200; g++) ev = ev.concat(M.step(H, t, false));
+      ok(ev.some(e => e.e === 'thorn') && H.used === 1, 'thorns end a try');
+      const sv = E.modeSnapshot(D), back = E.modeRestore('climb', copy(sv));
+      ok(back && back.hold === 1 && Math.abs(back.x - c.holds[1][0]) < 1e-9, 'a save keeps the squirrel you reached');
+      const heavy = broken('THROW = 14.5', 'THROW = 9');
+      ok(heavy && !climbUp(heavy.MODES.climb, heavy.MODES.climb.level(8), 8), 'the bot notices a throw that is too weak');
+    },
   };
 };
