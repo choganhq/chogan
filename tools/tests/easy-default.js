@@ -22,6 +22,7 @@ module.exports = function (T) {
   const LEFT = {
     chess: 'its bot already starts on Easy (PREFS0)',
     'tower-defence': 'no opponent; Easy is chosen behind the gear, the normal run stays the default (#1947)',
+    lasttile: 'puzzle difficulty, no opponent',
     mastermind: 'puzzle size, no opponent',
     sudoku: 'puzzle difficulty, no opponent',
     mathdoku: 'puzzle difficulty, no opponent',

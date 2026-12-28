@@ -78,6 +78,7 @@ Chogan.originsLoaded('pl', {
   "koikoi": ["Popularna japońska gra kartami hanafuda. „Koi-koi” znaczy „dalej!” i mówi się to, gdy gracz chce kontynuować rundę.", "https://en.wikipedia.org/wiki/Koi-Koi"],
   "lander": ["Należy do gatunku Lunar Lander, luźno opartego na lądowaniu Apollo z 1969 roku. Pierwszą, tekstową grę napisał Jim Storer w 1969 roku.", "https://en.wikipedia.org/wiki/Lunar_Lander_(video_game_genre)"],
   "lantern": ["Stworzona dla Chogan w tradycji labiryntu: łamigłówki ze ścieżkami, przez które trzeba znaleźć drogę.", "https://en.wikipedia.org/wiki/Maze"],
+  "lasttile": ["Liczby za każdym razem się podwajają, jak w starej opowieści o ziarnach pszenicy na szachownicy: jeden, dwa, cztery, osiem… Każda plansza powstaje od końca, przez dzielenie kafelka na połowy.", "https://en.wikipedia.org/wiki/Wheat_and_chessboard_problem"],
   "latrunculi": ["Dwuosobowa gra strategiczna znana w całym Cesarstwie Rzymskim. U Rzymian jako pierwszy wspomina ją Warron (116–27 p.n.e.). Dokładne zasady są niepewne.", "https://pl.wikipedia.org/wiki/Latrunculi"],
   "leap": ["Stworzona dla Chogan, czerpie z gier platformowych, w których idzie się naprzód, skacząc po platformach.", "https://pl.wikipedia.org/wiki/Komputerowa_gra_platformowa"],
   "liarsdice": ["Rodzina gier w kości z blefem. Podobno wywodzi się z Dudo, XV-wiecznej gry z państwa Inków, i trafiła do Europy z hiszpańskimi konkwistadorami.", "https://pl.wikipedia.org/wiki/Blef_(gra_w_ko%C5%9Bci)"],

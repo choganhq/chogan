@@ -78,6 +78,7 @@ Chogan.originsLoaded('ca', {
   "koikoi": ["Un joc japonès popular amb cartes hanafuda. «Koi-koi» vol dir «vinga», i es diu quan es vol continuar la ronda.", "https://ca.wikipedia.org/wiki/Koi_koi"],
   "lander": ["Del gènere Lunar Lander, inspirat lliurement en l’allunatge de l’Apollo del 1969. El primer va ser un joc de text de Jim Storer del 1969.", "https://en.wikipedia.org/wiki/Lunar_Lander_(video_game_genre)"],
   "lantern": ["Creat per a Chogan, en la tradició del laberint: un trencaclosques de camins on cal trobar la ruta.", "https://en.wikipedia.org/wiki/Maze"],
+  "lasttile": ["Aquí els nombres es dupliquen cada vegada, com en la vella història dels grans de blat sobre l’escaquer: un, dos, quatre, vuit… Cada tauler es fa al revés, partint una peça per la meitat una vegada i una altra.", "https://ca.wikipedia.org/wiki/Problema_del_blat_i_l%27escaquer"],
   "latrunculi": ["Joc d'estratègia per a dos que es jugava per tot l'Imperi Romà. Entre els romans, el primer que l'esmenta és Varró (116–27 aC). Les regles exactes són incertes.", "https://en.wikipedia.org/wiki/Ludus_latrunculorum"],
   "leap": ["Creat per a Chogan, s'inspira en els jocs de plataformes, en què s'avança saltant entre plataformes.", "https://ca.wikipedia.org/wiki/Videojoc_de_plataformes"],
   "liarsdice": ["Una família de jocs de daus basats en el catxe. Es diu que prové del Dudo, un joc de l'Imperi inca del segle XV, i que va arribar a Europa amb els conqueridors espanyols.", "https://en.wikipedia.org/wiki/Liar%27s_dice"],

@@ -78,6 +78,7 @@ Chogan.originsLoaded('de', {
   "koikoi": ["Ein beliebtes japanisches Spiel mit Hanafuda-Karten. „Koi-koi“ heißt „komm schon“ und wird gesagt, wenn man die Runde fortsetzen will.", "https://en.wikipedia.org/wiki/Koi-Koi"],
   "lander": ["Aus dem Genre Lunar Lander, lose an die Apollo-Mondlandung von 1969 angelehnt. Das erste war ein Textspiel von Jim Storer aus dem Jahr 1969.", "https://de.wikipedia.org/wiki/Lunar_Lander"],
   "lantern": ["Für Chogan gemacht, in der Tradition des Labyrinths: ein Rätsel aus Wegen, durch die man eine Route finden muss.", "https://en.wikipedia.org/wiki/Maze"],
+  "lasttile": ["Die Zahlen verdoppeln sich hier jedes Mal, wie in der alten Geschichte von den Weizenkörnern auf dem Schachbrett: eins, zwei, vier, acht… Jedes Brett entsteht rückwärts, indem eine Kachel immer wieder halbiert wird.", "https://en.wikipedia.org/wiki/Wheat_and_chessboard_problem"],
   "latrunculi": ["Ein Strategiespiel für zwei, im ganzen Römischen Reich gespielt. Bei den Römern erwähnt es zuerst der Autor Varro (116–27 v. Chr.). Die genauen Regeln sind ungewiss.", "https://de.wikipedia.org/wiki/Latrunculi"],
   "leap": ["Für Chogan entwickelt, angelehnt an Jump-’n’-Run-Spiele, in denen man von Plattform zu Plattform springt.", "https://de.wikipedia.org/wiki/Jump_%E2%80%99n%E2%80%99_Run"],
   "liarsdice": ["Eine Familie von Würfelspielen mit Bluff. Sie soll auf Dudo zurückgehen, ein Spiel des Inkareichs aus dem 15. Jahrhundert, und mit den spanischen Konquistadoren nach Europa gekommen sein.", "https://de.wikipedia.org/wiki/Liar_Dice"],
