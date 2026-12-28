@@ -37,6 +37,7 @@ Chogan.originsLoaded('pt', {
   "dominoes": ["O dominó é mencionado pela primeira vez na China da dinastia Song. O dominó moderno surgiu na França em meados do século XVIII, sem ligação confirmada entre os dois.", "https://pt.wikipedia.org/wiki/Domin%C3%B3"],
   "dots": ["Um jogo de papel e lápis publicado pela primeira vez no século XIX pelo matemático francês Édouard Lucas.", "https://pt.wikipedia.org/wiki/Timbiriche_(jogo)"],
   "doubles": ["Este quebra-cabeças de números deslizantes é conhecido como 2048. O programador italiano Gabriele Cirulli lançou-o em março de 2014 como software livre e de código aberto.", "https://pt.wikipedia.org/wiki/2048_(jogo_eletr%C3%B4nico)"],
+  "doudizhu": ["Um dos jogos de cartas mais populares da China; diz-se que nasceu na província de Hubei. O nome significa “lutar contra o proprietário”.", "https://pt.wikipedia.org/wiki/Dou_dizhu"],
   "durak": ["Jogo de cartas tradicional russo, que teria surgido no fim do século XVIII e sido popularizado por recrutas na guerra de 1812. «Durak» significa tolo.", "https://en.wikipedia.org/wiki/Durak"],
   "eggs": ["Feito para o Chogan: um jogo de apanhar ao estilo dos jogos eletrónicos portáteis, no auge do fim dos anos 1970 ao início dos anos 1990.", "https://en.wikipedia.org/wiki/Handheld_electronic_game"],
   "eightball": ["A bola 8 surgiu por volta de 1900 nos Estados Unidos, como evolução do pyramid pool.", "https://pt.wikipedia.org/wiki/Bola_8"],

@@ -12,7 +12,7 @@ module.exports = function (T) {
   const page = (id) => read('www/games/' + id + '/index.html');
   const suited = JSON.parse(read('www/games.json')).games.map((g) => g.id)
     .filter((id) => { const h = page(id); return /C\.cards\.(?:el|GLYPH)\b/.test(h) || /[♣♠]/.test(h); });
-  const KNOWN = ['freecell', 'pasur', 'hokm', 'blackjack', 'klondike', 'crazyeights', 'ginrummy', 'shelem', 'spider', 'nainjaune', 'speed', 'durak', 'pyramid', 'basra'];
+  const KNOWN = ['freecell', 'pasur', 'hokm', 'blackjack', 'klondike', 'crazyeights', 'ginrummy', 'shelem', 'spider', 'nainjaune', 'speed', 'durak', 'pyramid', 'basra', 'doudizhu'];
 
   // the core's deck block on its own, with a fake page
   function deck(settings, vars) {
