@@ -18,6 +18,9 @@ module.exports = function (T) {
     // the page's own start: it once dropped the saved choice and opened 8-ball
     ok(/newGame\(\{ mode: prefs\.mode, level: prefs\.level, game: prefs\.game \}\)/.test(html), 'a fresh visit opens the game last chosen');
 
+    // the ball's number sat in the one-line, ellipsised group span and was cut off on narrow phones
+    ok(/class: i \|\| nine\(\) \? 'eb-player__cnt' : 'eb-player__grp'/.test(html), 'the next-ball line is never ellipsised');
+
     const F = E.newFrame({ game: '9', mode: '2p', rnd });
     ok(F.game === '9' && ids(F) === '0,1,2,3,4,5,6,7,8,9', 'a 9-ball frame has the white and balls 1 to 9');
     if (F.game !== '9') return;
