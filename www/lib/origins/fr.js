@@ -98,6 +98,7 @@ Chogan.originsLoaded('fr', {
   "nimble": ["Créé pour Chogan autour du calcul mental : calculer de tête, sans papier ni calculatrice, ce qui se pratique aussi en compétition.", "https://fr.wikipedia.org/wiki/Calcul_mental"],
   "nonogram": ["Inventé au Japon vers 1987 par la graphiste Non Ishida et, indépendamment, par le créateur de casse-têtes Tetsuya Nishio.", "https://fr.wikipedia.org/wiki/Picross"],
   "numberdrop": ["Créé pour Chogan, dans la famille des puzzles d'appariement de tuiles, issus des jeux de réflexion des années 1980.", "https://fr.wikipedia.org/wiki/Jeu_de_tile-matching"],
+  "orchard": ["Créé pour Chogan. Il appartient à la famille des jeux de plateau d’achat et de vente de terrains ; l’un des premiers fut The Landlord’s Game, breveté par Elizabeth Magie en 1904.", "https://fr.wikipedia.org/wiki/The_Landlord%27s_Game"],
   "pachinko": ["Une variante du pachinko japonais. Ces machines, d'abord des jouets pour enfants dans les années 1920, devinrent un loisir d'adultes à Nagoya vers 1930.", "https://fr.wikipedia.org/wiki/Pachinko"],
   "pachisi": ["Le pachisi vient de l'Inde ancienne et se joue sur un plateau en croix. Son nom vient du hindi « vingt-cinq », le plus haut score d'un lancer.", "https://fr.wikipedia.org/wiki/Pachisi"],
   "pairs": ["Un jeu de mémoire classique, joué d'ordinaire avec des cartes, connu aussi sous les noms de Concentration, Memory, Pelmanism ou Pexeso.", "https://fr.wikipedia.org/wiki/Jeu_de_paires"],

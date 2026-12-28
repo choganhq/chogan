@@ -98,6 +98,7 @@ Chogan.originsLoaded('zh', {
   "nimble": ["为 Chogan 设计，以心算为主题：不用纸笔和计算器、在头脑中运算，人们还以此进行比赛。", "https://zh.wikipedia.org/wiki/%E5%BF%83%E7%AE%97"],
   "nonogram": ["约1987年诞生于日本，由图形编辑石田のん（Non Ishida）和谜题作者西尾彻也各自独立发明。", "https://zh.wikipedia.org/wiki/%E6%95%B8%E7%B9%94"],
   "numberdrop": ["为 Chogan 设计，属于方块配对类益智游戏，这类游戏源自20世纪80年代的益智电子游戏。", "https://zh.wikipedia.org/wiki/%E6%B6%88%E9%99%A4%E7%B1%BB%E6%B8%B8%E6%88%8F"],
+  "orchard": ["专为 Chogan 制作。它属于地产买卖类棋盘游戏；较早的一款是伊丽莎白·马吉于 1904 年取得专利的《地主游戏》。", "https://en.wikipedia.org/wiki/The_Landlord%27s_Game"],
   "pachinko": ["改编自日本的柏青哥。柏青哥机最早于1920年代作为儿童玩具制造，约1930年在名古屋成为成人娱乐。", "https://zh.wikipedia.org/wiki/%E5%BD%88%E7%8F%A0%E6%A9%9F"],
   "pachisi": ["Pachisi起源于古印度，在十字形棋盘上进行。名称来自印地语的“二十五”，即一次投掷能得的最高分。", "https://zh.wikipedia.org/wiki/%E5%8D%B0%E5%BA%A6%E5%8D%81%E5%AD%97%E6%88%B2"],
   "pairs": ["经典的记忆游戏，通常用扑克牌来玩，也叫 Concentration、Memory、Pelmanism 或 Pexeso。", "https://zh.wikipedia.org/wiki/%E8%BF%9E%E8%BF%9E%E7%9C%8B"],

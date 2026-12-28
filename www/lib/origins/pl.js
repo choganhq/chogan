@@ -98,6 +98,7 @@ Chogan.originsLoaded('pl', {
   "nimble": ["Stworzona dla Chogan wokół liczenia w pamięci: bez kartki i kalkulatora, w czym ludzie także rywalizują.", "https://en.wikipedia.org/wiki/Mental_calculation"],
   "nonogram": ["Wymyślona w Japonii około 1987 roku przez graficzkę Non Ishidę oraz, niezależnie, przez twórcę łamigłówek Tetsuyę Nishio.", "https://pl.wikipedia.org/wiki/Obrazek_logiczny"],
   "numberdrop": ["Stworzona dla Chogan, z rodziny łamigłówek z dopasowywaniem kafelków, które wywodzą się z gier logicznych z lat 80.", "https://en.wikipedia.org/wiki/Tile-matching_video_game"],
+  "orchard": ["Powstała dla Chogan. Należy do rodziny gier planszowych o handlu nieruchomościami; jedną z wczesnych była The Landlord’s Game, opatentowana przez Elizabeth Magie w 1904 roku.", "https://en.wikipedia.org/wiki/The_Landlord%27s_Game"],
   "pachinko": ["Wariacja na temat japońskiego pachinko. Automaty powstały w latach 20. XX wieku jako zabawka dla dzieci, a około 1930 roku w Nagoi stały się rozrywką dorosłych.", "https://pl.wikipedia.org/wiki/Pachinko"],
   "pachisi": ["Pachisi pochodzi ze starożytnych Indii i jest rozgrywane na planszy w kształcie krzyża. Nazwa to w hindi „dwadzieścia pięć”, najwyższy wynik rzutu.", "https://pl.wikipedia.org/wiki/Pachisi"],
   "pairs": ["Klasyczna gra pamięciowa, zwykle grana kartami. Znana też pod nazwami Concentration, Memory, Matching Pairs, Pelmanism i Pexeso.", "https://en.wikipedia.org/wiki/Concentration_(card_game)"],

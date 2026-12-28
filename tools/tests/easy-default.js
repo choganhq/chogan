@@ -33,7 +33,8 @@ module.exports = function (T) {
     watersort: 'puzzle size, no opponent',
     wayout: 'countdown length (Easy/Hard/Hardest), not an opponent level (#1505)',
     petals: 'word difficulty, no opponent',
-    wordfall: 'typing speed, no opponent'
+    wordfall: 'typing speed, no opponent',
+    orchard: 'easy and medium only, no hard; newcomers start on Easy through firstLevel (tools/tests/orchard.js)'
   };
 
   function boot(pre) {
