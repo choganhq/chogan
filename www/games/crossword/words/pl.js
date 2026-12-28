@@ -47,13 +47,13 @@ deszcz | Krople spadające z nieba
 wyspa | Ląd otoczony ze wszystkich stron wodą
 
 ## Zawody
-piekarz | Wstaje nocą, żeby upiec chleb
+piekarz | Wstaje nocą, żeby rano były świeże bułki
 nauczyciel | Prowadzi lekcje w szkole
 lekarz | Bada pacjentów i wypisuje recepty
 rolnik | Uprawia pole i zbiera plony
 pilot | Siedzi za sterami samolotu
 malarz | Pracuje pędzlem przy sztaludze
-kucharz | Rządzi w kuchni restauracji
+kucharz | Rządzi garnkami w restauracji
 kierowca | Siedzi za kółkiem
 
 ## Jedzenie
@@ -88,7 +88,7 @@ kair | Stolica Egiptu niedaleko piramid w Gizie
 
 ## Kolory
 czerwony | Kolor dojrzałego pomidora
-niebieski | Kolor bezchmurnego nieba
+niebieski | Kolor szafiru i chabrów
 zielony | Kolor wiosennej trawy
 żółty | Kolor słonecznika
 biały | Kolor mleka
@@ -108,7 +108,7 @@ linijka | Rysuje się przy niej proste kreski
 łopata | Kopie się nią doły
 drabina | Ma szczeble, po których wchodzi się wyżej
 klucz | Otwiera zamek w drzwiach
-śrubokręt | Dokręca się nim śruby
+śrubokręt | Narzędzie z rękojeścią i płaską lub krzyżakową końcówką
 
 ## Ptaki
 gołąb | Ptak z miejskich rynków, dawniej nosił listy
@@ -154,7 +154,7 @@ widelec | Sztuciec z zębami
 szklanka | Pije się z niej wodę
 czajnik | Gwiżdże, gdy woda się zagotuje
 lodówka | Trzyma mleko w chłodzie
-piekarnik | Piecze się w nim ciasto
+piekarnik | W nim rośnie i rumieni się ciasto
 patelnia | Smaży się na niej jajecznicę
 chochla | Nalewa się nią rosół z wazy
 
@@ -189,7 +189,7 @@ jeleń | Na jesiennym rykowisku słychać go z daleka
 żubr | Kudłaty olbrzym z Puszczy Białowieskiej
 
 ## Zakamarki domu
-poddasze | Mieszkanie tuż pod dachem, ze skosami
+poddasze | Najwyższa kondygnacja domu, ze skosami
 spiżarnia | Królestwo słoików z przetworami
 poręcz | Trzymasz się jej na schodach
 komin | Którędy według legendy wchodzi Mikołaj
@@ -198,7 +198,7 @@ weranda | Zadaszone miejsce na herbatę przed domem
 
 ## Od stóp do głów
 nadgarstek | Tu nosi się zegarek
-rzęsa | Ciemny włosek broniący powieki
+rzęsa | Ciemny włosek chroniący oko
 obojczyk | Smukła kość między mostkiem a barkiem
 łydka | W niej najczęściej łapie skurcz
 pięta | Słaby punkt Achillesa

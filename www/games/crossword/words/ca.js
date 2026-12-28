@@ -156,7 +156,7 @@ got | Hi bevem l'aigua
 paella | Estri pla amb mànec per fregir
 nevera | Manté la llet fresca
 forn | S'hi couen les pizzes
-tetera | Del seu broc surt el te
+tetera | Del seu broc surt la infusió
 cullerot | Estri fondo de mànec llarg per servir el brou
 
 ## El calendari
@@ -323,7 +323,7 @@ altruista | Es desviu pels altres sense esperar res
 taciturn | De poques paraules i posat ombrívol
 jovial | Encomana alegria allà on va
 prudent | Mira dues vegades abans de travessar
-gandul | Deixa fins i tot el llevar-se per a demà
+gandul | Fins i tot llevar-se ho deixa per a demà
 agosarat | Es llança on els altres dubten
 assenyat | Toca de peus a terra
 

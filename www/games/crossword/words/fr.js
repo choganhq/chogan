@@ -108,7 +108,7 @@ règle | Elle aide à tracer des traits droits
 pince | Outil à deux branches pour saisir
 pelle | On s'en sert pour ramasser la terre ou le sable
 échelle | Ses barreaux permettent de monter sur le toit
-tournevis | Il sert à serrer les vis
+tournevis | Sa pointe plate ou cruciforme serre et desserre
 
 ## Les oiseaux
 pigeon | Oiseau des villes qui portait jadis des messages
@@ -175,7 +175,7 @@ anniversaire | Ce jour-là, on souffle ses bougies
 ## Fruits moins courants
 coing | Dur et âpre cru, il devient une pâte dorée
 figue | Ses fleurs se cachent à l'intérieur
-abricot | Il donne un oreillon une fois coupé en deux
+abricot | Il donne deux oreillons une fois coupé
 mûre | On la cueille dans les ronces en fin d'été
 kaki | Orange vif, il pend encore aux branches nues d'automne
 grenade | Sa peau cache des centaines de grains rubis
@@ -186,7 +186,7 @@ blaireau | Creuseur au museau rayé, il donne son nom à la brosse à raser
 lynx | Félin aux oreilles ornées de touffes noires
 hérisson | Il se met en boule quand on l'approche
 castor | Bûcheron à queue plate
-morse | Gros barbu des glaces armé de défenses
+morse | Gros moustachu des glaces armé de défenses
 
 ## Recoins du logis
 grenier | On y oublie des malles sous les poutres
@@ -282,7 +282,7 @@ mésange | Petite acrobate qui vient aux boules de graisse
 faucon | Rapace qui fond sur sa proie à toute vitesse
 hirondelle | Une seule ne fait pas le printemps
 pélican | Il porte une poche sous le bec
-pivert | Il tambourine sur les troncs
+pivert | Oiseau au cri rieur, grand amateur de fourmis
 alouette | Elle grisolle très haut au-dessus des blés
 pie | Bavarde en noir et blanc
 coucou | Il pond dans le nid des autres

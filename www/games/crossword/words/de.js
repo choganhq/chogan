@@ -70,7 +70,7 @@ Kuchen | Süßes Gebäck zum Nachmittagskaffee
 Honig | Süße Gabe der Bienen
 
 ## Sport
-Handball | Mannschaftssport, bei dem der Ball ins Tor geworfen wird
+Handball | Zwei Siebenerteams werfen aufs Tor
 Schwimmen | Kraulen ist eine Art davon
 Tennis | Schlägersport mit gelbem Filzball
 Rudern | Ein Boot mit Riemen oder Skulls vorantreiben
@@ -258,7 +258,7 @@ Bremen | Ziel von Esel, Hund, Katze und Hahn
 ## Feine Farbtöne
 Purpur | Einst aus Schnecken gewonnen, Königen vorbehalten
 Indigo | Der Farbstoff der ersten Jeans
-Bernstein | Versteinertes Harz, warm wie Honiggold
+Bernstein | Fossiles Harz, warm wie Honiggold
 Ocker | Erdiger Gelbton der Höhlenmaler
 Türkis | Edelstein zwischen Himmel und Lagune
 Flieder | Zartvioletter Strauch, der im Mai betört
