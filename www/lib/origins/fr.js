@@ -82,6 +82,7 @@ Chogan.originsLoaded('fr', {
   "liarsdice": ["Une famille de jeux de dés fondés sur le bluff. Elle viendrait du Dudo, un jeu de l'Empire inca du XVe siècle, arrivé en Europe avec les conquistadors espagnols.", "https://fr.wikipedia.org/wiki/Poker_menteur"],
   "lights": ["Ces casse-tête de lumières à éteindre sont apparus dans des jeux électroniques de poche : une version 3×3 dans les années 1970, puis une célèbre 5×5 en 1995.", "https://fr.wikipedia.org/wiki/Lights_Out_(jeu)"],
   "linkup": ["Un jeu de connexion appelé Gale, inventé par le mathématicien américain David Gale à la fin des années 1950.", "https://fr.wikipedia.org/wiki/Jeu_de_Shannon"],
+  "longhound": ["Le teckel, long et court sur pattes, a été élevé en Allemagne pour entrer dans les terriers de blaireaux ; son nom allemand signifie « chien à blaireau ».", "https://fr.wikipedia.org/wiki/Teckel"],
   "ludo": ["Il appartient à la même famille que le jeu indien pachisi et a été commercialisé sous le nom de « Ludo » en Angleterre en 1896.", "https://fr.wikipedia.org/wiki/Ludo_(jeu_de_soci%C3%A9t%C3%A9)"],
   "mahjong": ["Brodie Lockard a créé le jeu sur ordinateur en 1981 sur le système PLATO. Il utilise les tuiles du mah-jong, mais n'a rien à voir avec le jeu à quatre.", "https://en.wikipedia.org/wiki/Mahjong_solitaire"],
   "mancala": ["Le mancala est une famille de jeux à trous et à graines répandus dans le monde, surtout en Afrique et en Asie. On pense que beaucoup de ses variantes ont été inventées indépendamment.", "https://fr.wikipedia.org/wiki/Mancala"],
