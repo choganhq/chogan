@@ -37,6 +37,7 @@ Chogan.originsLoaded('en', {
   "dominoes": ["Dominoes are first mentioned in Song dynasty China. Modern dominoes appeared in France in the mid-18th century, and no link between the two is confirmed.", "https://en.wikipedia.org/wiki/Dominoes"],
   "dots": ["A pencil-and-paper game first published in the 19th century by the French mathematician Édouard Lucas.", "https://en.wikipedia.org/wiki/Dots_and_boxes"],
   "doubles": ["This sliding number puzzle is known as 2048. Italian web developer Gabriele Cirulli released it as free, open-source software in March 2014.", "https://en.wikipedia.org/wiki/2048_(video_game)"],
+  "doudizhu": ["One of the most popular card games in China, said to come from Hubei Province. Its name means \"fighting the landlord\".", "https://en.wikipedia.org/wiki/Dou_dizhu"],
   "durak": ["A traditional Russian card game, thought to have appeared in the late 18th century and popularised by conscripts in the war of 1812. Durak means fool.", "https://en.wikipedia.org/wiki/Durak"],
   "eggs": ["Made for Chogan: a catching game in the spirit of handheld electronic games, whose popularity peaked from the late 1970s into the early 1990s.", "https://en.wikipedia.org/wiki/Handheld_electronic_game"],
   "eightball": ["Eight-ball arose around 1900 in the United States as a development of pyramid pool.", "https://en.wikipedia.org/wiki/Eight-ball"],

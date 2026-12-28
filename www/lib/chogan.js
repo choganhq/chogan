@@ -3149,7 +3149,10 @@
     { id: 'wm-hard', icon: 'cup' },
     { id: 'lh-win', icon: 'medal' },
     { id: 'lh-par', icon: 'star' },
-    { id: 'lh-all', icon: 'crown' }
+    { id: 'lh-all', icon: 'crown' },
+    { id: 'ddz-win', icon: 'trophy' },
+    { id: 'ddz-land', icon: 'crown' },
+    { id: 'ddz-hard', icon: 'star' }
   ];
 
   // The game an award belongs to, by its id's prefix; null is an award for the whole
@@ -3170,7 +3173,7 @@
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', lp: 'leap', chp: 'critterhop', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', gfl: 'gemrows', bm: 'bendmatch', hp: 'hoops', bl: 'ballpit', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
-    sw: 'snowrun', bn: 'carrotcode', wu: 'wireup', hl: 'halma', sx: 'signalbox', ol: 'orchard', wm: 'wordmill', lh: 'longhound',
+    sw: 'snowrun', bn: 'carrotcode', wu: 'wireup', hl: 'halma', sx: 'signalbox', ol: 'orchard', wm: 'wordmill', lh: 'longhound', ddz: 'doudizhu',
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', gfl: 'gemrows', bm: 'bendmatch', hp: 'hoops', ac: 'acorn', bl: 'ballpit', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
     sw: 'snowrun', bn: 'carrotcode', wu: 'wireup',
   };
@@ -6536,7 +6539,7 @@
 
     var stats = {};
     var saveFn = null;
-    var lastFinish = null, resultBtn = null, reopenResult = null, afterBar = null;
+    var lastFinish = null, resultBtn = null, reopenResult = null, afterBar = null, waiting = null;
 
     var ctx = {
       id: cfg.id,
@@ -6657,6 +6660,8 @@
       showHelp: function (rows) { readingOpen(); ui.help(Chogan.t('help'), rows, readingClosed); },
 
       /* ---- پایان یک دور ---- */
+      // o.wait: the round is recorded at once and only its dialog comes that many ms later, so a
+      // last move can be seen. A game that delayed the whole call lost the result to a reload (#1986)
       finish: function (o) {
         lastFinish = o;
         var rec = statsApi.record({
@@ -6669,8 +6674,11 @@
         });
         // keepSave: the finished game was not the one in the slot (#1612)
         if (!o.keepSave) ctx.clearSave();
-        if (o.won) { audioApi.sfx('win'); Chogan.haptic('win'); ui.confetti(); }
-        else { audioApi.sfx('lose'); Chogan.haptic('error'); }
+        var cheer = function () {
+          if (o.won) { audioApi.sfx('win'); Chogan.haptic('win'); ui.confetti(); }
+          else { audioApi.sfx('lose'); Chogan.haptic('error'); }
+        };
+        if (!o.wait) cheer();
 
         var lines = el('div', { class: 'ch-list' });
         (o.lines || []).forEach(function (l) {
@@ -6742,7 +6750,9 @@
           }));
         };
         hideResultBtn();
-        return reopenResult();
+        if (!o.wait) return reopenResult();
+        waiting = setTimeout(function () { waiting = null; cheer(); reopenResult(); }, o.wait);
+        return null;
       },
 
       lastResult: function () { return lastFinish; }
@@ -6762,6 +6772,8 @@
     function hideResultBtn() {
       if (resultBtn) resultBtn.hidden = true;
       if (afterBar) { afterBar.remove(); afterBar = null; afterBarRoom(); }
+      // a round started while the last result was still to come: that dialog must not cover it
+      if (waiting) { clearTimeout(waiting); waiting = null; }
     }
     // The bar floats, so the game area ends above it while it is up: it lay over the score,
     // next block and best of Number Drop and nothing could scroll them out (#1274)
