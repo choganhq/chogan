@@ -1397,6 +1397,12 @@
   Chogan.t = function (key, vars) {
     key = brandKey(key);
     var l = state.settings.lang;
+    // E-ink has no colours: a game words "key_ink" for a text that names one (#2010).
+    // Only the chosen language counts, so a missing one never turns a text English.
+    if (state.settings.colors === 'eink') {
+      var ink = key + '_ink';
+      if ((localStrings[l] || {})[ink] !== undefined || (STR[l] || {})[ink] !== undefined) key = ink;
+    }
     var s = (localStrings[l] || {})[key];
     if (s === undefined) s = (STR[l] || {})[key];
     // انگلیسی پیش از فارسی: زبانی که هنوز کامل ترجمه نشده باید خوانا بماند،
@@ -2609,7 +2615,9 @@
   // استفاده می‌کند تا منطق زبان دو جا تکرار نشود.
   Chogan.achText = function (d) {
     var l = state.settings.lang;
-    return { title: d[l] || d.en, sub: d['d' + l] || d.den };
+    // a description that names a colour has an E-ink wording beside it (#2010)
+    var ink = state.settings.colors === 'eink' && d['d' + l + '_ink'];
+    return { title: d[l] || d.en, sub: ink || d['d' + l] || d.den };
   };
 
   // Every award's id and icon. Their titles and descriptions are in lib/awards.js, loaded
@@ -5125,7 +5133,8 @@
     var slot = el('div', { class: 'ch-origin' });
     box.appendChild(slot);
     function fill() {
-      var row = originData[lang] && originData[lang][id];
+      var table = originData[lang];
+      var row = table && ((Chogan.eink && Chogan.eink() && table[id + '_ink']) || table[id]);
       if (!row || slot.firstChild) return;
       slot.appendChild(el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: Chogan.t('originT') }));
       slot.appendChild(el('p', { class: 'ch-dim', text: row[0] }));

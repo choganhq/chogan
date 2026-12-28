@@ -11,6 +11,7 @@ Chogan.originsLoaded('de', {
   "basra": ["Ein Kartenspiel der „Fischen“-Familie mit Ursprung in Griechenland, beliebt auf Zypern, in Ägypten, im Libanon und in anderen Ländern des Nahen Ostens.", "https://de.wikipedia.org/wiki/Pi%C5%9Fti"],
   "battleship": ["Ein Ratespiel auf Papier aus der Zeit des Ersten Weltkriegs. Die erste kommerzielle Fassung, Salvo, erschien 1931 in den USA.", "https://de.wikipedia.org/wiki/Schiffe_versenken"],
   "beadgate": ["Für Chogan entwickelt: ein Geschicklichkeitsspiel, in dem jedes Tippen eine Perle hüpfen lässt, die durch Tore ihrer Farbe muss."],
+  "beadgate_ink": ["Für Chogan entwickelt: ein Geschicklichkeitsspiel, in dem jedes Tippen eine Perle hüpfen lässt, die durch den Teil der Tore mit ihrem Zeichen muss."],
   "bendmatch": ["Es folgt Shisen-Sho, einem japanischen Spiel mit Mahjong-Steinen, bei dem gleiche Steine paarweise entfernt werden, bis das Feld leer ist.", "https://en.wikipedia.org/wiki/Shisen-Sho"],
   "blackjack": ["Es stammt aus der alten Familie der „Einundzwanzig“-Spiele. Die erste schriftliche Erwähnung findet sich in einer um 1601/1602 entstandenen Novelle von Cervantes.", "https://de.wikipedia.org/wiki/Black_Jack"],
   "blockdrop": ["Ein Puzzle mit fallenden Blöcken: Das bekannteste Original schuf der sowjetische Software-Ingenieur Alexei Paschitnow Mitte der 1980er-Jahre.", "https://de.wikipedia.org/wiki/Tetris"],
