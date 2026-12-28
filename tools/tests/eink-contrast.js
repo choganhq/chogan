@@ -228,5 +228,14 @@ module.exports = function (T) {
     }
   }
 
-  return { testEinkPressed, testEinkDarkRank, testEinkRecheck };
+  function testEinkTwoSides() {
+    head('E-ink: the two sides and the empty holes are told apart (#2002)');
+    const read = (id) => fs.readFileSync(path.join(ROOT, 'www/games', id, 'index.html'), 'utf8');
+    const morris = read('morris');
+    ok(/ring: C\.eink\(\)/.test(morris) && /hollow = col\.ring && b\[p\] === 2/.test(morris), 'Morris draws the second player as a ring');
+    ok(/data-p="2"\] \.mr-player__dot/.test(morris), 'and marks the second player card the same way');
+    ok(/html\[data-colors="eink"\] \.pg-hole \{ stroke:/.test(read('peg')), 'an empty Peg Solitaire hole has an outline');
+  }
+
+  return { testEinkTwoSides, testEinkPressed, testEinkDarkRank, testEinkRecheck };
 };
