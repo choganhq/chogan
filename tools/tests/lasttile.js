@@ -70,8 +70,8 @@ module.exports = function (T) {
     head('Last Tile: the page and its catalogue entry (#2004)');
     const page = fs.readFileSync(path.join(ROOT, 'www/games/lasttile/index.html'), 'utf8');
     const g = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games.find((x) => x.id === 'lasttile');
-    ok(!!g && g.cat === 'puzzle' && g.people === 1 && g.color === '#4B457E', 'listed as a one-player puzzle');
-    ok(page.includes("var C = window.Chogan, E = LastTileEngineFactory(), ACCENT = '#4B457E'") && page.includes("accent: '#4B457E'"), 'the page draws with the listed colour');
+    ok(!!g && g.cat === 'puzzle' && g.people === 1 && g.color === '#39484B', 'listed as a one-player puzzle');
+    ok(page.includes("var C = window.Chogan, E = LastTileEngineFactory(), ACCENT = '#39484B'") && page.includes("accent: '#39484B'"), 'the page draws with the listed colour');
     for (const id of ['lx-win', 'lx-clean', 'lx-set']) ok(page.includes("unlock('" + id + "')"), 'the page can unlock ' + id);
     ok(/C\.daily\('lasttile', what\.daily\)\.seed/.test(page) && /C\.stats\.daily\('lasttile'/.test(page), 'the daily puzzle takes the core seed and records the day');
     ok(/ctx\.autosave\(/.test(page) && /ctx\.tutorialIfNew\(TUT\)/.test(page) && /C\.undoKey\(e\)/.test(page) && /C\.keyIs\(e, 'h'\)/.test(page), 'save, tutorial, undo and hint keys are wired');
