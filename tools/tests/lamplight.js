@@ -148,8 +148,8 @@ module.exports = function (T) {
     head('Lamplight: the page and its catalogue entry (#2018)');
     const page = fs.readFileSync(path.join(ROOT, 'www/games/lamplight/index.html'), 'utf8');
     const g = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games.find((x) => x.id === 'lamplight');
-    ok(!!g && g.cat === 'puzzle' && g.people === 1 && g.color === '#3C2A00', 'listed as a one-player puzzle');
-    ok(page.includes("accent: '#3C2A00'"), 'the page draws with the listed colour');
+    ok(!!g && g.cat === 'puzzle' && g.people === 1 && g.color === '#0024DC', 'listed as a one-player puzzle');
+    ok(page.includes("accent: '#0024DC'"), 'the page draws with the listed colour');
     for (const id of ['lmp-win', 'lmp-chapter', 'lmp-all']) ok(page.includes("unlock('" + id + "')"), 'the page can unlock ' + id);
     ok(/ctx\.autosave\(/.test(page) && /ctx\.tutorialIfNew\(TUT\)/.test(page) && /C\.undoKey\(e\)/.test(page) && /C\.keyIs\(e, 'h'\)/.test(page), 'save, tutorial, undo and hint keys are wired');
     ok(/C\.eink\(\)/.test(page) && /data-colors="eink"/.test(page), 'the E-ink screen is drawn its own way');
