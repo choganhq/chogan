@@ -77,6 +77,7 @@ Chogan.originsLoaded('zh', {
   "kakuro": ["一种数字填字游戏。加拿大人雅各布·芬克于1966年为其取英文名 Cross Sums；如今通用日文名“数和（Kakuro）”。", "https://zh.wikipedia.org/wiki/%E6%95%B0%E5%92%8C"],
   "klondike": ["最著名的单人纸牌游戏。其最早的规则见于1907年版《Hoyle's Games》；“Klondike”这一名称的来源不明。", "https://zh.wikipedia.org/wiki/%E5%85%8B%E6%9C%97%E4%BB%A3%E5%85%8B%E6%8E%A5%E9%BE%8D"],
   "koikoi": ["日本流行的花札游戏。“こいこい”意为“来吧”，玩家想继续本局时喊出。", "https://zh.wikipedia.org/wiki/%E4%BE%86%E4%BE%86_(%E8%8A%B1%E6%9C%AD)"],
+  "lamplight": ["这个谜题来自“美术馆问题”：20世纪70年代，数学家问道，要看住一座形状古怪的美术馆的每一面墙，需要几名守卫。这里用灯代替守卫。房间都是 Chogan 自己设计的。", "https://zh.wikipedia.org/wiki/%E7%BE%8E%E6%9C%AF%E9%A6%86%E9%97%AE%E9%A2%98"],
   "lander": ["属于“登月着陆器”类游戏，大致取材于1969年阿波罗登月。最早的一款是吉姆·斯托勒1969年编写的文字游戏。", "https://zh.wikipedia.org/wiki/%E7%99%BB%E9%99%B8%E6%9C%88%E7%90%83%E9%A1%9E%E9%9B%BB%E5%AD%90%E9%81%8A%E6%88%B2"],
   "lantern": ["专为 Chogan 制作，属于迷宫类游戏：在纵横的通道中找出一条路。", "https://zh.wikipedia.org/wiki/%E8%BF%B7%E8%B7%AF%E5%9C%92"],
   "lasttile": ["这里的数字一次次翻倍，就像棋盘上放麦粒的古老故事：1、2、4、8……每个盘面都是倒着做出来的：把一个方块一再对半分开。", "https://zh.wikipedia.org/wiki/%E5%9B%BD%E9%99%85%E8%B1%A1%E6%A3%8B%E7%9B%98%E4%B8%8E%E9%BA%A6%E7%B2%92%E9%97%AE%E9%A2%98"],
