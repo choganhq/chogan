@@ -77,6 +77,7 @@ Chogan.originsLoaded('pl', {
   "kakuro": ["Liczbowa krzyżówka. Kanadyjczyk Jacob E. Funk nadał jej w 1966 roku angielską nazwę Cross Sums; dziś używa się zwykle japońskiej nazwy Kakuro.", "https://pl.wikipedia.org/wiki/Kakuro"],
   "klondike": ["Najbardziej znany pasjans. Najstarsze zasady pojawiły się w wydaniu Hoyle's Games z 1907 roku; pochodzenie nazwy Klondike jest nieznane.", "https://en.wikipedia.org/wiki/Klondike_(solitaire)"],
   "koikoi": ["Popularna japońska gra kartami hanafuda. „Koi-koi” znaczy „dalej!” i mówi się to, gdy gracz chce kontynuować rundę.", "https://en.wikipedia.org/wiki/Koi-Koi"],
+  "lamplight": ["Ta łamigłówka wywodzi się z problemu galerii sztuki: w latach 70. matematycy pytali, ilu strażników trzeba, by widzieć każdą ścianę galerii o dziwnym kształcie. Tu zamiast strażników stawiasz lampy. Pokoje są własne, z Chogan.", "https://en.wikipedia.org/wiki/Art_gallery_problem"],
   "lander": ["Należy do gatunku Lunar Lander, luźno opartego na lądowaniu Apollo z 1969 roku. Pierwszą, tekstową grę napisał Jim Storer w 1969 roku.", "https://en.wikipedia.org/wiki/Lunar_Lander_(video_game_genre)"],
   "lantern": ["Stworzona dla Chogan w tradycji labiryntu: łamigłówki ze ścieżkami, przez które trzeba znaleźć drogę.", "https://en.wikipedia.org/wiki/Maze"],
   "lasttile": ["Liczby za każdym razem się podwajają, jak w starej opowieści o ziarnach pszenicy na szachownicy: jeden, dwa, cztery, osiem… Każda plansza powstaje od końca, przez dzielenie kafelka na połowy.", "https://en.wikipedia.org/wiki/Wheat_and_chessboard_problem"],

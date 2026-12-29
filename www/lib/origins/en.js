@@ -77,6 +77,7 @@ Chogan.originsLoaded('en', {
   "kakuro": ["A number crossword. Canadian Jacob E. Funk gave it the English name Cross Sums in 1966; today the Japanese name Kakuro is the usual one.", "https://en.wikipedia.org/wiki/Kakuro"],
   "klondike": ["The best-known solitaire card game. Its earliest rules appear in the 1907 edition of Hoyle's Games; the origin of the name Klondike is unknown.", "https://en.wikipedia.org/wiki/Klondike_(solitaire)"],
   "koikoi": ["A popular Japanese game played with hanafuda cards. “Koi-koi” means “come on”, said when a player wants to continue the round.", "https://en.wikipedia.org/wiki/Koi-Koi"],
+  "lamplight": ["This puzzle comes from the art gallery problem: in the 1970s mathematicians asked how many guards it takes to watch every wall of an oddly shaped gallery. Here you place lamps instead of guards. The rooms are Chogan’s own.", "https://en.wikipedia.org/wiki/Art_gallery_problem"],
   "lander": ["From the Lunar Lander genre, loosely based on the 1969 Apollo Moon landing. The first one was a text game by Jim Storer in 1969.", "https://en.wikipedia.org/wiki/Lunar_Lander_(video_game_genre)"],
   "lantern": ["Made for Chogan, in the tradition of the maze: a puzzle of paths through which the solver must find a route.", "https://en.wikipedia.org/wiki/Maze"],
   "lasttile": ["The numbers here double each time, as in the old tale of grains of wheat on a chessboard: one, two, four, eight… Each board is made backwards, by halving one tile again and again.", "https://en.wikipedia.org/wiki/Wheat_and_chessboard_problem"],
