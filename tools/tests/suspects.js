@@ -164,8 +164,19 @@ module.exports = function (T) {
     head('Twenty Suspects: the page and its catalogue entry (#2037)');
     const page = fs.readFileSync(path.join(ROOT, 'www/games/suspects/index.html'), 'utf8');
     const g = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games.find((x) => x.id === 'suspects');
-    ok(!!g && g.cat === 'puzzle' && g.people === 1 && g.color === '#801878', 'listed as a one-player puzzle');
-    ok(page.includes("'#801878'"), 'the page draws with the listed colour');
+    ok(!!g && g.cat === 'puzzle' && g.people === 1 && g.color === '#70708A', 'listed as a one-player puzzle');
+    ok(page.includes("'#70708A'"), 'the page draws with the listed colour');
+    // The first accent was a purple that passed this group and broke the colour checks of three
+    // older games in CI, so the catalogue rule is measured here, against the games that ask it of all.
+    const lin = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255).map((c) => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+    const lab = (x) => {
+      const [r, gr, b] = lin(x), f = (t) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116, y = f(r * 0.2126 + gr * 0.7152 + b * 0.0722);
+      return [116 * y - 16, 500 * (f((r * 0.4124 + gr * 0.3576 + b * 0.1805) / 0.95047) - y), 200 * (y - f((r * 0.0193 + gr * 0.1192 + b * 0.9505) / 1.08883))];
+    };
+    const strict = new Set(require('../accent-exclusions').ACCENT_GUARDS.concat('corners', 'fourfold'));
+    const others = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games.filter((x) => x.id !== 'suspects');
+    const close = others.filter((x) => Math.hypot(...lab(x.color).map((v, i) => v - lab(g.color)[i])) < (x.cat === 'puzzle' || strict.has(x.id) ? 15 : 8)).map((x) => x.id);
+    ok(others.length > 100 && !close.length, 'the accent keeps its distance from ' + others.length + ' other games' + (close.length ? ' (too close: ' + close.join(', ') + ')' : ''));
     for (const id of ['sus-win', 'sus-clean', 'sus-ten']) ok(page.includes("unlock('" + id + "')"), 'the page can unlock ' + id);
     ok(/E\.valid\(/.test(page) && /ctx\.autosave\(/.test(page) && /ctx\.tutorialIfNew\(TUT\)/.test(page), 'save, resume check and tutorial are wired');
     ok(/C\.daily\('suspects', date\)\.rng/.test(page) && /C\.stats\.daily\('suspects'/.test(page), 'the daily case takes the core seed and records the day');
