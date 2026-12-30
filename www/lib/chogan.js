@@ -3187,7 +3187,11 @@
     { id: 'lmp-all', icon: 'crown' },
     { id: 'sus-win', icon: 'medal' },
     { id: 'sus-clean', icon: 'star' },
-    { id: 'sus-ten', icon: 'crown' }
+    { id: 'sus-ten', icon: 'crown' },
+    { id: 'orb-win', icon: 'medal' },
+    { id: 'orb-long', icon: 'star' },
+    { id: 'orb-hard', icon: 'crown' },
+    { id: 'orb-daily', icon: 'calendar' }
   ];
 
   // The game an award belongs to, by its id's prefix; null is an award for the whole
@@ -3208,7 +3212,7 @@
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', lp: 'leap', chp: 'critterhop', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', gfl: 'gemrows', bm: 'bendmatch', hp: 'hoops', bl: 'ballpit', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
-    sw: 'snowrun', bn: 'carrotcode', wu: 'wireup', hl: 'halma', sx: 'signalbox', ol: 'orchard', wm: 'wordmill', lh: 'longhound', lx: 'lasttile', ddz: 'doudizhu', lmp: 'lamplight', sus: 'suspects',
+    sw: 'snowrun', bn: 'carrotcode', wu: 'wireup', hl: 'halma', sx: 'signalbox', ol: 'orchard', wm: 'wordmill', lh: 'longhound', lx: 'lasttile', ddz: 'doudizhu', lmp: 'lamplight', sus: 'suspects', orb: 'wordorbit',
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', gfl: 'gemrows', bm: 'bendmatch', hp: 'hoops', ac: 'acorn', bl: 'ballpit', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
     sw: 'snowrun', bn: 'carrotcode', wu: 'wireup',
   };
@@ -7569,7 +7573,7 @@
   // list is by game folder, and an unlisted game that ever claims F with preventDefault is
   // left alone too. Same letter test as the other shortcuts (#341, the Persian layout types ب).
   var F_KEY_OFF = ['chess', 'corners', 'fiveletters', 'flood', 'minesweeper', 'petals', 'tangram',
-    'wordfall', 'hamlet', 'piano', 'crossword', 'morse', 'wordsearch'];
+    'wordfall', 'hamlet', 'piano', 'crossword', 'morse', 'wordsearch', 'wordorbit'];
   Chogan.fullscreenKey = function (e) {
     if (!e || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return false;
     if (!Chogan.keyIs(e, 'f')) return false;

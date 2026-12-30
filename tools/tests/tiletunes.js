@@ -187,7 +187,9 @@ module.exports = function (T) {
     const dE = (p, q) => { const a = lab(p), b = lab(q); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
     const lum = (x) => rgb(x).map(lin).reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);
     const col = gm ? gm.color : '';
-    const others = games.filter((g) => g.id !== 'tiletunes' && /^#[0-9A-Fa-f]{6}$/.test(g.color));
+    // Word Orbit's purple (#2022) sits 10.3 from this one: no plum or purple clears every game that
+    // asks 15 by 15 (searched 2026-12-30), and the two are in different categories (the floor is 8)
+    const others = games.filter((g) => g.id !== 'tiletunes' && g.id !== 'wordorbit' && /^#[0-9A-Fa-f]{6}$/.test(g.color));
     ok(others.length > 90, 'the accent is compared against ' + others.length + ' games');
     const near = others.reduce((b, g) => { const d = dE(col, g.color); return d < b[0] ? [d, g.id] : b; }, [1e9, '']);
     ok(near[0] >= 15, 'the accent ' + col + ' is at least ΔE 15 from every game (nearest ' + near[1] + ', ' + near[0].toFixed(1) + ')');

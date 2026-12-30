@@ -163,6 +163,7 @@ Chogan.originsLoaded('zh', {
   "wireup": ["为Chogan制作：基于逻辑门的谜题，逻辑门对二进制输入进行逻辑运算。", "https://zh.wikipedia.org/wiki/%E9%82%8F%E8%BC%AF%E9%96%98"],
   "wordfall": ["为 Chogan 制作的打字游戏。这一类型源于教育游戏，20世纪80年代初已有多家公司发行此类游戏。", "https://en.wikipedia.org/wiki/Typing_game"],
   "wordmill": ["为 Chogan 制作，属于猜字母类游戏，与“吊死鬼”（Hangman）同族。这类游戏起源不详，1894 年的一本儿童游戏书中记载了一种变体。", "https://zh.wikipedia.org/wiki/%E7%8C%9C%E5%96%AE%E8%A9%9E%E9%81%8A%E6%88%B2"],
+  "wordorbit": ["为 Chogan 制作，属于字母重组谜题，类似许多报纸上刊登的“字母轮”。", "https://en.wikipedia.org/wiki/Anagram"],
   "wordsearch": ["诺曼·吉巴特于1968年在美国俄克拉何马州发表了它，不过西班牙人佩德罗·奥孔·德奥罗更早就发表过类似的谜题。", "https://en.wikipedia.org/wiki/Word_search"],
   "wrigglers": ["它属于“贪吃蛇”类游戏，这一类型始于1976年Gremlin Industries的街机游戏《Blockade》。", "https://zh.wikipedia.org/wiki/%E8%B4%AA%E9%A3%9F%E8%9B%87"],
   "xiangqi": ["起源于中国，与国际象棋、恰图兰加属于同一棋类家族，在中国和越南广泛流行。", "https://zh.wikipedia.org/wiki/%E8%B1%A1%E6%A3%8B"],

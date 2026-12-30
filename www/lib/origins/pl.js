@@ -163,6 +163,7 @@ Chogan.originsLoaded('pl', {
   "wireup": ["Stworzona dla Chogan: łamigłówka oparta na bramkach logicznych, które wykonują operacje logiczne na sygnałach binarnych.", "https://pl.wikipedia.org/wiki/Bramka_logiczna"],
   "wordfall": ["Stworzona dla Chogan, w gatunku gier w pisanie na klawiaturze, który wyrósł z gier edukacyjnych; takie gry wydawano na początku lat 80.", "https://en.wikipedia.org/wiki/Typing_game"],
   "wordmill": ["Stworzona dla Chogan, z rodziny gier w odgadywanie liter, takich jak wisielec. Ich początki nie są znane; jeden z wariantów opisano w książce o zabawach dziecięcych z 1894 roku.", "https://pl.wikipedia.org/wiki/Wisielec_(gra)"],
+  "wordorbit": ["Stworzona dla Chogan, z rodziny zagadek anagramowych, takich jak koła literowe drukowane w wielu gazetach.", "https://en.wikipedia.org/wiki/Anagram"],
   "wordsearch": ["Norman E. Gibat opublikował ją w Oklahomie (USA) w 1968 roku, choć Hiszpan Pedro Ocón de Oro wydawał podobne łamigłówki wcześniej.", "https://pl.wikipedia.org/wiki/Wykre%C5%9Blanka"],
   "wrigglers": ["Należy do gatunku „snake”, który zaczął się od automatowej gry Blockade firmy Gremlin Industries z 1976 roku.", "https://en.wikipedia.org/wiki/Snake_(video_game_genre)"],
   "xiangqi": ["Pochodzi z Chin i należy do tej samej rodziny co szachy i czaturanga. Jest bardzo popularna w Chinach i Wietnamie.", "https://pl.wikipedia.org/wiki/Xiangqi"],
