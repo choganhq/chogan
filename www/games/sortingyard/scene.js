@@ -219,8 +219,8 @@
   for (const id in more) { const m = more[id]; ITEM[id] = m.item; BOXES[id] = m.box; LID[id] = m.lid; CENTRE[id] = m.centre(); THEMES[id] = m.scene(); if (m.deck) DECK[id] = m.deck; }
 
   // ---------- the scene ----------
-  // canvas: where to draw. digits: how the page writes numbers. Returns null without WebGL.
-  function Stage(canvas, digits) {
+  // canvas: where to draw. digits: how the page writes numbers. ink: signs in black on white, for e-readers. Returns null without WebGL.
+  function Stage(canvas, digits, ink) {
     const rd = G.create(canvas); if (!rd) return null;
     const cache = new Map(), live = new Map(), pose = new Map(), crowd = [], tags = [], pictures = {}, view = { l: -1, r: 1, t: 1, b: -1, right: [1, 0, 0], up: [0, 1, 0], dir: [0, 0, 1] };
     let ground = null, T = null, eco = 0, theme = '', yaw = 0, glow = [], back = [0, 0, 0], sky = [1, 1, 1], sun = [1, 1, 1], sunDir = [0, 1, 0], V = null, sunV = null, wings = null;
@@ -242,7 +242,7 @@
       else if (k === 8) poly(6, s, up); else if (k === 9) { g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.fillRect(-s * .26, -s, s * .52, s * 2); g.fillRect(-s, -s * .26, s * 2, s * .52); g.restore(); }
       else if (k === 10) poly(3, s, -up); else { dot(0, -.45, .42); dot(-.45, .15, .42); dot(.45, .15, .42); g.fillRect(x - s * .12, y, s * .24, s * .9); }
     };
-    const badge = k => picture('k' + k, g => { disc(g, KINDS[k].c, '#fff', 9); g.fillStyle = [2, 5, 7, 8, 10].includes(k) ? '#1b1b22' : '#fff'; sign(g, k, 48, 48, 21); });
+    const badge = k => picture('k' + k, g => { disc(g, ink ? '#fff' : KINDS[k].c, ink ? '#000' : '#fff', 9); g.fillStyle = ink ? '#000' : [2, 5, 7, 8, 10].includes(k) ? '#1b1b22' : '#fff'; sign(g, k, 48, 48, 21); });
     const clock = n => picture('n' + n, g => {
       g.fillStyle = '#fff'; g.beginPath(); g.arc(48, 48, 46, 0, 7); g.fill(); g.fillStyle = n <= 3 ? '#ff3b26' : '#ff9d1c'; g.beginPath(); g.moveTo(48, 48); g.arc(48, 48, 42, -Math.PI / 2, -Math.PI / 2 + n / Sim.WARN * Math.PI * 2); g.fill();
       g.fillStyle = '#fff'; g.beginPath(); g.arc(48, 48, 29, 0, 7); g.fill(); g.fillStyle = '#1d1d22'; g.font = '800 38px Vazirmatn, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(digits(n), 48, 50);
