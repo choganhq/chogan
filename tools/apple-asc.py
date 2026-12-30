@@ -394,6 +394,36 @@ def prepare():
     print("primary category:", category)
 
 
+def review_notes():
+    """Writes fastlane/metadata/ios/review_notes.txt into the Notes field of App Review
+    Information. Apple asked for these answers there as well as in the reply (guideline 2.1,
+    2026-12-13), and the reply itself can only be sent from the web page."""
+    with open(os.path.join(META, "review_notes.txt"), encoding="utf-8") as f:
+        notes = f.read().strip()
+    if not notes or len(notes.encode("utf-8")) > 4000:
+        print("review notes must be 1 to 4000 bytes")
+        sys.exit(1)
+
+    def get(label, path):
+        s, d = call("GET", path)
+        return need(label, s, d)["data"]
+
+    apps = get("find app", "/v1/apps?filter[bundleId]=" + BUNDLE)
+    if not apps:
+        print("no app record for", BUNDLE)
+        sys.exit(1)
+    ver = get("versions", "/v1/apps/%s/appStoreVersions?filter[platform]=IOS&limit=1" % apps[0]["id"])[0]
+    path = "/v1/appStoreVersions/%s/appStoreReviewDetail" % ver["id"]
+    detail = get("review detail", path)
+    s, d = call("PATCH", "/v1/appStoreReviewDetails/" + detail["id"], {"data": {"type": "appStoreReviewDetails",
+        "id": detail["id"], "attributes": {"notes": notes}}})
+    need("write notes", s, d)
+    if get("read back", path)["attributes"].get("notes") != notes:
+        print("review notes did not read back")
+        sys.exit(1)
+    print("review notes written:", len(notes.encode("utf-8")), "bytes, version state", ver["attributes"].get("appStoreState"))
+
+
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == "sign":
         return sign(sys.argv[2])
@@ -408,6 +438,8 @@ def main():
         return listing()
     if mode == "prepare":
         return prepare()
+    if mode == "review-notes":
+        return review_notes()
     s, d = call("GET", "/v1/apps?limit=200")
     show("apps", s, d)
     if s != 200:

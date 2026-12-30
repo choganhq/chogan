@@ -59,6 +59,7 @@
     background: var(--c-surface); border: 2px solid transparent; border-radius: var(--r-md); box-shadow: var(--sh-1);
   }
   .ol-player--on { border-color: var(--pc); box-shadow: var(--sh-2); }
+  .ol-player--out { opacity: .55; }
   .ol-player svg { width: 24px; height: 24px; flex: 0 0 auto; }
   .ol-player__name { flex: 1 1 auto; min-width: 0; margin: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: var(--fs-sm); }
   .ol-player__n { flex: 0 0 auto; font-weight: 800; }
@@ -125,6 +126,10 @@ function OrchardEngineFactory() {
   var START = 400, GATE = 40, DUES = 20;
   var STAGE = [1, 2, 3.5];
   var ROUNDS = [10, 15, 20];
+  var ENDLESS = 0; // rounds value for "no limit" (#2040): only bankruptcy ends the game
+  // With no limit rent doubles every RISE rounds. The gate keeps pouring seeds in, and without
+  // this some bot games were still level after 19,000 rounds (#2040).
+  var RISE = 20;
   var LEVELS = ['easy', 'medium'];
   var CARDS = 8;
 
@@ -137,13 +142,18 @@ function OrchardEngineFactory() {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
-  function newGame(players, rounds, seed) {
+  function validRounds(n) { return n === ENDLESS || ROUNDS.indexOf(n) >= 0; }
+
+  // opts (#2040): landed - an offer only for the garden the player stands on; humans - how many
+  // of the first seats are people, so an endless game stops once none of them is left in it
+  function newGame(players, rounds, seed, opts) {
     if (!(players >= 2 && players <= 4)) players = 3;
-    if (ROUNDS.indexOf(rounds) < 0) rounds = 15;
+    if (!validRounds(rounds)) rounds = 15;
+    var humans = opts && opts.humans >= 1 && opts.humans <= players ? opts.humans : players;
     var s = { players: players, rounds: rounds, seed: seed >>> 0, rs: seed >>> 0, round: 1, turn: 0,
       cash: [], pos: [], owner: [], stage: [], pot: 0, die: 0, phase: 'roll', offer: null, offered: false,
-      deck: [], card: 0, log: [], acts: [], bestLane: [] };
-    for (var p = 0; p < players; p++) { s.cash.push(START); s.pos.push(0); s.bestLane.push(0); }
+      deck: [], card: 0, log: [], acts: [], bestLane: [], landed: !!(opts && opts.landed), humans: humans, out: [] };
+    for (var p = 0; p < players; p++) { s.cash.push(START); s.pos.push(0); s.bestLane.push(0); s.out.push(false); }
     for (var k = 0; k < PLOTS.length; k++) { s.owner.push(-1); s.stage.push(0); }
     for (var c = 0; c < CARDS; c++) s.deck.push(c);
     for (var j = CARDS - 1; j > 0; j--) {
@@ -165,7 +175,8 @@ function OrchardEngineFactory() {
   function priceOf(k) { return PRICE[k]; }
   function plantCost(k) { return PRICE[k] / 2; }
   function value(s, k) { return PRICE[k] + s.stage[k] * plantCost(k); }
-  function rent(s, k) { return Math.round(PRICE[k] / 5 * STAGE[s.stage[k]] * laneFactor(lane(s, k))); }
+  function rise(s) { return s.rounds === ENDLESS ? Math.pow(2, Math.floor((s.round - 1) / RISE)) : 1; }
+  function rent(s, k) { return Math.round(PRICE[k] / 5 * STAGE[s.stage[k]] * laneFactor(lane(s, k))) * rise(s); }
   function offerPrice(s, k) { return Math.ceil(value(s, k) * 1.5 / 5) * 5; }
   function plotsOf(s, who) {
     var list = [];
@@ -183,6 +194,7 @@ function OrchardEngineFactory() {
   function winner(s) {
     var best = -1, tie = false;
     for (var p = 0; p < s.players; p++) {
+      if (s.out[p]) continue;
       if (best < 0) { best = p; continue; }
       var d = worth(s, p) - worth(s, best) || plotsOf(s, p).length - plotsOf(s, best).length;
       if (d > 0) { best = p; tie = false; }
@@ -196,8 +208,8 @@ function OrchardEngineFactory() {
     for (var p = 0; p < s.players; p++) s.bestLane[p] = Math.max(s.bestLane[p], longest(s, p));
   }
 
-  // Nobody goes out: a player short of money sells the cheapest gardens back at half value,
-  // and whatever is still missing is forgiven.
+  // A player short of money sells the cheapest gardens back at half value. With a round limit
+  // nobody goes out and the rest is forgiven; with no limit that player is bankrupt.
   function charge(s, who, amount) {
     while (s.cash[who] < amount) {
       var mine = plotsOf(s, who);
@@ -209,7 +221,22 @@ function OrchardEngineFactory() {
     }
     var paid = Math.min(amount, s.cash[who]);
     s.cash[who] -= paid;
+    if (paid < amount && s.rounds === ENDLESS && !s.out[who]) {
+      s.out[who] = true;
+      note(s, { k: 'out', who: who });
+    }
     return paid;
+  }
+
+  // over when one player is left, or nobody at the table is a person any more
+  function decided(s) {
+    var left = 0, people = 0;
+    for (var p = 0; p < s.players; p++) {
+      if (s.out[p]) continue;
+      left++;
+      if (p < s.humans) people++;
+    }
+    return left < 2 || !people;
   }
 
   function moveTo(s, who, to, steps) {
@@ -220,13 +247,13 @@ function OrchardEngineFactory() {
   function card(s, who) {
     var c = s.deck[s.card % CARDS], mine = plotsOf(s, who), others = [], i, got = 0;
     s.card++;
-    for (i = 0; i < s.players; i++) if (i !== who) others.push(i);
+    for (i = 0; i < s.players; i++) if (i !== who && !s.out[i]) others.push(i);
     note(s, { k: 'card', who: who, card: c });
     if (c === 0) { // good rain
       got = Math.max(10, 5 * mine.reduce(function (m, k) { return m + s.stage[k]; }, 0));
     } else if (c === 1) got = 30; // market day
     else if (c === 2) { s.pot += charge(s, who, 25); return; } // mend the fence
-    else if (c === 3) { others.forEach(function (o) { s.cash[o] += charge(s, who, 10); }); return; } // share a basket
+    else if (c === 3) { others.forEach(function (o) { if (!s.out[who]) s.cash[o] += charge(s, who, 10); }); return; } // share a basket
     else if (c === 4) { others.forEach(function (o) { s.cash[who] += charge(s, o, 10); }); return; } // neighbours help
     else if (c === 5) { moveTo(s, who, 0, N - s.pos[who]); return; } // back to the gate
     else if (c === 6) got = Math.max(10, 8 * mine.length); // harvest
@@ -248,9 +275,14 @@ function OrchardEngineFactory() {
     noteLanes(s);
     s.offered = false;
     s.offer = null;
-    if (s.turn === s.players - 1 && s.round >= s.rounds) { s.phase = 'over'; return; }
-    s.turn = (s.turn + 1) % s.players;
-    if (s.turn === 0) s.round++;
+    if (decided(s) || (s.rounds !== ENDLESS && s.turn === s.players - 1 && s.round >= s.rounds)) { s.phase = 'over'; return; }
+    do {
+      s.turn = (s.turn + 1) % s.players;
+      if (s.turn === 0) {
+        s.round++;
+        if (rise(s) > 1 && (s.round - 1) % RISE === 0) note(s, { k: 'rise', who: s.turn, amount: rise(s) });
+      }
+    } while (s.out[s.turn]);
     s.phase = 'roll';
   }
 
@@ -277,7 +309,8 @@ function OrchardEngineFactory() {
 
   function canOffer(s, k) {
     return s.phase === 'roll' && !s.offered && k >= 0 && k < PLOTS.length && s.owner[k] >= 0 &&
-      s.owner[k] !== s.turn && s.cash[s.turn] >= offerPrice(s, k);
+      s.owner[k] !== s.turn && s.cash[s.turn] >= offerPrice(s, k) &&
+      (!s.landed || PLOTS[k] === s.pos[s.turn]);
   }
   function actor(s) { return s.phase === 'answer' ? s.offer.to : s.turn; }
 
@@ -328,9 +361,9 @@ function OrchardEngineFactory() {
   }
 
   // a damaged save cannot put money or gardens where the rules never could
-  function replay(players, rounds, seed, acts) {
-    if (!(players >= 2 && players <= 4) || ROUNDS.indexOf(rounds) < 0 || !Array.isArray(acts)) return null;
-    var s = newGame(players, rounds, seed);
+  function replay(players, rounds, seed, acts, opts) {
+    if (!(players >= 2 && players <= 4) || !validRounds(rounds) || !Array.isArray(acts)) return null;
+    var s = newGame(players, rounds, seed, opts);
     for (var i = 0; i < acts.length; i++) if (!apply(s, acts[i])) return null;
     return s;
   }
@@ -362,7 +395,7 @@ function OrchardEngineFactory() {
       if (level === 'easy') return rnd() < 0.65 ? 'y' : 'n';
       var keep = 60;
       // on the last rounds nobody collects rent any more, but what is built still counts
-      if (s.round >= s.rounds - 1) keep = 0;
+      if (s.rounds !== ENDLESS && s.round >= s.rounds - 1) keep = 0;
       else if (s.phase === 'buy' && joins(s, k, who) > 0) keep = 20;
       return left >= keep ? 'y' : 'n';
     }
@@ -371,7 +404,8 @@ function OrchardEngineFactory() {
       for (k = 0; k < PLOTS.length; k++) {
         if (!canOffer(s, k) || s.cash[who] - offerPrice(s, k) < 100) continue;
         var j = joins(s, k, who);
-        if (j < 2) continue;
+        // standing on it is rare enough that one neighbour is reason to ask
+        if (j < (s.landed ? 1 : 2)) continue;
         var g = j * PRICE[k];
         if (g > gain) { gain = g; pick = k; }
       }
@@ -382,7 +416,7 @@ function OrchardEngineFactory() {
   }
 
   var api = { PATH: PATH, SPACES: SPACES, PLOTS: PLOTS, N: N, START: START, GATE: GATE, DUES: DUES,
-    ROUNDS: ROUNDS, LEVELS: LEVELS, CARDS: CARDS, newGame: newGame, apply: apply, replay: replay,
+    ROUNDS: ROUNDS, ENDLESS: ENDLESS, RISE: RISE, rise: rise, LEVELS: LEVELS, CARDS: CARDS, newGame: newGame, apply: apply, replay: replay,
     actor: actor, botAction: botAction, canOffer: canOffer, offerPrice: offerPrice, rent: rent,
     value: value, priceOf: priceOf, plantCost: plantCost, lane: lane, longest: longest,
     laneBonus: laneBonus, plotsOf: plotsOf, worth: worth, winner: winner, charge: charge };
@@ -478,14 +512,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'تاس / خرید / کاشت',
         olKNo: 'فعلاً نه',
         olKOffer: 'پیشنهاد خرید',
+        olNoLimit: 'بدون سقف',
+        olBuyAny: 'پیشنهاد برای هر باغ',
+        olBuyHere: 'فقط همان‌جا که ایستاده‌ای',
+        olRoundN: 'دور {n}',
+        olOut: 'بیرون',
+        olMsgOut: '{n}: دانه‌ای نماند و از بازی بیرون رفت',
+        olMsgRise: 'از این دور کرایه ×{a}',
+        olRulesOpt: 'گزینه‌ها: با «بدون سقف» بازی سقف دور ندارد. کسی که حتی بعد از پس‌فروختن باغ‌هایش نتواند بپردازد از بازی بیرون می‌رود. بازی وقتی تمام می‌شود که فقط یک نفر بماند یا هیچ آدمی در بازی نماند. برای اینکه تمام شود، کرایه هر {r} دور دو برابر می‌شود. با «فقط همان‌جا که ایستاده‌ای» پیشنهاد خرید فقط برای باغی است که مهره‌ات رویش است.',
         olKCancel: 'بستن جزئیات',
         olT1: 'کوچه‌باغ خودت را بساز',
-        olD1: 'تاس بینداز، دور آبگیر برو و باغ‌های خالی را بخر. بازی بعد از چند دور تمام می‌شود و دارایی بیشتر برنده است.',
+        olD1: 'تاس بینداز، دور آبگیر برو و باغ‌های خالی را بخر. با سقف دور، بازی بعد از همان چند دور تمام می‌شود و دارایی بیشتر برنده است.',
         olT2: 'باغ‌های کنار هم',
         olD2: 'باغ‌های پشت‌سرهمِ یک نفر ردیف می‌شوند: کرایه بیشتر و جایزه‌ی آخر بازی. روی باغ خودت که برسی می‌توانی در آن گل بکاری.',
         olT3: 'داد و ستد',
         olD3: 'اول نوبتت روی باغ حریف بزن و پیشنهاد بده. صاحبش می‌تواند بفروشد یا نگه دارد.',
-        olRules: 'قانون: هر نفر با {s} دانه از دروازه شروع می‌کند و با تاس دور مسیر می‌رود. اگر روی باغ خالی بایستی می‌توانی بخری؛ روی باغ دیگری کرایه می‌دهی. روی باغ خودت می‌توانی گل بکاری (تا دو بار) و کرایه‌اش بیشتر می‌شود. باغ‌های پشت‌سرهمِ یک صاحب (خانه‌های خبر و مانند آن ردیف را نمی‌شکنند) کرایه را بالا می‌برند. پیش از تاس می‌توانی یک بار برای باغ کسی پیشنهاد بدهی، به یک و نیم برابر ارزشش. کسی از بازی بیرون نمی‌رود: اگر پول کم بیاوری ارزان‌ترین باغ‌هایت به نصف قیمت پس فروخته می‌شوند. بعد از آخرین دور دارایی هر نفر (دانه، ارزش باغ‌ها و ۲۵ دانه برای هر باغِ بلندترین ردیف) شمرده می‌شود.'
+        olRules: 'قانون: هر نفر با {s} دانه از دروازه شروع می‌کند و با تاس دور مسیر می‌رود. اگر روی باغ خالی بایستی می‌توانی بخری؛ روی باغ دیگری کرایه می‌دهی. روی باغ خودت می‌توانی گل بکاری (تا دو بار) و کرایه‌اش بیشتر می‌شود. باغ‌های پشت‌سرهمِ یک صاحب (خانه‌های خبر و مانند آن ردیف را نمی‌شکنند) کرایه را بالا می‌برند. پیش از تاس می‌توانی یک بار برای باغ کسی پیشنهاد بدهی، به یک و نیم برابر ارزشش. در بازی با سقف دور کسی بیرون نمی‌رود: اگر پول کم بیاوری ارزان‌ترین باغ‌هایت به نصف قیمت پس فروخته می‌شوند. بعد از آخرین دور دارایی هر نفر (دانه، ارزش باغ‌ها و ۲۵ دانه برای هر باغِ بلندترین ردیف) شمرده می‌شود.'
       },
       en: {
         olPlayers: '{n} players',
@@ -561,14 +603,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'Roll / buy / plant',
         olKNo: 'Not now',
         olKOffer: 'Make an offer',
+        olNoLimit: 'No limit',
+        olBuyAny: 'Offer for any garden',
+        olBuyHere: 'Only where you stand',
+        olRoundN: 'Round {n}',
+        olOut: 'Out',
+        olMsgOut: '{n}: out of seeds and out of the game',
+        olMsgRise: 'Rent is now ×{a}',
+        olRulesOpt: 'Options: with No limit there is no last round. A player who cannot pay even after selling back every garden is out. The game ends when one player is left, or when no person is still playing. So that it does end, rent doubles every {r} rounds. With Only where you stand, you may make an offer only for the garden your piece is on.',
         olKCancel: 'Close details',
         olT1: 'Grow your lanes',
-        olD1: 'Roll, walk round the pond and buy free gardens. The game ends after a set number of rounds and the greatest worth wins.',
+        olD1: 'Roll, walk round the pond and buy free gardens. With a round limit, the game ends after those rounds and the greatest worth wins.',
         olT2: 'Side by side',
         olD2: 'Gardens of one owner that follow each other make a lane: more rent and an end bonus. Land on your own garden to plant flowers.',
         olT3: 'Trading',
         olD3: 'At the start of your turn tap a rival’s garden and make an offer. The owner sells it or keeps it.',
-        olRules: 'Rules: everyone starts at the gate with {s} seeds and walks the path by the die. On a free garden you may buy it; on someone else’s you pay rent. On your own you may plant flowers (twice at most), which raises the rent. Gardens of one owner that follow each other (news and other spaces do not break a lane) raise the rent too. Before rolling you may make one offer for a rival’s garden, at one and a half times its value. Nobody drops out: if you run short, your cheapest gardens are sold back at half value. After the last round each worth is counted: seeds, gardens, and 25 seeds for every garden of your longest lane.'
+        olRules: 'Rules: everyone starts at the gate with {s} seeds and walks the path by the die. On a free garden you may buy it; on someone else’s you pay rent. On your own you may plant flowers (twice at most), which raises the rent. Gardens of one owner that follow each other (news and other spaces do not break a lane) raise the rent too. Before rolling you may make one offer for a rival’s garden, at one and a half times its value. With a round limit nobody drops out: if you run short, your cheapest gardens are sold back at half value. After the last round each worth is counted: seeds, gardens, and 25 seeds for every garden of your longest lane.'
       },
       zh: {
         olPlayers: '{n} 人',
@@ -644,14 +694,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: '掷骰 / 买 / 种',
         olKNo: '暂不',
         olKOffer: '出价购买',
+        olNoLimit: '不限回合',
+        olBuyAny: '可向任意果园出价',
+        olBuyHere: '只能买到达处',
+        olRoundN: '第 {n} 回合',
+        olOut: '出局',
+        olMsgOut: '{n}：种子用光，出局',
+        olMsgRise: '从现在起租金 ×{a}',
+        olRulesOpt: '选项：选择“不限回合”后没有最后一轮。卖回全部园子仍付不起的玩家出局。只剩一名玩家，或没有真人玩家在场时，游戏结束。为了让游戏能结束，租金每 {r} 回合翻一倍。选择“只能买到达处”后，只能对你棋子所在的园子出价。',
         olKCancel: '关闭详情',
         olT1: '经营你的小巷',
-        olD1: '掷骰子，绕着池塘走，买下空园子。走完固定回合后结束，资产最多者胜。',
+        olD1: '掷骰子，绕着池塘走，买下空园子。限回合时，走完回合后结束，资产最多者胜。',
         olT2: '连成一片',
         olD2: '同一主人相连的园子组成连园：租金更高，结束时还有奖励。走到自己的园子可以种花。',
         olT3: '买卖',
         olD3: '回合开始时点对手的园子并出价，主人可以卖也可以留。',
-        olRules: '规则：每人带 {s} 颗种子从村口出发，按骰子沿小路前进。走到空园子可以买下；走到别人的园子要付租金。走到自己的园子可以种花（最多两次），租金随之提高。同一主人前后相连的园子（消息等格子不会打断）也会提高租金。掷骰前可以对对手的一座园子出价一次，价格为其价值的一倍半。没有人出局：钱不够时，最便宜的园子按半价卖回。最后一回合后结算资产：种子、园子价值，最长连园的每座园子再加 25 颗。'
+        olRules: '规则：每人带 {s} 颗种子从村口出发，按骰子沿小路前进。走到空园子可以买下；走到别人的园子要付租金。走到自己的园子可以种花（最多两次），租金随之提高。同一主人前后相连的园子（消息等格子不会打断）也会提高租金。掷骰前可以对对手的一座园子出价一次，价格为其价值的一倍半。限回合时没有人出局：钱不够时，最便宜的园子按半价卖回。最后一回合后结算资产：种子、园子价值，最长连园的每座园子再加 25 颗。'
       },
       de: {
         olPlayers: '{n} Spieler',
@@ -727,14 +785,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'Würfeln / kaufen / pflanzen',
         olKNo: 'Jetzt nicht',
         olKOffer: 'Angebot machen',
+        olNoLimit: 'Ohne Limit',
+        olBuyAny: 'Angebot für jeden Garten',
+        olBuyHere: 'Nur wo du stehst',
+        olRoundN: 'Runde {n}',
+        olOut: 'Raus',
+        olMsgOut: '{n}: keine Samen mehr und ausgeschieden',
+        olMsgRise: 'Die Miete ist jetzt ×{a}',
+        olRulesOpt: 'Optionen: Bei „Ohne Limit“ gibt es keine letzte Runde. Wer auch nach dem Rückverkauf aller Gärten nicht zahlen kann, scheidet aus. Das Spiel endet, wenn nur noch eine Person übrig ist oder kein Mensch mehr mitspielt. Damit es endet, verdoppelt sich die Miete alle {r} Runden. Bei „Nur wo du stehst“ darfst du nur für den Garten bieten, auf dem deine Figur steht.',
         olKCancel: 'Details schließen',
         olT1: 'Lass deine Wege wachsen',
-        olD1: 'Würfle, geh um den Teich und kauf freie Gärten. Nach fester Rundenzahl ist Schluss, der höchste Wert gewinnt.',
+        olD1: 'Würfle, geh um den Teich und kauf freie Gärten. Mit Rundenlimit ist nach der letzten Runde Schluss, der höchste Wert gewinnt.',
         olT2: 'Seite an Seite',
         olD2: 'Aufeinanderfolgende Gärten einer Person bilden eine Reihe: mehr Miete und ein Bonus. Auf deinem Garten kannst du Blumen pflanzen.',
         olT3: 'Handeln',
         olD3: 'Tippe zu Beginn deines Zugs auf einen fremden Garten und biete. Die Besitzerseite verkauft oder behält.',
-        olRules: 'Regeln: Alle starten mit {s} Samen am Tor und ziehen nach dem Würfel. Auf einem freien Garten darfst du kaufen, auf einem fremden zahlst du Miete. Auf dem eigenen darfst du Blumen pflanzen (höchstens zweimal), das erhöht die Miete. Aufeinanderfolgende Gärten einer Person (Nachrichten und andere Felder unterbrechen die Reihe nicht) erhöhen sie auch. Vor dem Würfeln darfst du einmal für einen fremden Garten bieten, das Anderthalbfache seines Werts. Niemand scheidet aus: Wenn dir Samen fehlen, gehen deine billigsten Gärten zum halben Wert zurück. Nach der letzten Runde zählen Samen, Gärten und 25 Samen je Garten deiner längsten Reihe.'
+        olRules: 'Regeln: Alle starten mit {s} Samen am Tor und ziehen nach dem Würfel. Auf einem freien Garten darfst du kaufen, auf einem fremden zahlst du Miete. Auf dem eigenen darfst du Blumen pflanzen (höchstens zweimal), das erhöht die Miete. Aufeinanderfolgende Gärten einer Person (Nachrichten und andere Felder unterbrechen die Reihe nicht) erhöhen sie auch. Vor dem Würfeln darfst du einmal für einen fremden Garten bieten, das Anderthalbfache seines Werts. Mit Rundenlimit scheidet niemand aus: Wenn dir Samen fehlen, gehen deine billigsten Gärten zum halben Wert zurück. Nach der letzten Runde zählen Samen, Gärten und 25 Samen je Garten deiner längsten Reihe.'
       },
       es: {
         olPlayers: '{n} jugadores',
@@ -810,14 +876,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'Tirar / comprar / plantar',
         olKNo: 'Ahora no',
         olKOffer: 'Hacer una oferta',
+        olNoLimit: 'Sin límite',
+        olBuyAny: 'Oferta por cualquier huerto',
+        olBuyHere: 'Solo donde estás',
+        olRoundN: 'Ronda {n}',
+        olOut: 'Fuera',
+        olMsgOut: '{n}: sin semillas, queda fuera',
+        olMsgRise: 'El alquiler ahora es ×{a}',
+        olRulesOpt: 'Opciones: con «Sin límite» no hay última ronda. Quien no pueda pagar ni devolviendo todos sus huertos queda fuera. La partida termina cuando queda un solo jugador o ya no juega ninguna persona. Para que termine, el alquiler se duplica cada {r} rondas. Con «Solo donde estás» solo puedes hacer una oferta por el huerto donde está tu ficha.',
         olKCancel: 'Cerrar detalles',
         olT1: 'Haz crecer tus senderos',
-        olD1: 'Tira, rodea el estanque y compra huertos libres. La partida acaba tras las rondas fijadas y gana el mayor valor.',
+        olD1: 'Tira, rodea el estanque y compra huertos libres. Con límite de rondas, la partida acaba al cumplirlas y gana el mayor valor.',
         olT2: 'Uno junto a otro',
         olD2: 'Los huertos seguidos de un mismo dueño forman una fila: más alquiler y un premio final. En tu huerto puedes plantar flores.',
         olT3: 'Comerciar',
         olD3: 'Al empezar tu turno toca un huerto rival y haz una oferta. Su dueño lo vende o lo guarda.',
-        olRules: 'Reglas: todos empiezan en la puerta con {s} semillas y avanzan según el dado. En un huerto libre puedes comprarlo; en el de otro pagas alquiler. En el tuyo puedes plantar flores (dos veces como mucho), lo que sube el alquiler. Los huertos seguidos de un mismo dueño (las noticias y otras casillas no rompen la fila) también lo suben. Antes de tirar puedes hacer una oferta por un huerto rival, a una vez y media su valor. Nadie queda fuera: si te faltan semillas, tus huertos más baratos se devuelven a mitad de precio. Tras la última ronda se cuentan semillas, huertos y 25 semillas por cada huerto de tu fila más larga.'
+        olRules: 'Reglas: todos empiezan en la puerta con {s} semillas y avanzan según el dado. En un huerto libre puedes comprarlo; en el de otro pagas alquiler. En el tuyo puedes plantar flores (dos veces como mucho), lo que sube el alquiler. Los huertos seguidos de un mismo dueño (las noticias y otras casillas no rompen la fila) también lo suben. Antes de tirar puedes hacer una oferta por un huerto rival, a una vez y media su valor. Con límite de rondas nadie queda fuera: si te faltan semillas, tus huertos más baratos se devuelven a mitad de precio. Tras la última ronda se cuentan semillas, huertos y 25 semillas por cada huerto de tu fila más larga.'
       },
       pl: {
         olPlayers: 'Graczy: {n}',
@@ -893,14 +967,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'Rzut / zakup / sadzenie',
         olKNo: 'Nie teraz',
         olKOffer: 'Złóż propozycję',
+        olNoLimit: 'Bez limitu',
+        olBuyAny: 'Oferta za dowolny ogród',
+        olBuyHere: 'Tylko tam, gdzie stoisz',
+        olRoundN: 'Runda {n}',
+        olOut: 'Poza grą',
+        olMsgOut: '{n}: brak nasion, odpada z gry',
+        olMsgRise: 'Czynsz teraz ×{a}',
+        olRulesOpt: 'Opcje: przy „Bez limitu” nie ma ostatniej rundy. Kto nie może zapłacić nawet po odsprzedaniu wszystkich ogrodów, odpada. Gra kończy się, gdy zostaje jeden gracz albo nie gra już żaden człowiek. Żeby się skończyła, czynsz podwaja się co {r} rund. Przy „Tylko tam, gdzie stoisz” możesz złożyć ofertę tylko za ogród, na którym stoi twój pionek.',
         olKCancel: 'Zamknij szczegóły',
         olT1: 'Rozbuduj swoje alejki',
-        olD1: 'Rzucaj, obchodź staw i kupuj wolne ogrody. Gra kończy się po ustalonej liczbie rund, wygrywa większy majątek.',
+        olD1: 'Rzucaj, obchodź staw i kupuj wolne ogrody. Z limitem rund gra kończy się po ostatniej z nich, wygrywa większy majątek.',
         olT2: 'Obok siebie',
         olD2: 'Kolejne ogrody jednej osoby tworzą rząd: wyższy czynsz i premia na koniec. Na swoim ogrodzie możesz sadzić kwiaty.',
         olT3: 'Handel',
         olD3: 'Na początku ruchu dotknij cudzego ogrodu i zaproponuj cenę. Właściciel sprzedaje albo zostawia.',
-        olRules: 'Zasady: wszyscy zaczynają pod bramą z {s} nasionami i idą o tyle pól, ile pokaże kostka. Wolny ogród możesz kupić, na cudzym płacisz czynsz. Na własnym możesz sadzić kwiaty (najwyżej dwa razy), co podnosi czynsz. Kolejne ogrody jednej osoby (pola wieści i inne nie przerywają rzędu) też go podnoszą. Przed rzutem możesz raz złożyć propozycję za cudzy ogród: półtora jego wartości. Nikt nie odpada: gdy brakuje nasion, najtańsze ogrody wracają za pół wartości. Po ostatniej rundzie liczą się nasiona, ogrody i 25 nasion za każdy ogród z najdłuższego rzędu.'
+        olRules: 'Zasady: wszyscy zaczynają pod bramą z {s} nasionami i idą o tyle pól, ile pokaże kostka. Wolny ogród możesz kupić, na cudzym płacisz czynsz. Na własnym możesz sadzić kwiaty (najwyżej dwa razy), co podnosi czynsz. Kolejne ogrody jednej osoby (pola wieści i inne nie przerywają rzędu) też go podnoszą. Przed rzutem możesz raz złożyć propozycję za cudzy ogród: półtora jego wartości. Z limitem rund nikt nie odpada: gdy brakuje nasion, najtańsze ogrody wracają za pół wartości. Po ostatniej rundzie liczą się nasiona, ogrody i 25 nasion za każdy ogród z najdłuższego rzędu.'
       },
       fr: {
         olPlayers: '{n} joueurs',
@@ -976,14 +1058,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'Lancer / acheter / planter',
         olKNo: 'Pas maintenant',
         olKOffer: 'Faire une offre',
+        olNoLimit: 'Sans limite',
+        olBuyAny: 'Offre sur tout jardin',
+        olBuyHere: 'Seulement là où tu es',
+        olRoundN: 'Tour {n}',
+        olOut: 'Éliminé',
+        olMsgOut: '{n} : plus de graines, hors de la partie',
+        olMsgRise: 'Le loyer est désormais ×{a}',
+        olRulesOpt: 'Options : avec « Sans limite », il n’y a pas de dernier tour. Qui ne peut pas payer, même après avoir revendu tous ses jardins, est éliminé. La partie s’arrête quand il ne reste qu’un joueur ou plus aucune personne en jeu. Pour qu’elle finisse, le loyer double tous les {r} tours. Avec « Seulement là où tu es », tu ne peux faire d’offre que sur le jardin où se trouve ton pion.',
         olKCancel: 'Fermer les détails',
         olT1: 'Fais grandir tes allées',
-        olD1: 'Lance le dé, fais le tour de l’étang et achète les jardins libres. La partie s’arrête après un nombre de tours fixé ; la plus grande valeur gagne.',
+        olD1: 'Lance le dé, fais le tour de l’étang et achète les jardins libres. Avec une limite, la partie s’arrête après ces tours ; la plus grande valeur gagne.',
         olT2: 'Côte à côte',
         olD2: 'Les jardins qui se suivent d’un même propriétaire forment une rangée : plus de loyer et un bonus. Sur ton jardin, tu peux planter des fleurs.',
         olT3: 'Commerce',
         olD3: 'Au début de ton tour, touche un jardin adverse et fais une offre. Son propriétaire vend ou garde.',
-        olRules: 'Règles : chacun part de la porte avec {s} graines et avance selon le dé. Sur un jardin libre, tu peux l’acheter ; sur celui d’un autre, tu paies un loyer. Sur le tien, tu peux planter des fleurs (deux fois au plus), ce qui augmente le loyer. Les jardins qui se suivent d’un même propriétaire (les nouvelles et autres cases ne coupent pas la rangée) l’augmentent aussi. Avant de lancer, tu peux faire une offre pour un jardin adverse, à une fois et demie sa valeur. Personne n’est éliminé : s’il te manque des graines, tes jardins les moins chers sont rendus à moitié prix. Après le dernier tour, on compte les graines, les jardins et 25 graines par jardin de ta plus longue rangée.'
+        olRules: 'Règles : chacun part de la porte avec {s} graines et avance selon le dé. Sur un jardin libre, tu peux l’acheter ; sur celui d’un autre, tu paies un loyer. Sur le tien, tu peux planter des fleurs (deux fois au plus), ce qui augmente le loyer. Les jardins qui se suivent d’un même propriétaire (les nouvelles et autres cases ne coupent pas la rangée) l’augmentent aussi. Avant de lancer, tu peux faire une offre pour un jardin adverse, à une fois et demie sa valeur. Avec une limite de tours, personne n’est éliminé : s’il te manque des graines, tes jardins les moins chers sont rendus à moitié prix. Après le dernier tour, on compte les graines, les jardins et 25 graines par jardin de ta plus longue rangée.'
       },
       ar: {
         olPlayers: '{n} لاعبين',
@@ -1059,14 +1149,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'رمي / شراء / زرع',
         olKNo: 'ليس الآن',
         olKOffer: 'تقديم عرض',
+        olNoLimit: 'بلا حدّ',
+        olBuyAny: 'عرض على أي حديقة',
+        olBuyHere: 'حيث تقف فقط',
+        olRoundN: 'الجولة {n}',
+        olOut: 'خارج',
+        olMsgOut: '{n}: نفدت البذور وخرج من اللعبة',
+        olMsgRise: 'الإيجار الآن ×{a}',
+        olRulesOpt: 'الخيارات: مع «بلا حدّ» لا توجد جولة أخيرة. من لا يستطيع الدفع حتى بعد إعادة بيع كل حدائقه يخرج من اللعبة. تنتهي اللعبة حين يبقى لاعب واحد أو لا يبقى أي شخص يلعب. ولكي تنتهي، يتضاعف الإيجار كل {r} جولة. مع «حيث تقف فقط» لا يمكنك تقديم عرض إلا على الحديقة التي عليها قطعتك.',
         olKCancel: 'إغلاق التفاصيل',
         olT1: 'ابنِ دروبك',
-        olD1: 'ارمِ النرد وطُف حول البركة واشترِ الحدائق الخالية. تنتهي اللعبة بعد جولات محددة ويفوز صاحب الثروة الأكبر.',
+        olD1: 'ارمِ النرد وطُف حول البركة واشترِ الحدائق الخالية. مع حدٍّ للجولات تنتهي اللعبة بعدها ويفوز صاحب الثروة الأكبر.',
         olT2: 'جنبًا إلى جنب',
         olD2: 'الحدائق المتتالية لصاحب واحد تصنع صفًا: إيجار أعلى ومكافأة في النهاية. وعلى حديقتك تزرع الزهور.',
         olT3: 'التبادل',
         olD3: 'في أول دورك المس حديقة خصم واعرض ثمنًا. صاحبها يبيع أو يحتفظ.',
-        olRules: 'القواعد: يبدأ الجميع من البوابة ومعهم {s} بذرة ويسيرون بحسب النرد. على حديقة خالية يمكنك شراؤها، وعلى حديقة غيرك تدفع إيجارًا. وعلى حديقتك تزرع الزهور (مرتين على الأكثر) فيرتفع الإيجار. والحدائق المتتالية لصاحب واحد (خانات الأخبار وغيرها لا تقطع الصف) ترفعه أيضًا. قبل الرمي يمكنك تقديم عرض واحد لحديقة خصم بمرة ونصف قيمتها. لا أحد يخرج: إن نقصت بذورك تعود أرخص حدائقك بنصف قيمتها. بعد الجولة الأخيرة تُحسب البذور والحدائق و25 بذرة لكل حديقة في أطول صف لك.'
+        olRules: 'القواعد: يبدأ الجميع من البوابة ومعهم {s} بذرة ويسيرون بحسب النرد. على حديقة خالية يمكنك شراؤها، وعلى حديقة غيرك تدفع إيجارًا. وعلى حديقتك تزرع الزهور (مرتين على الأكثر) فيرتفع الإيجار. والحدائق المتتالية لصاحب واحد (خانات الأخبار وغيرها لا تقطع الصف) ترفعه أيضًا. قبل الرمي يمكنك تقديم عرض واحد لحديقة خصم بمرة ونصف قيمتها. مع حدٍّ للجولات لا أحد يخرج: إن نقصت بذورك تعود أرخص حدائقك بنصف قيمتها. بعد الجولة الأخيرة تُحسب البذور والحدائق و25 بذرة لكل حديقة في أطول صف لك.'
       },
       hi: {
         olPlayers: '{n} खिलाड़ी',
@@ -1142,14 +1240,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'पासा / खरीद / रोपाई',
         olKNo: 'अभी नहीं',
         olKOffer: 'पेशकश करो',
+        olNoLimit: 'कोई सीमा नहीं',
+        olBuyAny: 'किसी भी बाग़ पर प्रस्ताव',
+        olBuyHere: 'सिर्फ़ जहाँ खड़े हो',
+        olRoundN: 'दौर {n}',
+        olOut: 'बाहर',
+        olMsgOut: '{n}: बीज खत्म, खेल से बाहर',
+        olMsgRise: 'अब किराया ×{a}',
+        olRulesOpt: 'विकल्प: “कोई सीमा नहीं” में कोई आख़िरी दौर नहीं होता। जो सारे बाग़ वापस बेचकर भी भुगतान न कर पाए, वह बाहर हो जाता है। खेल तब खत्म होता है जब एक खिलाड़ी बचे या कोई इंसान खेल में न रहे। खेल खत्म हो सके, इसलिए किराया हर {r} दौर पर दोगुना होता है। “सिर्फ़ जहाँ खड़े हो” में आप केवल उस बाग़ पर प्रस्ताव दे सकते हैं जहाँ आपकी गोटी है।',
         olKCancel: 'विवरण बंद करो',
         olT1: 'अपनी गलियाँ बसाओ',
-        olD1: 'पासा फेंको, तालाब का चक्कर लगाओ और खाली बाग़ खरीदो। तय दौरों के बाद खेल खत्म होता है और ज़्यादा पूँजी वाला जीतता है।',
+        olD1: 'पासा फेंको, तालाब का चक्कर लगाओ और खाली बाग़ खरीदो। दौरों की सीमा हो तो उतने दौरों के बाद खेल खत्म होता है और ज़्यादा पूँजी वाला जीतता है।',
         olT2: 'साथ-साथ',
         olD2: 'एक मालिक के लगातार बाग़ कतार बनाते हैं: ज़्यादा किराया और आखिर में इनाम। अपने बाग़ पर फूल रोप सकते हो।',
         olT3: 'लेन-देन',
         olD3: 'बारी की शुरुआत में विरोधी का बाग़ छूकर पेशकश करो। मालिक बेचे या रखे।',
-        olRules: 'नियम: सब {s} बीज लेकर फाटक से चलते हैं और पासे के हिसाब से बढ़ते हैं। खाली बाग़ खरीद सकते हो; किसी और के बाग़ पर किराया देते हो। अपने बाग़ पर फूल रोप सकते हो (ज़्यादा से ज़्यादा दो बार), जिससे किराया बढ़ता है। एक मालिक के लगातार बाग़ (खबर आदि खाने कतार नहीं तोड़ते) भी किराया बढ़ाते हैं। पासा फेंकने से पहले विरोधी के एक बाग़ के लिए उसकी कीमत के डेढ़ गुने की पेशकश कर सकते हो। कोई बाहर नहीं होता: बीज कम पड़ें तो सस्ते बाग़ आधे दाम पर लौट जाते हैं। आखिरी दौर के बाद बीज, बाग़ और सबसे लंबी कतार के हर बाग़ के 25 बीज गिने जाते हैं।'
+        olRules: 'नियम: सब {s} बीज लेकर फाटक से चलते हैं और पासे के हिसाब से बढ़ते हैं। खाली बाग़ खरीद सकते हो; किसी और के बाग़ पर किराया देते हो। अपने बाग़ पर फूल रोप सकते हो (ज़्यादा से ज़्यादा दो बार), जिससे किराया बढ़ता है। एक मालिक के लगातार बाग़ (खबर आदि खाने कतार नहीं तोड़ते) भी किराया बढ़ाते हैं। पासा फेंकने से पहले विरोधी के एक बाग़ के लिए उसकी कीमत के डेढ़ गुने की पेशकश कर सकते हो। दौरों की सीमा हो तो कोई बाहर नहीं होता: बीज कम पड़ें तो सस्ते बाग़ आधे दाम पर लौट जाते हैं। आखिरी दौर के बाद बीज, बाग़ और सबसे लंबी कतार के हर बाग़ के 25 बीज गिने जाते हैं।'
       },
       ru: {
         olPlayers: 'Игроков: {n}',
@@ -1225,14 +1331,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'Бросок / покупка / посадка',
         olKNo: 'Не сейчас',
         olKOffer: 'Сделать предложение',
+        olNoLimit: 'Без лимита',
+        olBuyAny: 'Предложение за любой сад',
+        olBuyHere: 'Только где стоишь',
+        olRoundN: 'Раунд {n}',
+        olOut: 'Выбыл',
+        olMsgOut: '{n}: семена кончились, выбывает из игры',
+        olMsgRise: 'Аренда теперь ×{a}',
+        olRulesOpt: 'Варианты: в режиме «Без лимита» нет последнего раунда. Кто не может заплатить, даже продав все сады обратно, выбывает. Игра кончается, когда остаётся один игрок или не остаётся ни одного человека. Чтобы она закончилась, аренда удваивается каждые {r} раундов. В режиме «Только где стоишь» предлагать можно только за сад, на котором стоит твоя фишка.',
         olKCancel: 'Закрыть подробности',
         olT1: 'Расти свои тропинки',
-        olD1: 'Бросай кубик, обходи пруд и покупай свободные сады. Игра длится заданное число раундов, побеждает самый богатый.',
+        olD1: 'Бросай кубик, обходи пруд и покупай свободные сады. С лимитом раундов игра кончается после них, побеждает самый богатый.',
         olT2: 'Бок о бок',
         olD2: 'Идущие подряд сады одного хозяина образуют ряд: плата выше и премия в конце. В своём саду можно сажать цветы.',
         olT3: 'Торговля',
         olD3: 'В начале хода коснись чужого сада и предложи цену. Хозяин продаст или оставит.',
-        olRules: 'Правила: все начинают у ворот с {s} семенами и идут по кубику. Свободный сад можно купить, в чужом платишь. В своём можно сажать цветы (не более двух раз), и плата растёт. Идущие подряд сады одного хозяина (вести и другие клетки ряд не разрывают) тоже её повышают. Перед броском можно один раз предложить за чужой сад полторы его стоимости. Никто не выбывает: если семян не хватает, самые дешёвые сады возвращаются за полцены. После последнего раунда считают семена, сады и по 25 семян за каждый сад самого длинного ряда.'
+        olRules: 'Правила: все начинают у ворот с {s} семенами и идут по кубику. Свободный сад можно купить, в чужом платишь. В своём можно сажать цветы (не более двух раз), и плата растёт. Идущие подряд сады одного хозяина (вести и другие клетки ряд не разрывают) тоже её повышают. Перед броском можно один раз предложить за чужой сад полторы его стоимости. С лимитом раундов никто не выбывает: если семян не хватает, самые дешёвые сады возвращаются за полцены. После последнего раунда считают семена, сады и по 25 семян за каждый сад самого длинного ряда.'
       },
       pt: {
         olPlayers: '{n} jogadores',
@@ -1308,14 +1422,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'Rolar / comprar / plantar',
         olKNo: 'Agora não',
         olKOffer: 'Fazer uma oferta',
+        olNoLimit: 'Sem limite',
+        olBuyAny: 'Oferta por qualquer jardim',
+        olBuyHere: 'Só onde você está',
+        olRoundN: 'Rodada {n}',
+        olOut: 'Fora',
+        olMsgOut: '{n}: sem sementes, está fora do jogo',
+        olMsgRise: 'O aluguel agora é ×{a}',
+        olRulesOpt: 'Opções: com “Sem limite” não há última rodada. Quem não consegue pagar nem devolvendo todos os jardins está fora. O jogo termina quando resta um só jogador ou nenhuma pessoa continua jogando. Para que termine, o aluguel dobra a cada {r} rodadas. Com “Só onde você está”, só dá para fazer oferta pelo jardim onde está a sua peça.',
         olKCancel: 'Fechar detalhes',
         olT1: 'Cresça suas alamedas',
-        olD1: 'Role o dado, contorne o lago e compre jardins livres. O jogo termina após as rodadas definidas e vence o maior valor.',
+        olD1: 'Role o dado, contorne o lago e compre jardins livres. Com limite de rodadas, o jogo termina após elas e vence o maior valor.',
         olT2: 'Lado a lado',
         olD2: 'Jardins seguidos de um mesmo dono formam uma fileira: mais aluguel e um bônus. No seu jardim você pode plantar flores.',
         olT3: 'Negócios',
         olD3: 'No começo da sua vez toque num jardim rival e faça uma oferta. O dono vende ou fica.',
-        olRules: 'Regras: todos começam no portão com {s} sementes e andam pelo dado. Num jardim livre você pode comprá-lo; no de outro você paga aluguel. No seu pode plantar flores (no máximo duas vezes), o que aumenta o aluguel. Jardins seguidos de um mesmo dono (notícias e outras casas não quebram a fileira) também aumentam. Antes de rolar você pode fazer uma oferta por um jardim rival, por uma vez e meia o valor dele. Ninguém sai: se faltarem sementes, seus jardins mais baratos voltam pela metade do preço. Após a última rodada contam-se sementes, jardins e 25 sementes por jardim da sua fileira mais longa.'
+        olRules: 'Regras: todos começam no portão com {s} sementes e andam pelo dado. Num jardim livre você pode comprá-lo; no de outro você paga aluguel. No seu pode plantar flores (no máximo duas vezes), o que aumenta o aluguel. Jardins seguidos de um mesmo dono (notícias e outras casas não quebram a fileira) também aumentam. Antes de rolar você pode fazer uma oferta por um jardim rival, por uma vez e meia o valor dele. Com limite de rodadas ninguém sai: se faltarem sementes, seus jardins mais baratos voltam pela metade do preço. Após a última rodada contam-se sementes, jardins e 25 sementes por jardim da sua fileira mais longa.'
       },
       it: {
         olPlayers: '{n} giocatori',
@@ -1391,14 +1513,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'Tira / compra / pianta',
         olKNo: 'Non ora',
         olKOffer: 'Fai un’offerta',
+        olNoLimit: 'Senza limite',
+        olBuyAny: 'Offerta per ogni giardino',
+        olBuyHere: 'Solo dove ti trovi',
+        olRoundN: 'Giro {n}',
+        olOut: 'Fuori',
+        olMsgOut: '{n}: semi finiti, fuori dal gioco',
+        olMsgRise: 'L’affitto ora è ×{a}',
+        olRulesOpt: 'Opzioni: con «Senza limite» non c’è un ultimo giro. Chi non riesce a pagare nemmeno rivendendo tutti i giardini è fuori. La partita finisce quando resta un solo giocatore o non gioca più nessuna persona. Perché finisca, l’affitto raddoppia ogni {r} giri. Con «Solo dove ti trovi» puoi fare un’offerta solo per il giardino dove si trova la tua pedina.',
         olKCancel: 'Chiudi i dettagli',
         olT1: 'Fai crescere i tuoi viali',
-        olD1: 'Tira, gira intorno allo stagno e compra i giardini liberi. La partita finisce dopo i giri fissati e vince il valore più alto.',
+        olD1: 'Tira, gira intorno allo stagno e compra i giardini liberi. Con un limite di giri, la partita finisce dopo quelli e vince il valore più alto.',
         olT2: 'Uno accanto all’altro',
         olD2: 'I giardini consecutivi di uno stesso proprietario formano una fila: più affitto e un premio finale. Sul tuo puoi piantare fiori.',
         olT3: 'Scambi',
         olD3: 'A inizio turno tocca un giardino avversario e fai un’offerta. Il proprietario vende o tiene.',
-        olRules: 'Regole: tutti partono dalla porta con {s} semi e avanzano secondo il dado. Su un giardino libero puoi comprarlo; su quello altrui paghi l’affitto. Sul tuo puoi piantare fiori (al massimo due volte), e l’affitto sale. Anche i giardini consecutivi di uno stesso proprietario (notizie e altre caselle non spezzano la fila) lo alzano. Prima di tirare puoi fare un’offerta per un giardino avversario, a una volta e mezza il suo valore. Nessuno esce: se ti mancano semi, i tuoi giardini più economici tornano a metà valore. Dopo l’ultimo giro si contano semi, giardini e 25 semi per ogni giardino della tua fila più lunga.'
+        olRules: 'Regole: tutti partono dalla porta con {s} semi e avanzano secondo il dado. Su un giardino libero puoi comprarlo; su quello altrui paghi l’affitto. Sul tuo puoi piantare fiori (al massimo due volte), e l’affitto sale. Anche i giardini consecutivi di uno stesso proprietario (notizie e altre caselle non spezzano la fila) lo alzano. Prima di tirare puoi fare un’offerta per un giardino avversario, a una volta e mezza il suo valore. Con un limite di giri nessuno esce: se ti mancano semi, i tuoi giardini più economici tornano a metà valore. Dopo l’ultimo giro si contano semi, giardini e 25 semi per ogni giardino della tua fila più lunga.'
       },
       el: {
         olPlayers: '{n} παίκτες',
@@ -1474,14 +1604,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'Ζάρι / αγορά / φύτεμα',
         olKNo: 'Όχι τώρα',
         olKOffer: 'Κάνε προσφορά',
+        olNoLimit: 'Χωρίς όριο',
+        olBuyAny: 'Προσφορά για κάθε κήπο',
+        olBuyHere: 'Μόνο εκεί που στέκεσαι',
+        olRoundN: 'Γύρος {n}',
+        olOut: 'Εκτός',
+        olMsgOut: '{n}: τελείωσαν οι σπόροι, βγαίνει από το παιχνίδι',
+        olMsgRise: 'Το ενοίκιο είναι τώρα ×{a}',
+        olRulesOpt: 'Επιλογές: με το «Χωρίς όριο» δεν υπάρχει τελευταίος γύρος. Όποιος δεν μπορεί να πληρώσει ούτε αφού πουλήσει πίσω όλους τους κήπους του βγαίνει. Το παιχνίδι τελειώνει όταν μείνει ένας παίκτης ή δεν παίζει πια κανένας άνθρωπος. Για να τελειώνει, το ενοίκιο διπλασιάζεται κάθε {r} γύρους. Με το «Μόνο εκεί που στέκεσαι» κάνεις προσφορά μόνο για τον κήπο όπου είναι το πιόνι σου.',
         olKCancel: 'Κλείσιμο λεπτομερειών',
         olT1: 'Μεγάλωσε τα δρομάκια σου',
-        olD1: 'Ρίξε, κάνε τον γύρο της λιμνούλας και αγόρασε ελεύθερους κήπους. Το παιχνίδι τελειώνει μετά από ορισμένους γύρους και κερδίζει η μεγαλύτερη αξία.',
+        olD1: 'Ρίξε, κάνε τον γύρο της λιμνούλας και αγόρασε ελεύθερους κήπους. Με όριο γύρων, το παιχνίδι τελειώνει μετά από αυτούς και κερδίζει η μεγαλύτερη αξία.',
         olT2: 'Δίπλα δίπλα',
         olD2: 'Συνεχόμενοι κήποι του ίδιου ιδιοκτήτη φτιάχνουν σειρά: μεγαλύτερο ενοίκιο και μπόνους. Στον δικό σου κήπο φυτεύεις λουλούδια.',
         olT3: 'Συναλλαγές',
         olD3: 'Στην αρχή της σειράς σου άγγιξε κήπο αντιπάλου και κάνε προσφορά. Ο ιδιοκτήτης πουλά ή κρατά.',
-        olRules: 'Κανόνες: όλοι ξεκινούν από την πύλη με {s} σπόρους και προχωρούν με το ζάρι. Σε ελεύθερο κήπο μπορείς να τον αγοράσεις· σε ξένο πληρώνεις ενοίκιο. Στον δικό σου φυτεύεις λουλούδια (το πολύ δύο φορές) και το ενοίκιο ανεβαίνει. Το ανεβάζουν και οι συνεχόμενοι κήποι του ίδιου ιδιοκτήτη (τα νέα και άλλα τετράγωνα δεν κόβουν τη σειρά). Πριν ρίξεις μπορείς να κάνεις μία προσφορά για κήπο αντιπάλου, μιάμιση φορά την αξία του. Κανείς δεν βγαίνει: αν σου λείπουν σπόροι, οι φθηνότεροι κήποι σου επιστρέφονται στη μισή αξία. Μετά τον τελευταίο γύρο μετρούν οι σπόροι, οι κήποι και 25 σπόροι για κάθε κήπο της μεγαλύτερης σειράς σου.'
+        olRules: 'Κανόνες: όλοι ξεκινούν από την πύλη με {s} σπόρους και προχωρούν με το ζάρι. Σε ελεύθερο κήπο μπορείς να τον αγοράσεις· σε ξένο πληρώνεις ενοίκιο. Στον δικό σου φυτεύεις λουλούδια (το πολύ δύο φορές) και το ενοίκιο ανεβαίνει. Το ανεβάζουν και οι συνεχόμενοι κήποι του ίδιου ιδιοκτήτη (τα νέα και άλλα τετράγωνα δεν κόβουν τη σειρά). Πριν ρίξεις μπορείς να κάνεις μία προσφορά για κήπο αντιπάλου, μιάμιση φορά την αξία του. Με όριο γύρων κανείς δεν βγαίνει: αν σου λείπουν σπόροι, οι φθηνότεροι κήποι σου επιστρέφονται στη μισή αξία. Μετά τον τελευταίο γύρο μετρούν οι σπόροι, οι κήποι και 25 σπόροι για κάθε κήπο της μεγαλύτερης σειράς σου.'
       },
       ca: {
         olPlayers: '{n} jugadors',
@@ -1557,14 +1695,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         olKGo: 'Tirar / comprar / plantar',
         olKNo: 'Ara no',
         olKOffer: 'Fer una oferta',
+        olNoLimit: 'Sense límit',
+        olBuyAny: 'Oferta per qualsevol hort',
+        olBuyHere: 'Només on ets',
+        olRoundN: 'Ronda {n}',
+        olOut: 'Fora',
+        olMsgOut: '{n}: sense llavors, queda fora',
+        olMsgRise: 'El lloguer ara és ×{a}',
+        olRulesOpt: 'Opcions: amb «Sense límit» no hi ha última ronda. Qui no pugui pagar ni tornant tots els horts queda fora. La partida s’acaba quan queda un sol jugador o ja no hi juga cap persona. Perquè s’acabi, el lloguer es dobla cada {r} rondes. Amb «Només on ets» només pots fer una oferta per l’hort on és la teva fitxa.',
         olKCancel: 'Tancar els detalls',
         olT1: 'Fes créixer els teus camins',
-        olD1: 'Tira, volta l’estany i compra horts lliures. La partida s’acaba després de les rondes fixades i guanya el valor més alt.',
+        olD1: 'Tira, volta l’estany i compra horts lliures. Amb límit de rondes, la partida s’acaba en complir-les i guanya el valor més alt.',
         olT2: 'De costat',
         olD2: 'Els horts seguits d’un mateix amo formen una filera: més lloguer i un premi final. Al teu hort pots plantar flors.',
         olT3: 'Comerç',
         olD3: 'Al començament del torn toca un hort rival i fes una oferta. L’amo el ven o se’l queda.',
-        olRules: 'Regles: tothom surt del portal amb {s} llavors i avança segons el dau. En un hort lliure el pots comprar; en el d’un altre pagues lloguer. Al teu pots plantar flors (dues vegades com a màxim), i el lloguer puja. Els horts seguits d’un mateix amo (les notícies i altres caselles no trenquen la filera) també l’apugen. Abans de tirar pots fer una oferta per un hort rival, a una vegada i mitja el seu valor. Ningú no queda fora: si et falten llavors, els horts més barats tornen a meitat de preu. Després de l’última ronda es compten llavors, horts i 25 llavors per cada hort de la filera més llarga.'
+        olRules: 'Regles: tothom surt del portal amb {s} llavors i avança segons el dau. En un hort lliure el pots comprar; en el d’un altre pagues lloguer. Al teu pots plantar flors (dues vegades com a màxim), i el lloguer puja. Els horts seguits d’un mateix amo (les notícies i altres caselles no trenquen la filera) també l’apugen. Abans de tirar pots fer una oferta per un hort rival, a una vegada i mitja el seu valor. Amb límit de rondes ningú no queda fora: si et falten llavors, els horts més barats tornen a meitat de preu. Després de l’última ronda es compten llavors, horts i 25 llavors per cada hort de la filera més llarga.'
       }
     }
   });
@@ -1573,7 +1719,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
   var prefs = ctx.store.get('prefs', null) || {};
   if (!(prefs.players >= 2 && prefs.players <= 4)) prefs.players = 3;
   if (!(prefs.bots >= 0 && prefs.bots < prefs.players)) prefs.bots = prefs.players - 1;
-  if (E.ROUNDS.indexOf(prefs.rounds) < 0) prefs.rounds = 15;
+  if (E.ROUNDS.indexOf(prefs.rounds) < 0 && prefs.rounds !== E.ENDLESS) prefs.rounds = 15;
+  prefs.landed = prefs.landed === true;
   if (LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium') === 'easy' ? 'easy' : 'medium';
 
   var G = null, sel = -1, shown = [], feed = [], aiTimer = null, walkTimer = null, hop = -1;
@@ -1595,7 +1742,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
     if (seat === 0) return C.state.profile.name || (humans() === 1 ? C.t('you') : C.t('olPlayerN', { n: C.num(1) }));
     return C.players.name(seat + 1) || C.t('olPlayerN', { n: C.num(seat + 1) });
   }
-  function options() { return { players: G.s.players, bots: G.bots, rounds: G.s.rounds, level: G.level }; }
+  function options() { return { players: G.s.players, bots: G.bots, rounds: G.s.rounds, level: G.level, landed: G.s.landed }; }
   function plotName(k) { return CROPS[E.SPACES[E.PLOTS[k]].crop]; }
   // the person may act: it is a person's decision, and the pawns have stopped walking
   function myMove() { return !!G && G.s.phase !== 'over' && !isBot(E.actor(G.s)) && !walkTimer; }
@@ -1700,7 +1847,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
     var s = G.s;
     cells.forEach(function (c, i) {
       var sp = E.SPACES[i], here = [], owner = -1, stage = 0, tag = '';
-      for (var p = 0; p < s.players; p++) if (shown[p] === i) here.push(p);
+      for (var p = 0; p < s.players; p++) if (shown[p] === i && !(s.out[p] && s.pos[p] === i)) here.push(p);
       if (sp.kind === 'plot') {
         owner = s.owner[sp.plot]; stage = s.stage[sp.plot];
         tag = C.num(owner < 0 ? sp.price : E.rent(s, sp.plot));
@@ -1725,13 +1872,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
   }
 
   function card(seat) {
+    var out = G.s.out[seat];
     var box = el('div', {
-      class: 'ol-player' + (E.actor(G.s) === seat && G.s.phase !== 'over' ? ' ol-player--on' : ''),
+      class: 'ol-player' + (E.actor(G.s) === seat && G.s.phase !== 'over' ? ' ol-player--on' : '') + (out ? ' ol-player--out' : ''),
       style: { '--pc': 'var(--ol-c' + seat + ')' }
     }, [
       el('span', { html: pawn(seat), style: { display: 'flex' } }),
       el('span', { class: 'ol-player__name', text: pname(seat) }),
-      el('span', { class: 'ol-player__n', text: C.num(G.s.cash[seat]), title: C.t('olCash', { n: C.num(G.s.cash[seat]) }) })
+      el('span', { class: 'ol-player__n', text: out ? C.t('olOut') : C.num(G.s.cash[seat]), title: out ? null : C.t('olCash', { n: C.num(G.s.cash[seat]) }) })
     ]);
     if (seat > 0 && !isBot(seat)) C.ui.renamable(box, seat + 1, { placeholder: C.t('olPlayerN', { n: C.num(seat + 1) }), onDone: render });
     return box;
@@ -1753,6 +1901,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
       case 'trade': return C.t('olMsgTrade', v);
       case 'no': return C.t('olMsgNo', v);
       case 'got': return C.t('olMsgGot', v);
+      case 'out': return C.t('olMsgOut', v);
+      case 'rise': return C.t('olMsgRise', v);
       case 'card': return n + ': ' + NEWS[e.card];
     }
     return '';
@@ -1822,7 +1972,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
   function render() {
     if (!G) return;
     var s = G.s;
-    roundEl.textContent = C.t('olRound', { n: C.num(s.round), m: C.num(s.rounds) });
+    roundEl.textContent = s.rounds === E.ENDLESS ? C.t('olRoundN', { n: C.num(s.round) }) : C.t('olRound', { n: C.num(s.round), m: C.num(s.rounds) });
     potEl.textContent = C.t('olPot', { n: C.num(s.pot) });
     dieBtn.innerHTML = dieArt(s.die);
     dieBtn.disabled = !(myMove() && s.phase === 'roll');
@@ -1920,9 +2070,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
 
   function newGame(o) {
     stop();
-    prefs = { players: o.players, bots: o.bots, rounds: o.rounds, level: o.level };
+    prefs = { players: o.players, bots: o.bots, rounds: o.rounds, level: o.level, landed: !!o.landed };
     ctx.store.set('prefs', prefs);
-    G = { s: E.newGame(o.players, o.rounds, Math.floor(Math.random() * 4294967296)), bots: o.bots, level: o.level, done: false, startedAt: C.now() };
+    G = { s: E.newGame(o.players, o.rounds, Math.floor(Math.random() * 4294967296), { landed: prefs.landed, humans: o.players - o.bots }), bots: o.bots, level: o.level, done: false, startedAt: C.now() };
     sel = -1; feed = []; shown = G.s.pos.slice();
     ctx.clearSave();
     render();
@@ -1961,7 +2111,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
     G.done = true;
     var s = G.s, r = result();
     render();
-    var base = G.bots ? ({ easy: 5, medium: 12 }[G.level]) + (s.players - 2) * 3 + (s.rounds - 10) / 5 * 2 : 8;
+    var base = G.bots ? ({ easy: 5, medium: 12 }[G.level]) + (s.players - 2) * 3 + ((s.rounds || 20) - 10) / 5 * 2 : 8;
     var coins = Math.max(2, Math.round(r.won === false ? base * 0.35 : base));
     var points = Math.max(3, Math.round(r.won === false ? base * 1.2 : base * 4));
     if (r.won) C.achievements.unlock('ol-win');
@@ -1994,12 +2144,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
   ctx.autosave(function () {
     if (!G || G.done || !G.s.acts.length || G.s.phase === 'over') return { inProgress: false };
     return {
-      g: { players: G.s.players, rounds: G.s.rounds, seed: G.s.seed, bots: G.bots, level: G.level, elapsed: C.now() - G.startedAt, acts: G.s.acts }
+      g: { players: G.s.players, rounds: G.s.rounds, seed: G.s.seed, bots: G.bots, level: G.level, landed: G.s.landed, elapsed: C.now() - G.startedAt, acts: G.s.acts }
     };
   });
   function restore(v) {
     if (!v || LEVELS.indexOf(v.level) < 0 || !(v.bots >= 0 && v.bots < v.players)) return false;
-    var s = E.replay(v.players, v.rounds, v.seed, v.acts);
+    var s = E.replay(v.players, v.rounds, v.seed, v.acts, { landed: v.landed === true, humans: v.players - v.bots });
     if (!s || s.phase === 'over' || !s.acts.length) return false;
     G = { s: s, bots: v.bots, level: v.level, done: false, startedAt: C.now() - (Number(v.elapsed) || 0) };
     sel = -1; feed = []; shown = s.pos.slice();
@@ -2051,7 +2201,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
 
   function settings() {
     var o = G ? options() : prefs, body = el('div', { class: 'ch-col', style: { gap: 'var(--s-3)', 'align-items': 'center' } });
-    o = { players: o.players, bots: o.bots, rounds: o.rounds, level: o.level };
+    o = { players: o.players, bots: o.bots, rounds: o.rounds, level: o.level, landed: o.landed };
     function rows() {
       body.innerHTML = '';
       body.appendChild(C.ui.segmented([2, 3, 4].map(function (n) { return { value: n, label: C.t('olPlayers', { n: C.num(n) }) }; }),
@@ -2060,7 +2210,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
       for (var n = 0; n < o.players; n++) counts.push({ value: n, label: n ? C.t('olBots', { n: C.num(n) }) : C.t('olNoBots') });
       body.appendChild(C.ui.segmented(counts, o.bots, function (v) { o.bots = v; rows(); }));
       if (o.bots) body.appendChild(C.ui.segmented(LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), o.level, function (v) { o.level = v; }));
-      body.appendChild(C.ui.segmented(E.ROUNDS.map(function (r) { return { value: r, label: C.t('olRounds', { n: C.num(r) }) }; }), o.rounds, function (v) { o.rounds = v; }));
+      // four round choices and two sentences do not fit one row at 360px in ru, el, de or pl
+      var len = C.ui.segmented(E.ROUNDS.concat(E.ENDLESS).map(function (r) { return { value: r, label: r ? C.t('olRounds', { n: C.num(r) }) : C.t('olNoLimit') }; }), o.rounds, function (v) { o.rounds = v; });
+      var offers = C.ui.segmented([{ value: false, label: C.t('olBuyAny') }, { value: true, label: C.t('olBuyHere') }], o.landed, function (v) { o.landed = v; });
+      [len, offers].forEach(function (seg) { seg.classList.add('ch-seg--wrap'); body.appendChild(seg); });
       if (G && !G.done && G.s.acts.length) body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('olReset') }));
     }
     rows();
@@ -2098,6 +2251,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
       title: C.t('help'),
       body: [
         el('p', { class: 'ch-dim', text: C.t('olRules', { s: C.num(E.START) }) }),
+        el('p', { class: 'ch-dim', style: { 'margin-top': 'var(--s-3)' }, text: C.t('olRulesOpt', { r: C.num(E.RISE) }) }),
         el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
         el('div', { class: 'ch-list' }, [
           kb('← ↑ → ↓', C.t('olKCursor')), kb('Space / Enter', C.t('olKGo')), kb('N', C.t('olKNo')), kb('O', C.t('olKOffer')), kb('Esc', C.t('olKCancel'))
