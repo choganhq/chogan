@@ -143,6 +143,7 @@ Chogan.originsLoaded('zh', {
   "sudoku": ["现代数独很可能由美国人霍华德·加恩斯设计，1979年首次以“Number Place”为名发表。后来日本的Nikoli公司使它流行起来，并命名为“数独”。", "https://zh.wikipedia.org/wiki/%E6%95%B8%E7%8D%A8"],
   "sums": ["这是一种靠推理而不是猜测来解的逻辑谜题。一般认为第一道逻辑谜题出自《爱丽丝梦游仙境》的作者刘易斯·卡罗尔。", "https://zh.wikipedia.org/wiki/%E9%82%8F%E8%BC%AF%E7%9B%8A%E6%99%BA%E9%81%8A%E6%88%B2"],
   "suspects": ["为Chogan制作，属于19世纪由刘易斯·卡罗尔推广的逻辑谜题一族，也带有当今每日侦探谜题的风格。在这里人人都说真话，罪犯也不例外。", "https://zh.wikipedia.org/wiki/%E9%82%8F%E8%BC%AF%E7%9B%8A%E6%99%BA%E9%81%8A%E6%88%B2"],
+  "sweepline": ["为 Chogan 制作，属于配对消除类益智游戏，采用自 20 世纪 80 年代起流行的下落方块形式。这里由一条不断扫过井的线来完成消除。", "https://zh.wikipedia.org/wiki/%E6%B6%88%E9%99%A4%E7%B1%BB%E6%B8%B8%E6%88%8F"],
   "takuzu": ["一种用两个符号解题的逻辑谜题，和数独一样开局时已填好部分格子，有许多不同的名称。", "https://en.wikipedia.org/wiki/Takuzu"],
   "tangram": ["七巧板由七块板组成，据说约在18世纪末发明于中国，随后由商船带到美洲和欧洲。", "https://zh.wikipedia.org/wiki/%E4%B8%83%E5%B7%A7%E6%9D%BF"],
   "tanks": ["属于“火炮游戏”，这是最早的电脑游戏之一；早期的雏形只有文字，靠输入数值来玩。", "https://zh.wikipedia.org/wiki/%E7%82%AE%E6%9C%AF%E6%B8%B8%E6%88%8F"],
