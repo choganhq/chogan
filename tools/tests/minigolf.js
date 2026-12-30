@@ -97,6 +97,7 @@ module.exports = function (T) {
     let C = E.newCourse(E.LV, 1);
     const log = [];
     E.LV.forEach((h, i) => { for (const s of h.sol) E.hit(h, C.cur, s[0], s[1]); log.push(C.cur.shots.slice()); E.advance(C); });
+    ok(E.over(C) && !!C.holes[E.holeOf(C)], 'a finished course still names a hole to draw (#2029)');
     ok(E.over(C) && E.totals(C)[0] === par - 9 && E.stars(E.totals(C)[0], par) === 3, 'playing every stored solution finishes the course ' + E.totals(C)[0] + ' against par ' + par + ' with three stars');
     const rc = E.replayCourse(E.LV, 1, log.slice(0, 4).concat([[]]));
     ok(!!rc && rc.t === 4 && rc.cur.shots.length === 0, 'a half-played course is rebuilt from its log');
