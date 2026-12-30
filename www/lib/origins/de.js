@@ -124,6 +124,7 @@ Chogan.originsLoaded('de', {
   "quilt": ["Für Chogan entwickelt, angelehnt an Kantenlegepuzzles. Die ersten ließ E. L. Thurston 1892 in den USA patentieren.", "https://en.wikipedia.org/wiki/Edge-matching_puzzle"],
   "rebound": ["Für Chogan entwickelt: angelehnt an Jump ’n’ Runs führt man einen hüpfenden Ball über unebenes Gelände und Hindernisse.", "https://de.wikipedia.org/wiki/Jump_%E2%80%99n%E2%80%99_Run"],
   "reversi": ["Reversi stammt aus dem Jahr 1883. Die Engländer Lewis Waterman und John W. Mollett beanspruchten beide die Erfindung; Ende des 19. Jahrhunderts wurde es in England beliebt.", "https://de.wikipedia.org/wiki/Othello_(Spiel)"],
+  "sandpour": ["Für Chogan nach dem Vorschlag eines Spielers gemacht: Es verbindet Sandspiele, die nachahmen, wie Körner sich häufen und rutschen, mit Puzzles mit fallenden Steinen.", "https://en.wikipedia.org/wiki/Falling-sand_game"],
   "senet": ["Ein Brettspiel aus dem alten Ägypten, dargestellt schon um 2620 v. Chr. In römischer Zeit kam es außer Gebrauch; die ursprünglichen Regeln sind unsicher.", "https://de.wikipedia.org/wiki/Senet"],
   "shelem": ["Schelem ist ein iranisches Kartenspiel. Der Name kommt vom französischen chelem („Schlemm“). Möglicherweise besteht eine Verbindung zum US-Spiel Rook, doch die Herkunft ist unklar.", "https://en.wikipedia.org/wiki/Shelem"],
   "shogi": ["Shogi, das japanische Schach, stammt vom indischen Chaturanga ab. Die früheste allgemein anerkannte Erwähnung steht in einem japanischen Text von 1058–1064.", "https://de.wikipedia.org/wiki/Sh%C5%8Dgi"],

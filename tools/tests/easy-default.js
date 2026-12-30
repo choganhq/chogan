@@ -25,6 +25,7 @@ module.exports = function (T) {
     lasttile: 'puzzle difficulty, no opponent',
     suspects: 'puzzle difficulty, no opponent; newcomers start on Easy through firstLevel',
     gardenbeds: 'puzzle difficulty, no opponent; newcomers start on Easy through firstLevel',
+    sandpour: 'no opponent; level 1 is the start and has three colours and the slowest fall',
     mastermind: 'puzzle size, no opponent',
     sudoku: 'puzzle difficulty, no opponent',
     mathdoku: 'puzzle difficulty, no opponent',

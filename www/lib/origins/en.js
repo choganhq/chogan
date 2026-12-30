@@ -124,6 +124,7 @@ Chogan.originsLoaded('en', {
   "quilt": ["Made for Chogan, drawing on edge-matching puzzles. The first of these were patented in the United States by E. L. Thurston in 1892.", "https://en.wikipedia.org/wiki/Edge-matching_puzzle"],
   "rebound": ["Made for Chogan: it draws on platform games, guiding a bouncing ball across uneven ground and obstacles.", "https://en.wikipedia.org/wiki/Platformer"],
   "reversi": ["Reversi dates from 1883. Two Englishmen, Lewis Waterman and John W. Mollett, each claimed to have invented it, and it became popular in England in the late 19th century.", "https://en.wikipedia.org/wiki/Reversi"],
+  "sandpour": ["Made for Chogan from a player’s suggestion: it joins falling-sand games, which simulate how grains pile up and slide, with the old family of falling-piece puzzles.", "https://en.wikipedia.org/wiki/Falling-sand_game"],
   "senet": ["A board game from ancient Egypt, first clearly depicted around 2620 BCE. It fell out of use in the Roman period, and its original rules are uncertain.", "https://en.wikipedia.org/wiki/Senet"],
   "shelem": ["Shelem is an Iranian card game. Its name comes from the French chelem, a slam. It may be connected to the American game Rook, but which game it derives from is unclear.", "https://en.wikipedia.org/wiki/Shelem"],
   "shogi": ["Shogi, Japanese chess, derives from the Indian game chaturanga. The earliest generally accepted mention of it is in a Japanese text from 1058–1064.", "https://en.wikipedia.org/wiki/Shogi"],

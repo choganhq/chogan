@@ -124,6 +124,7 @@ Chogan.originsLoaded('ca', {
   "quilt": ["Creat per a Chogan, s'inspira en els trencaclosques de fer coincidir vores. Els primers els va patentar als Estats Units E. L. Thurston el 1892.", "https://en.wikipedia.org/wiki/Edge-matching_puzzle"],
   "rebound": ["Creat per a Chogan: inspirat en els jocs de plataformes, guies una pilota que rebota per terreny irregular i obstacles.", "https://ca.wikipedia.org/wiki/Videojoc_de_plataformes"],
   "reversi": ["El reversi data del 1883. Dos anglesos, Lewis Waterman i John W. Mollett, se'n van atribuir la invenció, i es va fer popular a Anglaterra a finals del segle XIX.", "https://ca.wikipedia.org/wiki/Othello_(joc)"],
+  "sandpour": ["Fet per a Chogan a partir de la idea d’un jugador: uneix els jocs de sorra que cau, que imiten com s’amunteguen els grans, amb els trencaclosques de peces que cauen.", "https://en.wikipedia.org/wiki/Falling-sand_game"],
   "senet": ["Joc de tauler de l'antic Egipte, representat cap al 2620 aC. Va caure en desús en època romana i les seves regles originals són incertes.", "https://ca.wikipedia.org/wiki/Senet_(joc)"],
   "shelem": ["El shelem és un joc de cartes iranià. El nom ve del francès chelem («slam»). Potser està relacionat amb el joc nord-americà Rook, però no és clar de quin joc deriva.", "https://en.wikipedia.org/wiki/Shelem"],
   "shogi": ["El shogi, els escacs japonesos, deriva del chaturanga indi. La menció més antiga generalment acceptada és en un text japonès del 1058-1064.", "https://ca.wikipedia.org/wiki/Sh%C5%8Dgi"],

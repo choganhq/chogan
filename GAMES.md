@@ -174,6 +174,7 @@ Every game in Chogan with a line about it. Each one in `www/games.json` has a ro
 | Twenty Suspects | A detective puzzle: twenty people in a 4×5 grid, each criminal or innocent, and all of them truthful. Every person you place gives a new clue, and only a mark the clues prove is accepted. Three levels made on the spot, always solvable without guessing; a daily case, hints that point at the clues to read, pencil notes, tap or keyboard. |
 | Four Gates | Stand in the middle and throw your shape down four corridors: matching shapes clear, others trade places with yours, and nothing may reach you. Twenty levels and an endless watch, a calm pace with no clock or two clock paces, touch or keyboard. |
 | Garden Beds | A rectangle puzzle: cut a square garden into rectangular beds, each holding one number that is its size. Three sizes made on the spot with exactly one answer, reachable without guessing; a daily garden, two-step hints, undo and restart; drag, tap or keyboard. |
+| Sandpour | Falling four-square pieces crumble into coloured sand. Join the left and right walls with sand of one colour to clear it; chains score more. Keep the sand under the line. Twelve levels with a target score, and an endless mode. |
 | Dou Dizhu | The Chinese card game for three with all 54 cards, against two bots at three levels. Bid 1, 2 or 3 to be the landlord, take the three bottom cards and play alone against two farmers; singles, pairs, triples with a side card, runs, planes, bombs and the rocket, all in the help. Matches of 3, 6 or 9 deals, flat points with no doubling, hints, and a daily match |
 
 ## فارسی
@@ -352,6 +353,7 @@ Every game in Chogan with a line about it. Each one in `www/games.json` has a ro
 | بیست مظنون | معمای کارآگاهی: بیست نفر در جدول ۴ در ۵، هر کدام مجرم یا بی‌گناه، و همه راستگو. هر کسی را که درست مشخص کنید سرنخ تازه‌ای می‌دهد و فقط جوابی پذیرفته می‌شود که از سرنخ‌ها ثابت شود. سه سطح که همان‌جا ساخته می‌شوند و همیشه بدون حدس حل می‌شوند؛ پرونده‌ی روزانه، راهنمایی که سرنخ لازم را نشان می‌دهد، یادداشت مدادی، لمس یا کیبورد. |
 | چهار دروازه | وسط حیاط بایست و شکل خودت را در چهار راهرو پرتاب کن: یکسان‌ها برداشته می‌شوند، بقیه جایشان را با تو عوض می‌کنند و چیزی نباید به تو برسد. بیست مرحله و حالت بی‌پایان، سرعت آرام بدون ساعت یا دو سرعت ساعتی، لمس یا کیبورد. |
 | کرت‌بندی | معمای مستطیل: باغچه را به کرت‌هایی تقسیم کنید که هرکدام یک عدد دارند و همان اندازه‌اند. سه اندازه که همان لحظه ساخته می‌شوند، با دقیقاً یک جواب و بدون نیاز به حدس؛ باغچه‌ی روزانه، راهنمایی دومرحله‌ای، برگشت و شروع دوباره؛ با کشیدن انگشت، لمس یا صفحه‌کلید. |
+| شن‌ریز | قطعه‌های چهارخانه‌ای که می‌نشینند و شن رنگی می‌شوند. شن یک رنگ را از دیوار چپ تا دیوار راست برسان تا پاک شود؛ زنجیره امتیاز بیشتری دارد. شن نباید از خط بالا برود. دوازده مرحله با امتیاز هدف و یک حالت بی‌پایان. |
 | دودیجو | بازی ورق چینی سه‌نفره با هر ۵۴ کارت، مقابل دو ربات در سه سطح. با پیشنهاد ۱، ۲ یا ۳ ارباب شو، سه کارت کنار را بردار و تنها جلوی دو کشاورز بازی کن؛ تکی، جفت، سه‌تایی با همراه، ردیف، هواپیما، بمب و موشک همه در راهنما هست. مسابقه‌ی ۳، ۶ یا ۹ دستی، امتیاز ساده و بدون دو برابر شدن، راهنمایی و یک مسابقه‌ی روزانه |
 
 </div>
