@@ -63,6 +63,7 @@ Chogan.originsLoaded('de', {
   "halma": ["Trotz seines englischen Namens „Chinese Checkers“ wurde das Spiel 1892 in Deutschland als „Stern-Halma“ erfunden, eine Variante des älteren amerikanischen Halma.", "https://de.wikipedia.org/wiki/Sternhalma"],
   "hamlet": ["Für Chogan entwickelt, angelehnt an Würfelspiele. Würfel werden seit vorgeschichtlicher Zeit benutzt, ihr Ursprung ist ungewiss.", "https://de.wikipedia.org/wiki/Spielw%C3%BCrfel"],
   "hanoi": ["Vom französischen Mathematiker Édouard Lucas erfunden und 1883 erstmals vorgestellt, samt einer Geschichte über Brahmanen eines Tempels in Benares.", "https://de.wikipedia.org/wiki/T%C3%BCrme_von_Hanoi"],
+  "hatchling": ["Für Chogan gemacht, aus der Familie der seit den 1990ern beliebten Spiele mit virtuellen Haustieren. Hier läuft alles in Zügen, und das Tier stirbt nie.", "https://en.wikipedia.org/wiki/Virtual_pet"],
   "hex": ["1942 vom dänischen Mathematiker und Dichter Piet Hein erfunden, später von John Nash wiederentdeckt und bekannt gemacht.", "https://de.wikipedia.org/wiki/Hex_(Spiel)"],
   "hillrider": ["Für Chogan entwickelt: ein einfaches Fahrspiel über Hügel, bei dem man das Auto im Gleichgewicht hält und auf den Sprit achtet."],
   "hillside": ["Für Chogan entworfen, angelehnt an abstrakte Strategiespiele wie Schach, Dame und Go: einfache Regeln und wenig oder gar kein Glück.", "https://en.wikipedia.org/wiki/Abstract_strategy_game"],
