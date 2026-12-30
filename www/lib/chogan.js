@@ -3167,6 +3167,9 @@
     { id: 'ac-stars', icon: 'star' },
     { id: 'ac-bounce', icon: 'sparkle' },
     { id: 'ac-daily', icon: 'flag' },
+    { id: 'sy-first', icon: 'flag' },
+    { id: 'sy-hard', icon: 'star' },
+    { id: 'sy-fifty', icon: 'bolt' },
     { id: 'ol-win', icon: 'medal' },
     { id: 'ol-lane', icon: 'flag' },
     { id: 'ol-bloom', icon: 'star' },
@@ -3229,7 +3232,7 @@
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', gfl: 'gemrows', bm: 'bendmatch', hp: 'hoops', bl: 'ballpit', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
     sw: 'snowrun', bn: 'carrotcode', wu: 'wireup', hl: 'halma', sx: 'signalbox', ol: 'orchard', wm: 'wordmill', lh: 'longhound', lx: 'lasttile', ddz: 'doudizhu', lmp: 'lamplight', sus: 'suspects', fgt: 'fourgates', bed: 'gardenbeds', sa: 'sandpour', swl: 'sweepline', orb: 'wordorbit',
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', gfl: 'gemrows', bm: 'bendmatch', hp: 'hoops', ac: 'acorn', bl: 'ballpit', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
-    sw: 'snowrun', bn: 'carrotcode', wu: 'wireup',
+    sw: 'snowrun', bn: 'carrotcode', wu: 'wireup', sy: 'sortingyard',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };

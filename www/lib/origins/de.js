@@ -137,6 +137,7 @@ Chogan.originsLoaded('de', {
   "snakes": ["Leiterspiel stammt aus dem alten Indien, wo es als Moksha Patam moralische Lehren vermittelte. In den 1890er-Jahren kam es nach Großbritannien.", "https://de.wikipedia.org/wiki/Leiterspiel"],
   "snooker": ["Snooker entstand in der zweiten Hälfte des 19. Jahrhunderts unter britischen Offizieren in Indien. Die ersten Regeln legte 1882 der Offizier Neville Chamberlain fest.", "https://de.wikipedia.org/wiki/Snooker"],
   "snowrun": ["Für Chogan entwickelt, angelehnt an das Genre Endless Runner: Man bewegt sich stets vorwärts und weicht Hindernissen aus. Skispiele nutzten diese Idee Ende der 1970er und Anfang der 1980er.", "https://en.wikipedia.org/wiki/Endless_runner"],
+  "sortingyard": ["Ein Sortierspiel mit Behältern: Fülle jeden Behälter mit einer Farbe."],
   "speed": ["Ein Kartenspiel für zwei, bei dem man um die Wette alle Karten loswerden will. Es ähnelt dem Spiel Spit.", "https://en.wikipedia.org/wiki/Speed_(card_game)"],
   "spider": ["Diese Patience mit zwei Decks entstand 1949. Ihr Name kommt von den acht Beinen der Spinne – für die acht Ablagestapel, die man füllen muss.", "https://de.wikipedia.org/wiki/Spider_(Patience)"],
   "spinner": ["Für Chogan entwickelt: ein kleiner Partyhelfer, der zufällig einen Namen zieht und die Punkte notiert."],

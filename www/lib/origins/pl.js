@@ -137,6 +137,7 @@ Chogan.originsLoaded('pl', {
   "snakes": ["Węże i drabiny pochodzą ze starożytnych Indii, gdzie jako Moksha Patam niosły naukę moralną. Do Wielkiej Brytanii trafiły w latach 90. XIX wieku.", "https://en.wikipedia.org/wiki/Snakes_and_ladders"],
   "snooker": ["Snooker powstał wśród oficerów armii brytyjskiej w Indiach w drugiej połowie XIX wieku. Pierwszy zbiór zasad ustalił w 1882 roku oficer Neville Chamberlain.", "https://pl.wikipedia.org/wiki/Snooker"],
   "snowrun": ["Gra powstała dla Chogan i czerpie z gatunku endless runner: stale suniesz naprzód i omijasz przeszkody. Ten pomysł stosowały gry narciarskie z przełomu lat 70. i 80.", "https://en.wikipedia.org/wiki/Endless_runner"],
+  "sortingyard": ["Gra w sortowanie pojemników: zapełnij każdy pojemnik jednym kolorem."],
   "speed": ["Dwuosobowa gra karciana, w której ścigasz się, by pozbyć się wszystkich kart. Jest podobna do gry Spit.", "https://en.wikipedia.org/wiki/Speed_(card_game)"],
   "spider": ["Ten pasjans na dwie talie powstał w 1949 roku. Nazwa nawiązuje do ośmiu nóg pająka – tylu, ile stosów bazowych trzeba zapełnić, by wygrać.", "https://en.wikipedia.org/wiki/Spider_(solitaire)"],
   "spinner": ["Stworzone dla Chogan: małe narzędzie na spotkania, które losuje imię i zapisuje punkty."],
