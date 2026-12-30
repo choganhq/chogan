@@ -184,5 +184,130 @@ module.exports = function (T) {
     ok(/data-colors="eink"/.test(page), 'the E-ink set has its own look');
   }
 
-  return { testClues, testBrute, testCases, testMarks, testPage };
+  // One Chrome for the group: visit(address, script) opens a page of the game and runs the script in it.
+  async function withPage(fn) {
+    const chrome = ['google-chrome', 'chromium', 'chromium-browser'].map((c) => T.spawnSync('bash', ['-c', 'command -v ' + c], { encoding: 'utf8' }).stdout.trim()).find(Boolean);
+    ok(!!chrome, 'Chrome is available to play the page');
+    if (!chrome) return;
+    const www = path.join(ROOT, 'www'), prof = fs.mkdtempSync(path.join(T.os.tmpdir(), 'suspects-'));
+    const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const srv = require('http').createServer((req, res) => {
+      const u = decodeURIComponent(req.url.split('?')[0]), f = path.join(www, u);
+      if (u === '/_blank.html') { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><title>blank</title>'); return; }
+      if (!f.startsWith(www) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; res.end(); return; }
+      res.setHeader('content-type', types[path.extname(f)] || 'application/octet-stream');
+      res.end(fs.readFileSync(f));
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const child = require('child_process').spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + prof,
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--disable-background-networking', '--disable-component-update',
+      '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
+    let ws = null;
+    try {
+      const portFile = path.join(prof, 'DevToolsActivePort');
+      for (let i = 0; i < 600 && !(fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').includes('\n')); i++) await sleep(100);
+      const list = await (await fetch('http://127.0.0.1:' + fs.readFileSync(portFile, 'utf8').split('\n')[0] + '/json/list')).json();
+      ws = new WebSocket(list.find((t) => t.type === 'page').webSocketDebuggerUrl);
+      await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+      const pending = {}; let id = 0;
+      ws.onmessage = (m) => { const d = JSON.parse(m.data); if (pending[d.id]) { pending[d.id](d); delete pending[d.id]; } };
+      const send = (method, params) => new Promise((r) => { pending[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
+      const ev = async (expression) => {
+        const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+        if (r.result && r.result.exceptionDetails) return { __error: (r.result.exceptionDetails.exception || {}).description || r.result.exceptionDetails.text };
+        return r.result && r.result.result ? r.result.result.value : undefined;
+      };
+      const open = async (address, ready) => {
+        await send('Page.navigate', { url: 'http://127.0.0.1:' + srv.address().port + address });
+        await sleep(150);
+        for (let i = 0; i < 200 && (await ev(ready)) !== true; i++) await sleep(100);
+      };
+      await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false });
+      await open('/_blank.html', "location.pathname === '/_blank.html' && document.readyState === 'complete'");
+      await ev(`localStorage.setItem('chogan.app.welcomeSeen', 'true'); localStorage.setItem('chogan.suspects.tutSeen', 'true');
+        localStorage.setItem('chogan.app.settings', JSON.stringify({ lang: 'en', theme: 'light', sfx: false, music: false, haptics: false }));`);
+      await fn(async (search, body) => {
+        // through a blank page, so that "ready" is never answered by the page being left
+        await open('/_blank.html', "location.pathname === '/_blank.html' && document.readyState === 'complete'");
+        await open('/games/suspects/index.html' + search, "document.readyState === 'complete' && !!document.querySelector('.su-card--sel')");
+        const r = await ev(`(async function () {
+          var tick = function (ms) { return new Promise(function (r) { setTimeout(r, ms || 60); }); };
+          var all = function (q) { return [].slice.call(document.querySelectorAll(q)); };
+          var press = function (q, label) { var b = all(q).filter(function (x) { return (x.getAttribute('aria-label') || x.textContent) === label; })[0]; if (b) b.click(); return !!b; };
+          var read = function (k) { return JSON.parse(localStorage.getItem('chogan.suspects.' + k)); };
+          var openCard = function () { return all('.su-card').filter(function (c) { return !c.matches('.su-card--crim, .su-card--inno'); })[0]; };
+          var known = function () { return all('.su-card--crim, .su-card--inno')[0]; };
+          var panel = function () { return { title: document.querySelector('.su-panel b').textContent, text: document.querySelector('.su-panel p').textContent }; };
+          var out = {};
+          ${body}
+          return out; })()`);
+        ok(!!r && !r.__error, 'the driver finished' + (r && r.__error ? ': ' + r.__error : ''));
+        return r || {};
+      });
+    } catch (e) {
+      ok(false, 'the page could be driven: ' + ((e && e.message) || e));
+    } finally {
+      if (ws) ws.close();
+      child.kill();
+      srv.close();
+      await sleep(300);
+      fs.rmSync(prof, { recursive: true, force: true });
+    }
+  }
+
+  async function testHintTitle() {
+    head('Twenty Suspects: a hint is not put into the mouth of the selected person (#2037)');
+    await withPage(async (visit) => {
+      const r = await visit('', `known().click(); await tick(); out.clue = panel();
+        press('.su-acts button', 'Hint'); await tick(); out.hint = panel();
+        press('.su-acts button', 'Hint'); await tick(); out.second = panel();
+        known().click(); await tick(); out.back = panel();`);
+      ok(!!r.clue && / says/.test(r.clue.title), 'a revealed person is quoted by name (' + JSON.stringify(r.clue) + ')');
+      ok(!!r.hint && r.hint.text !== r.clue.text && r.hint.title === 'Hint', 'the hint has its own title (' + JSON.stringify(r.hint) + ')');
+      ok(!!r.second && r.second.text !== r.hint.text && r.second.title === 'Hint', 'so has the second step (' + JSON.stringify(r.second) + ')');
+      ok(!!r.back && JSON.stringify(r.back) === JSON.stringify(r.clue), 'choosing the person again brings the clue and the name back');
+    });
+  }
+
+  async function testDailySlot() {
+    head('Twenty Suspects: the daily case and a normal one never overwrite each other (#2037)');
+    const DAY = '2026-12-30', SLOT = 'session.daily.' + DAY;
+    // the page saves once more as it is left, which moves only the two clocks
+    const board = (s) => JSON.stringify(Object.assign({}, s, { at: 0, elapsed: 0 }));
+    const move = "openCard().click(); await tick(); press('.su-acts button', 'Note'); await tick();";
+    await withPage(async (visit) => {
+      const a = await visit('', move + "out.normal = read('session'); out.fresh = press('.ch-gamebar button', 'New case');");
+      ok(!!a.normal && !a.normal.daily && a.normal.notes.includes(1), 'a move in a normal case is saved');
+      ok(a.fresh === true, 'the normal page offers a new case');
+      const b = await visit('?daily=' + DAY, move + `out.daily = read('${SLOT}'); out.normal = read('session');
+        if (press('.ch-gamebar button', 'New case')) {
+          await tick(300); press('.ch-scrim button', 'Start');
+          for (var i = 0; i < 100 && (await tick(100), !document.querySelector('.su-card--sel')); i++);
+          ${move}
+        }
+        out.after = read('${SLOT}');`);
+      ok(!!b.daily && b.daily.daily === DAY && b.daily.notes.includes(1), 'a move in the daily case is saved in its own slot');
+      ok(!!b.normal && board(b.normal) === board(a.normal), 'and leaves the normal case as it was' + (board(b.normal) === board(a.normal) ? '' : ' (' + board(a.normal).slice(-160) + ' / ' + board(b.normal).slice(-160) + ')'));
+      ok(!!b.after && b.after.daily === DAY && JSON.stringify(b.after.p) === JSON.stringify((b.daily || {}).p), 'no normal case can be started over the daily one from its page');
+      const c = await visit('?daily=' + DAY, "out.notes = all('.su-note').length; out.line = document.querySelector('.su-case').textContent;");
+      ok(c.notes === 1 && c.line === 'Case of the day', 'the daily case goes on after a reopening (' + JSON.stringify(c) + ')');
+
+      // all but one person known, so that one tap ends the daily case
+      if (!b.daily || !b.daily.p) { ok(false, 'a daily save to finish'); } else {
+        const G = E(), last = [...Array(G.N).keys()].find((i) => !G.has(b.daily.p.start, i));
+        const nearly = Object.assign({}, b.daily, { known: G.ALL ^ (1 << last) });
+        await visit('', `localStorage.setItem('chogan.suspects.${SLOT}', ${JSON.stringify(JSON.stringify(nearly))});`);
+        const d = await visit('?daily=' + DAY, `openCard().click(); await tick(); press('.su-acts button', '${G.has(b.daily.p.sol, last) ? 'Criminal' : 'Innocent'}');
+          await tick(1500); out.modal = all('.ch-scrim button').map(function (x) { return x.textContent; });
+          out.daily = read('${SLOT}'); out.normal = read('session');`);
+        ok(Array.isArray(d.modal) && d.modal.length > 0 && !d.modal.includes('New case'), 'the daily result does not start a normal case in the daily slot (' + JSON.stringify(d.modal) + ')');
+        ok(d.daily === null && !!d.normal && board(d.normal) === board(a.normal), 'solving the daily case clears only its own save');
+      }
+      const e = await visit('', "out.notes = all('.su-note').length; out.p = read('session').p;");
+      ok(e.notes === 1 && JSON.stringify(e.p) === JSON.stringify((a.normal || {}).p), 'the normal case is still there afterwards');
+    });
+  }
+
+  return { testClues, testBrute, testCases, testMarks, testPage, testHintTitle, testDailySlot };
 };
