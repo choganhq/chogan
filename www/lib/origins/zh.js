@@ -63,6 +63,7 @@ Chogan.originsLoaded('zh', {
   "halma": ["中国跳棋虽名为“中国”，实为1892年发明于德国，原名“星形跳棋”（Stern-Halma），是更早的美国游戏 Halma 的变体。", "https://zh.wikipedia.org/wiki/%E4%B8%AD%E5%9C%8B%E8%B7%B3%E6%A3%8B"],
   "hamlet": ["本作为 Chogan 制作，取材于骰子游戏。骰子在有文字记载之前就已使用，起源不明。", "https://zh.wikipedia.org/wiki/%E9%AA%B0%E5%AD%90"],
   "hanoi": ["由法国数学家爱德华·卢卡斯发明，1883年首次问世，并附有贝拿勒斯神庙婆罗门的传说。", "https://zh.wikipedia.org/wiki/%E6%B1%89%E8%AF%BA%E5%A1%94"],
+  "hatchling": ["为 Chogan 制作，属于自上世纪 90 年代流行起来的虚拟宠物游戏。这里一切按回合进行，小动物永远不会死。", "https://zh.wikipedia.org/wiki/%E7%94%B5%E5%AD%90%E5%AE%A0%E7%89%A9"],
   "hex": ["1942年由丹麦数学家兼诗人皮特·海因发明，后由约翰·纳什重新发现并推广。", "https://zh.wikipedia.org/wiki/%E5%85%AD%E8%B2%AB%E6%A3%8B"],
   "hillrider": ["为Chogan制作：一款简单的山地驾驶游戏，要保持车身平衡并留意油量。"],
   "hillside": ["为 Chogan 设计，借鉴国际象棋、跳棋和围棋等抽象策略游戏：规则简单，几乎不靠运气。", "https://zh.wikipedia.org/wiki/%E6%8A%BD%E8%B1%A1%E7%AD%96%E7%95%A5%E9%81%8A%E6%88%B2"],

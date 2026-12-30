@@ -63,6 +63,7 @@ Chogan.originsLoaded('pl', {
   "halma": ["Wbrew nazwie chińskie warcaby wymyślono w Niemczech w 1892 roku jako „Stern-Halma”, odmianę starszej amerykańskiej gry halma.", "https://pl.wikipedia.org/wiki/Trylma"],
   "hamlet": ["Stworzona dla Chogan, czerpie z gier w kości. Kości używano jeszcze przed czasami pisanymi, a ich pochodzenie jest niepewne.", "https://pl.wikipedia.org/wiki/Ko%C5%9B%C4%87_do_gry"],
   "hanoi": ["Wymyślona przez francuskiego matematyka Édouarda Lucasa i po raz pierwszy przedstawiona w 1883 roku wraz z opowieścią o braminach ze świątyni w Benares.", "https://pl.wikipedia.org/wiki/Wie%C5%BCe_Hanoi"],
+  "hatchling": ["Stworzona dla Chogan, z rodziny gier z wirtualnym zwierzakiem, popularnych od lat 90. Tutaj wszystko dzieje się w turach, a zwierzątko nigdy nie umiera.", "https://en.wikipedia.org/wiki/Virtual_pet"],
   "hex": ["Wymyślona w 1942 roku przez duńskiego matematyka i poetę Pieta Heina, później odkryta na nowo i spopularyzowana przez Johna Nasha.", "https://pl.wikipedia.org/wiki/Hex_(gra_planszowa)"],
   "hillrider": ["Stworzona dla Chogan: prosta gra o jeździe po wzgórzach, w której trzeba utrzymać równowagę auta i pilnować paliwa."],
   "hillside": ["Stworzona dla Chogan w duchu abstrakcyjnych gier strategicznych, jak szachy, warcaby i go: proste zasady i mało lub wcale losowości.", "https://en.wikipedia.org/wiki/Abstract_strategy_game"],

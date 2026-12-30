@@ -63,6 +63,7 @@ Chogan.originsLoaded('en', {
   "halma": ["Despite its name, Chinese Checkers was invented in Germany in 1892 as \"Stern-Halma\", a variation of the older American game Halma.", "https://en.wikipedia.org/wiki/Chinese_checkers"],
   "hamlet": ["Made for Chogan, drawing on dice games. Dice have been used since before recorded history, and their origin is uncertain.", "https://en.wikipedia.org/wiki/Dice"],
   "hanoi": ["Invented by the French mathematician Édouard Lucas and first presented in 1883, with a tale about Brahmins at a temple in Benares.", "https://en.wikipedia.org/wiki/Tower_of_Hanoi"],
+  "hatchling": ["Made for Chogan, in the family of virtual pet games popular since the 1990s. Here everything goes by turns and the animal never dies.", "https://en.wikipedia.org/wiki/Virtual_pet"],
   "hex": ["Invented in 1942 by the Danish mathematician and poet Piet Hein, and later rediscovered and popularised by John Nash.", "https://en.wikipedia.org/wiki/Hex_(board_game)"],
   "hillrider": ["Made for Chogan: a simple driving game over hills, where you keep the car balanced and watch the fuel."],
   "hillside": ["Made for Chogan, drawing on abstract strategy games such as chess, checkers and Go: simple rules and little or no luck.", "https://en.wikipedia.org/wiki/Abstract_strategy_game"],
