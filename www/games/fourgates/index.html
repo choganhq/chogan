@@ -1,0 +1,844 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/fourgates/">
+<meta name="theme-color" content="#FBF6EF">
+<title>چهار دروازه — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .fg-wrap > .ch-fit { --fit-ar: 1; }
+  .ch-fit > .fg-box { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+  /* the board is a picture, the same way round in every language, so left is left on the screen */
+  .fg-canvas { display: block; touch-action: none; direction: ltr; user-select: none; -webkit-user-select: none; cursor: pointer; border-radius: var(--r-md); box-shadow: var(--sh-2); }
+  .fg-canvas:focus-visible { outline: 3px solid var(--game, var(--c-accent)); outline-offset: 3px; }
+  .fg-side { align-items: center; }
+  .fg-top { display: flex; gap: var(--s-2); align-items: center; justify-content: center; }
+  .fg-top .ch-seg { flex: 1 1 auto; max-width: 360px; }
+  .fg-status { min-height: 1.6em; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+  .fg-acts { display: flex; gap: var(--s-2); justify-content: center; flex-wrap: wrap; }
+  .fg-acts > .ch-btn { width: auto; min-height: 44px; }
+  .fg-levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); }
+  .fg-lv {
+    min-height: 56px; border: 2px solid transparent; border-radius: var(--r-md);
+    background: var(--c-surface-2); color: var(--c-text); font: inherit; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    touch-action: manipulation;
+  }
+  .fg-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .fg-lv--on { border-color: var(--game); }
+  .fg-lv--done { background: var(--game-soft); }
+  .fg-lv__stars { display: flex; gap: 1px; min-height: 11px; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+
+<script>
+/* ==== ENGINE START ==== */
+/* Pure rules, no DOM and no Math.random: the random state is part of the game state, so a
+   saved game goes on exactly as it would have, and tools/tests/fourgates.js can replay it. */
+function FourGatesEngineFactory() {
+  'use strict';
+  var LANES = 3, DEPTH = 4, LEVELS = 20, BURST = 9;
+  var PACES = ['calm', 'steady', 'brisk'];
+  var UP = 0, RIGHT = 1, DOWN = 2, LEFT = 3;
+
+  // mulberry32, with the state held in S.r
+  function rand(S) {
+    S.r = (S.r + 0x6D2B79F5) >>> 0;
+    var t = S.r;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function kinds(S) {
+    if (S.mode === 'levels') return S.level < 4 ? 3 : (S.level < 12 ? 4 : 5);
+    return S.cleared < 30 ? 3 : (S.cleared < 90 ? 4 : 5);
+  }
+  function goal(level) { return 14 + 2 * level; }
+  // calm: how many hundredths of a new shape each throw brings
+  function rate(S) {
+    return S.mode === 'levels' ? 55 + 2 * S.level : Math.min(95, 60 + 2 * Math.floor(S.cleared / 10));
+  }
+  // clock paces: milliseconds between two shapes
+  function interval(S) {
+    var ms = S.mode === 'levels' ? 2600 - 80 * S.level : Math.max(900, 2400 - 100 * Math.floor(S.cleared / 10));
+    return S.pace === 'brisk' ? Math.round(ms * 0.7) : ms;
+  }
+  function bursts(S) { return S.mode === 'levels' ? S.level >= 5 : S.cleared >= 30; }
+
+  // the next shape is chosen early and shown beside its corridor, so a loss never comes unannounced
+  function choose(S) {
+    var lane, arm, tries = 0;
+    do {
+      arm = Math.floor(rand(S) * 3);
+      if (S.lastArm >= 0 && arm >= S.lastArm) arm++;
+      if (S.lastArm < 0) arm = Math.floor(rand(S) * 4);
+      lane = arm * LANES + Math.floor(rand(S) * LANES);
+      tries++;
+    } while (tries < 2 && S.lanes[lane].length >= DEPTH);
+    var l = S.lanes[lane], outer = l.length ? l[l.length - 1] : -1, kind;
+    if (bursts(S) && rand(S) < 0.045) kind = BURST;
+    else if (outer >= 0 && outer !== BURST && rand(S) < 0.45) kind = outer;
+    else kind = Math.floor(rand(S) * kinds(S));
+    S.next = { lane: lane, kind: kind };
+  }
+
+  // a shape comes in at the outer end and pushes its corridor one step towards the middle
+  function spawn(S) {
+    var lane = S.next.lane, l = S.lanes[lane];
+    l.push(S.next.kind);
+    S.lastArm = Math.floor(lane / LANES);
+    if (l.length > DEPTH) { S.over = 'lost'; return false; }
+    if (l.length === DEPTH) S.close++;
+    choose(S);
+    return true;
+  }
+  function total(S) { var n = 0; for (var i = 0; i < S.lanes.length; i++) n += S.lanes[i].length; return n; }
+
+  function newGame(o) {
+    var S = {
+      v: 1, mode: o.mode === 'endless' ? 'endless' : 'levels', pace: PACES.indexOf(o.pace) >= 0 ? o.pace : 'calm',
+      level: o.level || 0, k: 0, x: 1, y: 1, face: UP, lanes: [], due: 0, acc: 0, next: null,
+      r: (o.seed >>> 0) || 1, cleared: 0, score: 0, close: 0, lastArm: -1, started: false, over: null
+    };
+    var i, n = S.mode === 'levels' && S.level >= 10 ? 2 : 1, K;
+    for (i = 0; i < 4 * LANES; i++) S.lanes.push([]);
+    K = kinds(S);
+    for (i = 0; i < 4 * LANES; i++) {
+      for (var j = 0; j < n; j++) if (j === 0 || rand(S) < 0.5) S.lanes[i].push(Math.floor(rand(S) * K));
+    }
+    S.k = Math.floor(rand(S) * K);
+    choose(S);
+    return S;
+  }
+
+  // the corridor the keeper faces when throwing that way: a column for up and down, a row for the sides
+  function laneFor(S, dir) { return dir * LANES + (dir % 2 === 0 ? S.x : S.y); }
+
+  function move(S, dir) {
+    S.face = dir;
+    if (dir === UP && S.y > 0) S.y--;
+    else if (dir === DOWN && S.y < LANES - 1) S.y++;
+    else if (dir === LEFT && S.x > 0) S.x--;
+    else if (dir === RIGHT && S.x < LANES - 1) S.x++;
+  }
+  function aim(S, dir, i) {
+    S.face = dir;
+    if (dir % 2 === 0) S.x = i; else S.y = i;
+  }
+
+  // Throws along S.face's direction `dir`. Returns what happened, or null for an empty corridor
+  // (which costs nothing) or a finished game.
+  function shoot(S, dir) {
+    if (S.over) return null;
+    S.face = dir;
+    var lane = laneFor(S, dir), l = S.lanes[lane];
+    if (!l.length) return null;
+    S.started = true;
+    var r = { lane: lane, len: l.length, n: 0, burst: false, swapped: false, spawned: 0 };
+    if (l[0] === BURST) {
+      r.burst = true; r.n = l.length; l.length = 0;
+    } else {
+      while (l.length && l[0] === S.k) { l.shift(); r.n++; }
+      // the first different shape takes the keeper's kind and gives its own, also after a run
+      if (l.length && l[0] !== BURST) { var t = l[0]; l[0] = S.k; S.k = t; r.swapped = true; }
+    }
+    if (r.n) {
+      S.cleared += r.n;
+      S.score += 10 * r.n + 5 * (r.n - 1);
+    }
+    if (S.mode === 'levels' && S.cleared >= goal(S.level)) { S.over = 'win'; return r; }
+    if (S.pace === 'calm') {
+      S.due += rate(S);
+      // never an empty courtyard: with nothing left the next shape comes at once
+      if (!total(S) && S.due < 100) S.due = 100;
+      while (S.due >= 100 && !S.over) { S.due -= 100; spawn(S); r.spawned++; }
+    } else if (!total(S)) { S.acc = 0; spawn(S); r.spawned++; }
+    return r;
+  }
+
+  // the clock paces: `ms` of play went by
+  function tick(S, ms) {
+    var r = { spawned: 0 };
+    if (S.over || S.pace === 'calm' || !(ms > 0)) return r;
+    S.started = true;
+    S.acc += ms;
+    while (!S.over && S.acc >= interval(S)) { S.acc -= interval(S); spawn(S); r.spawned++; }
+    return r;
+  }
+
+  function stars(S) { return S.close === 0 ? 3 : (S.close <= 3 ? 2 : 1); }
+
+  // a save is thrown away, not repaired, when it could not have come from these rules
+  function validate(S) {
+    function int(v, a, b) { return typeof v === 'number' && v % 1 === 0 && v >= a && v <= b; }
+    function kind(v) { return v === BURST || int(v, 0, 4); }
+    if (!S || S.v !== 1 || (S.mode !== 'levels' && S.mode !== 'endless') || PACES.indexOf(S.pace) < 0) return false;
+    if (!int(S.level, 0, LEVELS - 1) || !int(S.k, 0, 4) || !int(S.x, 0, 2) || !int(S.y, 0, 2) || !int(S.face, 0, 3)) return false;
+    if (!int(S.due, 0, 199) || !(typeof S.acc === 'number' && S.acc >= 0 && S.acc < 10000) || !int(S.r, 0, 4294967295)) return false;
+    if (!int(S.cleared, 0, 1e7) || !int(S.score, 0, 1e9) || !int(S.close, 0, 1e7) || !int(S.lastArm, -1, 3) || S.over) return false;
+    if (!S.next || !int(S.next.lane, 0, 11) || !kind(S.next.kind)) return false;
+    return Array.isArray(S.lanes) && S.lanes.length === 12 &&
+      S.lanes.every(function (l) { return Array.isArray(l) && l.length <= DEPTH && l.every(kind); });
+  }
+
+  var api = {
+    LANES: LANES, DEPTH: DEPTH, LEVELS: LEVELS, BURST: BURST, PACES: PACES,
+    newGame: newGame, shoot: shoot, tick: tick, move: move, aim: aim, laneFor: laneFor, spawn: spawn,
+    goal: goal, kinds: kinds, rate: rate, interval: interval, stars: stars, validate: validate, total: total
+  };
+  if (typeof self !== 'undefined') self.FourGatesEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = FourGatesEngineFactory();
+  C.boot({});
+
+  var ctx = C.game({
+    id: 'fourgates',
+    name: { fa: 'چهار دروازه', en: 'Four Gates', zh: '四门守卫', de: 'Vier Tore', es: 'Cuatro puertas', pl: 'Cztery bramy', fr: 'Quatre portes', ar: 'البوابات الأربع', hi: 'चार द्वार', ru: 'Четверо врат', pt: 'Quatro portões', it: 'Quattro porte', el: 'Τέσσερις πύλες', ca: 'Quatre portes' },
+    accent: '#7A2A3E',
+    accentSoft: '#F4DCE1',
+    mood: 'puzzle',
+    strings: {
+      fa: {
+        fgBoard: 'حیاط و چهار راهرو', fgLevels: 'مرحله‌ها', fgEndless: 'بی‌پایان', fgPace: 'سرعت', fgCalm: 'آرام', fgSteady: 'یکنواخت', fgBrisk: 'تند',
+        fgPaceNote: 'آرام: شکل‌ها فقط وقتی پرتاب کنی جلو می‌آیند. یکنواخت و تند: با ساعت جلو می‌آیند.',
+        fgLevel: 'مرحله‌ی {n}', fgLeft: 'مانده: {n}', fgClearedN: 'برداشته: {n}', fgBest: 'رکورد: {n}',
+        fgTapStart: 'برای شروع بزن', fgPaused: 'مکث — برای ادامه بزن', fgWin: 'مرحله تمام شد!', fgAllDone: 'هر {n} مرحله را تمام کردی!', fgNext: 'مرحله‌ی بعد', fgLost: 'یک شکل به وسط رسید',
+        fgRules: 'تو در حیاط وسط هستی و شکل‌ها از چهار طرف در راهروها جلو می‌آیند. روی یک راهرو بزن تا شکل خودت را در آن پرتاب کنی. اگر اولین شکل راهرو مثل شکل تو باشد برداشته می‌شود، و همین‌طور شکل‌های یکسان پشت سرش. اگر فرق داشته باشد، جایشان عوض می‌شود: تو شکل آن را می‌گیری. بعد از یک ردیف هم اولین شکل متفاوت با تو عوض می‌شود. ستاره‌ی چهارپر (انفجار) کل راهرو را پاک می‌کند. شکل کوچک کنار تخته نشان می‌دهد شکل بعدی کجا می‌آید. اگر شکلی به حیاط برسد باخته‌ای. در مرحله‌ها باید تعداد لازم را برداری؛ هر چه کمتر بگذاری راهرویی پر شود، ستاره‌ی بیشتری می‌گیری.',
+        fgTutT0: 'روی راهرو بزن', fgTut0: 'روی یک راهرو بزن (یا انگشتت را رویش بکش و بردار). نگهبان به آن ردیف می‌رود و پرتاب می‌کند.',
+        fgTutT1: 'یکسان‌ها برداشته می‌شوند', fgTut1: 'اگر شکل اول مثل تو باشد برداشته می‌شود و یکسان‌های پشتش هم.',
+        fgTutT2: 'متفاوت عوض می‌شود', fgTut2: 'اگر فرق داشته باشد، شکل تو و آن جا عوض می‌کنند. نگذار هیچ شکلی به وسط برسد.',
+        fgKMove: 'جابه‌جا شدن در حیاط و رو کردن', fgKFire: 'پرتاب به سمتی که رو کرده‌ای', fgKDir: 'پرتاب به بالا، چپ، پایین، راست'
+      },
+      en: {
+        fgBoard: 'The courtyard and its four corridors', fgLevels: 'Levels', fgEndless: 'Endless', fgPace: 'Pace', fgCalm: 'Calm', fgSteady: 'Steady', fgBrisk: 'Brisk',
+        fgPaceNote: 'Calm: shapes move only when you throw. Steady and Brisk: they creep in on a clock.',
+        fgLevel: 'Level {n}', fgLeft: 'To clear: {n}', fgClearedN: 'Cleared: {n}', fgBest: 'Best: {n}',
+        fgTapStart: 'Tap to start', fgPaused: 'Paused — tap to go on', fgWin: 'Level cleared!', fgAllDone: 'You cleared all {n} levels!', fgNext: 'Next level', fgLost: 'A shape reached the middle',
+        fgRules: 'You stand in the courtyard in the middle while shapes creep in along the corridors from four sides. Tap a corridor to throw your shape down it. If the first shape there matches yours it is cleared, and so are the matching shapes behind it. If it differs, you trade: you take its shape and it takes yours. The first different shape behind a cleared run trades too. A four-pointed burst clears its whole corridor. The small shape beside the board shows where the next one will come. If a shape reaches the courtyard, the game is over. In levels, clear the number asked; the fewer times a corridor fills up, the more stars.',
+        fgTutT0: 'Tap a corridor', fgTut0: 'Tap a corridor (or slide your finger over it and lift). The keeper steps into line and throws.',
+        fgTutT1: 'Matches are cleared', fgTut1: 'If the first shape matches yours it is cleared, with any matching ones behind it.',
+        fgTutT2: 'Others trade places', fgTut2: 'If it differs, you swap shapes with it. Let nothing reach the middle.',
+        fgKMove: 'Step around the courtyard and turn', fgKFire: 'Throw the way you face', fgKDir: 'Throw up, left, down, right'
+      },
+      zh: {
+        fgBoard: '庭院和四条走廊', fgLevels: '关卡', fgEndless: '无尽', fgPace: '节奏', fgCalm: '悠闲', fgSteady: '平稳', fgBrisk: '快速',
+        fgPaceNote: '悠闲：只有投掷时图形才前进。平稳和快速：图形按时间逼近。',
+        fgLevel: '第 {n} 关', fgLeft: '还需清除：{n}', fgClearedN: '已清除：{n}', fgBest: '最佳：{n}',
+        fgTapStart: '点击开始', fgPaused: '已暂停——点击继续', fgWin: '过关！', fgAllDone: '全部 {n} 关都过了！', fgNext: '下一关', fgLost: '有图形到达了中央',
+        fgRules: '你站在中央庭院，图形从四面的走廊慢慢逼近。点击一条走廊，把你的图形投进去。如果那里第一个图形和你的相同，它会被清除，后面连着的相同图形也一起清除。如果不同，就交换：你变成它，它变成你。清除一串之后遇到的第一个不同图形也会交换。四角爆星会清空整条走廊。棋盘边的小图形提示下一个会从哪里来。图形到达庭院就输了。关卡模式要清除指定数量；走廊塞满的次数越少，星越多。',
+        fgTutT0: '点击走廊', fgTut0: '点击一条走廊（或手指滑过后抬起），守门人会对齐并投掷。',
+        fgTutT1: '相同的消除', fgTut1: '第一个图形和你相同就被清除，后面连着的相同图形也一起清除。',
+        fgTutT2: '不同的交换', fgTut2: '如果不同，你和它交换图形。别让任何图形到达中央。',
+        fgKMove: '在庭院内移动并转向', fgKFire: '朝面向的方向投掷', fgKDir: '向上、左、下、右投掷'
+      },
+      de: {
+        fgBoard: 'Der Hof und seine vier Gänge', fgLevels: 'Level', fgEndless: 'Endlos', fgPace: 'Tempo', fgCalm: 'Ruhig', fgSteady: 'Stetig', fgBrisk: 'Flott',
+        fgPaceNote: 'Ruhig: Die Formen rücken nur vor, wenn du wirfst. Stetig und Flott: sie rücken nach der Uhr vor.',
+        fgLevel: 'Level {n}', fgLeft: 'Noch: {n}', fgClearedN: 'Entfernt: {n}', fgBest: 'Rekord: {n}',
+        fgTapStart: 'Zum Start tippen', fgPaused: 'Pause – zum Weiterspielen tippen', fgWin: 'Level geschafft!', fgAllDone: 'Du hast alle {n} Level geschafft!', fgNext: 'Nächstes Level', fgLost: 'Eine Form hat die Mitte erreicht',
+        fgRules: 'Du stehst im Hof in der Mitte, während Formen aus vier Richtungen durch die Gänge heranrücken. Tippe auf einen Gang, um deine Form hineinzuwerfen. Passt die erste Form dort zu deiner, verschwindet sie, ebenso die gleichen dahinter. Passt sie nicht, tauscht ihr: Du übernimmst ihre Form und sie deine. Auch die erste andere Form hinter einer entfernten Reihe tauscht. Ein vierzackiger Knall räumt den ganzen Gang. Die kleine Form am Rand zeigt, wo die nächste kommt. Erreicht eine Form den Hof, ist das Spiel vorbei. Im Levelmodus entfernst du die geforderte Anzahl; je seltener ein Gang voll wird, desto mehr Sterne.',
+        fgTutT0: 'Tippe auf einen Gang', fgTut0: 'Tippe auf einen Gang (oder zieh den Finger darüber und lass los). Der Wächter stellt sich davor und wirft.',
+        fgTutT1: 'Gleiche verschwinden', fgTut1: 'Passt die erste Form, verschwindet sie samt den gleichen dahinter.',
+        fgTutT2: 'Andere tauschen', fgTut2: 'Passt sie nicht, tauschst du die Form mit ihr. Lass nichts in die Mitte.',
+        fgKMove: 'Im Hof bewegen und drehen', fgKFire: 'In Blickrichtung werfen', fgKDir: 'Nach oben, links, unten, rechts werfen'
+      },
+      es: {
+        fgBoard: 'El patio y sus cuatro pasillos', fgLevels: 'Niveles', fgEndless: 'Sin fin', fgPace: 'Ritmo', fgCalm: 'Tranquilo', fgSteady: 'Constante', fgBrisk: 'Rápido',
+        fgPaceNote: 'Tranquilo: las figuras solo avanzan cuando lanzas. Constante y Rápido: avanzan con el reloj.',
+        fgLevel: 'Nivel {n}', fgLeft: 'Faltan: {n}', fgClearedN: 'Quitadas: {n}', fgBest: 'Récord: {n}',
+        fgTapStart: 'Toca para empezar', fgPaused: 'En pausa: toca para seguir', fgWin: '¡Nivel superado!', fgAllDone: '¡Has superado los {n} niveles!', fgNext: 'Siguiente nivel', fgLost: 'Una figura llegó al centro',
+        fgRules: 'Estás en el patio central mientras las figuras avanzan por los pasillos desde los cuatro lados. Toca un pasillo para lanzar tu figura. Si la primera figura es igual a la tuya, desaparece, y también las iguales que van detrás. Si es distinta, os cambiáis: tú tomas la suya y ella la tuya. La primera figura distinta tras una fila eliminada también se cambia. Un estallido de cuatro puntas vacía todo su pasillo. La figurita junto al tablero indica por dónde llegará la siguiente. Si una figura llega al patio, se acaba la partida. En los niveles hay que quitar la cantidad pedida; cuantas menos veces se llene un pasillo, más estrellas.',
+        fgTutT0: 'Toca un pasillo', fgTut0: 'Toca un pasillo (o desliza el dedo y levántalo). El guardián se coloca y lanza.',
+        fgTutT1: 'Las iguales se van', fgTut1: 'Si la primera figura es como la tuya, desaparece junto con las iguales de detrás.',
+        fgTutT2: 'Las otras se cambian', fgTut2: 'Si es distinta, intercambiáis figuras. Que nada llegue al centro.',
+        fgKMove: 'Moverte por el patio y girar', fgKFire: 'Lanzar hacia donde miras', fgKDir: 'Lanzar arriba, izquierda, abajo, derecha'
+      },
+      pl: {
+        fgBoard: 'Dziedziniec i cztery korytarze', fgLevels: 'Poziomy', fgEndless: 'Bez końca', fgPace: 'Tempo', fgCalm: 'Spokojne', fgSteady: 'Równe', fgBrisk: 'Żwawe',
+        fgPaceNote: 'Spokojne: figury ruszają się tylko po twoim rzucie. Równe i żwawe: podchodzą w rytm zegara.',
+        fgLevel: 'Poziom {n}', fgLeft: 'Do usunięcia: {n}', fgClearedN: 'Usunięte: {n}', fgBest: 'Rekord: {n}',
+        fgTapStart: 'Stuknij, aby zacząć', fgPaused: 'Pauza – stuknij, aby grać dalej', fgWin: 'Poziom ukończony!', fgAllDone: 'Ukończono wszystkie poziomy: {n}!', fgNext: 'Następny poziom', fgLost: 'Figura dotarła do środka',
+        fgRules: 'Stoisz na dziedzińcu pośrodku, a figury podchodzą korytarzami z czterech stron. Stuknij korytarz, aby rzucić do niego swoją figurą. Jeśli pierwsza figura jest taka sama jak twoja, znika, podobnie jak takie same za nią. Jeśli jest inna, zamieniacie się: ty przyjmujesz jej kształt, a ona twój. Pierwsza inna figura za usuniętym rzędem też się zamienia. Czteroramienny wybuch czyści cały korytarz. Mała figura obok planszy pokazuje, skąd przyjdzie następna. Jeśli figura dotrze na dziedziniec, gra się kończy. W poziomach usuń wymaganą liczbę; im rzadziej korytarz się zapełnia, tym więcej gwiazdek.',
+        fgTutT0: 'Stuknij korytarz', fgTut0: 'Stuknij korytarz (albo przesuń po nim palec i unieś). Strażnik ustawi się i rzuci.',
+        fgTutT1: 'Takie same znikają', fgTut1: 'Jeśli pierwsza figura pasuje, znika razem z takimi samymi za nią.',
+        fgTutT2: 'Inne się zamieniają', fgTut2: 'Jeśli jest inna, zamieniacie się kształtami. Niech nic nie dotrze do środka.',
+        fgKMove: 'Poruszanie się po dziedzińcu i obrót', fgKFire: 'Rzut w stronę, w którą patrzysz', fgKDir: 'Rzut w górę, w lewo, w dół, w prawo'
+      },
+      fr: {
+        fgBoard: 'La cour et ses quatre couloirs', fgLevels: 'Niveaux', fgEndless: 'Sans fin', fgPace: 'Rythme', fgCalm: 'Calme', fgSteady: 'Régulier', fgBrisk: 'Vif',
+        fgPaceNote: 'Calme : les formes n’avancent que lorsque tu lances. Régulier et Vif : elles avancent au rythme de l’horloge.',
+        fgLevel: 'Niveau {n}', fgLeft: 'À enlever : {n}', fgClearedN: 'Enlevées : {n}', fgBest: 'Record : {n}',
+        fgTapStart: 'Touche pour commencer', fgPaused: 'En pause : touche pour reprendre', fgWin: 'Niveau réussi !', fgAllDone: 'Tu as réussi les {n} niveaux !', fgNext: 'Niveau suivant', fgLost: 'Une forme a atteint le centre',
+        fgRules: 'Tu te tiens dans la cour centrale pendant que des formes avancent dans les couloirs par les quatre côtés. Touche un couloir pour y lancer ta forme. Si la première forme est la même que la tienne, elle disparaît, ainsi que les mêmes derrière elle. Si elle est différente, vous échangez : tu prends sa forme et elle la tienne. La première forme différente derrière une rangée enlevée s’échange aussi. Une étoile à quatre branches vide tout son couloir. La petite forme au bord du plateau montre où arrivera la prochaine. Si une forme atteint la cour, la partie est finie. En niveaux, enlève le nombre demandé ; moins les couloirs se remplissent, plus tu as d’étoiles.',
+        fgTutT0: 'Touche un couloir', fgTut0: 'Touche un couloir (ou fais glisser le doigt puis lève-le). Le gardien se place et lance.',
+        fgTutT1: 'Les pareilles partent', fgTut1: 'Si la première forme est la tienne, elle disparaît avec les mêmes derrière elle.',
+        fgTutT2: 'Les autres s’échangent', fgTut2: 'Si elle est différente, vous échangez vos formes. Que rien n’atteigne le centre.',
+        fgKMove: 'Se déplacer dans la cour et se tourner', fgKFire: 'Lancer du côté où tu regardes', fgKDir: 'Lancer en haut, à gauche, en bas, à droite'
+      },
+      ar: {
+        fgBoard: 'الفناء وممراته الأربعة', fgLevels: 'المستويات', fgEndless: 'بلا نهاية', fgPace: 'السرعة', fgCalm: 'هادئة', fgSteady: 'منتظمة', fgBrisk: 'سريعة',
+        fgPaceNote: 'هادئة: لا تتقدم الأشكال إلا عند رميك. المنتظمة والسريعة: تتقدم مع الساعة.',
+        fgLevel: 'المستوى {n}', fgLeft: 'المتبقي: {n}', fgClearedN: 'المُزالة: {n}', fgBest: 'الأفضل: {n}',
+        fgTapStart: 'المس للبدء', fgPaused: 'متوقفة مؤقتًا — المس للمتابعة', fgWin: 'اكتمل المستوى!', fgAllDone: 'أنهيت جميع المستويات ({n})!', fgNext: 'المستوى التالي', fgLost: 'وصل شكل إلى الوسط',
+        fgRules: 'تقف في الفناء وسط اللوحة بينما تزحف الأشكال في الممرات من الجهات الأربع. المس ممرًا لترمي شكلك فيه. إن طابق أول شكل شكلك أُزيل ومعه المطابقة خلفه. وإن اختلف تبادلتما: تأخذ شكله ويأخذ شكلك. وأول شكل مختلف خلف صف أُزيل يتبادل أيضًا. الانفجار ذو الرؤوس الأربعة يُخلي ممره كله. الشكل الصغير بجانب اللوحة يبيّن من أين سيأتي التالي. إن بلغ شكل الفناء انتهت اللعبة. في المستويات أزل العدد المطلوب؛ وكلما قلّ امتلاء الممرات زادت النجوم.',
+        fgTutT0: 'المس ممرًا', fgTut0: 'المس ممرًا (أو مرّر إصبعك فوقه ثم ارفعه). يقف الحارس أمامه ويرمي.',
+        fgTutT1: 'المتطابقة تُزال', fgTut1: 'إن طابق أول شكل شكلك أُزيل ومعه المطابقة خلفه.',
+        fgTutT2: 'المختلفة تتبادل', fgTut2: 'إن اختلف تبادلت معه الشكل. لا تدع شيئًا يبلغ الوسط.',
+        fgKMove: 'التنقل في الفناء والالتفات', fgKFire: 'الرمي في اتجاه وجهك', fgKDir: 'الرمي لأعلى ويسارًا ولأسفل ويمينًا'
+      },
+      hi: {
+        fgBoard: 'आँगन और उसके चार गलियारे', fgLevels: 'स्तर', fgEndless: 'अंतहीन', fgPace: 'गति', fgCalm: 'शांत', fgSteady: 'स्थिर', fgBrisk: 'तेज़',
+        fgPaceNote: 'शांत: आकृतियाँ तभी बढ़ती हैं जब आप फेंकते हैं। स्थिर और तेज़: वे घड़ी के साथ बढ़ती हैं।',
+        fgLevel: 'स्तर {n}', fgLeft: 'हटानी बाकी: {n}', fgClearedN: 'हटाईं: {n}', fgBest: 'सर्वश्रेष्ठ: {n}',
+        fgTapStart: 'शुरू करने को छुएँ', fgPaused: 'रुका है — आगे बढ़ने को छुएँ', fgWin: 'स्तर पूरा!', fgAllDone: 'आपने सभी {n} स्तर पूरे कर लिए!', fgNext: 'अगला स्तर', fgLost: 'एक आकृति बीच तक पहुँच गई',
+        fgRules: 'आप बीच के आँगन में हैं और आकृतियाँ चारों ओर से गलियारों में आगे बढ़ती हैं। अपनी आकृति फेंकने के लिए किसी गलियारे को छुएँ। अगर वहाँ की पहली आकृति आपकी जैसी है तो वह हट जाती है, और उसके पीछे की वैसी ही आकृतियाँ भी। अगर अलग है तो अदला-बदली होती है: आप उसकी आकृति लेते हैं और वह आपकी। हटी हुई कतार के पीछे की पहली अलग आकृति से भी बदलाव होता है। चार कोनों वाला धमाका अपना पूरा गलियारा साफ़ कर देता है। बोर्ड के किनारे की छोटी आकृति बताती है कि अगली कहाँ से आएगी। कोई आकृति आँगन तक पहुँचे तो खेल खत्म। स्तरों में माँगी गई संख्या हटाएँ; गलियारे जितनी कम बार भरें, उतने ज़्यादा सितारे।',
+        fgTutT0: 'गलियारा छुएँ', fgTut0: 'किसी गलियारे को छुएँ (या उँगली खिसकाकर उठाएँ)। पहरेदार सीध में आकर फेंकता है।',
+        fgTutT1: 'एक जैसी हटती हैं', fgTut1: 'पहली आकृति आपकी जैसी हो तो पीछे की वैसी ही आकृतियों के साथ हट जाती है।',
+        fgTutT2: 'अलग हों तो अदला-बदली', fgTut2: 'अलग हो तो आप उससे आकृति बदल लेते हैं। कुछ भी बीच तक न पहुँचने दें।',
+        fgKMove: 'आँगन में चलें और मुड़ें', fgKFire: 'जिधर मुँह है उधर फेंकें', fgKDir: 'ऊपर, बाएँ, नीचे, दाएँ फेंकें'
+      },
+      ru: {
+        fgBoard: 'Двор и четыре коридора', fgLevels: 'Уровни', fgEndless: 'Бесконечно', fgPace: 'Темп', fgCalm: 'Спокойный', fgSteady: 'Ровный', fgBrisk: 'Быстрый',
+        fgPaceNote: 'Спокойный: фигуры движутся только когда ты бросаешь. Ровный и быстрый: они подползают по часам.',
+        fgLevel: 'Уровень {n}', fgLeft: 'Осталось: {n}', fgClearedN: 'Убрано: {n}', fgBest: 'Рекорд: {n}',
+        fgTapStart: 'Нажми, чтобы начать', fgPaused: 'Пауза — нажми, чтобы продолжить', fgWin: 'Уровень пройден!', fgAllDone: 'Ты прошёл все уровни ({n})!', fgNext: 'Следующий уровень', fgLost: 'Фигура добралась до центра',
+        fgRules: 'Ты стоишь во дворе в центре, а фигуры подползают по коридорам с четырёх сторон. Нажми на коридор, чтобы бросить в него свою фигуру. Если первая фигура там такая же, она исчезает вместе с такими же позади неё. Если другая, вы меняетесь: ты берёшь её форму, а она твою. Первая другая фигура за убранным рядом тоже меняется. Четырёхконечный взрыв очищает весь свой коридор. Маленькая фигура у края поля показывает, откуда придёт следующая. Если фигура добралась до двора, игра окончена. В уровнях убери нужное число; чем реже коридоры заполняются, тем больше звёзд.',
+        fgTutT0: 'Нажми на коридор', fgTut0: 'Нажми на коридор (или проведи пальцем и отпусти). Страж встанет напротив и бросит.',
+        fgTutT1: 'Одинаковые исчезают', fgTut1: 'Если первая фигура как у тебя, она исчезает вместе с такими же позади.',
+        fgTutT2: 'Другие меняются', fgTut2: 'Если другая, вы меняетесь формами. Не пускай никого в центр.',
+        fgKMove: 'Шагать по двору и поворачиваться', fgKFire: 'Бросить туда, куда смотришь', fgKDir: 'Бросить вверх, влево, вниз, вправо'
+      },
+      pt: {
+        fgBoard: 'O pátio e seus quatro corredores', fgLevels: 'Níveis', fgEndless: 'Sem fim', fgPace: 'Ritmo', fgCalm: 'Calmo', fgSteady: 'Constante', fgBrisk: 'Rápido',
+        fgPaceNote: 'Calmo: as formas só avançam quando você lança. Constante e Rápido: elas avançam pelo relógio.',
+        fgLevel: 'Nível {n}', fgLeft: 'Faltam: {n}', fgClearedN: 'Removidas: {n}', fgBest: 'Recorde: {n}',
+        fgTapStart: 'Toque para começar', fgPaused: 'Pausado — toque para continuar', fgWin: 'Nível concluído!', fgAllDone: 'Você concluiu todos os {n} níveis!', fgNext: 'Próximo nível', fgLost: 'Uma forma chegou ao meio',
+        fgRules: 'Você fica no pátio central enquanto formas avançam pelos corredores dos quatro lados. Toque num corredor para lançar a sua forma. Se a primeira forma ali for igual à sua, ela some, e também as iguais atrás dela. Se for diferente, vocês trocam: você pega a dela e ela pega a sua. A primeira forma diferente atrás de uma fila removida também troca. Uma explosão de quatro pontas limpa o corredor inteiro. A formazinha ao lado do tabuleiro mostra de onde virá a próxima. Se uma forma chegar ao pátio, acabou. Nos níveis, remova a quantidade pedida; quanto menos vezes um corredor lotar, mais estrelas.',
+        fgTutT0: 'Toque num corredor', fgTut0: 'Toque num corredor (ou deslize o dedo e solte). O guardião se alinha e lança.',
+        fgTutT1: 'As iguais somem', fgTut1: 'Se a primeira forma for igual à sua, ela some junto com as iguais atrás.',
+        fgTutT2: 'As outras trocam', fgTut2: 'Se for diferente, vocês trocam de forma. Não deixe nada chegar ao meio.',
+        fgKMove: 'Andar pelo pátio e virar', fgKFire: 'Lançar para onde está virado', fgKDir: 'Lançar para cima, esquerda, baixo, direita'
+      },
+      it: {
+        fgBoard: 'Il cortile e i quattro corridoi', fgLevels: 'Livelli', fgEndless: 'Senza fine', fgPace: 'Ritmo', fgCalm: 'Calmo', fgSteady: 'Costante', fgBrisk: 'Vivace',
+        fgPaceNote: 'Calmo: le forme avanzano solo quando lanci. Costante e Vivace: avanzano a tempo.',
+        fgLevel: 'Livello {n}', fgLeft: 'Da togliere: {n}', fgClearedN: 'Tolte: {n}', fgBest: 'Record: {n}',
+        fgTapStart: 'Tocca per iniziare', fgPaused: 'In pausa: tocca per continuare', fgWin: 'Livello superato!', fgAllDone: 'Hai superato tutti i {n} livelli!', fgNext: 'Livello successivo', fgLost: 'Una forma è arrivata al centro',
+        fgRules: 'Stai nel cortile al centro mentre le forme avanzano nei corridoi dai quattro lati. Tocca un corridoio per lanciarvi la tua forma. Se la prima forma è uguale alla tua, sparisce, e con lei quelle uguali dietro. Se è diversa, vi scambiate: tu prendi la sua e lei la tua. Anche la prima forma diversa dietro una fila tolta si scambia. Uno scoppio a quattro punte libera tutto il suo corridoio. La formina accanto al tabellone mostra da dove arriverà la prossima. Se una forma raggiunge il cortile, la partita è finita. Nei livelli togli il numero richiesto; meno volte un corridoio si riempie, più stelle.',
+        fgTutT0: 'Tocca un corridoio', fgTut0: 'Tocca un corridoio (o fai scorrere il dito e alzalo). Il guardiano si allinea e lancia.',
+        fgTutT1: 'Le uguali spariscono', fgTut1: 'Se la prima forma è come la tua, sparisce con quelle uguali dietro.',
+        fgTutT2: 'Le altre si scambiano', fgTut2: 'Se è diversa, vi scambiate la forma. Non far arrivare nulla al centro.',
+        fgKMove: 'Muoversi nel cortile e girarsi', fgKFire: 'Lanciare dove guardi', fgKDir: 'Lanciare in alto, a sinistra, in basso, a destra'
+      },
+      el: {
+        fgBoard: 'Η αυλή και οι τέσσερις διάδρομοι', fgLevels: 'Επίπεδα', fgEndless: 'Ατέλειωτο', fgPace: 'Ρυθμός', fgCalm: 'Ήρεμος', fgSteady: 'Σταθερός', fgBrisk: 'Γρήγορος',
+        fgPaceNote: 'Ήρεμος: τα σχήματα προχωρούν μόνο όταν ρίχνεις. Σταθερός και γρήγορος: προχωρούν με το ρολόι.',
+        fgLevel: 'Επίπεδο {n}', fgLeft: 'Απομένουν: {n}', fgClearedN: 'Καθαρίστηκαν: {n}', fgBest: 'Ρεκόρ: {n}',
+        fgTapStart: 'Πάτα για να ξεκινήσεις', fgPaused: 'Παύση — πάτα για συνέχεια', fgWin: 'Το επίπεδο ολοκληρώθηκε!', fgAllDone: 'Ολοκλήρωσες και τα {n} επίπεδα!', fgNext: 'Επόμενο επίπεδο', fgLost: 'Ένα σχήμα έφτασε στη μέση',
+        fgRules: 'Στέκεσαι στην αυλή στη μέση ενώ σχήματα πλησιάζουν από τους διαδρόμους και στις τέσσερις πλευρές. Πάτα έναν διάδρομο για να ρίξεις το σχήμα σου. Αν το πρώτο σχήμα είναι ίδιο με το δικό σου, εξαφανίζεται, μαζί με τα ίδια πίσω του. Αν διαφέρει, ανταλλάσσετε: παίρνεις το δικό του και εκείνο το δικό σου. Ανταλλάσσει και το πρώτο διαφορετικό σχήμα πίσω από μια σειρά που καθάρισε. Η έκρηξη με τέσσερις ακτίνες καθαρίζει όλο τον διάδρομό της. Το μικρό σχήμα δίπλα στο ταμπλό δείχνει από πού θα έρθει το επόμενο. Αν ένα σχήμα φτάσει στην αυλή, το παιχνίδι τελειώνει. Στα επίπεδα καθάρισε όσα ζητούνται· όσο λιγότερες φορές γεμίζει διάδρομος, τόσο περισσότερα αστέρια.',
+        fgTutT0: 'Πάτα έναν διάδρομο', fgTut0: 'Πάτα έναν διάδρομο (ή σύρε το δάχτυλο και σήκωσέ το). Ο φύλακας ευθυγραμμίζεται και ρίχνει.',
+        fgTutT1: 'Τα ίδια φεύγουν', fgTut1: 'Αν το πρώτο σχήμα είναι σαν το δικό σου, φεύγει μαζί με τα ίδια πίσω του.',
+        fgTutT2: 'Τα άλλα ανταλλάσσονται', fgTut2: 'Αν διαφέρει, ανταλλάσσετε σχήμα. Μην αφήσεις τίποτα να φτάσει στη μέση.',
+        fgKMove: 'Κίνηση στην αυλή και στροφή', fgKFire: 'Ρίψη προς τα εκεί που κοιτάς', fgKDir: 'Ρίψη πάνω, αριστερά, κάτω, δεξιά'
+      },
+      ca: {
+        fgBoard: 'El pati i els seus quatre passadissos', fgLevels: 'Nivells', fgEndless: 'Sense fi', fgPace: 'Ritme', fgCalm: 'Tranquil', fgSteady: 'Constant', fgBrisk: 'Ràpid',
+        fgPaceNote: 'Tranquil: les formes només avancen quan llances. Constant i Ràpid: avancen amb el rellotge.',
+        fgLevel: 'Nivell {n}', fgLeft: 'Falten: {n}', fgClearedN: 'Tretes: {n}', fgBest: 'Rècord: {n}',
+        fgTapStart: 'Toca per començar', fgPaused: 'En pausa: toca per continuar', fgWin: 'Nivell superat!', fgAllDone: 'Has superat tots els {n} nivells!', fgNext: 'Nivell següent', fgLost: 'Una forma ha arribat al centre',
+        fgRules: 'Ets al pati central mentre les formes avancen pels passadissos des dels quatre costats. Toca un passadís per llançar-hi la teva forma. Si la primera forma és igual que la teva, desapareix, i també les iguals de darrere. Si és diferent, us canvieu: tu agafes la seva i ella la teva. La primera forma diferent darrere d’una filera treta també es canvia. Un esclat de quatre puntes buida tot el seu passadís. La formeta al costat del tauler indica per on arribarà la següent. Si una forma arriba al pati, s’ha acabat. Als nivells, treu la quantitat demanada; com menys cops s’ompli un passadís, més estrelles.',
+        fgTutT0: 'Toca un passadís', fgTut0: 'Toca un passadís (o fes lliscar el dit i aixeca’l). El guardià s’alinea i llança.',
+        fgTutT1: 'Les iguals marxen', fgTut1: 'Si la primera forma és com la teva, desapareix amb les iguals de darrere.',
+        fgTutT2: 'Les altres es canvien', fgTut2: 'Si és diferent, us intercanvieu la forma. Que res no arribi al centre.',
+        fgKMove: 'Moure’t pel pati i girar', fgKFire: 'Llançar cap on mires', fgKDir: 'Llançar amunt, esquerra, avall, dreta'
+      }
+    }
+  });
+
+  /* ------------------------------------------------------------ records */
+
+  var prog = ctx.store.get('prog', null);
+  if (!prog || prog.v !== 1 || !Array.isArray(prog.stars) || prog.stars.length !== E.LEVELS) {
+    prog = { v: 1, stars: [], best: 0 };
+    for (var z = 0; z < E.LEVELS; z++) prog.stars.push(0);
+  }
+  var prefs = ctx.store.get('prefs', null);
+  if (!prefs || prefs.v !== 1 || E.PACES.indexOf(prefs.pace) < 0 || (prefs.mode !== 'levels' && prefs.mode !== 'endless')) {
+    prefs = { v: 1, mode: 'levels', pace: 'calm' };
+  }
+  function cleared() { return prog.stars.filter(function (s) { return s > 0; }).length; }
+  function firstOpen() { var i = prog.stars.indexOf(0); return i < 0 ? E.LEVELS - 1 : i; }
+
+  /* --------------------------------------------------------------- page */
+
+  var S = null, startedAt = 0, ended = false, paused = false, raf = 0, lastT = 0;
+  var view = null, hover = null, flash = null, flashT = 0;
+  // a clock game counts the time its own loop ran, so the game's pause button stops it too
+  var spent = 0;
+  function played() { return clocked() ? spent : C.now() - startedAt; }
+
+  var cv = el('canvas', { class: 'fg-canvas', tabindex: '0', role: 'img', 'aria-label': C.t('fgBoard') });
+  var box = el('div', { class: 'fg-box' }, [cv]);
+  var fit = el('div', { class: 'ch-fit' }, [box]);
+  var seg = null, segBox = el('div', { style: { display: 'contents' } });
+  var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
+  gear.addEventListener('click', function () { C.feedback('tap'); showSettings(); });
+  var top = el('div', { class: 'fg-top ch-above' }, [segBox]);
+  top.appendChild(gear);
+  var status = el('div', { class: 'fg-status', role: 'status', 'aria-live': 'polite' });
+  function actBtn(icon, label, fn) {
+    var text = el('span', { text: label });
+    var b = el('button', { class: 'ch-btn ch-btn--soft ch-btn--sm', type: 'button', onclick: function () { C.feedback('tap'); fn(); } }, [C.icon(icon, 16), text]);
+    b.label = text;
+    return b;
+  }
+  var levelsBtn = actBtn('grid', C.t('fgLevels'), showLevels);
+  var pauseBtn = actBtn('pause', C.t('pause'), togglePause);
+  var restartBtn = actBtn('refresh', C.t('restart'), askRestart);
+  var acts = el('div', { class: 'fg-acts' }, [levelsBtn, pauseBtn, restartBtn]);
+  var wrap = el('div', { class: 'fg-wrap ch-split' }, [fit, el('div', { class: 'ch-side fg-side' }, [top, status, acts])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  function drawSeg() {
+    while (segBox.firstChild) segBox.removeChild(segBox.firstChild);
+    seg = C.ui.segmented([{ value: 'levels', label: C.t('fgLevels') }, { value: 'endless', label: C.t('fgEndless') }], S ? S.mode : prefs.mode, function (v) {
+      if (S && v === S.mode) return;
+      switchTo(v, prefs.pace);
+    });
+    segBox.appendChild(seg);
+  }
+  // a run with throws behind it is not thrown away without asking
+  function inProgress() { return !!(S && !ended && S.started); }
+  function switchTo(mode, pace) {
+    function go() {
+      prefs.mode = mode; prefs.pace = pace; ctx.store.set('prefs', prefs);
+      begin(mode, firstOpen());
+    }
+    if (!inProgress()) { go(); return; }
+    C.ui.confirm({ title: C.t('newGame'), body: C.t('resetWarn'), onOk: go, onCancel: drawSeg });
+  }
+
+  /* --------------------------------------------------------------- game */
+
+  function clocked() { return !!S && S.pace !== 'calm'; }
+  function begin(mode, level) {
+    stopClock();
+    S = E.newGame({ mode: mode, pace: prefs.pace, level: mode === 'levels' ? level : 0, seed: Math.floor(Math.random() * 4294967295) + 1 });
+    ended = false; flash = null; hover = null; startedAt = C.now(); spent = 0;
+    // a clock never starts by itself: the first tap wakes it
+    paused = clocked();
+    drawSeg(); ctx.save(); render();
+  }
+  function askRestart() {
+    if (!S) return;
+    if (!inProgress()) { begin(S.mode, S.level); return; }
+    paused = clocked(); stopClock(); render();
+    C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { begin(S.mode, S.level); } });
+  }
+
+  function loop(t) {
+    raf = 0;
+    if (!S || ended || paused || !clocked()) return;
+    // a window over the board stops the clock, whoever opened it
+    if (document.querySelector('.ch-scrim') || document.hidden) { pause(); return; }
+    var dt = lastT ? Math.min(250, Math.max(0, t - lastT)) : 0;
+    lastT = t;
+    spent += dt;
+    var r = E.tick(S, dt);
+    if (r.spawned) { C.feedback('tap'); ctx.save(); render(); if (S.over) { finish(); return; } }
+    raf = requestAnimationFrame(loop);
+  }
+  function startClock() {
+    if (raf || !clocked() || ended || paused) return;
+    lastT = 0;
+    raf = requestAnimationFrame(loop);
+  }
+  function stopClock() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+  function pause() {
+    if (!clocked() || ended || paused) return;
+    paused = true; stopClock(); ctx.save(); render();
+  }
+  function wake() { paused = false; startClock(); render(); }
+  function togglePause() { if (paused) wake(); else pause(); }
+
+  function fire(dir) {
+    if (!S || ended) return;
+    if (paused) { wake(); return; }
+    var lane = E.laneFor(S, dir);
+    var before = S.lanes[lane].slice();
+    var r = E.shoot(S, dir);
+    if (!r) { render(); return; }
+    C.feedback(r.n ? 'good' : 'tap');
+    // a corridor holds four, so this is a whole corridor of one kind gone with one throw
+    if (r.n >= E.DEPTH && !r.burst) C.achievements.unlock('fgt-chain');
+    if (S.mode === 'endless' && S.cleared >= 150) C.achievements.unlock('fgt-endless');
+    showFlash(lane, before, r.n);
+    startClock();
+    ctx.save(); render();
+    if (S.over) finish();
+  }
+
+  function finish() {
+    ended = true; stopClock(); render();
+    var elapsed = played(), won = S.over === 'win', mode = S.mode, lv = S.level, n = S.cleared, score = S.score;
+    var st = won ? E.stars(S) : 0, first = won && prog.stars[lv] === 0, all = false;
+    if (won) {
+      if (st > prog.stars[lv]) prog.stars[lv] = st;
+      C.achievements.unlock('fgt-win');
+      all = cleared() === E.LEVELS;
+      if (all) C.achievements.unlock('fgt-all');
+    } else if (mode === 'endless' && score > prog.best) prog.best = score;
+    ctx.store.set('prog', prog);
+    ctx.clearSave();
+    var lines = mode === 'levels'
+      ? [{ label: C.t('fgLevel', { n: C.num(lv + 1) }), value: '' }, { label: C.t('score'), value: C.num(score) }]
+      : [{ label: C.t('fgClearedN', { n: C.num(n) }), value: '' }, { label: C.t('score'), value: C.num(score) }, { label: C.t('fgBest', { n: C.num(prog.best) }), value: '' }];
+    var coins = mode === 'levels' ? (won ? (first ? 2 + 2 * st : 1) : 0) : Math.min(10, Math.floor(n / 15));
+    var points = mode === 'levels' ? (won ? (first ? 10 * st : 1) : 0) : Math.min(60, Math.floor(n / 3));
+    ctx.finish({
+      won: won, wait: C.ui.reduceMotion() ? 200 : 700, title: won ? C.t('fgWin') : C.t('fgLost'),
+      note: all && won ? C.t('fgAllDone', { n: C.num(E.LEVELS) }) : null, stars: won ? st : null,
+      timeMs: elapsed, coins: coins, points: points, lines: lines,
+      shareText: C.shareHead(null) + '\n' + (mode === 'levels' ? C.t('fgLevel', { n: C.num(lv + 1) }) : C.t('fgEndless')) + ' · ' + C.num(score),
+      againLabel: won && lv < E.LEVELS - 1 ? C.t('fgNext') : null,
+      onAgain: function () {
+        if (mode === 'endless') begin('endless', 0);
+        else begin('levels', won ? Math.min(E.LEVELS - 1, lv + 1) : lv);
+      }
+    });
+  }
+
+  /* --------------------------------------------------------------- view */
+
+  function dark() {
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark') return true;
+    if (t === 'light') return false;
+    return !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+  // Kinds differ by colour and by shape, so a colour-blind player loses nothing.
+  var PAL = {
+    light: { bg: '#F2E9EA', cell: '#E7D9DB', yard: '#D9C2C6', ink: '#3A1D25', dim: '#8E6E76', hi: 'rgba(122,42,62,.20)', warn: '#A3132F', k: ['#2A66C8', '#C4440F', '#1B7A45', '#8541C2', '#946800'] },
+    dark: { bg: '#24191C', cell: '#322428', yard: '#43303A', ink: '#F4E2E6', dim: '#B79AA2', hi: 'rgba(240,170,188,.22)', warn: '#FF7A93', k: ['#6FA6F2', '#F5895C', '#52C98A', '#C598F2', '#E8BC4A'] }
+  };
+  function pal() {
+    if (C.eink && C.eink()) {
+      var ink = dark() ? '#FFFFFF' : '#000000', paper = dark() ? '#000000' : '#FFFFFF';
+      return { ek: true, bg: paper, cell: paper, yard: paper, ink: ink, dim: ink, hi: 'rgba(127,127,127,.35)', warn: ink, k: [ink, ink, ink, ink, ink] };
+    }
+    return PAL[dark() ? 'dark' : 'light'];
+  }
+
+  // The outline of a kind as points, the same for the canvas and the tutorial's SVG
+  function outline(kind, r) {
+    var p = [], i, a, q;
+    function at(ang, rr) { p.push([rr * Math.cos(ang), rr * Math.sin(ang)]); }
+    if (kind === 0) for (i = 0; i < 28; i++) at(i * Math.PI / 14, r);
+    else if (kind === 1) return [[0, -r * 1.1], [r * 1.05, r * 0.82], [-r * 1.05, r * 0.82]];
+    else if (kind === 2) { q = r * 0.88; return [[-q, -q], [q, -q], [q, q], [-q, q]]; }
+    else if (kind === 3) for (i = 0; i < 10; i++) at(-Math.PI / 2 + i * Math.PI / 5, i % 2 ? r * 0.5 : r * 1.2);
+    else if (kind === 4) {
+      q = r * 0.38; a = r * 1.05;
+      return [[-q, -a], [q, -a], [q, -q], [a, -q], [a, q], [q, q], [q, a], [-q, a], [-q, q], [-a, q], [-a, -q], [-q, -q]];
+    } else for (i = 0; i < 8; i++) at(-Math.PI / 2 + i * Math.PI / 4, i % 2 ? r * 0.32 : r * 1.3);
+    return p;
+  }
+  function shape(g, kind, cx, cy, r, P) {
+    var pts = outline(kind, r);
+    g.beginPath();
+    pts.forEach(function (p, i) { g[i ? 'lineTo' : 'moveTo'](cx + p[0], cy + p[1]); });
+    g.closePath();
+    g.fillStyle = kind === E.BURST ? P.ink : P.k[kind]; g.fill();
+  }
+
+  // Where piece `p` steps in from the outer edge of a corridor sits on the 11 by 11 grid
+  var SIZE = 2 * E.DEPTH + E.LANES;
+  function cellOf(arm, i, p) {
+    var m = E.DEPTH + i;
+    return arm === 0 ? [m, p] : arm === 2 ? [m, SIZE - 1 - p] : arm === 3 ? [p, m] : [SIZE - 1 - p, m];
+  }
+
+  function rr(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  function showFlash(lane, before, n) {
+    if (C.ui.reduceMotion() || !n) return;
+    var arm = Math.floor(lane / 3), i = lane % 3, cells = [];
+    for (var k = 0; k < n; k++) cells.push({ c: cellOf(arm, i, before.length - 1 - k), kind: before[k] });
+    flash = { cells: cells };
+    clearTimeout(flashT);
+    flashT = setTimeout(function () { flash = null; draw(); }, 160);
+  }
+
+  function draw() {
+    if (!S) return;
+    var rect = box.getBoundingClientRect();
+    // half a cell of margin all round holds the sign of the next shape
+    var c = Math.max(10, Math.floor(Math.min(rect.width || 300, rect.height || 300) / (SIZE + 1)));
+    var W = c * (SIZE + 1), o = c / 2, dpr = Math.min(3, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr); }
+    cv.style.width = W + 'px'; cv.style.height = W + 'px';
+    // input is read against the view last drawn, never a fresh measure
+    view = { c: c, o: o, w: W };
+    var g = cv.getContext('2d'), P = pal(), D = E.DEPTH;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = P.bg; g.fillRect(0, 0, W, W);
+    g.save(); g.translate(o, o);
+
+    var arm, i, p, at;
+    function tile(x, y, fill) {
+      rr(g, x * c + 1, y * c + 1, c - 2, c - 2, c * 0.16); g.fillStyle = fill; g.fill();
+      if (P.ek) { g.strokeStyle = P.ink; g.lineWidth = 1; g.stroke(); }
+    }
+    var lit = hover !== null ? hover : (ended ? -1 : E.laneFor(S, S.face));
+    for (arm = 0; arm < 4; arm++) for (i = 0; i < E.LANES; i++) {
+      var lane = arm * E.LANES + i;
+      for (p = 0; p < D; p++) {
+        at = cellOf(arm, i, p);
+        tile(at[0], at[1], P.cell);
+        if (lane === lit) tile(at[0], at[1], P.hi);
+      }
+    }
+    for (p = 0; p < E.LANES; p++) for (i = 0; i < E.LANES; i++) tile(D + i, D + p, P.yard);
+
+    // shapes, the innermost one (the one a throw meets) is list item 0
+    for (arm = 0; arm < 4; arm++) for (i = 0; i < E.LANES; i++) {
+      var l = S.lanes[arm * E.LANES + i];
+      for (p = 0; p < l.length; p++) {
+        at = cellOf(arm, i, p);
+        shape(g, l[l.length - 1 - p], (at[0] + 0.5) * c, (at[1] + 0.5) * c, c * 0.33, P);
+      }
+      // one more shape would end the game: a heavy dashed frame says so without colour
+      if (l.length >= D && !ended) {
+        var a = cellOf(arm, i, 0), b = cellOf(arm, i, D - 1);
+        var x0 = Math.min(a[0], b[0]) * c, y0 = Math.min(a[1], b[1]) * c;
+        g.strokeStyle = P.warn; g.lineWidth = Math.max(2.5, c * 0.1); g.setLineDash([c * 0.22, c * 0.14]);
+        rr(g, x0 + 1.5, y0 + 1.5, (Math.abs(a[0] - b[0]) + 1) * c - 3, (Math.abs(a[1] - b[1]) + 1) * c - 3, c * 0.2); g.stroke(); g.setLineDash([]);
+      }
+    }
+    if (flash) flash.cells.forEach(function (f) {
+      g.globalAlpha = 0.45; shape(g, f.kind, (f.c[0] + 0.5) * c, (f.c[1] + 0.5) * c, c * 0.45, P); g.globalAlpha = 1;
+    });
+
+    // where the next shape comes in
+    if (!ended) {
+      var na = Math.floor(S.next.lane / E.LANES), e = cellOf(na, S.next.lane % E.LANES, 0);
+      var nx = (e[0] + 0.5) * c + (na === 3 ? -c * 0.72 : na === 1 ? c * 0.72 : 0);
+      var ny = (e[1] + 0.5) * c + (na === 0 ? -c * 0.72 : na === 2 ? c * 0.72 : 0);
+      shape(g, S.next.kind, nx, ny, c * 0.19, P);
+    }
+
+    // the keeper, with a nose towards the way it faces
+    var kx = (D + S.x + 0.5) * c, ky = (D + S.y + 0.5) * c;
+    if (!(ended && S.over === 'lost')) {
+      g.beginPath(); g.arc(kx, ky, c * 0.48, 0, 6.2832); g.fillStyle = P.bg; g.fill(); g.strokeStyle = P.ink; g.lineWidth = Math.max(2, c * 0.07); g.stroke();
+      shape(g, S.k, kx, ky, c * 0.3, P);
+      g.save(); g.translate(kx, ky); g.rotate(S.face * Math.PI / 2);
+      g.beginPath(); g.moveTo(0, -c * 0.76); g.lineTo(c * 0.2, -c * 0.53); g.lineTo(-c * 0.2, -c * 0.53); g.closePath(); g.fillStyle = P.ink; g.fill();
+      g.restore();
+    }
+    g.restore();
+
+    if (paused && !ended) {
+      var msg = C.t(S.started ? 'fgPaused' : 'fgTapStart');
+      var fs = Math.max(13, Math.round(c * 0.55));
+      g.font = '800 ' + fs + 'px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif');
+      var tw = Math.min(W - 16, g.measureText(msg).width + 28);
+      g.fillStyle = P.bg; rr(g, (W - tw) / 2, W - o - c * 3.2, tw, fs * 2.2, fs); g.fill();
+      g.strokeStyle = P.ink; g.lineWidth = 2; g.stroke();
+      g.fillStyle = P.ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.direction = C.isRtl() ? 'rtl' : 'ltr';
+      g.fillText(msg, W / 2, W - o - c * 3.2 + fs * 1.1, tw - 14);
+    }
+  }
+
+  function render() {
+    if (!S) return;
+    var lv = S.mode === 'levels';
+    status.textContent = lv
+      ? C.t('fgLevel', { n: C.num(S.level + 1) }) + ' · ' + C.t('fgLeft', { n: C.num(Math.max(0, E.goal(S.level) - S.cleared)) })
+      : C.t('fgClearedN', { n: C.num(S.cleared) }) + ' · ' + C.t('fgBest', { n: C.num(Math.max(prog.best, S.score)) });
+    cv.setAttribute('aria-label', C.t('fgBoard') + ' · ' + status.textContent);
+    levelsBtn.style.display = lv ? '' : 'none';
+    pauseBtn.style.display = clocked() ? '' : 'none';
+    // before the first tap there is nothing to resume, so the button waits too
+    pauseBtn.label.textContent = C.t(paused && S.started ? 'resumeGame' : 'pause');
+    pauseBtn.disabled = ended || (paused && !S.started);
+    draw();
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  // Which corridor a point means: the board is cut along its diagonals into four, and the
+  // outer lanes take the empty corners, so a finger need not be exact.
+  function target(e) {
+    var r = cv.getBoundingClientRect();
+    var x = (e.clientX - r.left - view.o) / view.c, y = (e.clientY - r.top - view.o) / view.c;
+    var dx = x - SIZE / 2, dy = y - SIZE / 2;
+    if (Math.abs(dx) < E.LANES / 2 && Math.abs(dy) < E.LANES / 2) return { yard: true, x: Math.floor(x - E.DEPTH), y: Math.floor(y - E.DEPTH) };
+    var arm = Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 0 : 2) : (dx > 0 ? 1 : 3);
+    var i = Math.max(0, Math.min(E.LANES - 1, Math.floor((arm % 2 === 0 ? x : y) - E.DEPTH)));
+    return { arm: arm, i: i };
+  }
+  function setHover(t) { hover = t && !t.yard ? t.arm * E.LANES + t.i : null; draw(); }
+  var down = null;
+  cv.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    if (!view || !S || ended || down !== null) return;
+    if (paused) { wake(); return; }
+    down = e.pointerId;
+    try { cv.setPointerCapture(e.pointerId); } catch (er) { /* not every browser */ }
+    setHover(target(e));
+  });
+  cv.addEventListener('pointermove', function (e) { if (down === e.pointerId) setHover(target(e)); });
+  cv.addEventListener('pointerup', function (e) {
+    if (down !== e.pointerId) return;
+    down = null; hover = null;
+    if (!S || ended || paused) { draw(); return; }
+    var t = target(e);
+    if (t.yard) {
+      // a tap inside the courtyard only walks there
+      S.x = Math.max(0, Math.min(2, t.x)); S.y = Math.max(0, Math.min(2, t.y));
+      ctx.save(); draw(); return;
+    }
+    E.aim(S, t.arm, t.i);
+    fire(t.arm);
+  });
+  cv.addEventListener('pointercancel', function () { down = null; hover = null; draw(); });
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || !S) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var d = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 }[e.key];
+    if (d !== undefined) {
+      e.preventDefault();
+      if (ended) return;
+      if (paused) { wake(); return; }
+      E.move(S, d); ctx.save(); draw();
+      return;
+    }
+    var w = C.keyIs(e, 'w') ? 0 : C.keyIs(e, 'd') ? 1 : C.keyIs(e, 's') ? 2 : C.keyIs(e, 'a') ? 3 : -1;
+    if (w >= 0) { e.preventDefault(); if (!e.repeat) fire(w); return; }
+    if (e.key === 'Enter' || e.key === ' ') {
+      // a focused button keeps its own Enter and Space
+      if (e.target && e.target.tagName === 'BUTTON') return;
+      e.preventDefault(); if (!e.repeat && !ended) fire(S.face); return;
+    }
+    if (C.keyIs(e, 'p')) { e.preventDefault(); togglePause(); return; }
+    if (C.keyIs(e, 'r')) { e.preventDefault(); askRestart(); }
+  });
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  if (window.matchMedia) { try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw); } catch (er) { /* old WebViews */ } }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); });
+  window.addEventListener('resize', draw);
+  C.onPause(function () { pause(); });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function showSettings() {
+    var picker = C.ui.segmented([{ value: 'calm', label: C.t('fgCalm') }, { value: 'steady', label: C.t('fgSteady') }, { value: 'brisk', label: C.t('fgBrisk') }], prefs.pace, function (v) {
+      if (v === prefs.pace) return;
+      m.close();
+      switchTo(S.mode, v);
+    });
+    var m = C.ui.modal({
+      title: C.t('settings'), closeButton: true,
+      body: [el('h3', { text: C.t('fgPace') }), picker, el('p', { class: 'ch-dim', style: { 'margin-top': 'var(--s-3)' }, text: C.t('fgPaceNote') })],
+      actions: [{ label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  function showLevels() {
+    var grid = el('div', { class: 'fg-levels' }), m = null;
+    for (var i = 0; i < E.LEVELS; i++) {
+      (function (idx) {
+        var best = prog.stars[idx], sr = el('span', { class: 'fg-lv__stars' });
+        for (var s = 1; s <= 3 && best; s++) {
+          var ic = C.icon('star', 11);
+          if (s <= best) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+          sr.appendChild(ic);
+        }
+        var b = el('button', {
+          class: 'fg-lv' + (S && idx === S.level ? ' fg-lv--on' : '') + (best ? ' fg-lv--done' : ''), type: 'button',
+          'aria-label': C.t('fgLevel', { n: C.num(idx + 1) })
+        }, [el('b', { text: C.num(idx + 1) }), sr]);
+        b.addEventListener('click', function () { if (m) m.close(); begin('levels', idx); });
+        grid.appendChild(b);
+      })(i);
+    }
+    pause();
+    m = C.ui.modal({ title: C.t('fgLevels'), body: [grid], actions: [{ label: C.t('cancel') }] });
+  }
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('fgRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('fgKMove')), kb('Enter / Space', C.t('fgKFire')), kb('W A S D', C.t('fgKDir')), kb('P', C.t('pause')), kb('R', C.t('restart'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // one corridor for the tutorial: the keeper on the left, shapes queued to its right
+  function tArt(keeper, row, mark) {
+    var P = pal(), k = 30, s = '<svg viewBox="0 0 200 64" width="100%">';
+    function poly(kind, cx, cy, r) {
+      return '<polygon points="' + outline(kind, r).map(function (p) { return (cx + p[0]).toFixed(1) + ',' + (cy + p[1]).toFixed(1); }).join(' ') + '" fill="' + (kind === E.BURST ? P.ink : P.k[kind]) + '"/>';
+    }
+    s += '<circle cx="26" cy="32" r="17" fill="none" stroke="' + P.ink + '" stroke-width="2.5"/>' + poly(keeper, 26, 32, 10);
+    s += '<path d="M48 32h16m-6-6 6 6-6 6" fill="none" stroke="' + P.dim + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
+    for (var i = 0; i < 4; i++) {
+      var x = 70 + i * k;
+      s += '<rect x="' + (x + 1) + '" y="18" width="28" height="28" rx="5" fill="' + P.cell + '"/>';
+      if (i < row.length) s += poly(row[i], x + 15, 32, 10);
+      if (i < mark) s += '<path d="M' + (x + 4) + ' 52h22" stroke="' + P.ink + '" stroke-width="3" stroke-linecap="round"/>';
+    }
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('fgTutT0'), text: C.t('fgTut0'), art: tArt(0, [1, 0, 2], 0) },
+    { title: C.t('fgTutT1'), text: C.t('fgTut1'), art: tArt(1, [1, 1, 2, 0], 2) },
+    { title: C.t('fgTutT2'), text: C.t('fgTut2'), art: tArt(2, [0, 1, 1], 0) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  // saved after every throw and every new shape; an untouched board is not worth keeping
+  ctx.autosave(function () {
+    if (!S || ended || !S.started) return { inProgress: false };
+    return { game: JSON.parse(JSON.stringify(S)), elapsed: played() };
+  });
+  var saved = ctx.loadSave();
+  if (saved && E.validate(saved.game)) {
+    S = saved.game;
+    spent = saved.elapsed > 0 ? saved.elapsed : 0;
+    startedAt = C.now() - spent;
+    paused = clocked();
+    drawSeg(); render();
+  } else begin(prefs.mode, firstOpen());
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
