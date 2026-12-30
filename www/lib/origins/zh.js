@@ -50,6 +50,7 @@ Chogan.originsLoaded('zh', {
   "fourfold": ["这款棋盘游戏由瑞士数学家布莱斯·穆勒发明，名为 Quarto，早在1989年就已获奖。", "https://zh.wikipedia.org/wiki/%E5%A4%A7%E5%90%8C%E6%A3%8B"],
   "fourrow": ["它属于“k子连线”类棋类游戏，与井字棋和五子棋同类：先连成一线者胜。", "https://zh.wikipedia.org/wiki/M,n,k%E5%9E%8B%E6%B8%B8%E6%88%8F"],
   "freecell": ["1978年，伊利诺伊大学医学生保罗·阿尔菲尔改编较早的单人纸牌游戏Baker's Game，在PLATO计算机系统上创造了空当接龙。", "https://en.wikipedia.org/wiki/FreeCell"],
+  "gardenbeds": ["这个谜题源自日本的“四角切割”（Shikaku），由谜题出版社Nikoli推广开来。菜园题目和画面是Chogan自己做的。", "https://zh.wikipedia.org/wiki/%E6%95%B8%E6%96%B9"],
   "gemcave": ["为 Chogan 设计的益智电子游戏；这一类型源自人类历史上的各种谜题和智力题。", "https://zh.wikipedia.org/wiki/%E7%9B%8A%E6%99%BA%E7%B1%BB%E7%94%B5%E5%AD%90%E6%B8%B8%E6%88%8F"],
   "gemrows": ["三消益智游戏，属于配对消除类电子游戏。这类游戏源于1980年代的益智游戏，2000年代在网络上流行起来。", "https://zh.wikipedia.org/wiki/%E6%B6%88%E9%99%A4%E7%B1%BB%E6%B8%B8%E6%88%8F"],
   "ginrummy": ["金拉米由埃尔伍德·贝克和他的儿子于1909年创制。此前只在纽约流行，1941年在好莱坞掀起热潮后风靡全美。", "https://zh.wikipedia.org/wiki/%E9%87%91%E6%8B%89%E7%B1%B3"],

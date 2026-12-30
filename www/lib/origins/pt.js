@@ -50,6 +50,7 @@ Chogan.originsLoaded('pt', {
   "fourfold": ["Este jogo de tabuleiro foi inventado pelo matemático suíço Blaise Muller. Conhecido como Quarto, já ganhava prémios em 1989.", "https://pt.wikipedia.org/wiki/Quarto_(jogo_de_tabuleiro)"],
   "fourrow": ["Pertence à família dos jogos de “k em linha”, como o jogo da velha e o gomoku: vence quem alinhar primeiro.", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["Paul Alfille, estudante de medicina da Universidade de Illinois, criou o FreeCell em 1978 no sistema de computadores PLATO, modificando uma paciência mais antiga, o Baker's Game.", "https://pt.wikipedia.org/wiki/FreeCell"],
+  "gardenbeds": ["Este quebra-cabeça vem do Shikaku, popularizado no Japão pela editora de passatempos Nikoli. As hortas e o visual são do próprio Chogan.", "https://pt.wikipedia.org/wiki/Sikaku"],
   "gemcave": ["Criado para o Chogan: um videojogo de puzzle, género que tem origem nos quebra-cabeças de toda a história humana.", "https://pt.wikipedia.org/wiki/Jogo_eletr%C3%B4nico_de_quebra-cabe%C3%A7a"],
   "gemrows": ["Um quebra-cabeça de combinar três, da família dos videojogos de combinar peças, com raízes nos puzzles dos anos 1980 e popular na internet nos anos 2000.", "https://pt.wikipedia.org/wiki/Jogo_eletr%C3%B4nico_de_combina%C3%A7%C3%A3o_de_pe%C3%A7as"],
   "ginrummy": ["O gin rummy foi criado em 1909 por Elwood T. Baker e seu filho. Ficou restrito a Nova York até 1941, quando uma moda em Hollywood o espalhou pelos Estados Unidos.", "https://pt.wikipedia.org/wiki/Gin_rummy"],
