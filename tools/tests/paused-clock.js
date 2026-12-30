@@ -88,7 +88,9 @@ module.exports = function (T) {
       territories: 1, trio: 5, watersort: 1, wayout: 5, xiangqi: 1, pyramid: 1, wordsearch: 2, gemrows: 1,
       // sudoku: two of them are the history's best and average, past solves (#2016)
       // crossword: the finish card and its share text, no running clock
-      crossword: 2, lamplight: 4
+      crossword: 2, lamplight: 4,
+      // gardenbeds: the finish card share text and its daily label, no running clock
+      gardenbeds: 2
     };
     // games that write a running time into the game bar, whatever drives it
     const BAR = ['blockdrop', 'minesweeper', 'nonogram', 'sudoku', 'mathdoku'];
