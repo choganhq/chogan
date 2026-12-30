@@ -68,7 +68,9 @@ async function buildList() {
     // اگر فهرست بازی‌ها نیامد، نصب شکست می‌خورد و مرورگر بعداً دوباره تلاش می‌کند.
     throw e;
   }
-  return list;
+  // addAll rejects the whole install for one address listed twice, which froze every web
+  // player on the previous build (2026-12-30)
+  return Array.from(new Set(list));
 }
 
 // Every file comes from the network, not the browser's HTTP cache: GitHub Pages lets
