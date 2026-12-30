@@ -44,7 +44,7 @@
    saved game goes on exactly as it would have, and tools/tests/fourgates.js can replay it. */
 function FourGatesEngineFactory() {
   'use strict';
-  var LANES = 3, DEPTH = 4, LEVELS = 20, BURST = 9;
+  var LANES = 3, DEPTH = 4, LEVELS = 20, BURST = 9, BOMB = 8;
   var PACES = ['calm', 'steady', 'brisk'];
   var UP = 0, RIGHT = 1, DOWN = 2, LEFT = 3;
 
@@ -70,6 +70,13 @@ function FourGatesEngineFactory() {
     var ms = S.mode === 'levels' ? 2600 - 80 * S.level : Math.max(900, 2400 - 100 * Math.floor(S.cleared / 10));
     return S.pace === 'brisk' ? Math.round(ms * 0.7) : ms;
   }
+  // Where step `p` in from the outer edge of a corridor sits on the 11 by 11 board
+  var SIZE = 2 * DEPTH + LANES;
+  function cellOf(arm, i, p) {
+    var m = DEPTH + i;
+    return arm === UP ? [m, p] : arm === DOWN ? [m, SIZE - 1 - p] : arm === LEFT ? [p, m] : [SIZE - 1 - p, m];
+  }
+
   function bursts(S) { return S.mode === 'levels' ? S.level >= 5 : S.cleared >= 30; }
 
   // the next shape is chosen early and shown beside its corridor, so a loss never comes unannounced
@@ -84,7 +91,8 @@ function FourGatesEngineFactory() {
     } while (tries < 2 && S.lanes[lane].length >= DEPTH);
     var l = S.lanes[lane], outer = l.length ? l[l.length - 1] : -1, kind;
     if (bursts(S) && rand(S) < 0.045) kind = BURST;
-    else if (outer >= 0 && outer !== BURST && rand(S) < 0.45) kind = outer;
+    else if (bursts(S) && rand(S) < 0.045) kind = BOMB;
+    else if (outer >= 0 && outer < BOMB && rand(S) < 0.45) kind = outer;
     else kind = Math.floor(rand(S) * kinds(S));
     S.next = { lane: lane, kind: kind };
   }
@@ -133,6 +141,22 @@ function FourGatesEngineFactory() {
     if (dir % 2 === 0) S.x = i; else S.y = i;
   }
 
+  // Takes away every shape on the 3 by 3 square round the innermost shape of a corridor. The
+  // square is the one seen on the board, so it reaches the corridors beside this one and, from
+  // the courtyard's corner, the nearest cell round it. Returns what went, with its place.
+  function blast(S, lane) {
+    var c = cellOf(Math.floor(lane / LANES), lane % LANES, S.lanes[lane].length - 1), gone = [];
+    S.lanes = S.lanes.map(function (l, n) {
+      return l.filter(function (kind, k) {
+        var at = cellOf(Math.floor(n / LANES), n % LANES, l.length - 1 - k);
+        if (Math.abs(at[0] - c[0]) > 1 || Math.abs(at[1] - c[1]) > 1) return true;
+        gone.push({ c: at, kind: kind });
+        return false;
+      });
+    });
+    return gone;
+  }
+
   // Throws along S.face's direction `dir`. Returns what happened, or null for an empty corridor
   // (which costs nothing) or a finished game.
   function shoot(S, dir) {
@@ -141,13 +165,15 @@ function FourGatesEngineFactory() {
     var lane = laneFor(S, dir), l = S.lanes[lane];
     if (!l.length) return null;
     S.started = true;
-    var r = { lane: lane, len: l.length, n: 0, burst: false, swapped: false, spawned: 0 };
+    var r = { lane: lane, len: l.length, n: 0, burst: false, bomb: null, swapped: false, spawned: 0 };
     if (l[0] === BURST) {
       r.burst = true; r.n = l.length; l.length = 0;
+    } else if (l[0] === BOMB) {
+      r.bomb = blast(S, lane); r.n = r.bomb.length;
     } else {
       while (l.length && l[0] === S.k) { l.shift(); r.n++; }
       // the first different shape takes the keeper's kind and gives its own, also after a run
-      if (l.length && l[0] !== BURST) { var t = l[0]; l[0] = S.k; S.k = t; r.swapped = true; }
+      if (l.length && l[0] < BOMB) { var t = l[0]; l[0] = S.k; S.k = t; r.swapped = true; }
     }
     if (r.n) {
       S.cleared += r.n;
@@ -178,7 +204,7 @@ function FourGatesEngineFactory() {
   // a save is thrown away, not repaired, when it could not have come from these rules
   function validate(S) {
     function int(v, a, b) { return typeof v === 'number' && v % 1 === 0 && v >= a && v <= b; }
-    function kind(v) { return v === BURST || int(v, 0, 4); }
+    function kind(v) { return v === BURST || v === BOMB || int(v, 0, 4); }
     if (!S || S.v !== 1 || (S.mode !== 'levels' && S.mode !== 'endless') || PACES.indexOf(S.pace) < 0) return false;
     if (!int(S.level, 0, LEVELS - 1) || !int(S.k, 0, 4) || !int(S.x, 0, 2) || !int(S.y, 0, 2) || !int(S.face, 0, 3)) return false;
     if (!int(S.due, 0, 199) || !(typeof S.acc === 'number' && S.acc >= 0 && S.acc < 10000) || !int(S.r, 0, 4294967295)) return false;
@@ -189,8 +215,8 @@ function FourGatesEngineFactory() {
   }
 
   var api = {
-    LANES: LANES, DEPTH: DEPTH, LEVELS: LEVELS, BURST: BURST, PACES: PACES,
-    newGame: newGame, shoot: shoot, tick: tick, move: move, aim: aim, laneFor: laneFor, spawn: spawn,
+    LANES: LANES, DEPTH: DEPTH, LEVELS: LEVELS, BURST: BURST, BOMB: BOMB, SIZE: SIZE, PACES: PACES,
+    newGame: newGame, cellOf: cellOf, shoot: shoot, tick: tick, move: move, aim: aim, laneFor: laneFor, spawn: spawn,
     goal: goal, kinds: kinds, rate: rate, interval: interval, stars: stars, validate: validate, total: total
   };
   if (typeof self !== 'undefined') self.FourGatesEngine = api;
@@ -219,7 +245,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'آرام: شکل‌ها فقط وقتی پرتاب کنی جلو می‌آیند. یکنواخت و تند: با ساعت جلو می‌آیند.',
         fgLevel: 'مرحله‌ی {n}', fgLeft: 'مانده: {n}', fgClearedN: 'برداشته: {n}', fgBest: 'رکورد: {n}',
         fgTapStart: 'برای شروع بزن', fgPaused: 'مکث — برای ادامه بزن', fgWin: 'مرحله تمام شد!', fgAllDone: 'هر {n} مرحله را تمام کردی!', fgNext: 'مرحله‌ی بعد', fgLost: 'یک شکل به وسط رسید',
-        fgRules: 'تو در حیاط وسط هستی و شکل‌ها از چهار طرف در راهروها جلو می‌آیند. روی یک راهرو بزن تا شکل خودت را در آن پرتاب کنی. اگر اولین شکل راهرو مثل شکل تو باشد برداشته می‌شود، و همین‌طور شکل‌های یکسان پشت سرش. اگر فرق داشته باشد، جایشان عوض می‌شود: تو شکل آن را می‌گیری. بعد از یک ردیف هم اولین شکل متفاوت با تو عوض می‌شود. ستاره‌ی چهارپر (انفجار) کل راهرو را پاک می‌کند. شکل کوچک کنار تخته نشان می‌دهد شکل بعدی کجا می‌آید. اگر شکلی به حیاط برسد باخته‌ای. در مرحله‌ها باید تعداد لازم را برداری؛ هر چه کمتر بگذاری راهرویی پر شود، ستاره‌ی بیشتری می‌گیری.',
+        fgRules: 'تو در حیاط وسط هستی و شکل‌ها از چهار طرف در راهروها جلو می‌آیند. روی یک راهرو بزن تا شکل خودت را در آن پرتاب کنی. اگر اولین شکل راهرو مثل شکل تو باشد برداشته می‌شود، و همین‌طور شکل‌های یکسان پشت سرش. اگر فرق داشته باشد، جایشان عوض می‌شود: تو شکل آن را می‌گیری. بعد از یک ردیف هم اولین شکل متفاوت با تو عوض می‌شود. ستاره‌ی چهارپر (انفجار) کل راهرو را پاک می‌کند. بمب گرد مربع ۳×۳ دور خودش را پاک می‌کند، راهروهای کناری را هم. شکل کوچک کنار تخته نشان می‌دهد شکل بعدی کجا می‌آید. اگر شکلی به حیاط برسد باخته‌ای. در مرحله‌ها باید تعداد لازم را برداری؛ هر چه کمتر بگذاری راهرویی پر شود، ستاره‌ی بیشتری می‌گیری.',
         fgTutT0: 'روی راهرو بزن', fgTut0: 'روی یک راهرو بزن (یا انگشتت را رویش بکش و بردار). نگهبان به آن ردیف می‌رود و پرتاب می‌کند.',
         fgTutT1: 'یکسان‌ها برداشته می‌شوند', fgTut1: 'اگر شکل اول مثل تو باشد برداشته می‌شود و یکسان‌های پشتش هم.',
         fgTutT2: 'متفاوت عوض می‌شود', fgTut2: 'اگر فرق داشته باشد، شکل تو و آن جا عوض می‌کنند. نگذار هیچ شکلی به وسط برسد.',
@@ -230,7 +256,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'Calm: shapes move only when you throw. Steady and Brisk: they creep in on a clock.',
         fgLevel: 'Level {n}', fgLeft: 'To clear: {n}', fgClearedN: 'Cleared: {n}', fgBest: 'Best: {n}',
         fgTapStart: 'Tap to start', fgPaused: 'Paused — tap to go on', fgWin: 'Level cleared!', fgAllDone: 'You cleared all {n} levels!', fgNext: 'Next level', fgLost: 'A shape reached the middle',
-        fgRules: 'You stand in the courtyard in the middle while shapes creep in along the corridors from four sides. Tap a corridor to throw your shape down it. If the first shape there matches yours it is cleared, and so are the matching shapes behind it. If it differs, you trade: you take its shape and it takes yours. The first different shape behind a cleared run trades too. A four-pointed burst clears its whole corridor. The small shape beside the board shows where the next one will come. If a shape reaches the courtyard, the game is over. In levels, clear the number asked; the fewer times a corridor fills up, the more stars.',
+        fgRules: 'You stand in the courtyard in the middle while shapes creep in along the corridors from four sides. Tap a corridor to throw your shape down it. If the first shape there matches yours it is cleared, and so are the matching shapes behind it. If it differs, you trade: you take its shape and it takes yours. The first different shape behind a cleared run trades too. A four-pointed burst clears its whole corridor. A round bomb clears the 3×3 square around it, neighbouring corridors included. The small shape beside the board shows where the next one will come. If a shape reaches the courtyard, the game is over. In levels, clear the number asked; the fewer times a corridor fills up, the more stars.',
         fgTutT0: 'Tap a corridor', fgTut0: 'Tap a corridor (or slide your finger over it and lift). The keeper steps into line and throws.',
         fgTutT1: 'Matches are cleared', fgTut1: 'If the first shape matches yours it is cleared, with any matching ones behind it.',
         fgTutT2: 'Others trade places', fgTut2: 'If it differs, you swap shapes with it. Let nothing reach the middle.',
@@ -241,7 +267,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: '悠闲：只有投掷时图形才前进。平稳和快速：图形按时间逼近。',
         fgLevel: '第 {n} 关', fgLeft: '还需清除：{n}', fgClearedN: '已清除：{n}', fgBest: '最佳：{n}',
         fgTapStart: '点击开始', fgPaused: '已暂停——点击继续', fgWin: '过关！', fgAllDone: '全部 {n} 关都过了！', fgNext: '下一关', fgLost: '有图形到达了中央',
-        fgRules: '你站在中央庭院，图形从四面的走廊慢慢逼近。点击一条走廊，把你的图形投进去。如果那里第一个图形和你的相同，它会被清除，后面连着的相同图形也一起清除。如果不同，就交换：你变成它，它变成你。清除一串之后遇到的第一个不同图形也会交换。四角爆星会清空整条走廊。棋盘边的小图形提示下一个会从哪里来。图形到达庭院就输了。关卡模式要清除指定数量；走廊塞满的次数越少，星越多。',
+        fgRules: '你站在中央庭院，图形从四面的走廊慢慢逼近。点击一条走廊，把你的图形投进去。如果那里第一个图形和你的相同，它会被清除，后面连着的相同图形也一起清除。如果不同，就交换：你变成它，它变成你。清除一串之后遇到的第一个不同图形也会交换。四角爆星会清空整条走廊。圆形炸弹会清空它周围的 3×3 方格，旁边的走廊也算在内。棋盘边的小图形提示下一个会从哪里来。图形到达庭院就输了。关卡模式要清除指定数量；走廊塞满的次数越少，星越多。',
         fgTutT0: '点击走廊', fgTut0: '点击一条走廊（或手指滑过后抬起），守门人会对齐并投掷。',
         fgTutT1: '相同的消除', fgTut1: '第一个图形和你相同就被清除，后面连着的相同图形也一起清除。',
         fgTutT2: '不同的交换', fgTut2: '如果不同，你和它交换图形。别让任何图形到达中央。',
@@ -252,7 +278,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'Ruhig: Die Formen rücken nur vor, wenn du wirfst. Stetig und Flott: sie rücken nach der Uhr vor.',
         fgLevel: 'Level {n}', fgLeft: 'Noch: {n}', fgClearedN: 'Entfernt: {n}', fgBest: 'Rekord: {n}',
         fgTapStart: 'Zum Start tippen', fgPaused: 'Pause – zum Weiterspielen tippen', fgWin: 'Level geschafft!', fgAllDone: 'Du hast alle {n} Level geschafft!', fgNext: 'Nächstes Level', fgLost: 'Eine Form hat die Mitte erreicht',
-        fgRules: 'Du stehst im Hof in der Mitte, während Formen aus vier Richtungen durch die Gänge heranrücken. Tippe auf einen Gang, um deine Form hineinzuwerfen. Passt die erste Form dort zu deiner, verschwindet sie, ebenso die gleichen dahinter. Passt sie nicht, tauscht ihr: Du übernimmst ihre Form und sie deine. Auch die erste andere Form hinter einer entfernten Reihe tauscht. Ein vierzackiger Knall räumt den ganzen Gang. Die kleine Form am Rand zeigt, wo die nächste kommt. Erreicht eine Form den Hof, ist das Spiel vorbei. Im Levelmodus entfernst du die geforderte Anzahl; je seltener ein Gang voll wird, desto mehr Sterne.',
+        fgRules: 'Du stehst im Hof in der Mitte, während Formen aus vier Richtungen durch die Gänge heranrücken. Tippe auf einen Gang, um deine Form hineinzuwerfen. Passt die erste Form dort zu deiner, verschwindet sie, ebenso die gleichen dahinter. Passt sie nicht, tauscht ihr: Du übernimmst ihre Form und sie deine. Auch die erste andere Form hinter einer entfernten Reihe tauscht. Ein vierzackiger Knall räumt den ganzen Gang. Eine runde Bombe räumt das 3×3-Feld um sich herum, auch in den Gängen daneben. Die kleine Form am Rand zeigt, wo die nächste kommt. Erreicht eine Form den Hof, ist das Spiel vorbei. Im Levelmodus entfernst du die geforderte Anzahl; je seltener ein Gang voll wird, desto mehr Sterne.',
         fgTutT0: 'Tippe auf einen Gang', fgTut0: 'Tippe auf einen Gang (oder zieh den Finger darüber und lass los). Der Wächter stellt sich davor und wirft.',
         fgTutT1: 'Gleiche verschwinden', fgTut1: 'Passt die erste Form, verschwindet sie samt den gleichen dahinter.',
         fgTutT2: 'Andere tauschen', fgTut2: 'Passt sie nicht, tauschst du die Form mit ihr. Lass nichts in die Mitte.',
@@ -263,7 +289,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'Tranquilo: las figuras solo avanzan cuando lanzas. Constante y Rápido: avanzan con el reloj.',
         fgLevel: 'Nivel {n}', fgLeft: 'Faltan: {n}', fgClearedN: 'Quitadas: {n}', fgBest: 'Récord: {n}',
         fgTapStart: 'Toca para empezar', fgPaused: 'En pausa: toca para seguir', fgWin: '¡Nivel superado!', fgAllDone: '¡Has superado los {n} niveles!', fgNext: 'Siguiente nivel', fgLost: 'Una figura llegó al centro',
-        fgRules: 'Estás en el patio central mientras las figuras avanzan por los pasillos desde los cuatro lados. Toca un pasillo para lanzar tu figura. Si la primera figura es igual a la tuya, desaparece, y también las iguales que van detrás. Si es distinta, os cambiáis: tú tomas la suya y ella la tuya. La primera figura distinta tras una fila eliminada también se cambia. Un estallido de cuatro puntas vacía todo su pasillo. La figurita junto al tablero indica por dónde llegará la siguiente. Si una figura llega al patio, se acaba la partida. En los niveles hay que quitar la cantidad pedida; cuantas menos veces se llene un pasillo, más estrellas.',
+        fgRules: 'Estás en el patio central mientras las figuras avanzan por los pasillos desde los cuatro lados. Toca un pasillo para lanzar tu figura. Si la primera figura es igual a la tuya, desaparece, y también las iguales que van detrás. Si es distinta, os cambiáis: tú tomas la suya y ella la tuya. La primera figura distinta tras una fila eliminada también se cambia. Un estallido de cuatro puntas vacía todo su pasillo. Una bomba redonda vacía el cuadro de 3×3 que la rodea, también en los pasillos vecinos. La figurita junto al tablero indica por dónde llegará la siguiente. Si una figura llega al patio, se acaba la partida. En los niveles hay que quitar la cantidad pedida; cuantas menos veces se llene un pasillo, más estrellas.',
         fgTutT0: 'Toca un pasillo', fgTut0: 'Toca un pasillo (o desliza el dedo y levántalo). El guardián se coloca y lanza.',
         fgTutT1: 'Las iguales se van', fgTut1: 'Si la primera figura es como la tuya, desaparece junto con las iguales de detrás.',
         fgTutT2: 'Las otras se cambian', fgTut2: 'Si es distinta, intercambiáis figuras. Que nada llegue al centro.',
@@ -274,7 +300,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'Spokojne: figury ruszają się tylko po twoim rzucie. Równe i żwawe: podchodzą w rytm zegara.',
         fgLevel: 'Poziom {n}', fgLeft: 'Do usunięcia: {n}', fgClearedN: 'Usunięte: {n}', fgBest: 'Rekord: {n}',
         fgTapStart: 'Stuknij, aby zacząć', fgPaused: 'Pauza – stuknij, aby grać dalej', fgWin: 'Poziom ukończony!', fgAllDone: 'Ukończono wszystkie poziomy: {n}!', fgNext: 'Następny poziom', fgLost: 'Figura dotarła do środka',
-        fgRules: 'Stoisz na dziedzińcu pośrodku, a figury podchodzą korytarzami z czterech stron. Stuknij korytarz, aby rzucić do niego swoją figurą. Jeśli pierwsza figura jest taka sama jak twoja, znika, podobnie jak takie same za nią. Jeśli jest inna, zamieniacie się: ty przyjmujesz jej kształt, a ona twój. Pierwsza inna figura za usuniętym rzędem też się zamienia. Czteroramienny wybuch czyści cały korytarz. Mała figura obok planszy pokazuje, skąd przyjdzie następna. Jeśli figura dotrze na dziedziniec, gra się kończy. W poziomach usuń wymaganą liczbę; im rzadziej korytarz się zapełnia, tym więcej gwiazdek.',
+        fgRules: 'Stoisz na dziedzińcu pośrodku, a figury podchodzą korytarzami z czterech stron. Stuknij korytarz, aby rzucić do niego swoją figurą. Jeśli pierwsza figura jest taka sama jak twoja, znika, podobnie jak takie same za nią. Jeśli jest inna, zamieniacie się: ty przyjmujesz jej kształt, a ona twój. Pierwsza inna figura za usuniętym rzędem też się zamienia. Czteroramienny wybuch czyści cały korytarz. Okrągła bomba czyści pole 3×3 wokół siebie, także w sąsiednich korytarzach. Mała figura obok planszy pokazuje, skąd przyjdzie następna. Jeśli figura dotrze na dziedziniec, gra się kończy. W poziomach usuń wymaganą liczbę; im rzadziej korytarz się zapełnia, tym więcej gwiazdek.',
         fgTutT0: 'Stuknij korytarz', fgTut0: 'Stuknij korytarz (albo przesuń po nim palec i unieś). Strażnik ustawi się i rzuci.',
         fgTutT1: 'Takie same znikają', fgTut1: 'Jeśli pierwsza figura pasuje, znika razem z takimi samymi za nią.',
         fgTutT2: 'Inne się zamieniają', fgTut2: 'Jeśli jest inna, zamieniacie się kształtami. Niech nic nie dotrze do środka.',
@@ -285,7 +311,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'Calme : les formes n’avancent que lorsque tu lances. Régulier et Vif : elles avancent au rythme de l’horloge.',
         fgLevel: 'Niveau {n}', fgLeft: 'À enlever : {n}', fgClearedN: 'Enlevées : {n}', fgBest: 'Record : {n}',
         fgTapStart: 'Touche pour commencer', fgPaused: 'En pause : touche pour reprendre', fgWin: 'Niveau réussi !', fgAllDone: 'Tu as réussi les {n} niveaux !', fgNext: 'Niveau suivant', fgLost: 'Une forme a atteint le centre',
-        fgRules: 'Tu te tiens dans la cour centrale pendant que des formes avancent dans les couloirs par les quatre côtés. Touche un couloir pour y lancer ta forme. Si la première forme est la même que la tienne, elle disparaît, ainsi que les mêmes derrière elle. Si elle est différente, vous échangez : tu prends sa forme et elle la tienne. La première forme différente derrière une rangée enlevée s’échange aussi. Une étoile à quatre branches vide tout son couloir. La petite forme au bord du plateau montre où arrivera la prochaine. Si une forme atteint la cour, la partie est finie. En niveaux, enlève le nombre demandé ; moins les couloirs se remplissent, plus tu as d’étoiles.',
+        fgRules: 'Tu te tiens dans la cour centrale pendant que des formes avancent dans les couloirs par les quatre côtés. Touche un couloir pour y lancer ta forme. Si la première forme est la même que la tienne, elle disparaît, ainsi que les mêmes derrière elle. Si elle est différente, vous échangez : tu prends sa forme et elle la tienne. La première forme différente derrière une rangée enlevée s’échange aussi. Une étoile à quatre branches vide tout son couloir. Une bombe ronde vide le carré de 3×3 autour d’elle, couloirs voisins compris. La petite forme au bord du plateau montre où arrivera la prochaine. Si une forme atteint la cour, la partie est finie. En niveaux, enlève le nombre demandé ; moins les couloirs se remplissent, plus tu as d’étoiles.',
         fgTutT0: 'Touche un couloir', fgTut0: 'Touche un couloir (ou fais glisser le doigt puis lève-le). Le gardien se place et lance.',
         fgTutT1: 'Les pareilles partent', fgTut1: 'Si la première forme est la tienne, elle disparaît avec les mêmes derrière elle.',
         fgTutT2: 'Les autres s’échangent', fgTut2: 'Si elle est différente, vous échangez vos formes. Que rien n’atteigne le centre.',
@@ -296,7 +322,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'هادئة: لا تتقدم الأشكال إلا عند رميك. المنتظمة والسريعة: تتقدم مع الساعة.',
         fgLevel: 'المستوى {n}', fgLeft: 'المتبقي: {n}', fgClearedN: 'المُزالة: {n}', fgBest: 'الأفضل: {n}',
         fgTapStart: 'المس للبدء', fgPaused: 'متوقفة مؤقتًا — المس للمتابعة', fgWin: 'اكتمل المستوى!', fgAllDone: 'أنهيت جميع المستويات ({n})!', fgNext: 'المستوى التالي', fgLost: 'وصل شكل إلى الوسط',
-        fgRules: 'تقف في الفناء وسط اللوحة بينما تزحف الأشكال في الممرات من الجهات الأربع. المس ممرًا لترمي شكلك فيه. إن طابق أول شكل شكلك أُزيل ومعه المطابقة خلفه. وإن اختلف تبادلتما: تأخذ شكله ويأخذ شكلك. وأول شكل مختلف خلف صف أُزيل يتبادل أيضًا. الانفجار ذو الرؤوس الأربعة يُخلي ممره كله. الشكل الصغير بجانب اللوحة يبيّن من أين سيأتي التالي. إن بلغ شكل الفناء انتهت اللعبة. في المستويات أزل العدد المطلوب؛ وكلما قلّ امتلاء الممرات زادت النجوم.',
+        fgRules: 'تقف في الفناء وسط اللوحة بينما تزحف الأشكال في الممرات من الجهات الأربع. المس ممرًا لترمي شكلك فيه. إن طابق أول شكل شكلك أُزيل ومعه المطابقة خلفه. وإن اختلف تبادلتما: تأخذ شكله ويأخذ شكلك. وأول شكل مختلف خلف صف أُزيل يتبادل أيضًا. الانفجار ذو الرؤوس الأربعة يُخلي ممره كله. والقنبلة المستديرة تُخلي مربع 3×3 حولها، بما فيه الممرات المجاورة. الشكل الصغير بجانب اللوحة يبيّن من أين سيأتي التالي. إن بلغ شكل الفناء انتهت اللعبة. في المستويات أزل العدد المطلوب؛ وكلما قلّ امتلاء الممرات زادت النجوم.',
         fgTutT0: 'المس ممرًا', fgTut0: 'المس ممرًا (أو مرّر إصبعك فوقه ثم ارفعه). يقف الحارس أمامه ويرمي.',
         fgTutT1: 'المتطابقة تُزال', fgTut1: 'إن طابق أول شكل شكلك أُزيل ومعه المطابقة خلفه.',
         fgTutT2: 'المختلفة تتبادل', fgTut2: 'إن اختلف تبادلت معه الشكل. لا تدع شيئًا يبلغ الوسط.',
@@ -307,7 +333,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'शांत: आकृतियाँ तभी बढ़ती हैं जब आप फेंकते हैं। स्थिर और तेज़: वे घड़ी के साथ बढ़ती हैं।',
         fgLevel: 'स्तर {n}', fgLeft: 'हटानी बाकी: {n}', fgClearedN: 'हटाईं: {n}', fgBest: 'सर्वश्रेष्ठ: {n}',
         fgTapStart: 'शुरू करने को छुएँ', fgPaused: 'रुका है — आगे बढ़ने को छुएँ', fgWin: 'स्तर पूरा!', fgAllDone: 'आपने सभी {n} स्तर पूरे कर लिए!', fgNext: 'अगला स्तर', fgLost: 'एक आकृति बीच तक पहुँच गई',
-        fgRules: 'आप बीच के आँगन में हैं और आकृतियाँ चारों ओर से गलियारों में आगे बढ़ती हैं। अपनी आकृति फेंकने के लिए किसी गलियारे को छुएँ। अगर वहाँ की पहली आकृति आपकी जैसी है तो वह हट जाती है, और उसके पीछे की वैसी ही आकृतियाँ भी। अगर अलग है तो अदला-बदली होती है: आप उसकी आकृति लेते हैं और वह आपकी। हटी हुई कतार के पीछे की पहली अलग आकृति से भी बदलाव होता है। चार कोनों वाला धमाका अपना पूरा गलियारा साफ़ कर देता है। बोर्ड के किनारे की छोटी आकृति बताती है कि अगली कहाँ से आएगी। कोई आकृति आँगन तक पहुँचे तो खेल खत्म। स्तरों में माँगी गई संख्या हटाएँ; गलियारे जितनी कम बार भरें, उतने ज़्यादा सितारे।',
+        fgRules: 'आप बीच के आँगन में हैं और आकृतियाँ चारों ओर से गलियारों में आगे बढ़ती हैं। अपनी आकृति फेंकने के लिए किसी गलियारे को छुएँ। अगर वहाँ की पहली आकृति आपकी जैसी है तो वह हट जाती है, और उसके पीछे की वैसी ही आकृतियाँ भी। अगर अलग है तो अदला-बदली होती है: आप उसकी आकृति लेते हैं और वह आपकी। हटी हुई कतार के पीछे की पहली अलग आकृति से भी बदलाव होता है। चार कोनों वाला धमाका अपना पूरा गलियारा साफ़ कर देता है। गोल बम अपने चारों ओर का 3×3 हिस्सा साफ़ कर देता है, बगल के गलियारों में भी। बोर्ड के किनारे की छोटी आकृति बताती है कि अगली कहाँ से आएगी। कोई आकृति आँगन तक पहुँचे तो खेल खत्म। स्तरों में माँगी गई संख्या हटाएँ; गलियारे जितनी कम बार भरें, उतने ज़्यादा सितारे।',
         fgTutT0: 'गलियारा छुएँ', fgTut0: 'किसी गलियारे को छुएँ (या उँगली खिसकाकर उठाएँ)। पहरेदार सीध में आकर फेंकता है।',
         fgTutT1: 'एक जैसी हटती हैं', fgTut1: 'पहली आकृति आपकी जैसी हो तो पीछे की वैसी ही आकृतियों के साथ हट जाती है।',
         fgTutT2: 'अलग हों तो अदला-बदली', fgTut2: 'अलग हो तो आप उससे आकृति बदल लेते हैं। कुछ भी बीच तक न पहुँचने दें।',
@@ -318,7 +344,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'Спокойный: фигуры движутся только когда ты бросаешь. Ровный и быстрый: они подползают по часам.',
         fgLevel: 'Уровень {n}', fgLeft: 'Осталось: {n}', fgClearedN: 'Убрано: {n}', fgBest: 'Рекорд: {n}',
         fgTapStart: 'Нажми, чтобы начать', fgPaused: 'Пауза — нажми, чтобы продолжить', fgWin: 'Уровень пройден!', fgAllDone: 'Ты прошёл все уровни ({n})!', fgNext: 'Следующий уровень', fgLost: 'Фигура добралась до центра',
-        fgRules: 'Ты стоишь во дворе в центре, а фигуры подползают по коридорам с четырёх сторон. Нажми на коридор, чтобы бросить в него свою фигуру. Если первая фигура там такая же, она исчезает вместе с такими же позади неё. Если другая, вы меняетесь: ты берёшь её форму, а она твою. Первая другая фигура за убранным рядом тоже меняется. Четырёхконечный взрыв очищает весь свой коридор. Маленькая фигура у края поля показывает, откуда придёт следующая. Если фигура добралась до двора, игра окончена. В уровнях убери нужное число; чем реже коридоры заполняются, тем больше звёзд.',
+        fgRules: 'Ты стоишь во дворе в центре, а фигуры подползают по коридорам с четырёх сторон. Нажми на коридор, чтобы бросить в него свою фигуру. Если первая фигура там такая же, она исчезает вместе с такими же позади неё. Если другая, вы меняетесь: ты берёшь её форму, а она твою. Первая другая фигура за убранным рядом тоже меняется. Четырёхконечный взрыв очищает весь свой коридор. Круглая бомба очищает квадрат 3×3 вокруг себя, включая соседние коридоры. Маленькая фигура у края поля показывает, откуда придёт следующая. Если фигура добралась до двора, игра окончена. В уровнях убери нужное число; чем реже коридоры заполняются, тем больше звёзд.',
         fgTutT0: 'Нажми на коридор', fgTut0: 'Нажми на коридор (или проведи пальцем и отпусти). Страж встанет напротив и бросит.',
         fgTutT1: 'Одинаковые исчезают', fgTut1: 'Если первая фигура как у тебя, она исчезает вместе с такими же позади.',
         fgTutT2: 'Другие меняются', fgTut2: 'Если другая, вы меняетесь формами. Не пускай никого в центр.',
@@ -329,7 +355,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'Calmo: as formas só avançam quando você lança. Constante e Rápido: elas avançam pelo relógio.',
         fgLevel: 'Nível {n}', fgLeft: 'Faltam: {n}', fgClearedN: 'Removidas: {n}', fgBest: 'Recorde: {n}',
         fgTapStart: 'Toque para começar', fgPaused: 'Pausado — toque para continuar', fgWin: 'Nível concluído!', fgAllDone: 'Você concluiu todos os {n} níveis!', fgNext: 'Próximo nível', fgLost: 'Uma forma chegou ao meio',
-        fgRules: 'Você fica no pátio central enquanto formas avançam pelos corredores dos quatro lados. Toque num corredor para lançar a sua forma. Se a primeira forma ali for igual à sua, ela some, e também as iguais atrás dela. Se for diferente, vocês trocam: você pega a dela e ela pega a sua. A primeira forma diferente atrás de uma fila removida também troca. Uma explosão de quatro pontas limpa o corredor inteiro. A formazinha ao lado do tabuleiro mostra de onde virá a próxima. Se uma forma chegar ao pátio, acabou. Nos níveis, remova a quantidade pedida; quanto menos vezes um corredor lotar, mais estrelas.',
+        fgRules: 'Você fica no pátio central enquanto formas avançam pelos corredores dos quatro lados. Toque num corredor para lançar a sua forma. Se a primeira forma ali for igual à sua, ela some, e também as iguais atrás dela. Se for diferente, vocês trocam: você pega a dela e ela pega a sua. A primeira forma diferente atrás de uma fila removida também troca. Uma explosão de quatro pontas limpa o corredor inteiro. Uma bomba redonda limpa o quadrado de 3×3 em volta dela, incluindo os corredores vizinhos. A formazinha ao lado do tabuleiro mostra de onde virá a próxima. Se uma forma chegar ao pátio, acabou. Nos níveis, remova a quantidade pedida; quanto menos vezes um corredor lotar, mais estrelas.',
         fgTutT0: 'Toque num corredor', fgTut0: 'Toque num corredor (ou deslize o dedo e solte). O guardião se alinha e lança.',
         fgTutT1: 'As iguais somem', fgTut1: 'Se a primeira forma for igual à sua, ela some junto com as iguais atrás.',
         fgTutT2: 'As outras trocam', fgTut2: 'Se for diferente, vocês trocam de forma. Não deixe nada chegar ao meio.',
@@ -340,7 +366,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'Calmo: le forme avanzano solo quando lanci. Costante e Vivace: avanzano a tempo.',
         fgLevel: 'Livello {n}', fgLeft: 'Da togliere: {n}', fgClearedN: 'Tolte: {n}', fgBest: 'Record: {n}',
         fgTapStart: 'Tocca per iniziare', fgPaused: 'In pausa: tocca per continuare', fgWin: 'Livello superato!', fgAllDone: 'Hai superato tutti i {n} livelli!', fgNext: 'Livello successivo', fgLost: 'Una forma è arrivata al centro',
-        fgRules: 'Stai nel cortile al centro mentre le forme avanzano nei corridoi dai quattro lati. Tocca un corridoio per lanciarvi la tua forma. Se la prima forma è uguale alla tua, sparisce, e con lei quelle uguali dietro. Se è diversa, vi scambiate: tu prendi la sua e lei la tua. Anche la prima forma diversa dietro una fila tolta si scambia. Uno scoppio a quattro punte libera tutto il suo corridoio. La formina accanto al tabellone mostra da dove arriverà la prossima. Se una forma raggiunge il cortile, la partita è finita. Nei livelli togli il numero richiesto; meno volte un corridoio si riempie, più stelle.',
+        fgRules: 'Stai nel cortile al centro mentre le forme avanzano nei corridoi dai quattro lati. Tocca un corridoio per lanciarvi la tua forma. Se la prima forma è uguale alla tua, sparisce, e con lei quelle uguali dietro. Se è diversa, vi scambiate: tu prendi la sua e lei la tua. Anche la prima forma diversa dietro una fila tolta si scambia. Uno scoppio a quattro punte libera tutto il suo corridoio. Una bomba rotonda libera il quadrato 3×3 intorno a sé, corridoi vicini compresi. La formina accanto al tabellone mostra da dove arriverà la prossima. Se una forma raggiunge il cortile, la partita è finita. Nei livelli togli il numero richiesto; meno volte un corridoio si riempie, più stelle.',
         fgTutT0: 'Tocca un corridoio', fgTut0: 'Tocca un corridoio (o fai scorrere il dito e alzalo). Il guardiano si allinea e lancia.',
         fgTutT1: 'Le uguali spariscono', fgTut1: 'Se la prima forma è come la tua, sparisce con quelle uguali dietro.',
         fgTutT2: 'Le altre si scambiano', fgTut2: 'Se è diversa, vi scambiate la forma. Non far arrivare nulla al centro.',
@@ -351,7 +377,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'Ήρεμος: τα σχήματα προχωρούν μόνο όταν ρίχνεις. Σταθερός και γρήγορος: προχωρούν με το ρολόι.',
         fgLevel: 'Επίπεδο {n}', fgLeft: 'Απομένουν: {n}', fgClearedN: 'Καθαρίστηκαν: {n}', fgBest: 'Ρεκόρ: {n}',
         fgTapStart: 'Πάτα για να ξεκινήσεις', fgPaused: 'Παύση — πάτα για συνέχεια', fgWin: 'Το επίπεδο ολοκληρώθηκε!', fgAllDone: 'Ολοκλήρωσες και τα {n} επίπεδα!', fgNext: 'Επόμενο επίπεδο', fgLost: 'Ένα σχήμα έφτασε στη μέση',
-        fgRules: 'Στέκεσαι στην αυλή στη μέση ενώ σχήματα πλησιάζουν από τους διαδρόμους και στις τέσσερις πλευρές. Πάτα έναν διάδρομο για να ρίξεις το σχήμα σου. Αν το πρώτο σχήμα είναι ίδιο με το δικό σου, εξαφανίζεται, μαζί με τα ίδια πίσω του. Αν διαφέρει, ανταλλάσσετε: παίρνεις το δικό του και εκείνο το δικό σου. Ανταλλάσσει και το πρώτο διαφορετικό σχήμα πίσω από μια σειρά που καθάρισε. Η έκρηξη με τέσσερις ακτίνες καθαρίζει όλο τον διάδρομό της. Το μικρό σχήμα δίπλα στο ταμπλό δείχνει από πού θα έρθει το επόμενο. Αν ένα σχήμα φτάσει στην αυλή, το παιχνίδι τελειώνει. Στα επίπεδα καθάρισε όσα ζητούνται· όσο λιγότερες φορές γεμίζει διάδρομος, τόσο περισσότερα αστέρια.',
+        fgRules: 'Στέκεσαι στην αυλή στη μέση ενώ σχήματα πλησιάζουν από τους διαδρόμους και στις τέσσερις πλευρές. Πάτα έναν διάδρομο για να ρίξεις το σχήμα σου. Αν το πρώτο σχήμα είναι ίδιο με το δικό σου, εξαφανίζεται, μαζί με τα ίδια πίσω του. Αν διαφέρει, ανταλλάσσετε: παίρνεις το δικό του και εκείνο το δικό σου. Ανταλλάσσει και το πρώτο διαφορετικό σχήμα πίσω από μια σειρά που καθάρισε. Η έκρηξη με τέσσερις ακτίνες καθαρίζει όλο τον διάδρομό της. Μια στρογγυλή βόμβα καθαρίζει το τετράγωνο 3×3 γύρω της, μαζί με τους διπλανούς διαδρόμους. Το μικρό σχήμα δίπλα στο ταμπλό δείχνει από πού θα έρθει το επόμενο. Αν ένα σχήμα φτάσει στην αυλή, το παιχνίδι τελειώνει. Στα επίπεδα καθάρισε όσα ζητούνται· όσο λιγότερες φορές γεμίζει διάδρομος, τόσο περισσότερα αστέρια.',
         fgTutT0: 'Πάτα έναν διάδρομο', fgTut0: 'Πάτα έναν διάδρομο (ή σύρε το δάχτυλο και σήκωσέ το). Ο φύλακας ευθυγραμμίζεται και ρίχνει.',
         fgTutT1: 'Τα ίδια φεύγουν', fgTut1: 'Αν το πρώτο σχήμα είναι σαν το δικό σου, φεύγει μαζί με τα ίδια πίσω του.',
         fgTutT2: 'Τα άλλα ανταλλάσσονται', fgTut2: 'Αν διαφέρει, ανταλλάσσετε σχήμα. Μην αφήσεις τίποτα να φτάσει στη μέση.',
@@ -362,7 +388,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
         fgPaceNote: 'Tranquil: les formes només avancen quan llances. Constant i Ràpid: avancen amb el rellotge.',
         fgLevel: 'Nivell {n}', fgLeft: 'Falten: {n}', fgClearedN: 'Tretes: {n}', fgBest: 'Rècord: {n}',
         fgTapStart: 'Toca per començar', fgPaused: 'En pausa: toca per continuar', fgWin: 'Nivell superat!', fgAllDone: 'Has superat tots els {n} nivells!', fgNext: 'Nivell següent', fgLost: 'Una forma ha arribat al centre',
-        fgRules: 'Ets al pati central mentre les formes avancen pels passadissos des dels quatre costats. Toca un passadís per llançar-hi la teva forma. Si la primera forma és igual que la teva, desapareix, i també les iguals de darrere. Si és diferent, us canvieu: tu agafes la seva i ella la teva. La primera forma diferent darrere d’una filera treta també es canvia. Un esclat de quatre puntes buida tot el seu passadís. La formeta al costat del tauler indica per on arribarà la següent. Si una forma arriba al pati, s’ha acabat. Als nivells, treu la quantitat demanada; com menys cops s’ompli un passadís, més estrelles.',
+        fgRules: 'Ets al pati central mentre les formes avancen pels passadissos des dels quatre costats. Toca un passadís per llançar-hi la teva forma. Si la primera forma és igual que la teva, desapareix, i també les iguals de darrere. Si és diferent, us canvieu: tu agafes la seva i ella la teva. La primera forma diferent darrere d’una filera treta també es canvia. Un esclat de quatre puntes buida tot el seu passadís. Una bomba rodona buida el quadrat de 3×3 del seu voltant, també als passadissos veïns. La formeta al costat del tauler indica per on arribarà la següent. Si una forma arriba al pati, s’ha acabat. Als nivells, treu la quantitat demanada; com menys cops s’ompli un passadís, més estrelles.',
         fgTutT0: 'Toca un passadís', fgTut0: 'Toca un passadís (o fes lliscar el dit i aixeca’l). El guardià s’alinea i llança.',
         fgTutT1: 'Les iguals marxen', fgTut1: 'Si la primera forma és com la teva, desapareix amb les iguals de darrere.',
         fgTutT2: 'Les altres es canvien', fgTut2: 'Si és diferent, us intercanvieu la forma. Que res no arribi al centre.',
@@ -489,9 +515,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
     if (!r) { render(); return; }
     C.feedback(r.n ? 'good' : 'tap');
     // a corridor holds four, so this is a whole corridor of one kind gone with one throw
-    if (r.n >= E.DEPTH && !r.burst) C.achievements.unlock('fgt-chain');
+    if (r.n >= E.DEPTH && !r.burst && !r.bomb) C.achievements.unlock('fgt-chain');
     if (S.mode === 'endless' && S.cleared >= 150) C.achievements.unlock('fgt-endless');
-    showFlash(lane, before, r.n);
+    showFlash(lane, before, r);
     startClock();
     ctx.save(); render();
     if (S.over) finish();
@@ -559,6 +585,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
     else if (kind === 4) {
       q = r * 0.38; a = r * 1.05;
       return [[-q, -a], [q, -a], [q, -q], [a, -q], [a, q], [q, q], [q, a], [-q, a], [-q, q], [-a, q], [-a, -q], [-q, -q]];
+    } else if (kind === E.BOMB) {
+      // a ball with a cap at the upper right and a fuse curling out of it: a straight fuse with a
+      // spark read as an arrow. Pairs are [along the cap's way out, across it].
+      for (i = 0; i <= 24; i++) at(-Math.PI / 4 + 0.36 + i * (Math.PI * 2 - 0.72) / 24, r * 0.86);
+      [[0.8, -0.34], [1.08, -0.34], [1.08, -0.07], [1.3, -0.04], [1.46, 0.12], [1.46, 0.5], [1.3, 0.5], [1.3, 0.18], [1.22, 0.1], [1.08, 0.08], [1.08, 0.34], [0.8, 0.34]].forEach(function (c) {
+        p.push([(c[0] + c[1]) * r * Math.SQRT1_2, (c[1] - c[0]) * r * Math.SQRT1_2]);
+      });
+      p = p.map(function (c) { return [c[0] - r * 0.16, c[1] + r * 0.16]; });
     } else for (i = 0; i < 8; i++) at(-Math.PI / 2 + i * Math.PI / 4, i % 2 ? r * 0.32 : r * 1.3);
     return p;
   }
@@ -567,23 +601,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
     g.beginPath();
     pts.forEach(function (p, i) { g[i ? 'lineTo' : 'moveTo'](cx + p[0], cy + p[1]); });
     g.closePath();
-    g.fillStyle = kind === E.BURST ? P.ink : P.k[kind]; g.fill();
+    g.fillStyle = kind >= E.BOMB ? P.ink : P.k[kind]; g.fill();
   }
 
-  // Where piece `p` steps in from the outer edge of a corridor sits on the 11 by 11 grid
-  var SIZE = 2 * E.DEPTH + E.LANES;
-  function cellOf(arm, i, p) {
-    var m = E.DEPTH + i;
-    return arm === 0 ? [m, p] : arm === 2 ? [m, SIZE - 1 - p] : arm === 3 ? [p, m] : [SIZE - 1 - p, m];
-  }
+  var SIZE = E.SIZE, cellOf = E.cellOf;
 
   function rr(g, x, y, w, h, r) {
     g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   }
-  function showFlash(lane, before, n) {
-    if (C.ui.reduceMotion() || !n) return;
-    var arm = Math.floor(lane / 3), i = lane % 3, cells = [];
-    for (var k = 0; k < n; k++) cells.push({ c: cellOf(arm, i, before.length - 1 - k), kind: before[k] });
+  function showFlash(lane, before, r) {
+    if (C.ui.reduceMotion() || !r.n) return;
+    var arm = Math.floor(lane / 3), i = lane % 3, cells = r.bomb || [];
+    for (var k = 0; k < r.n && !r.bomb; k++) cells.push({ c: cellOf(arm, i, before.length - 1 - k), kind: before[k] });
     flash = { cells: cells };
     clearTimeout(flashT);
     flashT = setTimeout(function () { flash = null; draw(); }, 160);
@@ -804,7 +833,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = FourGatesE
   function tArt(keeper, row, mark) {
     var P = pal(), k = 30, s = '<svg viewBox="0 0 200 64" width="100%">';
     function poly(kind, cx, cy, r) {
-      return '<polygon points="' + outline(kind, r).map(function (p) { return (cx + p[0]).toFixed(1) + ',' + (cy + p[1]).toFixed(1); }).join(' ') + '" fill="' + (kind === E.BURST ? P.ink : P.k[kind]) + '"/>';
+      return '<polygon points="' + outline(kind, r).map(function (p) { return (cx + p[0]).toFixed(1) + ',' + (cy + p[1]).toFixed(1); }).join(' ') + '" fill="' + (kind >= E.BOMB ? P.ink : P.k[kind]) + '"/>';
     }
     s += '<circle cx="26" cy="32" r="17" fill="none" stroke="' + P.ink + '" stroke-width="2.5"/>' + poly(keeper, 26, 32, 10);
     s += '<path d="M48 32h16m-6-6 6 6-6 6" fill="none" stroke="' + P.dim + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
