@@ -142,6 +142,7 @@ Chogan.originsLoaded('pl', {
   "storekeeper": ["Tę łamigłówkę z przepychaniem skrzyń w magazynie stworzył Hiroyuki Imabayashi w Japonii w 1981 roku; pierwsza komercyjna wersja wyszła w 1982.", "https://pl.wikipedia.org/wiki/Sokoban"],
   "sudoku": ["Współczesną łamigłówkę zaprojektował najprawdopodobniej Amerykanin Howard Garns; ukazała się w 1979 roku jako Number Place. Później spopularyzowała ją japońska firma Nikoli i nadała jej nazwę sudoku.", "https://pl.wikipedia.org/wiki/Sudoku"],
   "sums": ["Łamigłówka logiczna, którą rozwiązuje się dedukcją, a nie zgadywaniem. Pierwszą przypisuje się Lewisowi Carrollowi, autorowi „Alicji w Krainie Czarów”.", "https://en.wikipedia.org/wiki/Logic_puzzle"],
+  "suspects": ["Gra stworzona dla Chogan, z rodziny łamigłówek logicznych spopularyzowanych w XIX wieku przez Lewisa Carrolla i w stylu dzisiejszych codziennych zagadek detektywistycznych. Tu wszyscy mówią prawdę, nawet winni.", "https://en.wikipedia.org/wiki/Logic_puzzle"],
   "takuzu": ["Łamigłówka logiczna z dwoma symbolami, w której, jak w sudoku, część pól jest już wypełniona. Znana jest pod wieloma nazwami.", "https://en.wikipedia.org/wiki/Takuzu"],
   "tangram": ["Układanka z siedmiu części, podobno wymyślona w Chinach pod koniec XVIII wieku, potem przywieziona statkami handlowymi do Ameryki i Europy.", "https://pl.wikipedia.org/wiki/Tangram"],
   "tanks": ["Należy do gier artyleryjskich, jednych z najwcześniejszych gier komputerowych; ich prekursorzy byli czysto tekstowi i grało się, wpisując liczby.", "https://en.wikipedia.org/wiki/Artillery_game"],

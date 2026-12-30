@@ -142,6 +142,7 @@ Chogan.originsLoaded('pt', {
   "storekeeper": ["Este quebra-cabeças de empurrar caixas num armazém foi criado por Hiroyuki Imabayashi no Japão em 1981; a primeira versão comercial saiu em 1982.", "https://pt.wikipedia.org/wiki/Sokoban"],
   "sudoku": ["O quebra-cabeça moderno foi muito provavelmente criado pelo americano Howard Garns e publicado em 1979 como Number Place. Depois a japonesa Nikoli popularizou-o e deu-lhe o nome sudoku.", "https://pt.wikipedia.org/wiki/Sudoku"],
   "sums": ["Um quebra-cabeça lógico, resolvido por dedução e não por palpite. O primeiro é atribuído a Lewis Carroll, autor de Alice no País das Maravilhas.", "https://pt.wikipedia.org/wiki/Problemas_l%C3%B3gicos"],
+  "suspects": ["Feito para o Chogan, da família dos enigmas de lógica que Lewis Carroll popularizou no século XIX e no estilo dos atuais enigmas policiais diários. Aqui todos dizem a verdade, até os culpados.", "https://pt.wikipedia.org/wiki/Problemas_l%C3%B3gicos"],
   "takuzu": ["Um quebra-cabeça de lógica com dois símbolos que, como o sudoku, começa com algumas casas preenchidas. É conhecido por muitos nomes.", "https://en.wikipedia.org/wiki/Takuzu"],
   "tangram": ["Um quebra-cabeça de sete peças que teria sido inventado na China no fim do século XVIII e levado à América e à Europa por navios mercantes.", "https://pt.wikipedia.org/wiki/Tangram"],
   "tanks": ["Pertence aos jogos de artilharia, dos primeiros jogos de computador; os precursores eram só de texto e jogavam-se introduzindo números.", "https://en.wikipedia.org/wiki/Artillery_game"],

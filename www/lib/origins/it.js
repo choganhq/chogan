@@ -142,6 +142,7 @@ Chogan.originsLoaded('it', {
   "storekeeper": ["Questo rompicapo di casse da spingere in un magazzino fu creato da Hiroyuki Imabayashi in Giappone nel 1981; la prima versione commerciale uscì nel 1982.", "https://it.wikipedia.org/wiki/Sokoban"],
   "sudoku": ["Il rompicapo moderno fu molto probabilmente ideato dall'americano Howard Garns e pubblicato nel 1979 come Number Place. La giapponese Nikoli lo rese poi popolare e lo chiamò sudoku.", "https://it.wikipedia.org/wiki/Sudoku"],
   "sums": ["Un rompicapo logico, che si risolve ragionando e non tirando a indovinare. Il primo è attribuito a Lewis Carroll, l'autore di Alice nel Paese delle Meraviglie.", "https://en.wikipedia.org/wiki/Logic_puzzle"],
+  "suspects": ["Creato per Chogan, dalla famiglia dei rompicapi logici resi popolari da Lewis Carroll nell’Ottocento e nello stile degli odierni enigmi polizieschi quotidiani. Qui tutti dicono la verità, anche i colpevoli.", "https://en.wikipedia.org/wiki/Logic_puzzle"],
   "takuzu": ["Un rompicapo di logica con due simboli che, come il sudoku, parte con alcune caselle già riempite. È noto con molti nomi.", "https://en.wikipedia.org/wiki/Takuzu"],
   "tangram": ["Un rompicapo di sette pezzi che sarebbe stato inventato in Cina verso la fine del Settecento, poi portato in America ed Europa dalle navi mercantili.", "https://it.wikipedia.org/wiki/Tangram"],
   "tanks": ["Fa parte dei giochi di artiglieria, tra i primi giochi per computer; i precursori erano solo testuali e si giocavano inserendo numeri.", "https://it.wikipedia.org/wiki/Artillery_(videogioco)"],
