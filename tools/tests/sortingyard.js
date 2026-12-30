@@ -113,16 +113,19 @@ module.exports = function (T) {
       return R.over === 'jam' && long <= 60 * 3 + 2;
     }), 'letting everybody out at once overfills the track and ends the game');
     // six bays taken, others waiting, and no colour with four groups: somebody has to make room
-    const settle = (fill, sec, dump) => {
+    const settle = (fill, sec, dump, also) => {
       const { S: R, T } = E.newRun(E.endless(5)), one = R.docks.find((c) => c), make = (ks) => ({ id: R.id++, sp: null, dump: false, st: 'dock', t: 0, tries: 0, act: null, slots: ks.map((k) => ({ k, m: Array.from({ length: E.GROUP }, () => ({ id: R.id++, p: 1 })) })) });
-      ok(!!one, 'the endless game starts with containers'); R.docks = fill.map(make); R.line = [make([5, 6, 5, 6])]; R.line[0].st = 'line'; R.line[0].dump = !!dump; R.next = 1e6; const ids = R.docks.map((c) => c.id), quit = [], sizes = [];
+      ok(!!one, 'the endless game starts with containers'); R.docks = fill.map(make); R.line = [make([5, 6, 5, 6])]; R.line[0].st = 'line'; R.line[0].dump = !!dump; R.next = 1e6; if (also) also(R); const ids = R.docks.map((c) => c.id), quit = [], sizes = [];
       for (let f = 0; f < 60 * sec; f++) { E.step(R, T, 1 / 60); R.ev.splice(0).forEach((e) => { if (e.e === 'quit') quit.push(e.di); if (e.e === 'arrive' && R.docks[e.di].dump) sizes.push(R.docks[e.di].slots.length); }); }
       return { R, quit, sizes, gone: ids.filter((id) => !R.docks.some((c) => c && c.id === id)).length };
     };
     const a = settle([[0, 1, 0], [], [1, 2, 1], [], [2, 3, 2], [3, 4]], 8), b = settle([[0, 1, 0], [2, 0, 2], [3, 1, 3], [4, 2, 4], [6, 3, 6], [5, 4]], 5.6);
     ok(a.quit.join() === '1,3' || a.quit.slice(0, 2).sort().join() === '1,3', 'when no colour can fill a container, the empty ones leave');
     ok(b.quit[0] === 5 && b.R.objs.length > 0, 'without an empty one, the one with the least in it unloads and leaves');
-    ok(settle([[0, 0, 1], [], [0, 1, 0], [], [2, 3, 2], [3, 4]], 8).quit.length === 0, 'nobody leaves while a colour still has its four groups');
+    ok(settle([[0, 0, 1], [], [0, 1, 0], [2, 1], [2, 3, 2], [3, 4]], 8).quit.length === 0, 'nobody leaves while a colour still has its four groups');
+    // one empty container is enough: a second one leaves within seconds, one that was paid for only after it was used
+    const two = [[0, 0, 1], [], [0, 1, 0], [], [2, 3, 2], [3, 4]], c = settle(two, 5), d = settle(two, 20), p = settle(two, 20, false, (R) => { R.docks[1].free = R.docks[1].paid = true; }), q = settle(two, 20, false, (R) => { R.docks[1].paid = R.docks[3].paid = true; });
+    ok(!c.quit.length && d.quit.join() === '1' && p.quit.join() === '3' && !q.quit.length, 'of two empty containers one leaves after six seconds and one stays, and a bought one is never sent away unused');
   }
 
   function testSaves() {

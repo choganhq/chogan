@@ -82,6 +82,7 @@ function SortingYardEngineFactory() {
   const DEPTH = 6.2;      // length of a parked container
   const TILE = 3;         // the track is made of square tiles this wide
   const OFF = 5;          // seconds of warning before a container leaves because nothing can be filled
+  const SPARE = 6;        // seconds a second empty container stays
   const OPEN = 2;         // slots a dump container leaves free on the track
   // Colours join a game in this order, the ones that are easiest to tell apart first: red, blue, yellow, green, purple,
   // white, black, orange, pink, aqua, brown, lime. The numbers are places in KINDS.
@@ -656,7 +657,7 @@ function SortingYardEngineFactory() {
         ev.push({ e: 'line', n: S.line.length });
       }
     }
-    stale(S, dt);
+    stale(S, dt); surplus(S, dt);
     // --- too many: over its limit the track holds only for a moment, whoever may still find a place ---
     S.spill = S.objs.length > limit ? (S.spill || 0) + dt : Math.max(0, (S.spill || 0) - dt);
     if (S.spill > SPILL) { S.over = 'jam'; ev.push({ e: 'lose' }); return; }
@@ -676,6 +677,17 @@ function SortingYardEngineFactory() {
     here.forEach(c => { if (c.off != null) c.off = null; }); if (stop) return;
     const mine = here.filter(c => !c.dump), least = Math.min(...mine.map(load)), go = least ? mine.filter(c => load(c) === least).slice(0, 1) : mine.filter(c => !c.slots.length);
     go.forEach(c => { c.off = OFF - S.stale; if (c.off <= 0) leave(S, c, S.docks.indexOf(c)); });
+  }
+  // One empty container is enough: while there are more, one after another drives off and makes room for a full one.
+  // Those for a single colour go first, unless that colour is around; the longest parked next. An earned one stays
+  // longer, and one that was paid for stays until it has been used.
+  function surplus(S, dt) {
+    const idle = S.docks.filter(c => c && c.st === 'dock' && !c.act && !c.dump && !c.slots.length), any = k => S.objs.some(o => o.k === k) || S.docks.some(c => c && c.st !== 'out' && c.slots.some(l => l.k === k));
+    S.docks.forEach(c => { if (c && c.paid && c.slots.length) c.paid = false; });
+    const go = idle.filter(c => !c.paid && (c.sp == null || !any(c.sp))).sort((a, b) => (a.sp == null) - (b.sp == null) || !!a.free - !!b.free || a.id - b.id)[0];
+    if (idle.length < 2 || !go) { S.extra = 0; return; }
+    S.extra = (S.extra || 0) + dt; const left = SPARE * (go.free ? 3 : 1) - S.extra; if (left > 0) { go.off = Math.min(left, go.off == null ? left : go.off); return; }
+    S.extra = 0; leave(S, go, S.docks.indexOf(go));
   }
   // One arrival. Higher difficulty brings two or three containers at once, any of them may be a dump container,
   // and an earned free one comes along empty.
@@ -812,7 +824,7 @@ function SortingYardEngineFactory() {
   }
   function help(S, T, kind, di) {
     if (!canHelp(S, T, kind, di)) return false;
-    if (kind === 'box') { const c = box(S, [], null); c.st = 'in'; if (!S.cfg.stacks) c.free = true; openBay(T); S.docks.push(c); S.boxes = (S.boxes || 0) + 1; }
+    if (kind === 'box') { const c = box(S, [], null); c.st = 'in'; if (!S.cfg.stacks) c.free = c.paid = true; openBay(T); S.docks.push(c); S.boxes = (S.boxes || 0) + 1; }
     else if (kind === 'slot') { S.more = (S.more || 0) + 1; S.cfg = Object.assign({}, S.cfg, { room: S.cfg.room + 1 }); }
     else {
       const c = S.docks[di]; let n = 1; while (c.slots[n].k === c.slots[0].k) n++;
@@ -844,7 +856,7 @@ function SortingYardEngineFactory() {
       && Array.isArray(c.slots) && c.slots.length <= CAP && c.slots.every(slotOk) && (c.bans === undefined || (plain(c.bans) && Object.keys(c.bans).every(k => maybe(c.bans[k]))));
     const list = (a, ok, max) => Array.isArray(a) && a.length <= max && a.every(ok);
     if (!['r', 't', 'id', 'dumps', 'score', 'chain', 'lastFull', 'fails', 'stuck'].every(k => num(S[k])) || !isInt(S.done, 0, 1e6) || !isInt(S.diff, 1, 1e5) || !isInt(S.kinds, 1, 12) || S.over !== null) return null;
-    if (![S.clicks, S.next, S.gift, S.stale, S.spill].every(maybe) || !(S.quick === undefined || list(S.quick, num, 3)) || !(S.owed === undefined || (plain(S.owed) && Object.keys(S.owed).every(k => num(S.owed[k]))))) return null;
+    if (![S.clicks, S.next, S.gift, S.stale, S.spill, S.extra].every(maybe) || !(S.quick === undefined || list(S.quick, num, 3)) || !(S.owed === undefined || (plain(S.owed) && Object.keys(S.owed).every(k => num(S.owed[k]))))) return null;
     if (!list(S.objs, p => plain(p) && num(p.id) && kind(p.k) && isInt(p.i, 0, T.n - 1) && ['x', 'z', 'dx', 'dz', 's', 'b', 'f', 'g', 'gt', 'h', 'st'].every(q => num(p[q])) && maybe(p.calm) && maybe(p.to) && hold(p.k, 1), (cfg.room + 2) * GROUP)) return null;
     // the bays that were opened since the start: bought ones, and in the endless game one for every ten filled
     if (!Array.isArray(S.docks) || S.docks.length > cfg.docks + boxes + (cfg.stacks ? 0 : Math.floor(S.done / BAYS)) || S.docks.length < cfg.docks + boxes) return null;
