@@ -176,6 +176,18 @@ function KlondikeEngineFactory() {
     return h;
   }
 
+  // The same deal as it was first laid out, or null if the moves do not lead back to
+  // one. Every move is exactly reversible, so the history already holds the deal: nothing
+  // more is saved, and games saved before restart existed can be restarted too (#2028).
+  function restart(S) {
+    var T = clone(S);
+    while (T.hist.length) undo(T);
+    T.undos = S.undos;
+    if (!validState(T) || T.waste.length || T.stock.length !== 24) return null;
+    for (var i = 0; i < 7; i++) if (T.tab[i].length !== i + 1 || T.down[i] !== i) return null;
+    return T;
+  }
+
   function won(S) { return S.found[0] + S.found[1] + S.found[2] + S.found[3] === 52; }
 
   // Where a tap sends cards: home if it can go, else the first column that takes them,
@@ -306,7 +318,7 @@ function KlondikeEngineFactory() {
     rank: rank, suit: suit, isRed: isRed, deal: deal, clone: clone, canTab: canTab, canFound: canFound,
     cardsAt: cardsAt, legal: legal, move: move, drawStock: drawStock, undo: undo, won: won,
     autoTarget: autoTarget, canFinish: canFinish, nextHome: nextHome, solve: solve, dailyDeal: dailyDeal,
-    validState: validState, DAILY_TRIES: DAILY_TRIES, SOLVE_LIMIT: SOLVE_LIMIT
+    validState: validState, restart: restart, DAILY_TRIES: DAILY_TRIES, SOLVE_LIMIT: SOLVE_LIMIT
   };
 }
 if (typeof module !== 'undefined' && module.exports) module.exports = KlondikeEngineFactory;
@@ -529,6 +541,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KlondikeEn
     if (daily) S = E.dailyDeal(C.daily('klondike', daily).rng);
     else S = E.deal(Math.random, prefs.draw);
     S.daily = daily || null;
+    S.prior = 0;
+    S.restarts = 0;
     S.done = false;
     S.startedAt = Date.now();
     build();
@@ -537,6 +551,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KlondikeEn
   function resume(v) {
     S = { tab: v.tab, down: v.down, stock: v.stock, waste: v.waste, found: v.found, draw: v.draw === 3 ? 3 : 1,
       hist: v.hist || [], undos: v.undos || 0, passes: v.passes || 0, daily: v.daily || null, done: false,
+      prior: v.prior || 0, restarts: v.restarts || 0,
       startedAt: Date.now() - (v.elapsed || 0) };
     build();
     render(true);
@@ -574,7 +589,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KlondikeEn
     top.appendChild(gear);
     setMoves();
   }
-  function setMoves() { if (movesEl) movesEl.textContent = C.t('movesN', { n: C.num(S.hist.length) }); }
+  // moves made on this deal, the ones before a restart included (#2028)
+  function moveCount() { return S.prior + S.hist.length; }
+  function setMoves() { if (movesEl) movesEl.textContent = C.t('movesN', { n: C.num(moveCount()) }); }
 
   /* ----------------------------------------------------------- layout */
 
@@ -915,9 +932,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KlondikeEn
     if (three) C.achievements.unlock('kl-three');
     if (ms < 5 * 60 * 1000) C.achievements.unlock('kl-fast');
     C.stats.best('klondike', 'timeMs' + S.draw, ms, true);
-    C.stats.best('klondike', 'moves' + S.draw, S.hist.length, true);
+    C.stats.best('klondike', 'moves' + S.draw, moveCount(), true);
     if (S.daily) {
-      var first = C.stats.daily('klondike', S.daily, { label: C.t('movesN', { n: C.num(S.hist.length) }), win: true });
+      var first = C.stats.daily('klondike', S.daily, { label: C.t('movesN', { n: C.num(moveCount()) }), win: true });
       if (!first) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
     }
     ctx.clearSave();
@@ -927,10 +944,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KlondikeEn
       timeMs: ms, coins: coins, points: points,
       lines: [
         { label: C.t('drawMode'), value: C.t(three ? 'draw3' : 'draw1') },
-        { label: C.t('moves'), value: C.num(S.hist.length) },
+        { label: C.t('moves'), value: C.num(moveCount()) },
         { label: C.t('time'), value: C.time(ms) }
       ],
-      shareText: C.shareHead(S.daily) + '\n' + C.t('movesN', { n: C.num(S.hist.length) }) + ' · ' + C.time(ms),
+      shareText: C.shareHead(S.daily) + '\n' + C.t('movesN', { n: C.num((S.prior || 0) + S.hist.length) }) + ' · ' + C.time(ms),
       paint: cardPaint(),
       onAgain: S.daily ? null : function () { start(null); }
     });
@@ -950,11 +967,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KlondikeEn
   /* ------------------------------------------------------------ save */
 
   ctx.autosave(function () {
-    if (!S || S.done || !S.hist.length) return { inProgress: false };
+    // a restarted deal has no moves yet but must still be there after a reload (#2028)
+    if (!S || S.done || (!S.hist.length && !S.restarts)) return { inProgress: false };
     return {
       s: {
         tab: S.tab, down: S.down, stock: S.stock, waste: S.waste, found: S.found, draw: S.draw,
-        hist: S.hist, undos: S.undos, passes: S.passes, daily: S.daily,
+        hist: S.hist, undos: S.undos, passes: S.passes, daily: S.daily, prior: S.prior, restarts: S.restarts,
         elapsed: (pausedAt || Date.now()) - S.startedAt
       }
     };
@@ -968,17 +986,44 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KlondikeEn
     pausedAt = 0;
   });
 
+  // The same cards again, to try another line. The clock and the move count run on and
+  // the deal is no longer a clean one, so a replay can never better a best or a bonus
+  // that the first try could not (#2028).
+  function restart() {
+    if (!S || S.done) return;
+    var T = E.restart(S);
+    if (!T) { C.feedback('bad'); return; }
+    stopAuto();
+    S.prior += S.hist.length;
+    S.undos++;
+    S.restarts++;
+    ['tab', 'down', 'stock', 'waste', 'found', 'hist', 'passes'].forEach(function (k) { S[k] = T[k]; });
+    C.audio.sfx('shuffle');
+    build();
+    dealIn();
+    save();
+  }
+
   function askNew() {
     if (document.querySelector('.ch-scrim')) return;
     var started = S && !S.done && S.hist.length;
     if (S && S.daily) {
       var dd = S.daily;
-      if (!started) { start(dd); return; }
-      C.ui.confirm({ title: C.t('restartDaily'), body: C.t('resetWarn'), onOk: function () { start(dd); } });
+      if (started) { C.ui.confirm({ title: C.t('restartDaily'), body: C.t('resetWarn'), onOk: restart }); return; }
+      // a restarted or fully undone deal is already at its start; dealing it afresh
+      // would wipe its clock and its clean-game mark
+      if (S.done || (!S.restarts && !S.undos)) start(dd);
       return;
     }
     if (!started) { start(null); return; }
-    C.ui.confirm({ title: C.t('newDeal'), body: C.t('resetWarn'), onOk: function () { start(null); } });
+    C.ui.modal({
+      title: C.t('newDeal'), body: C.t('resetWarn'),
+      actions: [
+        { label: C.t('cancel') },
+        { label: C.t('restartDaily'), onClick: restart },
+        { label: C.t('newDeal'), kind: 'primary', onClick: function () { start(null); } }
+      ]
+    });
   }
 
   function showSettings() {
@@ -986,7 +1031,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KlondikeEn
       prefs.draw = v === 3 ? 3 : 1;
       ctx.store.set('prefs', prefs);
       // a deal that has not been played yet simply starts again with the new rule
-      if (S && !S.daily && !S.done && !S.hist.length) start(null);
+      if (S && !S.daily && !S.done && !S.hist.length && !S.restarts) start(null);
     });
     C.ui.modal({
       title: C.t('settings'),

@@ -127,7 +127,7 @@ location.replace('/games/sudoku/index.html');
     },
 
     async testSudoku2000Highlight() {
-      head('Sudoku: fill run highlights only the latest digit (#2000)');
+      head('Sudoku: fill run highlights the held digit and only the latest board one (#2000, #2027)');
       await withPage(async (play) => {
         // 40 and 80 are open and hold notes of both digits; the 8 and the 3 are givens
         const notes = lists(); notes[40] = [3, 8]; notes[80] = [3, 8];
@@ -142,7 +142,7 @@ location.replace('/games/sudoku/index.html');
           pad(8).click(); await tick(); out.pad8 = marked();`);
         ok(o.board === '8/8', 'a tapped 8 lights the 8s (' + o.board + ')');
         ok(o.pad === '3/3', 'choosing 3 on the pad leaves only the 3s lit (' + o.pad + ')');
-        ok(o.boardAgain === '8/8', 'tapping the 8 again while 3 is held lights only the 8s (' + o.boardAgain + ')');
+        ok(o.boardAgain === '38/38', 'tapping the 8 while 3 is held lights both (#2027) (' + o.boardAgain + ')');
         ok(o.board3 === '3' && o.pad8 === '8', 'and so on for every next choice (' + o.board3 + ', ' + o.pad8 + ')');
       });
     },

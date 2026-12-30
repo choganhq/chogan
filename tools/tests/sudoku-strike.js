@@ -33,7 +33,7 @@ module.exports = function (T) {
     const box = {
       E, S, selected: 0, noteMode: true, prefs: { autoNotes: true }, Math, JSON, Array, console,
       cells: [], C: { feedback() {}, audio: { sfx() {} }, ui: { shake() {}, toast() {} }, t: (k) => k },
-      paint() {}, save() {}, checkWin() {}, ripple() {}, render() {}
+      paint() {}, save() {}, checkWin() {}, ripple() {}, render() {}, showLast() {}
     };
     vm.createContext(box);
     vm.runInContext(names.map(fn).join('\n') + fn('liveMask'), box);

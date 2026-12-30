@@ -119,6 +119,77 @@ module.exports = function (T) {
       ok(medium > games * 0.55, 'the medium bot beats the easy one (' + medium + '/' + games + ')');
     },
 
+    testOrchardNoLimit: () => {
+      head('orchard: no round limit ends on bankruptcy (#2040)');
+      let s = E.newGame(3, 0, 5);
+      s.round = 999; s.turn = 2; s.phase = 'buy'; s.pos[2] = 1;
+      E.apply(s, 'n');
+      ok(s.rounds === 0 && s.phase === 'roll' && s.round === 1000, 'no round is the last one');
+      s = E.newGame(3, 0, 5);
+      s.cash[0] = 5;
+      E.charge(s, 0, 30);
+      ok(s.out && s.out[0] && s.cash[0] === 0, 'short with nothing to sell back is bankrupt');
+      s = E.newGame(3, 10, 5);
+      s.cash[0] = 5;
+      E.charge(s, 0, 30);
+      ok(s.out && !s.out[0], 'with a round limit nobody goes out');
+      s = E.newGame(3, 0, 5);
+      s.out = [false, true, false]; s.phase = 'buy'; s.pos[0] = 1;
+      E.apply(s, 'n');
+      ok(s.turn === 2 && s.phase === 'roll', 'a bankrupt seat is skipped');
+      s.out[0] = true; s.phase = 'buy'; s.pos[2] = 1;
+      E.apply(s, 'n');
+      ok(s.phase === 'over' && E.winner(s) === 2, 'the last one left wins');
+      s = E.newGame(3, 0, 5, { humans: 1 });
+      s.out = [true, false, false]; s.phase = 'buy'; s.pos[0] = 1;
+      E.apply(s, 'n');
+      ok(s.phase === 'over', 'the game stops when the only person is out');
+      const t = E.newGame(2, 0, 5), at = E.newGame(2, 20, 5);
+      t.owner[0] = at.owner[0] = 0;
+      t.round = E.RISE || 1; ok(t.rounds === 0 && E.rent(t, 0) === E.rent(at, 0), 'rent is the usual one for the first rounds');
+      t.round = 2 * E.RISE + 1; ok(E.rent(t, 0) === E.rent(at, 0) * 4, 'then it doubles again and again');
+    },
+
+    testOrchardLanded: () => {
+      head('orchard: an offer only where you stand (#2040)');
+      const s = E.newGame(2, 15, 1, { landed: true });
+      s.owner[5] = 1;
+      ok(!E.canOffer(s, 5) && !E.apply(s, ['o', 5]), 'not from the gate');
+      s.pos[0] = E.PLOTS[5];
+      ok(E.canOffer(s, 5) && E.apply(s, ['o', 5]), 'standing on it, yes');
+      const free = E.newGame(2, 15, 1);
+      free.owner[5] = 1;
+      ok(E.canOffer(free, 5), 'by default any rival garden takes an offer');
+    },
+
+    testOrchardOptionGames: () => {
+      head('orchard: bot games end under every option');
+      let done = 0, games = 0, strayed = 0, offers = 0, longestGame = 0;
+      [0, 10, 20].forEach((rounds) => [false, true].forEach((landed) => [2, 3, 4].forEach((players) => {
+        ['medium', 'easy'].forEach((level) => {
+          for (let i = 0; i < 8; i++) {
+            const seed = 40 + i, rnd = rng(seed), s = E.newGame(players, rounds, seed, { landed: landed, humans: 1 });
+            let n = 0;
+            games++;
+            while (s.phase !== 'over' && n < 3000) {
+              const a = E.botAction(s, level, rnd);
+              if (Array.isArray(a)) { offers++; if (landed && E.PLOTS[a[1]] !== s.pos[s.turn]) strayed++; }
+              if (!E.apply(s, a)) break;
+              n++;
+            }
+            // a limit that was silently turned back into 15 must not count as finished
+            if (s.phase === 'over' && s.rounds === rounds) done++;
+            longestGame = Math.max(longestGame, s.round);
+            const again = E.replay(players, rounds, seed, s.acts, { landed: landed, humans: 1 });
+            if (!again || again.cash.join() !== s.cash.join() || again.owner.join() !== s.owner.join()) strayed += 1000;
+          }
+        });
+      })));
+      ok(done === games && games === 288, done + ' of ' + games + ' games finished');
+      ok(longestGame < 200, 'the longest took ' + longestGame + ' rounds');
+      ok(offers > 0 && !strayed, offers + ' offers, every one and every replay by the rules');
+    },
+
     testOrchardPage: () => {
       head('orchard: page, listing and awards');
       const html = fs.readFileSync(path.join(ROOT, 'www/games/orchard/index.html'), 'utf8');
@@ -132,6 +203,7 @@ module.exports = function (T) {
       ok(used.length > 60, used.length + ' game strings are used');
       const missing = used.filter((k) => html.split('\n        ' + k + ': ').length - 1 !== LOCALE_CODES.length);
       ok(!missing.length, 'every used string is defined once per language ' + missing.join(' '));
+      ok(/landed: G\.s\.landed, elapsed/.test(html) && /landed: v\.landed === true/.test(html), 'the options are saved; an old save has neither');
       ok(/ctx\.autosave\(/.test(html) && /ctx\.loadSave\(\)/.test(html) && /ctx\.tutorialIfNew\(TUT\)/.test(html), 'saves, resumes and teaches');
       ok(html.indexOf("ctx.firstLevel('medium') === 'easy' ? 'easy' : 'medium'") > 0, 'a first-time player starts on the easy bot');
       const core = fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8');
