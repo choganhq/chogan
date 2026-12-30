@@ -139,6 +139,8 @@
       }
       if (n < 2) for (const u of [-1, 1]) for (const w of [-1, 1]) { const t = [rnd() * 3, rnd() * 3, 0]; if (clear(q.x + u * X * .8, q.z + w * Z * .8, r * .46)) put(rock(r * .42), C[0], u * X * .8, .3, w * Z * .8, t, [1.1, 1, 1.1]); }
       for (let k = 0; k < 7; k++) { const s = rnd() < .5, u = rnd() < .5 ? 1 : -1, w = (rnd() < .5 ? 1 : -1) * (.62 + rnd() * .34), g = .45 + rnd() * .35, t = [rnd() * 3, rnd() * 3, 0], x = s ? u * X * .96 : w * X, z = s ? w * Z : u * Z * .96; if (clear(q.x + x, q.z + z, g * 1.2)) put(rock(g), C[k & 1], x, .25, z, t, [1.2, .9, 1]); }
+    } else if (THEMES[th].bare) {   // a plain block with a lid
+      const C = THEMES[th].house; put(box(X * 2, 1.5, Z * 2), C[0], 0, .75, 0); put(box(X * 2 + .2, .16, Z * 2 + .2), C[1], 0, 1.55, 0);
     } else if (q.style === 1) {
       const C = THEMES[th].house, roof = THEMES[th].roof, h = 1.75, sx = X - .2, sz = Z - .2, big = sx > sz;
       put(box(sx * 2, h, sz * 2), C[0], 0, h / 2, 0); put(box(sx * 2 + .3, .16, sz * 2 + .3), C[3], 0, h, 0);
@@ -319,6 +321,7 @@
         out.push(ribbon(-HW - .28, HW + .28, .03, shade(C.road, -.3)), ribbon(-HW + .01, HW + .1, .04, C.road, i => (i >> 2) & 1), ribbon(-HW + .01, HW + .1, .04, shade(C.road, .16), i => !((i >> 2) & 1)), ribbon(-.02, .02, .045, shade(C.road, -.2)));
         return out;
       }
+      if (C.bare) return [ribbon(-HW - .28, -HW, .03, shade(C.road, -.2)), ribbon(HW, HW + .28, .03, shade(C.road, -.2)), ribbon(-HW, HW, .04, C.road)];
       const odd = i => { const p = T.pt[i]; return (Math.round((p.x - ox) / S) + Math.round((p.z - oz) / Sim.ACROSS)) & 1; };
       out.push(ribbon(-HW - .28, HW + .28, .03, shade(C.road, -.35)));
       out.push(ribbon(-HW + .01, HW + .1, .04, C.road, i => odd(i)), ribbon(-HW + .01, HW + .1, .04, shade(C.road, C.base === 'air' ? -.07 : .07), i => !odd(i)));
@@ -344,7 +347,7 @@
 
     function build(track, th, seed, same) {
       rd.free(ground); if (!same) { live.clear(); pose.clear(); crowd.length = tags.length = 0; glow = []; }   // same: only a bay was added
-      if (th !== theme) cache.forEach((m, key) => { if (key !== 'chip' && key !== 'ring') { rd.free(m); cache.delete(key); } });   // one place's models at a time
+      if (th !== theme) cache.forEach((m, key) => { if (key !== 'chip') { rd.free(m); cache.delete(key); } });   // one place's models at a time
       T = track; theme = th; const C = THEMES[th]; back = G.rgb(C.ground); sky = G.rgb(C.sky).map(q => q * .58); sun = G.rgb(C.sun).map(q => q * .55);
       let s = seed || 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
       const parts = C.space ? [] : [land(-80, 80, -80, 80, 0, C.ground)];
@@ -354,7 +357,7 @@
       parts.push(flat(sv, C.inner), ...tiles(C));
       const gateAt = (i, side) => T.docks.some(d => { if (d.side !== side) return false; const a = Math.abs(d.i - i); return Math.min(a, T.n - a) < 4.3; }), gate = i => gateAt(i, 1), gate2 = i => gateAt(i, -1);
       const base = C.base;
-      if (C.top) ;
+      if (C.top || C.bare) ;
       else if (base === 'west') { parts.push(ribbon(-.46, -.34, .05, C.mark), ribbon(.34, .46, .05, C.mark)); }
       else if (base === 'post') parts.push(ribbon(-.07, .07, .05, C.mark, i => i % 8 > 3), ribbon(-HW + .08, -HW + .14, .05, C.line, gate2), ribbon(HW - .14, HW - .08, .05, C.line, gate));
       else if (base === 'air') parts.push(ribbon(-HW + .16, -HW + .22, .05, C.line, gate2), ribbon(HW - .22, HW - .16, .05, C.line, gate));
@@ -418,13 +421,13 @@
       for (let i = 0; i < T.n; i++) for (const side of [-1, 1]) {
         if (gateAt(i, side) || T.pt[i].hid) continue; const p = T.pt[i], Y = p.y, o = side * (HW + .12), x = p.x + p.nx * o, z = p.z + p.nz * o, ry = Math.atan2(p.tx, p.tz);
         if (C.wall === 'fence') { if (i % 6 === 0) parts.push(P(cyl(.1, .12, .72, 6), C.walls[0], [x, Y + .34, z])); parts.push(P(box(.09, .1, .3), C.walls[1], [x, Y + .5, z], [0, ry, 0])); }
-        else if (C.wall === 'kerb') parts.push(P(box(.24, .2, .29), C.walls[i % 8 < 4 ? 0 : 1], [x, Y + .1, z], [0, ry, 0]));
+        else if (C.wall === 'kerb') parts.push(P(box(.24, .2, C.bare ? .4 : .29), C.walls[i % 8 < 4 ? 0 : 1], [x, Y + .1, z], [0, ry, 0]));
         else { parts.push(P(box(.1, .42, .29), C.walls[0], [x, Y + .22, z], [0, ry, 0]), P(box(.16, .1, .29), C.walls[1], [x, Y + .46, z], [0, ry, 0])); }
       }
       // docks
       T.docks.forEach((d, di) => {
         const ry = Math.atan2(d.nx, d.nz);
-        if (!C.afloat) parts.push(quad(d, -1.1, 1.1, HW + .1, HW + 34, .012, C.lane), quad(d, -1.04, 1.04, HW + .3, HW + 6.9, .016, shade(C.lane, di % 2 ? .12 : -.08)));
+        if (!C.afloat && !C.bare) parts.push(quad(d, -1.1, 1.1, HW + .1, HW + 34, .012, C.lane), quad(d, -1.04, 1.04, HW + .3, HW + 6.9, .016, shade(C.lane, di % 2 ? .12 : -.08)));
         if (C.afloat === 'pier') for (const u of [-1.1, 1.1]) {   // a narrow landing stage on both sides of the ship
           const f = (g, c, v, y) => parts.push(P(g, c, [d.x + d.tx * u + d.nx * v, y, d.z + d.tz * u + d.nz * v], [0, ry, 0]));
           for (let k = 0; k < 12; k++) f(box(.3, .1, .3), shade(C.paint, k % 2 ? .22 : .06), HW + .3 + k * .32, .14); for (const v of [HW + .5, HW + 2.1, HW + 3.8]) f(cyl(.09, .1, .42, 6), shade(C.paint, -.25), v, .2);
@@ -434,6 +437,7 @@
         if (base === 'post') { for (let k = 0; k < 6; k++) parts.push(quad(d, -.95 + k * .32, -.79 + k * .32, HW + .08, HW + .5, .055, paint)); parts.push(quad(d, -1.2, -1.1, HW + .4, HW + 6.4, .02, C.line), quad(d, 1.1, 1.2, HW + .4, HW + 6.4, .02, C.line)); }
         if (base === 'air') { if (!C.space) parts.push(quad(d, -.09, .09, HW + 1, HW + 34, .03, paint)); parts.push(quad(d, -1, 1, HW - .05, HW + .6, .055, paint)); for (const u of [-1.05, 1.05]) parts.push(P(box(.18, .75, .6), '#4b5b6b', [d.x + d.tx * u + d.nx * (HW + .25), .37, d.z + d.tz * u + d.nz * (HW + .25)], [0, ry, 0])); }
       });
+      if (C.bare) { wings = null; ground = G.fuse(parts); return; }   // nothing but the track and what drives on it
       // centrepiece where the loop has most space, then scattered scenery
       // both are asked tens of thousands of times for one map, so they work on plain lists of numbers
       const road = T.pt.filter((p, i) => i % 3 === 0 && !p.hid), rx = Float64Array.from(road, p => p.x), rz = Float64Array.from(road, p => p.z), ox = Float64Array.from(T.pt, p => p.x), oz = Float64Array.from(T.pt, p => p.z);
@@ -578,7 +582,7 @@
     const inWay = (S, w) => w.by.some(j => { const e = S.docks[j]; return !!e && (e.st === 'dock' || (e.st === 'in' && e.t > .7)); });
     function draw(S, dt, opt) {
       if (!V || !ground) return;
-      const t = performance.now() / 1000, lerp = (a, b, f) => a + (b - a) * f, solids = [{ mesh: ground, at: G.place([0, 0, 0], [0, 0, 0], [1, 1, 1]) }], rings = [], signs = [], hop = opt.calm ? 0 : 1;
+      const t = performance.now() / 1000, lerp = (a, b, f) => a + (b - a) * f, deep = THEMES[theme].bare ? 4.3 : DEPTH, solids = [{ mesh: ground, at: G.place([0, 0, 0], [0, 0, 0], [1, 1, 1]) }], rings = [], signs = [], hop = opt.calm ? 0 : 1;
       const stick = (pic, x, y, z, s) => signs.push({ picture: pic, many: new Float32Array([x, y, z, s]), n: 1 });
       live.forEach(o => { o.seen = false; }); pose.forEach(p => { p.seen = false; }); crowd.concat(tags).forEach(m => { m.n = 0; });
       for (const o of S.objs) {
@@ -589,7 +593,7 @@
       S.docks.forEach((c, di) => {
         const d = T.docks[di], ry = Math.atan2(d.nx, d.nz), due = c ? c.off != null ? c.off : c.bored : null, late = due != null && due < Sim.WARN, hot = opt.hover === di && c && c.st === 'dock' && c.slots.length && !c.act && !c.dump && !c.done;
         glow[di] = lerp(glow[di] || 0, hot ? .55 : c && c.st === 'dock' && late ? .45 + .3 * hop * Math.sin(t * 9) : opt.tip === di ? .35 + .25 * hop * Math.sin(t * 5) : 0, .25);
-        if (glow[di] > .01) rings.push({ mesh: geo('ring', () => [P(quadUp(1.15, DEPTH / 2 + .15), '#ffffff')]), at: G.place([d.x + d.nx * (MOUTH + DEPTH / 2), .07, d.z + d.nz * (MOUTH + DEPTH / 2)], [0, ry, 0], [1, 1, 1]), paint: late && !hot ? [1, .23, .15, glow[di]] : [1, 1, 1, glow[di]] });
+        if (glow[di] > .01) rings.push({ mesh: geo('ring' + deep, () => [P(quadUp(1.15, deep / 2 + .15), '#ffffff')]), at: G.place([d.x + d.nx * (MOUTH + deep / 2), .07, d.z + d.nz * (MOUTH + deep / 2)], [0, ry, 0], [1, 1, 1]), paint: late && !hot ? [1, .23, .15, glow[di]] : [1, 1, 1, glow[di]] });
         if (!c) return;
         let v = 0;
         if (c.st === 'in') { if (c.t < 0) return; v = 30 * Math.pow(1 - c.t, 2.4); }
