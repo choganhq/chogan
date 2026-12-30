@@ -63,6 +63,7 @@ Chogan.originsLoaded('ca', {
   "halma": ["Malgrat el nom, les dames xineses es van inventar a Alemanya el 1892 com a «Stern-Halma», una variant del joc americà Halma, més antic.", "https://ca.wikipedia.org/wiki/Dames_xineses"],
   "hamlet": ["Creat per a Chogan, s'inspira en els jocs de daus. Els daus s'usen des d'abans de la història escrita i el seu origen és incert.", "https://ca.wikipedia.org/wiki/Dau"],
   "hanoi": ["Inventat pel matemàtic francès Édouard Lucas i presentat per primer cop el 1883, amb un relat sobre brahmans d'un temple de Benarés.", "https://ca.wikipedia.org/wiki/Torres_de_Hanoi"],
+  "hatchling": ["Fet per a Chogan, de la família de les mascotes virtuals, populars des dels anys noranta. Aquí tot va per torns i l’animal no mor mai.", "https://en.wikipedia.org/wiki/Virtual_pet"],
   "hex": ["Inventat el 1942 pel matemàtic i poeta danès Piet Hein, i més tard redescobert i popularitzat per John Nash.", "https://ca.wikipedia.org/wiki/Hex_(joc)"],
   "hillrider": ["Creat per a Chogan: un joc senzill de conducció per turons, on cal mantenir el cotxe equilibrat i vigilar el combustible."],
   "hillside": ["Creat per a Chogan en la línia dels jocs d'estratègia abstracta com els escacs, les dames i el go: regles senzilles i poca o cap sort.", "https://en.wikipedia.org/wiki/Abstract_strategy_game"],

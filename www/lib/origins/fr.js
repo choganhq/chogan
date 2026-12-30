@@ -63,6 +63,7 @@ Chogan.originsLoaded('fr', {
   "halma": ["Malgré leur nom, les dames chinoises ont été inventées en Allemagne en 1892 sous le nom de « Stern-Halma », variante du halma américain, plus ancien.", "https://fr.wikipedia.org/wiki/Dames_chinoises"],
   "hamlet": ["Créé pour Chogan, il s'inspire des jeux de dés. Les dés servent depuis avant l'histoire écrite et leur origine est incertaine.", "https://fr.wikipedia.org/wiki/D%C3%A9"],
   "hanoi": ["Inventé par le mathématicien français Édouard Lucas et présenté pour la première fois en 1883, avec une légende sur des brahmanes d'un temple de Bénarès.", "https://fr.wikipedia.org/wiki/Tours_de_Hano%C3%AF"],
+  "hatchling": ["Créé pour Chogan, dans la famille des animaux virtuels, populaires depuis les années 1990. Ici tout se joue au tour par tour et l’animal ne meurt jamais.", "https://fr.wikipedia.org/wiki/Animal_de_compagnie_virtuel"],
   "hex": ["Inventé en 1942 par le mathématicien et poète danois Piet Hein, puis redécouvert et popularisé par John Nash.", "https://fr.wikipedia.org/wiki/Hex"],
   "hillrider": ["Créé pour Chogan : un jeu de conduite simple dans les collines, où l’on garde la voiture en équilibre et surveille le carburant."],
   "hillside": ["Créé pour Chogan dans l'esprit des jeux de stratégie abstraits comme les échecs, les dames et le go : règles simples, peu ou pas de hasard.", "https://fr.wikipedia.org/wiki/Jeu_de_strat%C3%A9gie_combinatoire_abstrait"],
