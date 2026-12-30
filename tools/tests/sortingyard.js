@@ -147,7 +147,7 @@ module.exports = function (T) {
 
   function testCoins() {
     head('Sorting Yard: help and places for coins');
-    ok(eq(E.PRICES, { box: 50, slot: 40, turn: 25, place: 100, marble: 500 }), 'an empty container costs 50, a slot 40, a reshuffle 25, a place 100 and the Marble Run 500');
+    ok(eq(E.PRICES, { box: 50, slot: 40, turn: 25, place: 100 }), 'an empty container costs 50, a slot 40, a reshuffle 25 and a place 100');
     const run = (g, n) => { const c = E.puzzle(g, n), r = E.newRun(c); for (let i = 0; i < 240; i++) E.step(r.S, r.T, 1 / 60); r.S.ev.length = 0; return r; };
     const a = run(1, 5), room = a.S.cfg.room, base = JSON.stringify(E.puzzle(1, 5));
     const parked = a.S.docks.length, more = Math.min(3, a.T.spare.length);

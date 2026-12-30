@@ -274,8 +274,8 @@ window.YardPlaces = ({ P, box, cyl, ball, cone, rock, at, half, shade, wheel, sl
         return { big, ground: '#8ecb6b', inner: '#a4d97f', road: '#8297ad', edge: '#fff', mark: '#ffe14d', lane: '#a7b3bf', sky: '#f6fbff', sun: '#fff1d2', base: 'post', wall: 'kerb', walls: ['#ffc21a', '#2f3644'], line: '#ffffff', hill: ['#5c9a52', '#6cad5c', '#83c26e', '#b9e07e'], house: ['#d9694a', '#4a5a72', '#bfe6fa', '#fff3dc'], roof: 'gable', cross: ['#c9ced4', '#9aa4ae', '#59636f', '#ffc21a'], deck: ['#d9694a', '#bd5638'], hood: ['#d9694a', '#c85c3e', '#ffc21a'], along: [[[P(cyl(.05, .05, 1.4, 6), '#5d6873', [0, .7, 0]), P(box(.62, .62, .05), '#ffd23f', [0, 1.45, 0], [0, 0, HALF / 2]), P(ball(.09, 6, 5), dark, [0, 1.6, .04]), P(box(.13, .26, .05), dark, [0, 1.36, .04])], 2, .45], [pencil, 1.4, 1.05], [books, 1.4, .6], [balls, 1.2, .55], [lamp, 1.5, .3, 1]], apart: 3, tries: 150, scatter: [[tree, 7], [slide, 1.6], [hoop, 1]], small: [[tree, 1], [balls, 1], [books, 1]], bits: [[tuft('#6db052'), 4], [tuft('#6db052', '#ffd23f'), 1.5], [tuft('#6db052', '#ff8fb0'), 1.5]] };
       }
     },
-    // ---------------------------------------------------------------- marble run: plain shapes and nothing else
-    marble: {
+    // ---------------------------------------------------------------- simple: plain shapes and nothing else
+    simple: {
       item: k => [P(ball(.45, 12, 9), KINDS[k].c, [0, .45, 0])],
       box(sp, dump) {
         const c = wrap(sp, '#6b7890'), a = [P(box(1.9, .5, 4.3), c, [0, .33, 2.15]), P(box(1.6, .03, 4), shade(c, -.35), [0, .59, 2.05])];
