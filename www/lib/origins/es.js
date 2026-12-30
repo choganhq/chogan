@@ -167,6 +167,7 @@ Chogan.originsLoaded('es', {
   "wireup": ["Creado para Chogan: un rompecabezas basado en puertas lógicas, que realizan una operación lógica sobre entradas binarias.", "https://es.wikipedia.org/wiki/Puerta_l%C3%B3gica"],
   "wordfall": ["Creado para Chogan, del género de los juegos de mecanografía, nacido de los juegos educativos; varias empresas los publicaron a principios de los ochenta.", "https://en.wikipedia.org/wiki/Typing_game"],
   "wordmill": ["Creado para Chogan, de la familia de los juegos de adivinar letras, como el ahorcado. Su origen se desconoce; una variante aparece en un libro de juegos infantiles de 1894.", "https://es.wikipedia.org/wiki/Ahorcado_(juego)"],
+  "wordorbit": ["Creado para Chogan, de la familia de los juegos de anagramas, como las ruedas de letras que publican muchos periódicos.", "https://es.wikipedia.org/wiki/Anagrama"],
   "wordsearch": ["Norman E. Gibat lo publicó en Oklahoma (EE. UU.) en 1968, aunque el español Pedro Ocón de Oro ya publicaba sopas de letras antes.", "https://es.wikipedia.org/wiki/Sopa_de_letras"],
   "wrigglers": ["Pertenece al género «snake», que comenzó en 1976 con el juego recreativo Blockade de Gremlin Industries.", "https://es.wikipedia.org/wiki/Serpiente_(g%C3%A9nero_de_videojuego)"],
   "xiangqi": ["Originado en China, pertenece a la misma familia que el ajedrez y el chaturanga. Se juega mucho en China y Vietnam.", "https://es.wikipedia.org/wiki/Xiangqi"],
