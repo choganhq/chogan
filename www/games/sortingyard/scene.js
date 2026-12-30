@@ -220,10 +220,11 @@
 
   // ---------- the scene ----------
   // canvas: where to draw. digits: how the page writes numbers. ink: signs in black on white, for e-readers. Returns null without WebGL.
-  function Stage(canvas, digits, ink) {
+  // easy: how much was left out the last time, 0 for nothing up to 4.
+  function Stage(canvas, digits, ink, easy) {
     const rd = G.create(canvas); if (!rd) return null;
     const cache = new Map(), live = new Map(), pose = new Map(), crowd = [], tags = [], pictures = {}, view = { l: -1, r: 1, t: 1, b: -1, right: [1, 0, 0], up: [0, 1, 0], dir: [0, 0, 1] };
-    let ground = null, T = null, eco = 0, theme = '', yaw = 0, glow = [], back = [0, 0, 0], sky = [1, 1, 1], sun = [1, 1, 1], sunDir = [0, 1, 0], V = null, sunV = null, wings = null;
+    let ground = null, T = null, eco = easy || 0, theme = '', yaw = 0, glow = [], back = [0, 0, 0], sky = [1, 1, 1], sun = [1, 1, 1], sunDir = [0, 1, 0], V = null, sunV = null, wings = null;
     const geo = (key, make) => { if (!cache.has(key)) cache.set(key, G.fuse(make())); return cache.get(key); };
 
     // round badges, drawn once on a small canvas: a colour, a countdown, a tick, four arrows for "empties itself"
@@ -434,8 +435,17 @@
         if (base === 'air') { if (!C.space) parts.push(quad(d, -.09, .09, HW + 1, HW + 34, .03, paint)); parts.push(quad(d, -1, 1, HW - .05, HW + .6, .055, paint)); for (const u of [-1.05, 1.05]) parts.push(P(box(.18, .75, .6), '#4b5b6b', [d.x + d.tx * u + d.nx * (HW + .25), .37, d.z + d.tz * u + d.nz * (HW + .25)], [0, ry, 0])); }
       });
       // centrepiece where the loop has most space, then scattered scenery
-      const near = (x, z) => { let m = 1e9; for (let i = 0; i < T.n; i += 3) if (!T.pt[i].hid) m = Math.min(m, Math.hypot(T.pt[i].x - x, T.pt[i].z - z)); for (const q of T.sites) m = Math.min(m, Math.max(Math.abs(q.x - x) - q.hx, Math.abs(q.z - z) - q.hz) + HW + .3); return m; };
-      const inside = (x, z) => { let c = false; if (T.open) return c; for (let i = 0, j = T.n - 1; i < T.n; j = i++) { const a = T.pt[i], b = T.pt[j]; if ((a.z > z) !== (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) c = !c; } return c; };
+      // both are asked tens of thousands of times for one map, so they work on plain lists of numbers
+      const road = T.pt.filter((p, i) => i % 3 === 0 && !p.hid), rx = Float64Array.from(road, p => p.x), rz = Float64Array.from(road, p => p.z), ox = Float64Array.from(T.pt, p => p.x), oz = Float64Array.from(T.pt, p => p.z);
+      const near = (x, z) => {
+        let m = 1e9; for (let i = 0; i < rx.length; i++) { const a = rx[i] - x, b = rz[i] - z, q = a * a + b * b; if (q < m) m = q; } m = Math.sqrt(m);
+        for (const q of T.sites) m = Math.min(m, Math.max(Math.abs(q.x - x) - q.hx, Math.abs(q.z - z) - q.hz) + HW + .3); return m;
+      };
+      const inside = (x, z) => {
+        let c = false; if (T.open) return c;
+        for (let i = 0, n = ox.length, j = n - 1; i < n; j = i++) { const a = oz[i], b = oz[j]; if ((a > z) !== (b > z) && x < (ox[j] - ox[i]) * (z - a) / (b - a) + ox[i]) c = !c; }
+        return c;
+      };
       let bx = 0, bz = 0, br = 0; for (let x = -15; x <= 15; x += .5) for (let z = -7; z <= 7; z += .5) if (inside(x, z)) { const r = near(x, z) - Math.abs(x) * .02; if (r > br) { br = r; bx = x; bz = z; } }
       const room = br - HW - .35, big = Math.min(1.7, room / 3); if (big > .4) parts.push(...at(CENTRE[th], bx, 0, bz, yaw, big));
       const put = big > .4 ? [[bx, bz, 2.4 * big, 0]] : [];
@@ -508,18 +518,26 @@
       ground = G.fuse(parts);
     }
 
-    // for slow devices: first fewer pixels, then no shadows
-    function easier() { if (eco < 2) eco++; }
+    // for slow devices: first simpler shadows and fewer pixels, then no shadows and still fewer pixels. Returns the step reached
+    function easier() { if (eco < 4) eco++; return eco; }
+    const SHARP = [2, 1.6, 1.25, 1.25, 1];
+    // a ball as big as a mesh, to cast its shadow
+    function lump(m) {
+      const p = new Float32Array(m.data), lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < p.length; i += 5) for (let j = 0; j < 3; j++) { lo[j] = Math.min(lo[j], p[i + j]); hi[j] = Math.max(hi[j], p[i + j]); }
+      const at = [0, 1, 2].map(j => (lo[j] + hi[j]) / 2), r = [0, 1, 2].map(j => (hi[j] - lo[j]) / 2 * .92); return [P(G.orb(1, 6, 4), '#ffffff', at, [0, 0, 0], r)];
+    }
     const dot = (a, x, y, z) => a[0] * x + a[1] * y + a[2] * z;
     // an upright box of light or sight, as the 4x4 matrix WebGL wants: right, up, towards the eye, how far off the eye is
     function frame(R, U, D, far, l, r, b, t, near, end) {
       const x = 2 / (r - l), y = 2 / (t - b), z = -2 / (end - near);
       return new Float32Array([R[0] * x, U[0] * y, D[0] * z, 0, R[1] * x, U[1] * y, D[1] * z, 0, R[2] * x, U[2] * y, D[2] * z, 0, -(r + l) / (r - l), -(t + b) / (t - b), -far * z - (end + near) / (end - near), 1]);
     }
+    // which way the map lies in a view of this size; told before building, the map is built once and not twice
+    function face(w, h) { const want = w / h < 1.15 ? Math.PI / 2 : 0, turned = want !== yaw; yaw = want; return turned; }
     // inset is the pixels at each side that other things cover
     function fit(w, h, inset) {
-      const want = (w - inset.l - inset.r) / (h - inset.t - inset.b) < 1.15 ? Math.PI / 2 : 0, turned = want !== yaw; yaw = want;
-      const ratio = Math.min(window.devicePixelRatio || 1, eco ? 1.25 : w * h > 1.6e6 ? 1.5 : 2), Wp = Math.round(w * ratio), Hp = Math.round(h * ratio);
+      const turned = face(w - inset.l - inset.r, h - inset.t - inset.b);
+      const ratio = Math.min(window.devicePixelRatio || 1, w * h > 1.6e6 ? 1.5 : 2, SHARP[eco]), Wp = Math.round(w * ratio), Hp = Math.round(h * ratio);
       if (canvas.width !== Wp || canvas.height !== Hp) { canvas.width = Wp; canvas.height = Hp; }
       const el = Math.PI / 3, s = Math.sin(yaw), c = Math.cos(yaw), D = view.dir = [s * Math.cos(el), Math.sin(el), c * Math.cos(el)], R = view.right = [c, 0, -s], U = view.up = [-s * Math.sin(el), Math.cos(el), -c * Math.sin(el)];
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -607,8 +625,8 @@
         if (b.l <= 0) return; b.l -= dt * b.d; b.vy -= 6 * dt; b.x += b.vx * dt; b.y = Math.max(.08, b.y + b.vy * dt); b.z += b.vz * dt;
         const s = Math.max(0, b.s * Math.min(1, b.l * 2)); sparks.set([s, 0, 0, b.x, 0, s, 0, b.y, 0, 0, s, b.z, b.c[0], b.c[1], b.c[2]], n++ * 15);
       });
-      crowd.forEach(m => solids.push(m)); solids.push({ mesh: chip, many: sparks, n, tint: true });
-      rd.render({ view: V, sunView: sunV, right: view.right, up: view.up, sunDir, sky, ground: G.rgb('#b9a48c').map(q => q * .58), sun, back, shadows: eco < 2, solids, rings, badges: tags.filter(Boolean).concat(signs) });
+      crowd.forEach((m, k) => { if (m.n) { m.cast = eco ? geo(theme + k + 'lump', () => lump(m.mesh)) : m.mesh; solids.push(m); } }); solids.push({ mesh: chip, many: sparks, n, tint: true });
+      rd.render({ view: V, sunView: sunV, right: view.right, up: view.up, sunDir, sky, ground: G.rgb('#b9a48c').map(q => q * .58), sun, back, shadows: eco < 3, solids, rings, badges: tags.filter(Boolean).concat(signs) });
     }
     // which container is under a point on the canvas; a finger may miss by a little
     function dockAt(px, py, w, h, touch) {
@@ -621,7 +639,7 @@
     }
     const screen = (di, w, h, v = MOUTH + 2) => { const d = T.docks[di], x = d.x + d.nx * v, z = d.z + d.nz * v; return { x: (dot(view.right, x, 1.2, z) - view.l) / (view.r - view.l) * w, y: (view.t - dot(view.up, x, 1.2, z)) / (view.t - view.b) * h }; };
     const shake = id => { const g = live.get(id); if (g) g.shake = .45; };
-    return { easier, build, fit, draw, dockAt, screen, shake, puff };
+    return { easier, face, build, fit, draw, dockAt, screen, shake, puff };
   }
   // k: which colour. The page draws the same signs on its buttons and on the shared picture.
   window.YardArt = { KINDS, THEMES, Stage };

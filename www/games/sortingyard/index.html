@@ -500,6 +500,55 @@ function SortingYardEngineFactory() {
     c.act = { p: 0, back: false, wait: 0 }; c.tries = 0; return true;
   }
 
+  // the point of the track nearest to an object, no more than `reach` points from the last one
+  function nearest(T, o, reach) {
+    const pt = T.pt, n = T.n, ox = o.x, oz = o.z; let bd = 1e9, bi = o.i, j = (o.i - reach + n) % n;
+    for (let k = -reach; k <= reach; k++) { const p = pt[j], x = p.x - ox, z = p.z - oz, q = x * x + z * z; if (q < bd) { bd = q; bi = j; } if (++j === n) j = 0; }
+    return bi;
+  }
+  // where everybody is, as plain numbers: the loops over all pairs run thousands of times a second
+  let PX = new Float64Array(256), PZ = new Float64Array(256);
+  function spread(A) {
+    if (A.length > PX.length) { PX = new Float64Array(A.length * 2); PZ = new Float64Array(A.length * 2); }
+    for (let a = 0; a < A.length; a++) { PX[a] = A[a].x; PZ[a] = A[a].z; }
+  }
+  // one is on the bridge and the other under it, or in a tunnel below
+  function apart(T, p, q) { if (!T.layers) return false; const a = Math.abs(p.i - q.i); return Math.min(a, T.n - a) > 20; }
+  // Swing out to pass a slower one ahead. p: the point of the track, e: how far off its middle, L: how far one can go.
+  function overtake(T, O, me, p, e, L) {
+    const o = O[me], ox = o.x, oz = o.z, n = O.length;
+    for (let at = 0; at < n; at++) {
+      const x = PX[at] - ox, z = PZ[at] - oz; if (x > 2.7 || x < -2.7 || z > 2.7 || z < -2.7 || at === me) continue;   // most are far away
+      const q = O[at]; if (q.gone || apart(T, o, q)) continue;
+      const ah = x * p.tx + z * p.tz, sd = x * p.nx + z * p.nz;
+      if (ah > .3 && ah < 2.6 && Math.abs(sd) < 2 * R && q.s < o.s * 1.02 && Math.abs(o.g - e - sd) < 2 * R + .1) { const side = e + sd > 0 ? -1 : 1; o.g = Math.max(-L, Math.min(L, e + sd + side * (2 * R + .35))); o.gt = .45; }
+    }
+  }
+  // Objects that touch push each other away.
+  function shove(T, A, ev) {
+    const reach = 2 * R, n = A.length; spread(A);
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+      const dx = PX[b] - PX[a], dz = PZ[b] - PZ[a]; if (dx < reach && dx > -reach && dz < reach && dz > -reach) touch(T, A, a, b, dx, dz, ev);
+    }
+  }
+  function touch(T, A, a, b, x, z, ev) {
+    const p = A[a], q = A[b]; let l = Math.hypot(x, z);
+    if (l >= 2 * R || apart(T, p, q)) return;
+    if (l < 1e-4) { x = 1; z = 0; l = 1; }
+    x /= l; z /= l; // someone getting in or out of a container shoves the others aside
+    const mp = p.h > 0 ? p.big ? 12 : 5 : 1, mq = q.h > 0 ? q.big ? 12 : 5 : 1, push = 2 * R - l, wp = mq / (mp + mq), wq = 1 - wp;
+    p.x -= x * push * wp; p.z -= z * push * wp; q.x += x * push * wq; q.z += z * push * wq; PX[a] = p.x; PZ[a] = p.z; PX[b] = q.x; PZ[b] = q.z;
+    const vp = (p.dx * p.s) * x + (p.dz * p.s) * z, vq = (q.dx * q.s) * x + (q.dz * q.s) * z;
+    if (vp > vq) {
+      const hit = 2.1 * (vp - vq) + 1.5;   // livelier than a plain bounce
+      for (const [o, dv, w] of [[p, -hit * wp, wp], [q, hit * wq, wq]]) {
+        const vx = o.dx * o.s + x * dv, vz = o.dz * o.s + z * dv, m = Math.hypot(vx, vz);
+        if (m > 1e-3) { o.dx = vx / m; o.dz = vz / m; }
+        if (!o.b) { o.s = Math.max(MIN_PACE, o.s * .72); o.b = 0.12; o.calm = 0; if (w > .3) { o.st = .22; o.gt = 0; } }
+      }
+      if (!T.pt[p.i].hid) ev.push({ e: 'bump', x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, v: vp - vq });
+    }
+  }
   // two half steps, so fast objects cannot pass through each other
   function step(S, T, dt) { half(S, T, dt / 2); half(S, T, dt / 2); }
   function half(S, T, dt) {
@@ -558,37 +607,33 @@ function SortingYardEngineFactory() {
       }
     });
     // --- objects ---
-    const own = owned(S), O = S.objs, n = T.n, home = {}, apart = (p, q) => { if (!T.layers) return false; const a = Math.abs(p.i - q.i); return Math.min(a, n - a) > 20; };   // over and under a bridge or a tunnel
+    const own = owned(S), O = S.objs, n = T.n, home = {};
     // In a puzzle a group stays together: it finishes the slot it has started, and it waits for a container
     // that ends in its colour even while that one is busy or keeping it out.
     const begun = {}, ends = (c, k) => c && c.st === 'dock' && (c.sp == null || c.sp === k) && (c.slots.length ? last(c).k === k && (c.slots.length < CAP || last(c).m.length < GROUP) : c.sp === k);
     if (puzzle) S.docks.forEach((c, di) => { if (c && c.st === 'dock' && c.slots.length && last(c).m.length < GROUP && !kept(own, c, last(c).k)) begun[last(c).k] = di; });
     for (const o of O) if (home[o.k] === undefined) home[o.k] = S.docks.some(c => (puzzle ? ends(c, o.k) : kin(c, o.k)) && !kept(own, c, o.k));
-    for (const o of O) {
-      let i = o.i, bd = 1e9, bi = i;
-      for (let k = -8; k <= 8; k++) { const j = (i + k + n) % n, p = T.pt[j], q = (p.x - o.x) ** 2 + (p.z - o.z) ** 2; if (q < bd) { bd = q; bi = j; } }
-      o.i = bi; o.b = Math.max(0, o.b - dt);
+    spread(O);
+    for (let me = 0; me < O.length; me++) {
+      const o = O[me], bi = o.i = nearest(T, o, 8); o.b = Math.max(0, o.b - dt);
       const p = T.pt[bi]; // every object has its own pace and drifts between lanes; it swings out to pass a slower one ahead
       if (o.f === undefined) { o.f = .62 + rnd(S) * .5; o.g = 0; o.gt = 0; o.h = 0; o.st = 0; }
       o.calm = (o.calm == null ? 1 : o.calm) + dt; o.h = Math.max(0, o.h - dt); o.st = Math.max(0, o.st - dt);
       const L = HW - R, e = (o.x - p.x) * p.nx + (o.z - p.z) * p.nz;
       if ((o.gt -= dt) <= 0) { o.gt = .5 + rnd(S) * 1.3; o.g = Math.max(-L, (rnd(S) * 2.2 - 1.6) * L); }
-      for (const q of O) {
-        if (q === o || q.gone || apart(o, q)) continue; const x = q.x - o.x, z = q.z - o.z, ah = x * p.tx + z * p.tz, sd = x * p.nx + z * p.nz;
-        if (ah > .3 && ah < 2.6 && Math.abs(sd) < 2 * R && q.s < o.s * 1.02 && Math.abs(o.g - e - sd) < 2 * R + .1) { const side = e + sd > 0 ? -1 : 1; o.g = Math.max(-L, Math.min(L, e + sd + side * (2 * R + .35))); o.gt = .45; }
-      }
+      overtake(T, O, me, p, e, L);
       const la = Math.max(-.9, Math.min(.9, (o.g - e) * 1.3));
       let gx = p.tx + p.nx * la, gz = p.tz + p.nz * la, k = 2.2 + o.s * .16;
       if (o.from >= 0) { const a = Math.abs(T.docks[o.from].i - bi); if (Math.min(a, n - a) * DS > 3.5) o.from = -1; }
       let near = 99;
-      S.docks.forEach((c, di) => {
-        // with its own colour waiting somewhere, an object passes empty containers by
-        if ((begun[o.k] !== undefined && begun[o.k] !== di) || di === o.from || !(home[o.k] ? kin(c, o.k) : accepts(c, o.k)) || kept(own, c, o.k)) return;
+      for (let di = 0; di < S.docks.length; di++) {
         let a = (T.docks[di].i - bi + n) % n; if (a > n / 2) a -= n; a *= DS;
-        if (a < -0.7 || a > 9 || a > near) return;
+        if (a < -0.7 || a > 9 || a > near) continue;
+        // with its own colour waiting somewhere, an object passes empty containers by
+        const c = S.docks[di]; if ((begun[o.k] !== undefined && begun[o.k] !== di) || di === o.from || !(home[o.k] ? kin(c, o.k) : accepts(c, o.k)) || kept(own, c, o.k)) continue;
         near = a; const s = spot(T.docks[di], HW), l = Math.hypot(s.x - o.x, s.z - o.z) || 1;
         gx = (s.x - o.x) / l; gz = (s.z - o.z) / l; k = 13; o.to = di;
-      });
+      }
       if (near < 99) {
         const s = spot(T.docks[o.to], HW - R);
         if (Math.hypot(s.x - o.x, s.z - o.z) < 0.6) {
@@ -602,32 +647,13 @@ function SortingYardEngineFactory() {
       const f = 1 - Math.exp(-k * dt); o.dx += (gx - o.dx) * f; o.dz += (gz - o.dz) * f;
       const m = Math.hypot(o.dx, o.dz) || 1; o.dx /= m; o.dz /= m;
       const q = p.hid ? 2.4 : 1;   // nobody sees them in a tunnel, so they hurry through
-      o.x += o.dx * o.s * dt * q; o.z += o.dz * o.s * dt * q;
+      PX[me] = o.x += o.dx * o.s * dt * q; PZ[me] = o.z += o.dz * o.s * dt * q;
     }
     if (O.some(o => o.gone)) S.objs = O.filter(o => !o.gone);
     const A = S.objs;
-    for (let a = 0; a < A.length; a++) for (let b = a + 1; b < A.length; b++) {
-      const p = A[a], q = A[b]; let x = q.x - p.x, z = q.z - p.z, l = Math.hypot(x, z);
-      if (l >= 2 * R || apart(p, q)) continue;
-      if (l < 1e-4) { x = 1; z = 0; l = 1; }
-      x /= l; z /= l; // someone getting in or out of a container shoves the others aside
-      const mp = p.h > 0 ? p.big ? 12 : 5 : 1, mq = q.h > 0 ? q.big ? 12 : 5 : 1, push = 2 * R - l, wp = mq / (mp + mq), wq = 1 - wp;
-      p.x -= x * push * wp; p.z -= z * push * wp; q.x += x * push * wq; q.z += z * push * wq;
-      const vp = (p.dx * p.s) * x + (p.dz * p.s) * z, vq = (q.dx * q.s) * x + (q.dz * q.s) * z;
-      if (vp > vq) {
-        const hit = 2.1 * (vp - vq) + 1.5;   // livelier than a plain bounce
-        for (const [o, dv, w] of [[p, -hit * wp, wp], [q, hit * wq, wq]]) {
-          const vx = o.dx * o.s + x * dv, vz = o.dz * o.s + z * dv, m = Math.hypot(vx, vz);
-          if (m > 1e-3) { o.dx = vx / m; o.dz = vz / m; }
-          if (!o.b) { o.s = Math.max(MIN_PACE, o.s * .72); o.b = 0.12; o.calm = 0; if (w > .3) { o.st = .22; o.gt = 0; } }
-        }
-        if (!T.pt[p.i].hid) ev.push({ e: 'bump', x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, v: vp - vq });
-      }
-    }
+    shove(T, A, ev);
     for (const o of A) {
-      let bd = 1e9, bi = o.i;
-      for (let k = -6; k <= 6; k++) { const j = (o.i + k + n) % n, p = T.pt[j], q = (p.x - o.x) ** 2 + (p.z - o.z) ** 2; if (q < bd) { bd = q; bi = j; } }
-      const p = T.pt[bi], e = (o.x - p.x) * p.nx + (o.z - p.z) * p.nz, L = HW - R; o.i = bi;
+      const bi = nearest(T, o, 6), p = T.pt[bi], e = (o.x - p.x) * p.nx + (o.z - p.z) * p.nz, L = HW - R; o.i = bi;
       if (Math.abs(e) > L) {
         const g = Math.sign(e), fix = Math.abs(e) - L; o.x -= p.nx * g * fix; o.z -= p.nz * g * fix;
         const v = (o.dx * p.nx + o.dz * p.nz) * g; if (v > 0) { o.dx -= 1.8 * v * g * p.nx; o.dz -= 1.8 * v * g * p.nz; }
@@ -1572,12 +1598,13 @@ window.YardSim = SortingYardEngineFactory();
   let owned = E.cleanPlaces(ctx.store.get('owned', null), PLACES), place = owned.indexOf(ctx.store.get('place', '')) >= 0 ? ctx.store.get('place', '') : PLACES[0], aim = false;
   let signs = ctx.store.get('signs', false) === true, hurry = ctx.store.get('hurry', false) === true;
   // S and T: the run and its track. ended: false, or 'wait' while the last container drives off, or 'done'.
-  let S = null, T = null, ended = false, wait = 0, raf = 0, last = 0, acc = 0, slow = 0, hover = -1, tip = true, note = 0, W = 0, H = 0, shown = {}, sounds = {};
+  let S = null, T = null, ended = false, wait = 0, raf = 0, last = 0, acc = 0, slow = 0, simple = 0, hover = -1, tip = true, note = 0, W = 0, H = 0, shown = {}, sounds = {};
 
   /* ---------------------------------------------------------- layout */
 
   const canvas = el('canvas', { class: 'sy-canvas', role: 'img', tabindex: '0', 'aria-label': C.t('syField') });
-  const box = el('div', { class: 'sy-box' }, [canvas]), stage = Art.Stage(canvas, C.num, C.eink());
+  const box = el('div', { class: 'sy-box' }, [canvas]), easy = Math.max(0, Math.min(4, E.cleanCount(ctx.store.get('easy', 0))) - 1), stage = Art.Stage(canvas, C.num, C.eink(), easy);
+  simple = easy; ctx.store.set('easy', easy);   // what this device had to leave out last time, less one step: it may have been a bad moment
   if (!stage) { canvas.style.display = 'none'; box.appendChild(el('p', { class: 'sy-nogl', text: C.t('syNoGl') })); }
   // the numbers live in the bar at the top, as in the other games
   const stat = (key, label, name) => { const b = ctx.stat(key, C.t(label)); b.classList.add('sy-stat', 'sy-stat--' + key); if (name) b.title = name; return b; };
@@ -1621,7 +1648,7 @@ window.YardSim = SortingYardEngineFactory();
   function restart() { if (S) ask(C.t('restart'), () => start(E.dealt(S))); }
   // bridges, hills and buildings do not suit every place: the picture differs, the track and the run stay the same
   const pictured = () => place === 'road' ? E.onHighway(T) : place === 'space' ? E.inSpace(T) : E.onLand(T, place);
-  function scene() { stage.build(pictured(), place, 11 + S.cfg.docks); layout(); }
+  function scene() { const r = box.getBoundingClientRect(); if (r.width && r.height) stage.face(Math.floor(r.width), Math.floor(r.height)); stage.build(pictured(), place, 11 + S.cfg.docks); layout(); }
   // one more bay on the same map: everything else stays where it is
   function widen() { if (stage) { stage.build(pictured(), place, 11 + S.cfg.docks, true); layout(); } }
   function layout() {
@@ -1686,7 +1713,7 @@ window.YardSim = SortingYardEngineFactory();
     raf = requestAnimationFrame(tick);
     if (blocked()) { acc = 0; return; }
     // drop detail if this device cannot keep up
-    if (dt > .034) { if (++slow > 90) { slow = 0; stage.easier(); layout(); } } else slow = Math.max(0, slow - 1);
+    if (dt > (simple ? .036 : .027)) { slow += dt; if (slow > 1.5) { slow = 0; simple = stage.easier(); ctx.store.set('easy', simple); layout(); } } else slow = Math.max(0, slow - dt);
     for (acc += dt; acc >= 1 / 60; acc -= 1 / 60) E.step(S, T, 1 / 60);
     events(); if (note > 0) note -= dt;
     hud(); draw(dt);
