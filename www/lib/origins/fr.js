@@ -48,6 +48,7 @@ Chogan.originsLoaded('fr', {
   "flood": ["L'idée de poser des tuyaux avant l'arrivée du liquide remonte au jeu de réflexion Pipe Mania, publié sur ordinateur Amiga en 1989.", "https://fr.wikipedia.org/wiki/Pipe_Mania"],
   "football": ["Il vient probablement de jeux avec des capsules et des pièces. Au Brésil, Geraldo Décourt en est considéré comme le père ; il publia les premières règles en 1930.", "https://en.wikipedia.org/wiki/Button_football"],
   "fourfold": ["Ce jeu de plateau a été inventé par le mathématicien suisse Blaise Muller. Connu sous le nom de Quarto, il était déjà primé en 1989.", "https://fr.wikipedia.org/wiki/Quarto"],
+  "fourgates": ["Créé pour Chogan, dans la famille des jeux de réflexion d’arcade des années 1990 où l’on élimine les pièces avant qu’elles ne vous atteignent.", "https://fr.wikipedia.org/wiki/Jeu_vid%C3%A9o_de_r%C3%A9flexion"],
   "fourrow": ["Un jeu de la famille des « k alignés », comme le morpion et le gomoku : le premier à aligner ses pions gagne.", "https://fr.wikipedia.org/wiki/Morpion_(jeu)"],
   "freecell": ["Paul Alfille, étudiant en médecine à l'université de l'Illinois, a créé FreeCell en 1978 sur le système informatique PLATO en modifiant un solitaire plus ancien, Baker's Game.", "https://fr.wikipedia.org/wiki/FreeCell"],
   "gemcave": ["Créé pour Chogan : un jeu vidéo de réflexion, genre issu des casse-tête qui jalonnent l'histoire humaine.", "https://fr.wikipedia.org/wiki/Jeu_vid%C3%A9o_de_r%C3%A9flexion"],

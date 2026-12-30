@@ -48,6 +48,7 @@ Chogan.originsLoaded('ca', {
   "flood": ["La idea de muntar canonades abans que arribi el líquid es remunta al videojoc de trencaclosques Pipe Mania, publicat per a l'ordinador Amiga el 1989.", "https://ca.wikipedia.org/wiki/Pipe_Mania"],
   "football": ["Probablement va sorgir de jocs amb xapes i monedes. Al Brasil, Geraldo Décourt n'és considerat el patró; va publicar el primer reglament el 1930.", "https://en.wikipedia.org/wiki/Button_football"],
   "fourfold": ["Aquest joc de tauler el va inventar el matemàtic suís Blaise Muller. Conegut com a Quarto, ja guanyava premis el 1989.", "https://ca.wikipedia.org/wiki/Quarto_(joc_de_taula)"],
+  "fourgates": ["Fet per a Chogan, de la família dels trencaclosques arcade dels anys noranta en què elimines peces abans que t’atrapin.", "https://ca.wikipedia.org/wiki/Videojoc_de_trencaclosques"],
   "fourrow": ["Pertany a la família dels jocs de «k en ratlla», com el tres en ratlla i el gomoku: guanya qui primer alinea les fitxes.", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["Paul Alfille, estudiant de medicina a la Universitat d'Illinois, va crear el FreeCell el 1978 al sistema informàtic PLATO modificant un solitari més antic, el Baker's Game.", "https://en.wikipedia.org/wiki/FreeCell"],
   "gemcave": ["Creat per a Chogan: un videojoc de trencaclosques, gènere que té l'origen en els enigmes de tota la història humana.", "https://ca.wikipedia.org/wiki/Videojoc_de_trencaclosques"],
