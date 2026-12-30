@@ -48,6 +48,7 @@ Chogan.originsLoaded('en', {
   "flood": ["The idea of laying pipes ahead of the flowing liquid goes back to the puzzle video game Pipe Mania, published for the Amiga computer in 1989.", "https://en.wikipedia.org/wiki/Pipe_Mania"],
   "football": ["It probably grew out of games with bottle caps and coins. In Brazil, Geraldo Décourt is widely seen as its patron; he published the first rule book in 1930.", "https://en.wikipedia.org/wiki/Button_football"],
   "fourfold": ["This board game was invented by the Swiss mathematician Blaise Muller. Known as Quarto, it was already winning awards in 1989.", "https://en.wikipedia.org/wiki/Quarto_(board_game)"],
+  "fourgates": ["Made for Chogan, in the family of 1990s arcade puzzle games where you clear pieces before they close in on you.", "https://en.wikipedia.org/wiki/Puzzle_video_game"],
   "fourrow": ["This belongs to the k-in-a-row family of board games, like tic-tac-toe and gomoku, where the first to line up enough pieces wins.", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["Paul Alfille, a medical student at the University of Illinois, created FreeCell on the PLATO computer system in 1978 by changing an older solitaire called Baker's Game.", "https://en.wikipedia.org/wiki/FreeCell"],
   "gardenbeds": ["This puzzle comes from Shikaku, popularised in Japan by the puzzle publisher Nikoli. The gardens and the look are Chogan’s own.", "https://en.wikipedia.org/wiki/Shikaku"],

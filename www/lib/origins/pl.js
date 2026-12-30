@@ -48,6 +48,7 @@ Chogan.originsLoaded('pl', {
   "flood": ["Pomysł układania rur przed płynącą cieczą sięga logicznej gry wideo Pipe Mania, wydanej na komputer Amiga w 1989 roku.", "https://en.wikipedia.org/wiki/Pipe_Mania"],
   "football": ["Prawdopodobnie wyrosła z gier kapslami i monetami. W Brazylii za jej patrona uważa się Geraldo Décourta, który w 1930 roku wydał pierwsze zasady.", "https://en.wikipedia.org/wiki/Button_football"],
   "fourfold": ["Tę grę planszową wymyślił szwajcarski matematyk Blaise Muller. Znana jako Quarto, zdobywała nagrody już w 1989 roku.", "https://en.wikipedia.org/wiki/Quarto_(board_game)"],
+  "fourgates": ["Gra stworzona dla Chogan, z rodziny zręcznościowych łamigłówek z lat 90., w których usuwa się klocki, zanim cię dosięgną.", "https://pl.wikipedia.org/wiki/Komputerowa_gra_logiczna"],
   "fourrow": ["To gra z rodziny „k w rzędzie”, jak kółko i krzyżyk czy gomoku: wygrywa ten, kto pierwszy ułoży rząd.", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["Paul Alfille, student medycyny na Uniwersytecie Illinois, stworzył FreeCell w 1978 roku w systemie komputerowym PLATO, zmieniając starszy pasjans Baker's Game.", "https://pl.wikipedia.org/wiki/FreeCell"],
   "gardenbeds": ["Ta łamigłówka wywodzi się z Shikaku, spopularyzowanej w Japonii przez wydawnictwo Nikoli. Ogrody i wygląd są autorstwa Chogan.", "https://en.wikipedia.org/wiki/Shikaku"],

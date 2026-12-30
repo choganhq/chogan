@@ -48,6 +48,7 @@ Chogan.originsLoaded('hi', {
   "flood": ["बहते तरल से पहले पाइप बिछाने का विचार पहेली वीडियो गेम Pipe Mania तक जाता है, जो 1989 में Amiga कंप्यूटर के लिए आया।", "https://en.wikipedia.org/wiki/Pipe_Mania"],
   "football": ["यह शायद बोतल के ढक्कनों और सिक्कों वाले खेलों से निकला। ब्राज़ील में जेराल्डो डेकूर्ट को इसका संरक्षक माना जाता है; उन्होंने 1930 में पहली नियम-पुस्तिका छापी।", "https://en.wikipedia.org/wiki/Button_football"],
   "fourfold": ["यह बोर्ड खेल स्विस गणितज्ञ ब्लेज़ मुलर ने बनाया। Quarto नाम से प्रसिद्ध इस खेल को 1989 में ही पुरस्कार मिलने लगे थे।", "https://en.wikipedia.org/wiki/Quarto_(board_game)"],
+  "fourgates": ["Chogan के लिए बनाया गया: यह 1990 के दशक की उन आर्केड पहेलियों के परिवार से है जिनमें मोहरों को आप तक पहुँचने से पहले हटाना होता है।", "https://en.wikipedia.org/wiki/Puzzle_video_game"],
   "fourrow": ["यह ‘एक पंक्ति में k’ खेलों के परिवार का है, जैसे टिक-टैक-टो और गोमोकू, जहाँ पहले पंक्ति बनाने वाला जीतता है।", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["इलिनॉय विश्वविद्यालय के मेडिकल छात्र पॉल अल्फ़िल ने 1978 में पुराने सॉलिटेयर Baker's Game को बदलकर PLATO कंप्यूटर प्रणाली पर फ़्रीसेल बनाया।", "https://en.wikipedia.org/wiki/FreeCell"],
   "gardenbeds": ["यह पहेली शिकाकू से आई है, जिसे जापान में पहेली प्रकाशक निकोली ने लोकप्रिय बनाया। बगीचे और रूप-रंग Chogan के अपने हैं।", "https://en.wikipedia.org/wiki/Shikaku"],

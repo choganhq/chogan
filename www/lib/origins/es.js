@@ -48,6 +48,7 @@ Chogan.originsLoaded('es', {
   "flood": ["La idea de colocar tuberías antes de que llegue el líquido se remonta al videojuego de puzle Pipe Mania, publicado para el ordenador Amiga en 1989.", "https://es.wikipedia.org/wiki/Pipe_Mania"],
   "football": ["Probablemente surgió de juegos con chapas y monedas. En Brasil se considera su patrón a Geraldo Décourt, que publicó el primer reglamento en 1930.", "https://en.wikipedia.org/wiki/Button_football"],
   "fourfold": ["Este juego de tablero lo inventó el matemático suizo Blaise Muller. Conocido como Quarto, ya ganaba premios en 1989.", "https://es.wikipedia.org/wiki/Quarto_(juego)"],
+  "fourgates": ["Hecho para Chogan, de la familia de los rompecabezas arcade de los años noventa en los que eliminas piezas antes de que te alcancen.", "https://es.wikipedia.org/wiki/Videojuego_de_l%C3%B3gica"],
   "fourrow": ["Pertenece a la familia de juegos de «k en línea», como el tres en raya y el gomoku: gana quien alinee primero sus fichas.", "https://es.wikipedia.org/wiki/Juego_m,n,k"],
   "freecell": ["Paul Alfille, estudiante de medicina de la Universidad de Illinois, creó FreeCell en 1978 en el sistema informático PLATO modificando un solitario más antiguo, Baker's Game.", "https://es.wikipedia.org/wiki/Carta_blanca_(juego_de_naipes)"],
   "gardenbeds": ["Este juego viene del Shikaku, popularizado en Japón por la editorial de pasatiempos Nikoli. Los huertos y el diseño son de Chogan.", "https://en.wikipedia.org/wiki/Shikaku"],

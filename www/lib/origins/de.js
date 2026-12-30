@@ -48,6 +48,7 @@ Chogan.originsLoaded('de', {
   "flood": ["Die Idee, Rohre vor der fließenden Flüssigkeit zu verlegen, geht auf das Puzzlespiel Pipe Mania zurück, das 1989 für den Amiga erschien.", "https://en.wikipedia.org/wiki/Pipe_Mania"],
   "football": ["Es entwickelte sich wohl aus Spielen mit Kronkorken und Münzen. In Brasilien gilt Geraldo Décourt als sein Patron; er veröffentlichte 1930 das erste Regelbuch.", "https://en.wikipedia.org/wiki/Button_football"],
   "fourfold": ["Dieses Brettspiel erfand der Schweizer Mathematiker Blaise Muller. Unter dem Namen Quarto wurde es schon 1989 ausgezeichnet.", "https://de.wikipedia.org/wiki/Quarto%21"],
+  "fourgates": ["Für Chogan gemacht: aus der Familie der Arcade-Puzzlespiele der 1990er, bei denen man Steine abräumt, bevor sie einen erreichen.", "https://en.wikipedia.org/wiki/Puzzle_video_game"],
   "fourrow": ["Es gehört zur Familie der „k in einer Reihe“-Spiele wie Tic-Tac-Toe und Gomoku: Wer zuerst eine Reihe bildet, gewinnt.", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["Paul Alfille, Medizinstudent an der University of Illinois, schuf FreeCell 1978 auf dem Computersystem PLATO, indem er die ältere Patience Baker's Game abwandelte.", "https://en.wikipedia.org/wiki/FreeCell"],
   "gardenbeds": ["Das Rätsel stammt von Shikaku, das der japanische Rätselverlag Nikoli bekannt gemacht hat. Gärten und Aussehen sind von Chogan.", "https://de.wikipedia.org/wiki/Sikaku"],

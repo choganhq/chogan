@@ -48,6 +48,7 @@ Chogan.originsLoaded('el', {
   "flood": ["Η ιδέα να στρώνεις σωλήνες πριν φτάσει το υγρό ανάγεται στο παιχνίδι γρίφων Pipe Mania, που κυκλοφόρησε για τον υπολογιστή Amiga το 1989.", "https://en.wikipedia.org/wiki/Pipe_Mania"],
   "football": ["Πιθανόν προήλθε από παιχνίδια με καπάκια και κέρματα. Στη Βραζιλία προστάτης του θεωρείται ο Ζεράλντο Ντεκούρ, που εξέδωσε τους πρώτους κανόνες το 1930.", "https://en.wikipedia.org/wiki/Button_football"],
   "fourfold": ["Αυτό το επιτραπέζιο το εφηύρε ο Ελβετός μαθηματικός Blaise Muller. Γνωστό ως Quarto, κέρδιζε βραβεία ήδη το 1989.", "https://en.wikipedia.org/wiki/Quarto_(board_game)"],
+  "fourgates": ["Φτιάχτηκε για το Chogan, από την οικογένεια των arcade γρίφων της δεκαετίας του 1990, όπου καθαρίζεις κομμάτια πριν σε φτάσουν.", "https://en.wikipedia.org/wiki/Puzzle_video_game"],
   "fourrow": ["Ανήκει στην οικογένεια «k στη σειρά», όπως η τρίλιζα και το γκομόκου: κερδίζει όποιος σχηματίσει πρώτος σειρά.", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["Ο Paul Alfille, φοιτητής ιατρικής στο Πανεπιστήμιο του Ιλινόις, δημιούργησε το FreeCell το 1978 στο υπολογιστικό σύστημα PLATO, αλλάζοντας μια παλαιότερη πασιέντζα, το Baker's Game.", "https://en.wikipedia.org/wiki/FreeCell"],
   "gardenbeds": ["Ο γρίφος προέρχεται από το Shikaku, που έκανε δημοφιλές στην Ιαπωνία ο εκδότης γρίφων Nikoli. Οι κήποι και η εμφάνιση είναι του Chogan.", "https://en.wikipedia.org/wiki/Shikaku"],
