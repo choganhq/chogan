@@ -590,20 +590,33 @@ if (typeof module !== 'undefined') module.exports = AirHockeyEngineFactory;
     var r = box.getBoundingClientRect();
     return r.width > r.height && getComputedStyle(box).getPropertyValue('--ah-across').trim() === '1';
   }
-  function draw(now) {
-    if (!G) return;
+  // #2017: the table's size is read when something changes it, not every frame: a layout
+  // read and a computed style in each frame cost a slow phone for nothing
+  var view = null;
+  function measure() {
     var Z = size(), dpr = Math.min(2, window.devicePixelRatio || 1);
     var cw = Z.turn ? Z.h : Z.w, ch = Z.turn ? Z.w : Z.h;
     if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) { cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr); }
     cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
     across = Z.turn;
-    var g = cv.getContext('2d'), k = Z.w / E.W;
-    // turned: the upright rink drawn a quarter clockwise, its bottom at the left
-    if (Z.turn) g.setTransform(0, dpr, -dpr, 0, cw * dpr, 0);
-    else g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.save(); g.scale(k, k);
-    paint(g, G.S, now || performance.now());
-    g.restore();
+    view = { w: Z.w, cw: cw, dpr: dpr, turn: Z.turn };
+  }
+  function redraw() { view = null; draw(); }
+  // turned: the upright rink drawn a quarter clockwise, its bottom at the left
+  function orient(g) {
+    var d = view.dpr, k = view.w / E.W;
+    if (view.turn) g.setTransform(0, d, -d, 0, view.cw * d, 0);
+    else g.setTransform(d, 0, 0, d, 0, 0);
+    g.scale(k, k);
+  }
+  function draw(now) {
+    if (!G) return;
+    // without a ResizeObserver nothing tells us the slot changed, so it is read as before
+    if (!view || !window.ResizeObserver) measure();
+    var g = cv.getContext('2d');
+    orient(g);
+    if (C.eink && C.eink()) { paintInk(g, G.S); return; }
+    frame(g, G.S, now || performance.now());
   }
   // E-ink (#2002): white rink; one mallet solid, the other an outline, the puck crossed
   function paintInk(g, S) {
@@ -636,8 +649,8 @@ if (typeof module !== 'undefined') module.exports = AirHockeyEngineFactory;
     g.moveTo(P.x - E.RP * 0.6, P.y); g.lineTo(P.x + E.RP * 0.6, P.y); g.moveTo(P.x, P.y - E.RP * 0.6); g.lineTo(P.x, P.y + E.RP * 0.6); g.stroke();
   }
   function glow(g, color, blur) { g.shadowColor = color; g.shadowBlur = C.ui.reduceMotion() ? 0 : blur; }
-  function paint(g, S, now) {
-    if (C.eink && C.eink()) { paintInk(g, S); return; }
+  // everything that stands still: the felt, its lines, the faint scores and the boards
+  function paintTable(g, S) {
     var W = E.W, H = E.H, mouth = E.GOAL / 2;
     var bg = g.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, H * 0.7);
     bg.addColorStop(0, '#141A45'); bg.addColorStop(1, '#070A1F');
@@ -666,6 +679,9 @@ if (typeof module !== 'undefined') module.exports = AirHockeyEngineFactory;
       g.stroke();
     }
     g.shadowBlur = 0;
+  }
+  function paintFlash(g, S, now) {
+    var W = E.W, H = E.H;
     // a goal lights its end for a moment
     var since = (now - flash) / 1000;
     if (flash && since < 0.6) {
@@ -673,22 +689,69 @@ if (typeof module !== 'undefined') module.exports = AirHockeyEngineFactory;
       g.fillStyle = who === 0 ? 'rgba(255,63,216,' + (0.35 * (1 - since / 0.6)) + ')' : 'rgba(45,226,230,' + (0.35 * (1 - since / 0.6)) + ')';
       g.fillRect(0, who === 0 ? H / 2 : 0, W, H / 2);
     }
-    // mallets: a glowing ring with a knob
-    for (s = 0; s < 2; s++) {
-      var m = S.mal[s];
-      glow(g, NEON[s], 18);
-      g.strokeStyle = NEON[s]; g.lineWidth = 5;
-      g.beginPath(); g.arc(m.x, m.y, E.RM - 3, 0, Math.PI * 2); g.stroke();
-      g.fillStyle = 'rgba(255,255,255,.08)'; g.fill();
-      g.fillStyle = NEON[s];
-      g.beginPath(); g.arc(m.x, m.y, 9, 0, Math.PI * 2); g.fill();
-    }
-    // the puck
-    var P = S.puck;
-    glow(g, '#FFFFFF', 16);
-    g.fillStyle = '#F4F7FF'; g.beginPath(); g.arc(P.x, P.y, E.RP, 0, Math.PI * 2); g.fill();
+  }
+  // a mallet: a glowing ring with a knob
+  function paintMallet(g, s, x, y) {
+    glow(g, NEON[s], 18);
+    g.strokeStyle = NEON[s]; g.lineWidth = 5;
+    g.beginPath(); g.arc(x, y, E.RM - 3, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.08)'; g.fill();
+    g.fillStyle = NEON[s];
+    g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill();
     g.shadowBlur = 0;
-    g.strokeStyle = 'rgba(20,26,69,.5)'; g.lineWidth = 2; g.beginPath(); g.arc(P.x, P.y, E.RP - 5, 0, Math.PI * 2); g.stroke();
+  }
+  function paintPuck(g, x, y) {
+    glow(g, '#FFFFFF', 16);
+    g.fillStyle = '#F4F7FF'; g.beginPath(); g.arc(x, y, E.RP, 0, Math.PI * 2); g.fill();
+    g.shadowBlur = 0;
+    g.strokeStyle = 'rgba(20,26,69,.5)'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, E.RP - 5, 0, Math.PI * 2); g.stroke();
+  }
+  // the whole picture painted from nothing: the share card, which is painted once
+  function paint(g, S, now) {
+    if (C.eink && C.eink()) { paintInk(g, S); return; }
+    paintTable(g, S);
+    paintFlash(g, S, now);
+    for (var s = 0; s < 2; s++) paintMallet(g, s, S.mal[s].x, S.mal[s].y);
+    paintPuck(g, S.puck.x, S.puck.y);
+  }
+
+  // #2017: a soft glow is the dearest thing a canvas does, and eight of them plus a
+  // full-screen gradient every frame ran at 12 frames a second on a slow phone. What stands
+  // still is painted once and copied; each moving piece is painted once and copied where it is.
+  var still = { key: '', cv: null }, pieces = { key: '', list: null };
+  // a piece with room for its glow; shadowBlur counts canvas pixels, not table units
+  function piece(r, scale, blur, draw) {
+    var c = document.createElement('canvas'), pad = blur * 2 + 2, half = Math.ceil((r + 3) * scale + pad);
+    c.width = c.height = half * 2;
+    var g = c.getContext('2d');
+    g.setTransform(scale, 0, 0, scale, half, half);
+    draw(g);
+    return { cv: c, half: half / scale };
+  }
+  function frame(g, S, now) {
+    var calm = C.ui.reduceMotion(), scale = view.dpr * view.w / E.W;
+    var key = [cv.width, cv.height, view.turn, view.dpr, calm, G.mode === 'people' ? S.score.join('-') : ''].join();
+    if (still.key !== key) {
+      still.key = key;
+      still.cv = still.cv || document.createElement('canvas');
+      still.cv.width = cv.width; still.cv.height = cv.height;
+      var t = still.cv.getContext('2d');
+      orient(t);
+      paintTable(t, S);
+    }
+    var pk = scale + ',' + calm;
+    if (pieces.key !== pk) {
+      pieces.key = pk;
+      pieces.list = [0, 1].map(function (s) { return piece(E.RM, scale, 18, function (p) { paintMallet(p, s, 0, 0); }); });
+      pieces.list.push(piece(E.RP, scale, 16, function (p) { paintPuck(p, 0, 0); }));
+    }
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(still.cv, 0, 0); g.restore();
+    paintFlash(g, S, now);
+    var at = [S.mal[0], S.mal[1], S.puck];
+    for (var i = 0; i < 3; i++) {
+      var q = pieces.list[i];
+      g.drawImage(q.cv, at[i].x - q.half, at[i].y - q.half, q.half * 2, q.half * 2);
+    }
   }
   function cardPaint() {
     var S = G.S;
@@ -722,7 +785,7 @@ if (typeof module !== 'undefined') module.exports = AirHockeyEngineFactory;
   function renderStatus() {
     status.textContent = ended ? msg : waiting ? C.t('tapGo') : msg ? msg : C.t(G.mode === 'people' ? 'howTwo' : turned() ? 'howBotAcross' : 'howBot');
   }
-  function render() { if (!G) return; renderTop(); renderPlayers(); renderStatus(); draw(); }
+  function render() { if (!G) return; renderTop(); renderPlayers(); renderStatus(); redraw(); }
 
   /* -------------------------------------------------------------- input */
 
@@ -783,7 +846,9 @@ if (typeof module !== 'undefined') module.exports = AirHockeyEngineFactory;
   C.onPause(function () { paused = true; touches = {}; syncWant(); for (var k in keys) keys[k] = false; if (G && !ended) { waiting = true; renderStatus(); } });
   C.onResume(function () { paused = false; last = 0; kick(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { last = 0; kick(); } });
-  if (window.ResizeObserver) new ResizeObserver(function () { draw(); if (G) renderStatus(); }).observe(box);
+  if (window.ResizeObserver) new ResizeObserver(function () { redraw(); if (G) renderStatus(); }).observe(box);
+  // a zoom or a move to another screen changes the pixel ratio and not the slot
+  window.addEventListener('resize', redraw);
 
   /* --------------------------------------------------------------- help */
 
@@ -833,7 +898,7 @@ if (typeof module !== 'undefined') module.exports = AirHockeyEngineFactory;
     newGame(fromPrefs());
   }
   ctx.tutorialIfNew(tut());
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (G) draw(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (G) { still.key = ''; draw(); } });
 })();
 </script>
 </body>
