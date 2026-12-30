@@ -26,7 +26,9 @@ module.exports = function (T) {
     let lo = E.W, hi = 0;
     for (let i = 0; i < S.grid.length; i++) if (S.grid[i]) { lo = Math.min(lo, i % E.W); hi = Math.max(hi, i % E.W); }
     ok(count(S) === 192 && S.settled, 'a column slides into a heap and no grain is lost or made');
-    ok(hi - lo > 16, 'the heap is wider than the column was (' + (hi - lo + 1) + ' grains)');
+    // it must run out to the sides, but stay a heap: sand that levels out into a sheet of a few
+    // rows bridges the walls by itself, and the game plays without a player
+    ok(hi - lo > 16 && hi - lo < 28, 'the heap is wider than the column was, and still a heap (' + (hi - lo + 1) + ' grains)');
 
     S = empty();
     put(S, 0, E.H - 2, E.W - 1, 2, 1);
@@ -35,9 +37,10 @@ module.exports = function (T) {
     put(S, 1, E.H - 2, E.W - 1, 2, 1);
     ok(E.spans(S).length === 0, 'one grain short of the left wall clears nothing');
     S = empty();
-    put(S, 0, E.H - 1, 40, 1, 1); put(S, 40, E.H - 2, 40, 1, 1); put(S, 40, E.H - 1, 40, 1, 2);
-    ok(E.spans(S).length === 80, 'a patch that meets only at a corner still counts as one');
-    put(S, 40, E.H - 2, 40, 1, 2);
+    const half = E.W / 2;
+    put(S, 0, E.H - 1, half, 1, 1); put(S, half, E.H - 2, half, 1, 1); put(S, half, E.H - 1, half, 1, 2);
+    ok(E.spans(S).length === E.W, 'a patch that meets only at a corner still counts as one');
+    put(S, half, E.H - 2, half, 1, 2);
     ok(E.spans(S).length === 0, 'two colours never make one bridge');
 
     S = empty();
@@ -45,7 +48,7 @@ module.exports = function (T) {
     put(S, 0, E.H - 4, 40, 2, 1);
     let ev = run(S, 200);
     const clear = ev.find((e) => e.type === 'clear');
-    ok(clear && clear.grains === 160 && clear.chain === 1 && S.score === 160, 'a bridge is removed and scores its grains');
+    ok(clear && clear.grains === 2 * E.W && clear.chain === 1 && S.score === 2 * E.W, 'a bridge is removed and scores its grains');
     ok(count(S) === 80 && S.clears === 1, 'the sand of the other colour stays and falls');
 
     // the second bridge only closes once the first is gone and the block on the pillar drops
@@ -85,8 +88,10 @@ module.exports = function (T) {
 
     const seq = (seed) => { const A = E.create('level', 9, seed), out = []; for (let i = 0; i < 8; i++) { out.push(A.cur.t + ':' + A.cur.c); E.hardDrop(A); } return out.join(); };
     ok(seq(5) === seq(5) && seq(5) !== seq(6), 'the seed decides the pieces');
-    const cols = (l) => { const A = E.create('level', l, 3), seen = new Set(); for (let i = 0; i < 24; i++) { seen.add(A.next.c); E.hardDrop(A); A.grid.fill(0); A.over = false; } return seen.size; };
-    ok(cols(1) === 3 && cols(5) === 4, 'three colours in the first levels, four later');
+    const cols = (mode, l, score) => { const A = E.create(mode, l, 3), n = [0, 0, 0, 0, 0]; for (let i = 0; i < 109; i++) { A.score = score; if (i > 8) n[A.next.c]++; E.hardDrop(A); A.grid.fill(0); A.over = A.won = false; } return n; };
+    ok([1, 5, 12].every((l) => { const n = cols('level', l, 0); return n[4] === 0 && Math.min(n[1], n[2], n[3]) > 25; }) && cols('endless', 1, 5999)[4] === 0, 'three colours in the levels and at the start of Endless');
+    const late = cols('endless', 1, 6000);
+    ok(late[4] >= 8 && late[4] <= 12, 'far into Endless a fourth colour comes about once in ten pieces (' + late[4] + ' of 101)');
 
     S = E.create('level', 6, 21);
     for (let i = 0; i < 6; i++) { E.move(S, i % 2 ? 28 : -28); E.hardDrop(S); run(S, 60); }
@@ -157,6 +162,30 @@ module.exports = function (T) {
     ok(E.TARGETS.length === E.LEVELS && E.TARGETS.every((t, i) => !i || t > E.TARGETS[i - 1]), 'every level asks more than the one before');
   }
 
+  // Drops every piece on one spot, or on the two walls in turn, without looking at it. The first
+  // version was won like this, all twelve levels, and Endless never ended.
+  const BLIND = { centre: () => 0, 'left wall': () => -999, 'right wall': () => 999, 'the walls in turn': (n) => (n % 2 ? 999 : -999) };
+  function blind(S, name, limit) {
+    let n = 0;
+    while (!S.over && !S.won && n < limit) { const d = BLIND[name](n); if (d) E.move(S, d); E.hardDrop(S); quiet(S); n++; }
+    return n;
+  }
+  function testSandBlind() {
+    head('Sandpour: dropping without looking loses');
+    E = load();
+    for (const name of Object.keys(BLIND)) {
+      const ends = [101, 202, 303].map((seed) => { const S = E.create('endless', 1, seed), n = blind(S, name, 60); return S.over ? n : 0; });
+      ok(ends.every((n) => n > 0), 'Endless is over within 60 pieces: ' + name + ' (' + ends.map((n) => n || 'still going').join(', ') + ')');
+    }
+    let won = 0, played = 0;
+    for (const name of Object.keys(BLIND)) for (let level = 1; level <= E.LEVELS; level++) {
+      const S = E.create('level', level, level * 31 + 7);
+      blind(S, name, 60); played++;
+      if (S.won) won++;
+    }
+    ok(played === 48 && won <= 4, 'and it wins hardly any level (' + won + ' of ' + played + ')');
+  }
+
   function testSandPage() {
     head('Sandpour: the page and its catalogue entry');
     const page = fs.readFileSync(path.join(ROOT, 'www/games/sandpour/index.html'), 'utf8');
@@ -180,5 +209,5 @@ module.exports = function (T) {
     ok(/function mark\(i, x, y, eink\)/.test(page) && /C\.eink/.test(page), 'every sand has a pattern, and E-ink its own drawing');
   }
 
-  return { testSandEngine, testSandPieces, testSandBot, testSandPage };
+  return { testSandEngine, testSandPieces, testSandBot, testSandBlind, testSandPage };
 };
