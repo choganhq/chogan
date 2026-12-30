@@ -10413,11 +10413,11 @@ function testPeopleFilter() {
   head('Menu: filter by how many people play on one phone (#561)');
   const games = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games;
   const html = fs.readFileSync(path.join(ROOT, 'www/index.html'), 'utf8');
-  ok(games.length > 40 && games.every((g) => Number.isInteger(g.people) && g.people >= 1 && g.people <= 4), 'every game says how many people can play it on one phone, 1 to 4 (' + games.length + ' games)');
+  ok(games.length > 40 && games.every((g) => Number.isInteger(g.people) && g.people >= 1 && g.people <= 6), 'every game says how many people can play it on one phone, 1 to 6 (' + games.length + ' games)');
   const by = Object.fromEntries(games.map((g) => [g.id, g.people]));
-  const want = { sudoku: 1, hokm: 1, pairs: 1, chess: 2, xiangqi: 2, bowling: 2, airhockey: 2, ludo: 4, snakes: 4, chain: 4 };
+  const want = { sudoku: 1, hokm: 1, pairs: 1, chess: 2, xiangqi: 2, bowling: 2, airhockey: 2, ludo: 6, snakes: 4, chain: 4 };
   const wrong = Object.keys(want).filter((id) => by[id] !== want[id]);
-  ok(!wrong.length, 'solo games, two-player games and up-to-four games are told apart' + (wrong.length ? ': ' + wrong.map((id) => id + '=' + by[id]).join(', ') : ''));
+  ok(!wrong.length, 'solo games, two-player games, up-to-four games and six-player Ludo are told apart' + (wrong.length ? ': ' + wrong.map((id) => id + '=' + by[id]).join(', ') : ''));
   const fn = (/^  function peopleFit\(g, p\) \{[\s\S]*?^  \}$/m.exec(html) || [''])[0];
   ok(!!fn, 'peopleFit found in the menu');
   if (!fn) return;
