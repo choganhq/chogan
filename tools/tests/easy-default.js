@@ -12,16 +12,17 @@ module.exports = function (T) {
   // Opponent level named easy/medium/hard; numeric levels (1 easy, 2 middle, 3 hard) apart.
   // motorush keeps its level as prefs.diff.
   const WORD = ['aadupuli', 'airhockey', 'apiary', 'backgammon', 'basra', 'battleship', 'bowling', 'carrom', 'chain', 'checkers',
-    'circuit', 'corners', 'corridor', 'crazyeights', 'darts', 'dicelands', 'dominoes', 'dots', 'durak',
+    'circuit', 'corners', 'corridor', 'crazyeights', 'darts', 'dicelands', 'dominoes', 'dots', 'doudizhu', 'durak',
     'eightball', 'football', 'halma', 'fourfold', 'fourrow', 'ginrummy', 'go', 'gomoku', 'gorillas', 'hex',
     'hillrider', 'hillside', 'hnefatafl', 'hokm', 'hues', 'junglechess', 'koikoi', 'latrunculi', 'linkup', 'ludo', 'mancala', 'morris', 'motorush', 'pachisi',
     'muncher', 'nainjaune', 'pasur', 'peak', 'pingpong', 'pushout', 'reversi', 'senet', 'shelem',
-    'snooker', 'speed', 'tanks', 'tictactoe', 'ur', 'wrigglers', 'yote', 'yut'];
+    'snooker', 'speed', 'tanks', 'tictactoe', 'ur', 'wordmill', 'wrigglers', 'yote', 'yut'];
   const NUMERIC = ['janggi', 'liarsdice', 'passit', 'shogi', 'sittuyin', 'xiangqi'];
   // games that name easy/medium/hard but are not an opponent level, or already start on Easy
   const LEFT = {
     chess: 'its bot already starts on Easy (PREFS0)',
     'tower-defence': 'no opponent; Easy is chosen behind the gear, the normal run stays the default (#1947)',
+    lasttile: 'puzzle difficulty, no opponent',
     mastermind: 'puzzle size, no opponent',
     sudoku: 'puzzle difficulty, no opponent',
     mathdoku: 'puzzle difficulty, no opponent',

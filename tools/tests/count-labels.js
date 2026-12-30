@@ -4,10 +4,10 @@
 
 const KEYS = {
   apiary: ['capWarn'], checkers: ['qEdge'], corners: ['leftN'], corridor: ['wallsN'],
-  crazyeights: ['cardsN', 'plusPts'], dicelands: ['sideInfo'], dominoes: ['ptsN'], durak: ['cardsN'],
+  crazyeights: ['cardsN', 'plusPts'], dicelands: ['sideInfo'], dominoes: ['ptsN'], doudizhu: ['cardsN'], durak: ['cardsN'],
   eightball: ['ballsLeft'], fitten: ['boardN'], freecell: ['movesN'], gridlock: ['movesN'],
   hanoi: ['hnHinted'], hues: ['plusPts'], klondike: ['movesN'], koikoi: ['koiBody', 'roundWin', 'roundLose'],
-  nainjaune: ['cardsN', 'tokensN'], pairs: ['movesN', 'pairsLeftN'], passit: ['piChips', 'piTook', 'piYouTook'],
+  lamplight: ['llPerRoom', 'llLeft'], lasttile: ['ltLeft', 'ltMoves'], nainjaune: ['cardsN', 'tokensN'], pairs: ['movesN', 'pairsLeftN'], passit: ['piChips', 'piTook', 'piYouTook'],
   peg: ['pegsLeftN', 'canMove'], petals: ['wpLeft'], piano: ['pnRecSaved'], pingpong: ['hitsN'],
   pushout: ['movesLeft'], pyramid: ['movesN'], quilt: ['fitsN', 'fitsTurnN', 'onlyTurnN'], shogi: ['movesN'],
   sliding: ['movesN'], snooker: ['redsLeft'], speed: ['dailyWon', 'dailyLost'], spider: ['movesN'],

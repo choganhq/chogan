@@ -28,7 +28,7 @@ module.exports = function (T) {
     const struck = []; for (let i = 0; i < 81; i++) struck.push([]);
     const S = { done: false, grid, solution, notes, struck, hinted: {}, hints: 0, puzzle: new Array(81).fill(0), undo: [] };
     const box = {
-      E, S, selected: -1, Math, console,
+      E, S, selected: -1, Math, console, prefs: {},
       C: { coins: { can: () => true, spend() {} }, feedback() {}, ui: { toast() {} }, t: (k) => k },
       HINT_COST: 10, pushUndo() {}, paint() {}, save() {}, checkWin() {}
     };

@@ -470,7 +470,7 @@
     pattern: 'dots'      // one of MENU_PATTERNS, the faint pattern behind the menu (#883)
   };
   // the ids of the [data-colors] palettes in chogan.css; the first is the default
-  var COLOR_THEMES = ['default', 'paper', 'slate', 'forest', 'rose', 'contrast'];
+  var COLOR_THEMES = ['default', 'paper', 'slate', 'forest', 'rose', 'contrast', 'eink'];
 
   function randomId() {
     var s = '';
@@ -627,6 +627,7 @@
       play: 'بازی', resume: 'ادامه', newGame: 'بازی تازه', again: 'دوباره',
       cardBack: 'پشت کارت', backCarpet: 'قالی', backTermeh: 'ترمه', cardSpeed: 'سرعت بازی', speedSlow: 'آرام', speedNormal: 'معمولی', speedFast: 'تند', fourColor: 'ورق چهاررنگ',
       faceToFace: 'روبه‌رو', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'دو گوشی', duoHost: 'میزبان', duoJoin: 'مهمان', duoPick: 'یک گوشی میزبان شود و دیگری مهمان.', duoSearching: 'در جست‌وجوی گوشی دیگر…', duoConnected: 'وصل شد', duoLost: 'اتصال قطع شد؛ دوباره دنبالش می‌گردد…', duoMismatch: 'نسخه‌ی دو گوشی یکی نیست؛ هر دو را به‌روز کن', duoError: 'اتصال راه نیفتاد؛ دوباره امتحان کن', duoPermission: 'اجازه‌ی «دستگاه‌های نزدیک» داده نشده: تنظیمات ← برنامه‌ها ← چوگان پلاس ← اجازه‌ها', duoBluetooth: 'بلوتوث خاموش است؛ روشنش کن و دوباره امتحان کن',
       seatOne: 'بازیکن یک',
       menu: 'منو', back: 'بازگشت', undo: 'برگرداندن', close: 'بستن', cancel: 'انصراف', result: 'نتیجه', seeBoard: 'دیدن صفحه‌ی بازی',
       saveImage: 'ذخیره‌ی عکس', copyText: 'کپی متن',
@@ -652,7 +653,7 @@
       streak: 'پیوستگی', dayStreak: 'روز پیوسته', locked: 'قفل',
       unlockedAt: 'باز شد', totalPlays: 'بازی', playTime: 'زمان بازی', thisWeek: 'این هفته', lastWeek: 'هفته‌ی قبل', weekMinutes: 'زمان بازی (دقیقه)', weekWins: 'برد', weekDays: 'روز بازی', weekGames: 'بازی‌های مختلف',
       language: 'زبان', theme: 'تم', themeAuto: 'خودکار', themeLight: 'روشن', themeDark: 'تاریک', motion: 'انیمیشن', motionAuto: 'خودکار', motionOn: 'روشن', motionOff: 'خاموش',
-      colors: 'رنگ‌بندی', colorsDefault: 'پیش‌فرض', colorsPaper: 'کاغذ کاهی', colorsSlate: 'خاکستری سرد', colorsForest: 'جنگل', colorsRose: 'گلبهی', colorsContrast: 'کنتراست بالا',
+      colors: 'رنگ‌بندی', colorsDefault: 'پیش‌فرض', colorsPaper: 'کاغذ کاهی', colorsSlate: 'خاکستری سرد', colorsForest: 'جنگل', colorsRose: 'گلبهی', colorsContrast: 'کنتراست بالا', colorsEink: 'جوهر الکترونیک',
       pattern: 'پس‌زمینه‌ی منو', patternNone: 'ساده', patternDots: 'نقطه‌ها', patternStripes: 'راه‌راه', patternLattice: 'شبکه‌ی مورب', patternGrid: 'شطرنجی', patternWaves: 'موج', patternRings: 'حلقه‌ها',
       sfx: 'افکت صوتی', music: 'موسیقی', haptics: 'لرزش', keepAwake: 'روشن ماندن صفحه',
       resetGame: 'بازنشانی داده‌ی بازی', resetAsk: 'داده‌ی این بازی کامل پاک شود؟',
@@ -680,6 +681,7 @@
       play: 'Play', resume: 'Resume', newGame: 'New game', again: 'Again',
       cardBack: 'Card back', backCarpet: 'Carpet', backTermeh: 'Termeh', cardSpeed: 'Speed', speedSlow: 'Slow', speedNormal: 'Normal', speedFast: 'Fast', fourColor: 'Four-colour deck',
       faceToFace: 'Face to face', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Two phones', duoHost: 'Host', duoJoin: 'Join', duoPick: 'One phone hosts, the other joins.', duoSearching: 'Looking for the other phone…', duoConnected: 'Connected', duoLost: 'Connection lost; looking again…', duoMismatch: 'The two phones run different versions; update both', duoError: 'Could not connect; try again', duoPermission: 'The nearby devices permission is off: Settings → Apps → Chogan Plus → Permissions', duoBluetooth: 'Bluetooth is off; turn it on and try again',
       seatOne: 'Player 1',
       menu: 'Menu', back: 'Back', undo: 'Undo', close: 'Close', cancel: 'Cancel', result: 'Result', seeBoard: 'See the board',
       saveImage: 'Save image', copyText: 'Copy text',
@@ -705,7 +707,7 @@
       streak: 'Streak', dayStreak: 'day streak', locked: 'Locked',
       unlockedAt: 'Unlocked', totalPlays: 'Games', playTime: 'Play time', thisWeek: 'This week', lastWeek: 'Last week', weekMinutes: 'Play time (min)', weekWins: 'Wins', weekDays: 'Days played', weekGames: 'Different games',
       language: 'Language', theme: 'Theme', themeAuto: 'Auto', themeLight: 'Light', themeDark: 'Dark', motion: 'Animations', motionAuto: 'Auto', motionOn: 'On', motionOff: 'Off',
-      colors: 'Colours', colorsDefault: 'Default', colorsPaper: 'Warm paper', colorsSlate: 'Cool slate', colorsForest: 'Forest', colorsRose: 'Rose', colorsContrast: 'High contrast',
+      colors: 'Colours', colorsDefault: 'Default', colorsPaper: 'Warm paper', colorsSlate: 'Cool slate', colorsForest: 'Forest', colorsRose: 'Rose', colorsContrast: 'High contrast', colorsEink: 'E-ink',
       pattern: 'Menu background', patternNone: 'Plain', patternDots: 'Dots', patternStripes: 'Stripes', patternLattice: 'Lattice', patternGrid: 'Grid', patternWaves: 'Waves', patternRings: 'Rings',
       sfx: 'Sound effects', music: 'Music', haptics: 'Vibration', keepAwake: 'Keep screen on',
       resetGame: 'Reset game data', resetAsk: 'Erase all data for this game?',
@@ -733,6 +735,7 @@
       play: 'Graj', resume: 'Wznów', newGame: 'Nowa gra', again: 'Jeszcze raz',
       cardBack: 'Rewers karty', backCarpet: 'Dywan', backTermeh: 'Termeh', cardSpeed: 'Prędkość', speedSlow: 'Wolno', speedNormal: 'Normalnie', speedFast: 'Szybko', fourColor: 'Talia czterokolorowa',
       faceToFace: 'Twarzą w twarz', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Dwa telefony', duoHost: 'Gospodarz', duoJoin: 'Dołącz', duoPick: 'Jeden telefon jest gospodarzem, drugi dołącza.', duoSearching: 'Szukam drugiego telefonu…', duoConnected: 'Połączono', duoLost: 'Połączenie przerwane; szukam ponownie…', duoMismatch: 'Telefony mają różne wersje; zaktualizuj oba', duoError: 'Nie udało się połączyć; spróbuj ponownie', duoPermission: 'Brak uprawnienia do urządzeń w pobliżu: Ustawienia → Aplikacje → Chogan Plus → Uprawnienia', duoBluetooth: 'Bluetooth jest wyłączony; włącz go i spróbuj ponownie',
       seatOne: 'Gracz 1',
       menu: 'Menu', back: 'Wstecz', undo: 'Cofnij', close: 'Zamknij', cancel: 'Anuluj', result: 'Wynik', seeBoard: 'Zobacz planszę',
       saveImage: 'Zapisz obraz', copyText: 'Kopiuj tekst',
@@ -758,7 +761,7 @@
       streak: 'Seria', dayStreak: 'dni z rzędu', locked: 'Zablokowane',
       unlockedAt: 'Odblokowano', totalPlays: 'Rozegrane gry', playTime: 'Czas gry', thisWeek: 'Ten tydzień', lastWeek: 'Poprzedni tydzień', weekMinutes: 'Czas gry (min)', weekWins: 'Wygrane', weekDays: 'Dni gry', weekGames: 'Różne gry',
       language: 'Język', theme: 'Motyw', themeAuto: 'Automatyczny', themeLight: 'Jasny', themeDark: 'Ciemny', motion: 'Animacje', motionAuto: 'Auto', motionOn: 'Włączone', motionOff: 'Wyłączone',
-      colors: 'Kolorystyka', colorsDefault: 'Domyślny', colorsPaper: 'Ciepły papier', colorsSlate: 'Chłodny łupek', colorsForest: 'Las', colorsRose: 'Róż', colorsContrast: 'Wysoki kontrast',
+      colors: 'Kolorystyka', colorsDefault: 'Domyślny', colorsPaper: 'Ciepły papier', colorsSlate: 'Chłodny łupek', colorsForest: 'Las', colorsRose: 'Róż', colorsContrast: 'Wysoki kontrast', colorsEink: 'E-papier',
       pattern: 'Tło menu', patternNone: 'Gładkie', patternDots: 'Kropki', patternStripes: 'Paski', patternLattice: 'Kratka ukośna', patternGrid: 'Siatka', patternWaves: 'Fale', patternRings: 'Kółka',
       sfx: 'Efekty dźwiękowe', music: 'Muzyka', haptics: 'Wibracje', keepAwake: 'Nie wygaszaj ekranu',
       resetGame: 'Resetuj dane gry', resetAsk: 'Usunąć wszystkie dane tej gry?',
@@ -786,6 +789,7 @@
       play: 'Jouer', resume: 'Reprendre', newGame: 'Nouvelle partie', again: 'Rejouer',
       cardBack: 'Dos des cartes', backCarpet: 'Tapis', backTermeh: 'Termeh', cardSpeed: 'Vitesse', speedSlow: 'Lente', speedNormal: 'Normale', speedFast: 'Rapide', fourColor: 'Cartes en quatre couleurs',
       faceToFace: 'Face à face', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Deux téléphones', duoHost: 'Héberger', duoJoin: 'Rejoindre', duoPick: 'Un téléphone héberge, l’autre rejoint.', duoSearching: 'Recherche de l’autre téléphone…', duoConnected: 'Connecté', duoLost: 'Connexion perdue ; nouvelle recherche…', duoMismatch: 'Les deux téléphones n’ont pas la même version ; mets-les à jour', duoError: 'Connexion impossible ; réessaie', duoPermission: 'L’autorisation Appareils à proximité est désactivée : Paramètres → Applications → Chogan Plus → Autorisations', duoBluetooth: 'Le Bluetooth est désactivé ; active-le et réessaie',
       seatOne: 'Joueur 1',
       menu: 'Menu', back: 'Retour', undo: 'Annuler', close: 'Fermer', cancel: 'Annuler', result: 'Résultat', seeBoard: 'Voir le plateau',
       saveImage: 'Enregistrer l’image', copyText: 'Copier le texte',
@@ -811,7 +815,7 @@
       streak: 'Série', dayStreak: 'jours d’affilée', locked: 'Verrouillé',
       unlockedAt: 'Débloqué', totalPlays: 'Parties', playTime: 'Temps de jeu', thisWeek: 'Cette semaine', lastWeek: 'Semaine dernière', weekMinutes: 'Temps de jeu (min)', weekWins: 'Victoires', weekDays: 'Jours joués', weekGames: 'Jeux différents',
       language: 'Langue', theme: 'Thème', themeAuto: 'Auto', themeLight: 'Clair', themeDark: 'Sombre', motion: 'Animations', motionAuto: 'Auto', motionOn: 'Activées', motionOff: 'Désactivées',
-      colors: 'Couleurs', colorsDefault: 'Par défaut', colorsPaper: 'Papier chaud', colorsSlate: 'Ardoise', colorsForest: 'Forêt', colorsRose: 'Rose', colorsContrast: 'Contraste élevé',
+      colors: 'Couleurs', colorsDefault: 'Par défaut', colorsPaper: 'Papier chaud', colorsSlate: 'Ardoise', colorsForest: 'Forêt', colorsRose: 'Rose', colorsContrast: 'Contraste élevé', colorsEink: 'Encre électronique',
       pattern: 'Fond du menu', patternNone: 'Uni', patternDots: 'Points', patternStripes: 'Rayures', patternLattice: 'Treillis', patternGrid: 'Quadrillage', patternWaves: 'Vagues', patternRings: 'Anneaux',
       sfx: 'Effets sonores', music: 'Musique', haptics: 'Vibrations', keepAwake: 'Garder l\'écran allumé',
       resetGame: 'Effacer les données du jeu', resetAsk: 'Effacer toutes les données de ce jeu ?',
@@ -839,6 +843,7 @@
       play: 'العب', resume: 'تابع', newGame: 'لعبة جديدة', again: 'مرة أخرى',
       cardBack: 'ظهر الورق', backCarpet: 'سجادة', backTermeh: 'ترمه', cardSpeed: 'السرعة', speedSlow: 'بطيء', speedNormal: 'عادي', speedFast: 'سريع', fourColor: 'ورق بأربعة ألوان',
       faceToFace: 'وجهًا لوجه', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'هاتفان', duoHost: 'استضف', duoJoin: 'انضم', duoPick: 'هاتف يستضيف والآخر ينضم.', duoSearching: 'جارٍ البحث عن الهاتف الآخر…', duoConnected: 'متصل', duoLost: 'انقطع الاتصال؛ جارٍ البحث مجددًا…', duoMismatch: 'الهاتفان يعملان بإصدارين مختلفين؛ حدّث كليهما', duoError: 'تعذّر الاتصال؛ حاول مجددًا', duoPermission: 'إذن الأجهزة القريبة متوقف: الإعدادات ← التطبيقات ← Chogan Plus ← الأذونات', duoBluetooth: 'البلوتوث متوقف؛ شغّله وحاول مجددًا',
       seatOne: 'اللاعب 1',
       menu: 'القائمة', back: 'رجوع', undo: 'تراجع', close: 'إغلاق', cancel: 'إلغاء', result: 'النتيجة', seeBoard: 'عرض اللوحة',
       saveImage: 'حفظ الصورة', copyText: 'نسخ النص',
@@ -864,7 +869,7 @@
       streak: 'السلسلة', dayStreak: 'أيام متتالية', locked: 'مقفل',
       unlockedAt: 'فُتح', totalPlays: 'الألعاب', playTime: 'وقت اللعب', thisWeek: 'هذا الأسبوع', lastWeek: 'الأسبوع الماضي', weekMinutes: 'وقت اللعب (دقيقة)', weekWins: 'الانتصارات', weekDays: 'أيام اللعب', weekGames: 'ألعاب مختلفة',
       language: 'اللغة', theme: 'المظهر', themeAuto: 'تلقائي', themeLight: 'فاتح', themeDark: 'داكن', motion: 'الحركة', motionAuto: 'تلقائي', motionOn: 'تشغيل', motionOff: 'إيقاف',
-      colors: 'الألوان', colorsDefault: 'افتراضي', colorsPaper: 'ورق دافئ', colorsSlate: 'أردوازي بارد', colorsForest: 'غابة', colorsRose: 'وردي', colorsContrast: 'تباين عالٍ',
+      colors: 'الألوان', colorsDefault: 'افتراضي', colorsPaper: 'ورق دافئ', colorsSlate: 'أردوازي بارد', colorsForest: 'غابة', colorsRose: 'وردي', colorsContrast: 'تباين عالٍ', colorsEink: 'الحبر الإلكتروني',
       pattern: 'خلفية القائمة', patternNone: 'سادة', patternDots: 'نقاط', patternStripes: 'خطوط', patternLattice: 'شبكة مائلة', patternGrid: 'مربعات', patternWaves: 'أمواج', patternRings: 'حلقات',
       sfx: 'المؤثرات الصوتية', music: 'الموسيقى', haptics: 'الاهتزاز', keepAwake: 'إبقاء الشاشة مضاءة',
       resetGame: 'مسح بيانات اللعبة', resetAsk: 'أتمسح كل بيانات هذه اللعبة؟',
@@ -892,6 +897,7 @@
       play: 'खेलें', resume: 'जारी रखें', newGame: 'नया खेल', again: 'फिर खेलें',
       cardBack: 'पत्तों की पीठ', backCarpet: 'क़ालीन', backTermeh: 'तिरमा', cardSpeed: 'गति', speedSlow: 'धीमी', speedNormal: 'सामान्य', speedFast: 'तेज़', fourColor: 'चार रंगों के पत्ते',
       faceToFace: 'आमने-सामने', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'दो फ़ोन', duoHost: 'होस्ट', duoJoin: 'जुड़ें', duoPick: 'एक फ़ोन होस्ट करता है, दूसरा जुड़ता है।', duoSearching: 'दूसरा फ़ोन ढूँढ रहे हैं…', duoConnected: 'जुड़ गए', duoLost: 'कनेक्शन टूट गया; फिर ढूँढ रहे हैं…', duoMismatch: 'दोनों फ़ोन में अलग संस्करण हैं; दोनों को अपडेट करें', duoError: 'जुड़ नहीं सके; फिर कोशिश करें', duoPermission: 'आस-पास के डिवाइस की अनुमति बंद है: सेटिंग्स → ऐप्स → Chogan Plus → अनुमतियाँ', duoBluetooth: 'ब्लूटूथ बंद है; उसे चालू करके फिर कोशिश करें',
       seatOne: 'खिलाड़ी 1',
       menu: 'मेन्यू', back: 'वापस', undo: 'वापस लें', close: 'बंद करें', cancel: 'रद्द करें', result: 'नतीजा', seeBoard: 'बोर्ड देखें',
       saveImage: 'तस्वीर सहेजें', copyText: 'टेक्स्ट कॉपी करें',
@@ -917,7 +923,7 @@
       streak: 'लगातार', dayStreak: 'दिन लगातार', locked: 'बंद',
       unlockedAt: 'खुला', totalPlays: 'खेल', playTime: 'खेलने का समय', thisWeek: 'इस हफ़्ते', lastWeek: 'पिछले हफ़्ते', weekMinutes: 'खेलने का समय (मिनट)', weekWins: 'जीत', weekDays: 'खेले गए दिन', weekGames: 'अलग-अलग खेल',
       language: 'भाषा', theme: 'थीम', themeAuto: 'अपने-आप', themeLight: 'हल्की', themeDark: 'गहरी', motion: 'एनिमेशन', motionAuto: 'अपने-आप', motionOn: 'चालू', motionOff: 'बंद',
-      colors: 'रंग-योजना', colorsDefault: 'सामान्य', colorsPaper: 'गर्म काग़ज़', colorsSlate: 'ठंडा स्लेटी', colorsForest: 'जंगल', colorsRose: 'गुलाबी', colorsContrast: 'उच्च कंट्रास्ट',
+      colors: 'रंग-योजना', colorsDefault: 'सामान्य', colorsPaper: 'गर्म काग़ज़', colorsSlate: 'ठंडा स्लेटी', colorsForest: 'जंगल', colorsRose: 'गुलाबी', colorsContrast: 'उच्च कंट्रास्ट', colorsEink: 'ई-इंक',
       pattern: 'मेनू की पृष्ठभूमि', patternNone: 'सादा', patternDots: 'बिंदु', patternStripes: 'धारियाँ', patternLattice: 'तिरछी जाली', patternGrid: 'चौखाना', patternWaves: 'लहरें', patternRings: 'छल्ले',
       sfx: 'ध्वनि प्रभाव', music: 'संगीत', haptics: 'कंपन', keepAwake: 'स्क्रीन चालू रखें',
       resetGame: 'खेल का डेटा मिटाएँ', resetAsk: 'इस खेल का सारा डेटा मिटा दें?',
@@ -945,6 +951,7 @@
       play: 'Играть', resume: 'Продолжить', newGame: 'Новая игра', again: 'Ещё раз',
       cardBack: 'Рубашка карт', backCarpet: 'Ковёр', backTermeh: 'Терме', cardSpeed: 'Скорость', speedSlow: 'Медленно', speedNormal: 'Обычно', speedFast: 'Быстро', fourColor: 'Четырёхцветная колода',
       faceToFace: 'Лицом к лицу', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Два телефона', duoHost: 'Создать', duoJoin: 'Подключиться', duoPick: 'Один телефон создаёт игру, другой подключается.', duoSearching: 'Ищем другой телефон…', duoConnected: 'Подключено', duoLost: 'Связь потеряна; ищем снова…', duoMismatch: 'На телефонах разные версии; обнови оба', duoError: 'Не удалось подключиться; попробуй ещё раз', duoPermission: 'Нет разрешения на доступ к устройствам поблизости: Настройки → Приложения → Chogan Plus → Разрешения', duoBluetooth: 'Bluetooth выключен; включи его и попробуй ещё раз',
       seatOne: 'Игрок 1',
       menu: 'Меню', back: 'Назад', undo: 'Отменить', close: 'Закрыть', cancel: 'Отмена', result: 'Итог', seeBoard: 'Посмотреть доску',
       saveImage: 'Сохранить картинку', copyText: 'Копировать текст',
@@ -970,7 +977,7 @@
       streak: 'Серия', dayStreak: 'дн. подряд', locked: 'Закрыто',
       unlockedAt: 'Получено', totalPlays: 'Игры', playTime: 'Время в игре', thisWeek: 'Эта неделя', lastWeek: 'Прошлая неделя', weekMinutes: 'Время в игре (мин)', weekWins: 'Победы', weekDays: 'Дни игры', weekGames: 'Разные игры',
       language: 'Язык', theme: 'Тема', themeAuto: 'Авто', themeLight: 'Светлая', themeDark: 'Тёмная', motion: 'Анимация', motionAuto: 'Авто', motionOn: 'Вкл', motionOff: 'Выкл',
-      colors: 'Цвета', colorsDefault: 'Стандарт', colorsPaper: 'Тёплая бумага', colorsSlate: 'Холодный сланец', colorsForest: 'Лес', colorsRose: 'Роза', colorsContrast: 'Высокий контраст',
+      colors: 'Цвета', colorsDefault: 'Стандарт', colorsPaper: 'Тёплая бумага', colorsSlate: 'Холодный сланец', colorsForest: 'Лес', colorsRose: 'Роза', colorsContrast: 'Высокий контраст', colorsEink: 'Электронные чернила',
       pattern: 'Фон меню', patternNone: 'Без узора', patternDots: 'Точки', patternStripes: 'Полосы', patternLattice: 'Решётка', patternGrid: 'Сетка', patternWaves: 'Волны', patternRings: 'Кольца',
       sfx: 'Звуки', music: 'Музыка', haptics: 'Вибрация', keepAwake: 'Не гасить экран',
       resetGame: 'Сбросить данные игры', resetAsk: 'Стереть все данные этой игры?',
@@ -998,6 +1005,7 @@
       play: 'Jogar', resume: 'Continuar', newGame: 'Novo jogo', again: 'De novo',
       cardBack: 'Verso das cartas', backCarpet: 'Tapete', backTermeh: 'Termeh', cardSpeed: 'Velocidade', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Rápida', fourColor: 'Baralho de quatro cores',
       faceToFace: 'Frente a frente', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Dois celulares', duoHost: 'Criar', duoJoin: 'Entrar', duoPick: 'Um celular cria a partida, o outro entra.', duoSearching: 'Procurando o outro celular…', duoConnected: 'Conectado', duoLost: 'Conexão perdida; procurando de novo…', duoMismatch: 'Os dois celulares têm versões diferentes; atualize os dois', duoError: 'Não foi possível conectar; tente de novo', duoPermission: 'A permissão de dispositivos por perto está desativada: Configurações → Apps → Chogan Plus → Permissões', duoBluetooth: 'O Bluetooth está desligado; ligue e tente de novo',
       seatOne: 'Jogador 1',
       menu: 'Menu', back: 'Voltar', undo: 'Desfazer', close: 'Fechar', cancel: 'Cancelar', result: 'Resultado', seeBoard: 'Ver o tabuleiro',
       saveImage: 'Salvar imagem', copyText: 'Copiar texto',
@@ -1023,7 +1031,7 @@
       streak: 'Sequência', dayStreak: 'dias seguidos', locked: 'Bloqueada',
       unlockedAt: 'Desbloqueada', totalPlays: 'Partidas', playTime: 'Tempo de jogo', thisWeek: 'Esta semana', lastWeek: 'Semana passada', weekMinutes: 'Tempo de jogo (min)', weekWins: 'Vitórias', weekDays: 'Dias jogados', weekGames: 'Jogos diferentes',
       language: 'Idioma', theme: 'Tema', themeAuto: 'Automático', themeLight: 'Claro', themeDark: 'Escuro', motion: 'Animações', motionAuto: 'Automático', motionOn: 'Ligadas', motionOff: 'Desligadas',
-      colors: 'Cores', colorsDefault: 'Padrão', colorsPaper: 'Papel quente', colorsSlate: 'Ardósia fria', colorsForest: 'Floresta', colorsRose: 'Rosa', colorsContrast: 'Alto contraste',
+      colors: 'Cores', colorsDefault: 'Padrão', colorsPaper: 'Papel quente', colorsSlate: 'Ardósia fria', colorsForest: 'Floresta', colorsRose: 'Rosa', colorsContrast: 'Alto contraste', colorsEink: 'Tinta eletrônica',
       pattern: 'Fundo do menu', patternNone: 'Liso', patternDots: 'Bolinhas', patternStripes: 'Listras', patternLattice: 'Treliça', patternGrid: 'Grade', patternWaves: 'Ondas', patternRings: 'Anéis',
       sfx: 'Efeitos sonoros', music: 'Música', haptics: 'Vibração', keepAwake: 'Manter a tela ligada',
       resetGame: 'Apagar dados do jogo', resetAsk: 'Apagar todos os dados deste jogo?',
@@ -1051,6 +1059,7 @@
       play: 'Gioca', resume: 'Riprendi', newGame: 'Nuova partita', again: 'Ancora',
       cardBack: 'Dorso delle carte', backCarpet: 'Tappeto', backTermeh: 'Termeh', cardSpeed: 'Velocità', speedSlow: 'Lenta', speedNormal: 'Normale', speedFast: 'Veloce', fourColor: 'Mazzo a quattro colori',
       faceToFace: 'Faccia a faccia', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Due telefoni', duoHost: 'Crea', duoJoin: 'Entra', duoPick: 'Un telefono crea la partita, l’altro entra.', duoSearching: 'Cerco l’altro telefono…', duoConnected: 'Connesso', duoLost: 'Connessione persa; cerco di nuovo…', duoMismatch: 'I due telefoni hanno versioni diverse; aggiornali entrambi', duoError: 'Impossibile connettersi; riprova', duoPermission: 'Il permesso per i dispositivi nelle vicinanze è disattivato: Impostazioni → App → Chogan Plus → Autorizzazioni', duoBluetooth: 'Il Bluetooth è spento; accendilo e riprova',
       seatOne: 'Giocatore 1',
       menu: 'Menu', back: 'Indietro', undo: 'Annulla', close: 'Chiudi', cancel: 'Annulla', result: 'Risultato', seeBoard: 'Guarda il tavolo',
       saveImage: 'Salva immagine', copyText: 'Copia testo',
@@ -1076,7 +1085,7 @@
       streak: 'Serie', dayStreak: 'giorni di fila', locked: 'Bloccato',
       unlockedAt: 'Sbloccato', totalPlays: 'Partite', playTime: 'Tempo di gioco', thisWeek: 'Questa sett.', lastWeek: 'Sett. scorsa', weekMinutes: 'Tempo di gioco (min)', weekWins: 'Vittorie', weekDays: 'Giorni di gioco', weekGames: 'Giochi diversi',
       language: 'Lingua', theme: 'Tema', themeAuto: 'Automatico', themeLight: 'Chiaro', themeDark: 'Scuro', motion: 'Animazioni', motionAuto: 'Automatiche', motionOn: 'Attive', motionOff: 'Disattivate',
-      colors: 'Colori', colorsDefault: 'Predefiniti', colorsPaper: 'Carta calda', colorsSlate: 'Ardesia fredda', colorsForest: 'Foresta', colorsRose: 'Rosa', colorsContrast: 'Alto contrasto',
+      colors: 'Colori', colorsDefault: 'Predefiniti', colorsPaper: 'Carta calda', colorsSlate: 'Ardesia fredda', colorsForest: 'Foresta', colorsRose: 'Rosa', colorsContrast: 'Alto contrasto', colorsEink: 'Inchiostro elettronico',
       pattern: 'Sfondo del menu', patternNone: 'Tinta unita', patternDots: 'Pois', patternStripes: 'Righe', patternLattice: 'Graticcio', patternGrid: 'Griglia', patternWaves: 'Onde', patternRings: 'Anelli',
       sfx: 'Effetti sonori', music: 'Musica', haptics: 'Vibrazione', keepAwake: 'Schermo sempre acceso',
       resetGame: 'Cancella i dati del gioco', resetAsk: 'Cancellare tutti i dati di questo gioco?',
@@ -1104,6 +1113,7 @@
       play: 'Παίξε', resume: 'Συνέχεια', newGame: 'Νέο παιχνίδι', again: 'Ξανά',
       cardBack: 'Πλάτη φύλλων', backCarpet: 'Χαλί', backTermeh: 'Τερμέχ', cardSpeed: 'Ταχύτητα', speedSlow: 'Αργή', speedNormal: 'Κανονική', speedFast: 'Γρήγορη', fourColor: 'Τετράχρωμη τράπουλα',
       faceToFace: 'Αντικριστά', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Δύο κινητά', duoHost: 'Δημιουργία', duoJoin: 'Συμμετοχή', duoPick: 'Το ένα κινητό δημιουργεί, το άλλο συμμετέχει.', duoSearching: 'Αναζήτηση του άλλου κινητού…', duoConnected: 'Συνδέθηκε', duoLost: 'Η σύνδεση χάθηκε· ξαναψάχνω…', duoMismatch: 'Τα δύο κινητά έχουν διαφορετικές εκδόσεις· ενημέρωσε και τα δύο', duoError: 'Δεν έγινε σύνδεση· δοκίμασε ξανά', duoPermission: 'Η άδεια για κοντινές συσκευές είναι απενεργοποιημένη: Ρυθμίσεις → Εφαρμογές → Chogan Plus → Άδειες', duoBluetooth: 'Το Bluetooth είναι κλειστό· άνοιξέ το και δοκίμασε ξανά',
       seatOne: 'Παίκτης 1',
       menu: 'Μενού', back: 'Πίσω', undo: 'Αναίρεση', close: 'Κλείσιμο', cancel: 'Άκυρο', result: 'Αποτέλεσμα', seeBoard: 'Δες το ταμπλό',
       saveImage: 'Αποθήκευση εικόνας', copyText: 'Αντιγραφή κειμένου',
@@ -1129,7 +1139,7 @@
       streak: 'Σερί', dayStreak: 'μέρες στη σειρά', locked: 'Κλειδωμένο',
       unlockedAt: 'Ξεκλειδώθηκε', totalPlays: 'Παιχνίδια', playTime: 'Χρόνος παιχνιδιού', thisWeek: 'Αυτή την εβδ.', lastWeek: 'Προηγ. εβδ.', weekMinutes: 'Χρόνος παιχνιδιού (λεπτά)', weekWins: 'Νίκες', weekDays: 'Μέρες παιχνιδιού', weekGames: 'Διαφορετικά παιχνίδια',
       language: 'Γλώσσα', theme: 'Θέμα', themeAuto: 'Αυτόματο', themeLight: 'Φωτεινό', themeDark: 'Σκοτεινό', motion: 'Κινήσεις', motionAuto: 'Αυτόματα', motionOn: 'Ναι', motionOff: 'Όχι',
-      colors: 'Χρώματα', colorsDefault: 'Προεπιλογή', colorsPaper: 'Ζεστό χαρτί', colorsSlate: 'Ψυχρός σχιστόλιθος', colorsForest: 'Δάσος', colorsRose: 'Τριαντάφυλλο', colorsContrast: 'Υψηλή αντίθεση',
+      colors: 'Χρώματα', colorsDefault: 'Προεπιλογή', colorsPaper: 'Ζεστό χαρτί', colorsSlate: 'Ψυχρός σχιστόλιθος', colorsForest: 'Δάσος', colorsRose: 'Τριαντάφυλλο', colorsContrast: 'Υψηλή αντίθεση', colorsEink: 'Ηλεκτρονικό μελάνι',
       pattern: 'Φόντο μενού', patternNone: 'Απλό', patternDots: 'Πουά', patternStripes: 'Ρίγες', patternLattice: 'Δικτυωτό', patternGrid: 'Πλέγμα', patternWaves: 'Κύματα', patternRings: 'Κύκλοι',
       sfx: 'Ηχητικά εφέ', music: 'Μουσική', haptics: 'Δόνηση', keepAwake: 'Οθόνη πάντα αναμμένη',
       resetGame: 'Διαγραφή δεδομένων παιχνιδιού', resetAsk: 'Να διαγραφούν όλα τα δεδομένα αυτού του παιχνιδιού;',
@@ -1157,6 +1167,7 @@
       play: '开始', resume: '继续', newGame: '新游戏', again: '再来一局',
       cardBack: '牌背', backCarpet: '波斯地毯', backTermeh: '波斯织锦', cardSpeed: '速度', speedSlow: '慢', speedNormal: '正常', speedFast: '快', fourColor: '四色牌',
       faceToFace: '面对面', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: '两部手机', duoHost: '主机', duoJoin: '加入', duoPick: '一部手机做主机，另一部加入。', duoSearching: '正在寻找另一部手机…', duoConnected: '已连接', duoLost: '连接已断开，正在重新寻找…', duoMismatch: '两部手机版本不同，请都更新', duoError: '无法连接，请重试', duoPermission: '未授予“附近设备”权限：设置 → 应用 → Chogan Plus → 权限', duoBluetooth: '蓝牙已关闭，请打开后重试',
       seatOne: '玩家一',
       menu: '菜单', back: '返回', undo: '撤销', close: '关闭', cancel: '取消', result: '结果', seeBoard: '查看棋盘',
       saveImage: '保存图片', copyText: '复制文字',
@@ -1182,7 +1193,7 @@
       streak: '连续', dayStreak: '天连续', locked: '未解锁',
       unlockedAt: '解锁于', totalPlays: '局数', playTime: '游戏时长', thisWeek: '本周', lastWeek: '上周', weekMinutes: '游戏时长（分钟）', weekWins: '胜局', weekDays: '游戏天数', weekGames: '玩过的游戏',
       language: '语言', theme: '主题', themeAuto: '自动', themeLight: '浅色', themeDark: '深色', motion: '动画', motionAuto: '自动', motionOn: '开', motionOff: '关',
-      colors: '配色', colorsDefault: '默认', colorsPaper: '暖纸', colorsSlate: '冷石板', colorsForest: '森林', colorsRose: '玫瑰', colorsContrast: '高对比度',
+      colors: '配色', colorsDefault: '默认', colorsPaper: '暖纸', colorsSlate: '冷石板', colorsForest: '森林', colorsRose: '玫瑰', colorsContrast: '高对比度', colorsEink: '墨水屏',
       pattern: '菜单背景', patternNone: '纯色', patternDots: '圆点', patternStripes: '条纹', patternLattice: '斜格', patternGrid: '方格', patternWaves: '波浪', patternRings: '圆环',
       sfx: '音效', music: '音乐', haptics: '振动', keepAwake: '保持屏幕常亮',
       resetGame: '重置游戏数据', resetAsk: '确定清除这个游戏的全部数据？',
@@ -1210,6 +1221,7 @@
       play: 'Spielen', resume: 'Weiter', newGame: 'Neues Spiel', again: 'Nochmal',
       cardBack: 'Kartenrücken', backCarpet: 'Teppich', backTermeh: 'Termeh-Brokat', cardSpeed: 'Tempo', speedSlow: 'Langsam', speedNormal: 'Normal', speedFast: 'Schnell', fourColor: 'Vierfarbiges Blatt',
       faceToFace: 'Gegenüber', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Zwei Handys', duoHost: 'Gastgeber', duoJoin: 'Beitreten', duoPick: 'Ein Handy ist Gastgeber, das andere tritt bei.', duoSearching: 'Suche das andere Handy…', duoConnected: 'Verbunden', duoLost: 'Verbindung verloren; suche erneut…', duoMismatch: 'Die Handys haben verschiedene Versionen; aktualisiere beide', duoError: 'Keine Verbindung; versuche es erneut', duoPermission: 'Die Berechtigung „Geräte in der Nähe“ fehlt: Einstellungen → Apps → Chogan Plus → Berechtigungen', duoBluetooth: 'Bluetooth ist aus; schalte es ein und versuche es erneut',
       seatOne: 'Spieler 1',
       menu: 'Menü', back: 'Zurück', undo: 'Rückgängig', close: 'Schließen', cancel: 'Abbrechen', result: 'Ergebnis', seeBoard: 'Spielfeld ansehen',
       saveImage: 'Bild speichern', copyText: 'Text kopieren',
@@ -1235,7 +1247,7 @@
       streak: 'Serie', dayStreak: 'Tage in Folge', locked: 'Gesperrt',
       unlockedAt: 'Freigeschaltet', totalPlays: 'Spiele', playTime: 'Spielzeit', thisWeek: 'Diese Woche', lastWeek: 'Letzte Woche', weekMinutes: 'Spielzeit (Min.)', weekWins: 'Siege', weekDays: 'Spieltage', weekGames: 'Verschiedene Spiele',
       language: 'Sprache', theme: 'Design', themeAuto: 'Auto', themeLight: 'Hell', themeDark: 'Dunkel', motion: 'Animationen', motionAuto: 'Auto', motionOn: 'An', motionOff: 'Aus',
-      colors: 'Farbschema', colorsDefault: 'Standard', colorsPaper: 'Warmes Papier', colorsSlate: 'Kühler Schiefer', colorsForest: 'Wald', colorsRose: 'Rosé', colorsContrast: 'Hoher Kontrast',
+      colors: 'Farbschema', colorsDefault: 'Standard', colorsPaper: 'Warmes Papier', colorsSlate: 'Kühler Schiefer', colorsForest: 'Wald', colorsRose: 'Rosé', colorsContrast: 'Hoher Kontrast', colorsEink: 'E-Ink',
       pattern: 'Menühintergrund', patternNone: 'Schlicht', patternDots: 'Punkte', patternStripes: 'Streifen', patternLattice: 'Gitter schräg', patternGrid: 'Karo', patternWaves: 'Wellen', patternRings: 'Ringe',
       sfx: 'Soundeffekte', music: 'Musik', haptics: 'Vibration', keepAwake: 'Bildschirm anlassen',
       resetGame: 'Spieldaten zurücksetzen', resetAsk: 'Alle Daten dieses Spiels löschen?',
@@ -1263,6 +1275,7 @@
       play: 'Jugar', resume: 'Seguir', newGame: 'Nueva partida', again: 'Otra vez',
       cardBack: 'Reverso', backCarpet: 'Alfombra', backTermeh: 'Termeh', cardSpeed: 'Velocidad', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Rápida', fourColor: 'Baraja de cuatro colores',
       faceToFace: 'Cara a cara', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Dos móviles', duoHost: 'Anfitrión', duoJoin: 'Unirse', duoPick: 'Un móvil es anfitrión y el otro se une.', duoSearching: 'Buscando el otro móvil…', duoConnected: 'Conectado', duoLost: 'Conexión perdida; buscando de nuevo…', duoMismatch: 'Los móviles tienen versiones distintas; actualiza ambos', duoError: 'No se pudo conectar; vuelve a intentarlo', duoPermission: 'Falta el permiso de dispositivos cercanos: Ajustes → Aplicaciones → Chogan Plus → Permisos', duoBluetooth: 'El Bluetooth está apagado; actívalo y vuelve a intentarlo',
       seatOne: 'Jugador 1',
       menu: 'Menú', back: 'Atrás', undo: 'Deshacer', close: 'Cerrar', cancel: 'Cancelar', result: 'Resultado', seeBoard: 'Ver el tablero',
       saveImage: 'Guardar imagen', copyText: 'Copiar texto',
@@ -1288,7 +1301,7 @@
       streak: 'Racha', dayStreak: 'días seguidos', locked: 'Bloqueado',
       unlockedAt: 'Desbloqueado', totalPlays: 'Partidas', playTime: 'Tiempo de juego', thisWeek: 'Esta semana', lastWeek: 'Semana pasada', weekMinutes: 'Tiempo de juego (min)', weekWins: 'Victorias', weekDays: 'Días jugados', weekGames: 'Juegos distintos',
       language: 'Idioma', theme: 'Tema', themeAuto: 'Auto', themeLight: 'Claro', themeDark: 'Oscuro', motion: 'Animaciones', motionAuto: 'Auto', motionOn: 'Activadas', motionOff: 'Desactivadas',
-      colors: 'Colores', colorsDefault: 'Predeterminado', colorsPaper: 'Papel cálido', colorsSlate: 'Pizarra fría', colorsForest: 'Bosque', colorsRose: 'Rosa', colorsContrast: 'Alto contraste',
+      colors: 'Colores', colorsDefault: 'Predeterminado', colorsPaper: 'Papel cálido', colorsSlate: 'Pizarra fría', colorsForest: 'Bosque', colorsRose: 'Rosa', colorsContrast: 'Alto contraste', colorsEink: 'Tinta electrónica',
       pattern: 'Fondo del menú', patternNone: 'Liso', patternDots: 'Puntos', patternStripes: 'Rayas', patternLattice: 'Celosía', patternGrid: 'Cuadrícula', patternWaves: 'Ondas', patternRings: 'Anillos',
       sfx: 'Efectos de sonido', music: 'Música', haptics: 'Vibración', keepAwake: 'Mantener la pantalla encendida',
       resetGame: 'Borrar datos del juego', resetAsk: '¿Borrar todos los datos de este juego?',
@@ -1316,6 +1329,7 @@
       play: 'Juga', resume: 'Continua', newGame: 'Partida nova', again: 'Una altra vegada',
       cardBack: 'Revers', backCarpet: 'Catifa', backTermeh: 'Termeh', cardSpeed: 'Velocitat', speedSlow: 'Lenta', speedNormal: 'Normal', speedFast: 'Ràpida', fourColor: 'Baralla de quatre colors',
       faceToFace: 'Cara a cara', // #1802: the shared Face to face switch in a two-player game's gear
+      duoPhones: 'Dos telèfons', duoHost: 'Crea', duoJoin: 'Uneix-te', duoPick: 'Un telèfon crea la partida i l’altre s’hi uneix.', duoSearching: 'Buscant l’altre telèfon…', duoConnected: 'Connectat', duoLost: 'Connexió perduda; tornant a buscar…', duoMismatch: 'Els dos telèfons tenen versions diferents; actualitza’ls tots dos', duoError: 'No s’ha pogut connectar; torna-ho a provar', duoPermission: 'El permís de dispositius propers està desactivat: Configuració > Aplicacions > Chogan Plus > Permisos', duoBluetooth: 'El Bluetooth està desactivat; activa’l i torna-ho a provar',
       seatOne: 'Jugador 1',
       menu: 'Menú', back: 'Enrere', undo: 'Desfés', close: 'Tanca', cancel: 'Cancel·la', result: 'Resultat', seeBoard: 'Mostra el tauler',
       saveImage: 'Desa la imatge', copyText: 'Copia el text',
@@ -1341,7 +1355,7 @@
       streak: 'Ratxa', dayStreak: 'dies seguits', locked: 'Bloquejat',
       unlockedAt: 'Desbloquejat', totalPlays: 'Partides', playTime: 'Temps de joc', thisWeek: 'Aquesta setmana', lastWeek: 'Setmana passada', weekMinutes: 'Temps de joc (min)', weekWins: 'Victòries', weekDays: 'Dies jugats', weekGames: 'Jocs diferents',
       language: 'Idioma', theme: 'Tema', themeAuto: 'Auto', themeLight: 'Clar', themeDark: 'Fosc', motion: 'Animacions', motionAuto: 'Auto', motionOn: 'Activades', motionOff: 'Desactivades',
-      colors: 'Colors', colorsDefault: 'Per defecte', colorsPaper: 'Paper càlid', colorsSlate: 'Pissarra freda', colorsForest: 'Bosc', colorsRose: 'Rosa', colorsContrast: 'Contrast alt',
+      colors: 'Colors', colorsDefault: 'Per defecte', colorsPaper: 'Paper càlid', colorsSlate: 'Pissarra freda', colorsForest: 'Bosc', colorsRose: 'Rosa', colorsContrast: 'Contrast alt', colorsEink: 'Tinta electrònica',
       pattern: 'Fons del menú', patternNone: 'Llis', patternDots: 'Punts', patternStripes: 'Ratlles', patternLattice: 'Gelosia', patternGrid: 'Quadrícula', patternWaves: 'Ones', patternRings: 'Anells',
       sfx: 'Efectes de so', music: 'Música', haptics: 'Vibració', keepAwake: 'Mantén la pantalla encesa',
       resetGame: 'Esborra les dades del joc', resetAsk: 'Vols esborrar totes les dades d’aquest joc?',
@@ -1383,6 +1397,12 @@
   Chogan.t = function (key, vars) {
     key = brandKey(key);
     var l = state.settings.lang;
+    // E-ink has no colours: a game words "key_ink" for a text that names one (#2010).
+    // Only the chosen language counts, so a missing one never turns a text English.
+    if (state.settings.colors === 'eink') {
+      var ink = key + '_ink';
+      if ((localStrings[l] || {})[ink] !== undefined || (STR[l] || {})[ink] !== undefined) key = ink;
+    }
     var s = (localStrings[l] || {})[key];
     if (s === undefined) s = (STR[l] || {})[key];
     // انگلیسی پیش از فارسی: زبانی که هنوز کامل ترجمه نشده باید خوانا بماند،
@@ -1517,6 +1537,8 @@
     if (known) document.documentElement.setAttribute('data-colors', c);
     else document.documentElement.removeAttribute('data-colors');
   };
+  // for games that paint their own board: true while the e-ink colour set is chosen (#2002)
+  Chogan.eink = function () { return state.settings.colors === 'eink'; };
   // the faint pattern behind the menu only; the first id is the default and needs no attribute
   var MENU_PATTERNS = ['dots', 'none', 'stripes', 'lattice', 'grid', 'waves', 'rings'];
   Chogan.MENU_PATTERNS = MENU_PATTERNS;
@@ -1535,13 +1557,15 @@
     saveSettings();
     Chogan.applyColors();
     Chogan.applyTheme(); // the browser bar follows the new background
+    Chogan.applyMotion(); // the e-ink set turns animation off
   };
 
   // Chrome on Android reports "reduce" when the system animation scale is 0, which some
   // people set only to make the phone snappier; the app then lost every animation (#881).
   // Auto keeps following the system, On and Off are the player's own word.
   Chogan.applyMotion = function () {
-    var m = state.settings.motion;
+    // the e-ink colour set stills everything without touching the saved choice (#2002)
+    var m = state.settings.colors === 'eink' ? 'off' : state.settings.motion;
     if (m === 'on' || m === 'off') document.documentElement.setAttribute('data-motion', m);
     else document.documentElement.removeAttribute('data-motion');
   };
@@ -2591,7 +2615,9 @@
   // استفاده می‌کند تا منطق زبان دو جا تکرار نشود.
   Chogan.achText = function (d) {
     var l = state.settings.lang;
-    return { title: d[l] || d.en, sub: d['d' + l] || d.den };
+    // a description that names a colour has an E-ink wording beside it (#2010)
+    var ink = state.settings.colors === 'eink' && d['d' + l + '_ink'];
+    return { title: d[l] || d.en, sub: ink || d['d' + l] || d.den };
   };
 
   // Every award's id and icon. Their titles and descriptions are in lib/awards.js, loaded
@@ -3141,12 +3167,27 @@
     { id: 'ac-stars', icon: 'star' },
     { id: 'ac-bounce', icon: 'sparkle' },
     { id: 'ac-daily', icon: 'flag' },
+    { id: 'sy-first', icon: 'flag' },
+    { id: 'sy-hard', icon: 'star' },
+    { id: 'sy-fifty', icon: 'bolt' },
     { id: 'ol-win', icon: 'medal' },
     { id: 'ol-lane', icon: 'flag' },
     { id: 'ol-bloom', icon: 'star' },
-    { id: 'sy-first', icon: 'flag' },
-    { id: 'sy-hard', icon: 'star' },
-    { id: 'sy-fifty', icon: 'bolt' }
+    { id: 'wm-win', icon: 'cup' },
+    { id: 'wm-early', icon: 'star' },
+    { id: 'wm-hard', icon: 'cup' },
+    { id: 'lh-win', icon: 'medal' },
+    { id: 'lh-par', icon: 'star' },
+    { id: 'lh-all', icon: 'crown' },
+    { id: 'lx-win', icon: 'medal' },
+    { id: 'lx-clean', icon: 'star' },
+    { id: 'lx-set', icon: 'crown' },
+    { id: 'ddz-win', icon: 'trophy' },
+    { id: 'ddz-land', icon: 'crown' },
+    { id: 'ddz-hard', icon: 'star' },
+    { id: 'lmp-win', icon: 'medal' },
+    { id: 'lmp-chapter', icon: 'star' },
+    { id: 'lmp-all', icon: 'crown' }
   ];
 
   // The game an award belongs to, by its id's prefix; null is an award for the whole
@@ -3167,7 +3208,7 @@
     sr: 'starraid', cx: 'crossing', cm: 'carrom', nd: 'numberdrop', ci: 'circuit',
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', lp: 'leap', chp: 'critterhop', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', gfl: 'gemrows', bm: 'bendmatch', hp: 'hoops', bl: 'ballpit', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
-    sw: 'snowrun', bn: 'carrotcode', wu: 'wireup', hl: 'halma', sx: 'signalbox', ol: 'orchard',
+    sw: 'snowrun', bn: 'carrotcode', wu: 'wireup', hl: 'halma', sx: 'signalbox', ol: 'orchard', wm: 'wordmill', lh: 'longhound', lx: 'lasttile', ddz: 'doudizhu', lmp: 'lamplight',
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', gfl: 'gemrows', bm: 'bendmatch', hp: 'hoops', ac: 'acorn', bl: 'ballpit', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
     sw: 'snowrun', bn: 'carrotcode', wu: 'wireup', sy: 'sortingyard',
   };
@@ -5098,7 +5139,8 @@
     var slot = el('div', { class: 'ch-origin' });
     box.appendChild(slot);
     function fill() {
-      var row = originData[lang] && originData[lang][id];
+      var table = originData[lang];
+      var row = table && ((Chogan.eink && Chogan.eink() && table[id + '_ink']) || table[id]);
       if (!row || slot.firstChild) return;
       slot.appendChild(el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: Chogan.t('originT') }));
       slot.appendChild(el('p', { class: 'ch-dim', text: row[0] }));
@@ -6533,7 +6575,7 @@
 
     var stats = {};
     var saveFn = null;
-    var lastFinish = null, resultBtn = null, reopenResult = null, afterBar = null;
+    var lastFinish = null, resultBtn = null, reopenResult = null, afterBar = null, waiting = null;
 
     var ctx = {
       id: cfg.id,
@@ -6654,6 +6696,8 @@
       showHelp: function (rows) { readingOpen(); ui.help(Chogan.t('help'), rows, readingClosed); },
 
       /* ---- پایان یک دور ---- */
+      // o.wait: the round is recorded at once and only its dialog comes that many ms later, so a
+      // last move can be seen. A game that delayed the whole call lost the result to a reload (#1986)
       finish: function (o) {
         lastFinish = o;
         var rec = statsApi.record({
@@ -6666,8 +6710,11 @@
         });
         // keepSave: the finished game was not the one in the slot (#1612)
         if (!o.keepSave) ctx.clearSave();
-        if (o.won) { audioApi.sfx('win'); Chogan.haptic('win'); ui.confetti(); }
-        else { audioApi.sfx('lose'); Chogan.haptic('error'); }
+        var cheer = function () {
+          if (o.won) { audioApi.sfx('win'); Chogan.haptic('win'); ui.confetti(); }
+          else { audioApi.sfx('lose'); Chogan.haptic('error'); }
+        };
+        if (!o.wait) cheer();
 
         var lines = el('div', { class: 'ch-list' });
         (o.lines || []).forEach(function (l) {
@@ -6739,7 +6786,9 @@
           }));
         };
         hideResultBtn();
-        return reopenResult();
+        if (!o.wait) return reopenResult();
+        waiting = setTimeout(function () { waiting = null; cheer(); reopenResult(); }, o.wait);
+        return null;
       },
 
       lastResult: function () { return lastFinish; }
@@ -6759,6 +6808,8 @@
     function hideResultBtn() {
       if (resultBtn) resultBtn.hidden = true;
       if (afterBar) { afterBar.remove(); afterBar = null; afterBarRoom(); }
+      // a round started while the last result was still to come: that dialog must not cover it
+      if (waiting) { clearTimeout(waiting); waiting = null; }
     }
     // The bar floats, so the game area ends above it while it is up: it lay over the score,
     // next block and best of Number Drop and nothing could scroll them out (#1274)
@@ -7005,8 +7056,13 @@
           // Another game or another build would read our moves wrongly: stop, don't guess
           if (m.game !== opts.game || (m.v || '') !== (opts.version || '')) {
             if (!said) hello(); // so the other phone says why too, instead of waiting forever
-            set('mismatch', { game: m.game, v: m.v });
+            // Closing reports 'idle', so the mismatch is said after it: the other way round the
+            // page showed "one phone hosts…" again and nobody learned to update
+            var told = opts;
             api.close();
+            opts = told;
+            set('mismatch', { game: m.game, v: m.v });
+            opts = null;
             return;
           }
           var restarted = false;
@@ -7071,6 +7127,140 @@
     };
   }
   Chogan.link = makeLink(nativeTransport);
+
+  // A turn-based board game over that link (choganhq/chogan-plus#4). Reversi, Tanks and
+  // Battleship each carry their own copy of this part; a game that joins later brings only
+  // its rules. Both phones hold the same list of moves, and all of it follows from three
+  // things a message may carry: g counts the games of this pairing, o the options both must
+  // share, moves the list so far.
+  //
+  // #752: Android may kill either app at any time, so on every connect both send their whole
+  // board. The newer one wins: a later game, else the longer of two lists that agree; if they
+  // disagree (a move lost both ways) the host's stands.
+  //
+  // cfg: game (id), opts() the shared options, moves() the list so far, mover() the side to
+  // move (1 the host, 2 the guest), over() whether the game has ended, take(o, moves) rebuilds
+  // the board from a list or returns false and changes nothing, play(m) makes the other
+  // phone's move by the rules, draw() repaints, save() stores.
+  function makeDuo(cfg, link) {
+    var want = null, synced = false;
+    var TEXT = { searching: 'duoSearching', connected: 'duoConnected', lost: 'duoLost', mismatch: 'duoMismatch', error: 'duoError' };
+    var d = { on: false, side: 0, g: 0, peer: '', status: 'idle', why: null };
+    function reset() { d.side = 0; d.g = 0; d.peer = ''; d.status = 'idle'; d.why = null; want = null; synced = false; }
+    function sameOpts(o) { return JSON.stringify(o) === JSON.stringify(cfg.opts()); }
+    function share() {
+      if (d.status !== 'connected') return; // connecting sends it
+      link.send({ t: 'sync', g: d.g, o: cfg.opts(), moves: cfg.moves(), name: String(Chogan.state.profile.name || '').slice(0, 16) });
+    }
+    function onSync(m) {
+      var theirs = Array.isArray(m.moves) ? m.moves : [], mine = cfg.moves(), g = m.g | 0;
+      synced = true;
+      d.peer = String(m.name || '').slice(0, 16);
+      var take = g > d.g;
+      if (g === d.g) {
+        var agree = sameOpts(m.o);
+        for (var k = 0; agree && k < Math.min(mine.length, theirs.length); k++) agree = mine[k] === theirs[k];
+        take = agree ? theirs.length > mine.length : d.side === 2;
+        // the guest may have shared before it saw ours, so it is told which board stands
+        if (!agree && d.side === 1) share();
+      }
+      if (take) {
+        var was = d.g;
+        d.g = g; // take() may save, and the save carries it
+        if (cfg.take(m.o || {}, theirs) === false) d.g = was; else cfg.save();
+      }
+      cfg.draw();
+    }
+    function onMessage(m) {
+      if (!d.on || !m) return;
+      if (m.t === 'sync') onSync(m);
+      // a move that does not fit the board both should share is ignored, not guessed
+      else if (m.t === 'move' && (m.g | 0) === d.g && m.n === cfg.moves().length && !cfg.over() && cfg.mover() !== d.side) cfg.play(m.m);
+    }
+    d.available = function () { return link.available(); };
+    // call after the board of a new game is made: the first one of a pairing waits for a role,
+    // each later one is sent to the other phone
+    d.fresh = function () {
+      if (!d.on) { reset(); d.on = true; return; }
+      if (!d.side) return;
+      d.g++;
+      share();
+    };
+    d.leave = function () { if (!d.on) return; d.on = false; reset(); link.close(); };
+    d.open = function () {
+      if (!d.on || !d.side) return;
+      want = d.side === 1 ? 'host' : 'guest';
+      synced = false; d.why = null;
+      link.open({
+        role: want, game: cfg.game, version: Chogan.version, name: Chogan.state.profile.name || '',
+        onStatus: function (st, info) {
+          if (!d.on) return;
+          d.status = st;
+          d.why = st === 'error' ? info : null;
+          if (st === 'mismatch') want = null;
+          if (st === 'lost' || (info && info.restarted)) synced = false;
+          if (st === 'connected') share();
+          cfg.draw();
+        },
+        onMessage: onMessage
+      });
+    };
+    d.pick = function (role) {
+      var side = role === 'host' ? 1 : 2;
+      if (side === d.side) {
+        // the same role again only retries: the board of a game under way stays
+        if (d.status === 'searching' || d.status === 'connected' || d.status === 'lost') return;
+      } else {
+        d.g = 0; d.peer = '';
+        d.side = side;
+        if (cfg.moves().length) { cfg.take(cfg.opts(), []); cfg.save(); }
+      }
+      d.open();
+      cfg.draw();
+    };
+    // nobody may move before both boards have been compared
+    d.busy = function () { return !d.side || d.status !== 'connected' || !synced || cfg.mover() !== d.side; };
+    // call once this phone's own move is in moves()
+    d.sent = function (m) { link.send({ t: 'move', g: d.g, n: cfg.moves().length - 1, m: m }); };
+    // "Again" on a result left open while the other phone already started the next game would
+    // throw that game away
+    d.again = function (start) { if (!d.on || cfg.over()) start(); };
+    d.data = function () { return { side: d.side, g: d.g, peer: d.peer }; };
+    // before restoring a saved two-phone board; false: no link here, so it goes on as one phone
+    d.resume = function (v) {
+      if (!link.available() || !v || (v.side !== 1 && v.side !== 2)) return false;
+      reset();
+      d.on = true; d.side = v.side; d.g = v.g | 0; d.peer = String(v.peer || '').slice(0, 16);
+      return true;
+    };
+    d.name = function (side) {
+      if (side === d.side) return Chogan.state.profile.name || Chogan.t('you');
+      return d.peer || Chogan.t('pnSeat', { n: Chogan.num(side) });
+    };
+    // #744: a refused permission and Bluetooth switched off each say what to do; any other
+    // failure carries Nearby's status code, so a player's report can name it
+    d.text = function () {
+      if (!d.side) return Chogan.t('duoPick');
+      var why = d.status === 'error' && d.why || {};
+      if (why.reason === 'permission') return Chogan.t('duoPermission');
+      if (why.reason === 'bluetooth') return Chogan.t('duoBluetooth');
+      return Chogan.t(TEXT[d.status] || 'duoPick') + (why.code ? ' (' + why.code + ')' : '');
+    };
+    // host or guest, and how the link is doing; for the options row while in this mode
+    d.controls = function () {
+      return [
+        ui.segmented([{ value: 'host', label: Chogan.t('duoHost') }, { value: 'guest', label: Chogan.t('duoJoin') }],
+          d.side ? (d.side === 1 ? 'host' : 'guest') : '', d.pick),
+        el('span', { class: 'ch-badge ch-duo', role: 'status', text: d.text() })
+      ];
+    };
+    // the entry for a game's mode chooser; none where the link does not exist
+    d.modes = function (value) { return link.available() || d.on ? [{ value: value, label: Chogan.t('duoPhones') }] : []; };
+    global.addEventListener('pagehide', function () { if (d.on) link.close(); });
+    Chogan.onResume(function () { if (d.on && want && link.status === 'idle') d.open(); });
+    return d;
+  }
+  Chogan.duo = function (cfg) { return makeDuo(cfg, Chogan.link); };
 
   // Chogan Plus keeps a copy of all progress in Play Games Saved Games (#702,
   // choganhq/chogan-plus#3), so a new phone or a reinstall starts where the old one was.

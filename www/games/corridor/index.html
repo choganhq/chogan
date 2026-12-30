@@ -38,6 +38,13 @@
      into a tap somewhere else */
   .cr-tools--wall { min-height: 40px; }
   .cr-tools--off { visibility: hidden; }
+  /* E-ink (#2002): sides differ by fill, never by hue */
+  html[data-colors="eink"][data-colors] { --cr-p0: #000; --cr-p1: #FFF; }
+  html[data-colors="eink"] .cr-canvas { box-shadow: 0 0 0 2px #000; }
+  /* #2002: a legend chip is the piece on the board, drawn on its own white paper so it reads in the dark theme too */
+  html[data-colors="eink"] .cr-player__dot { width: 16px; height: 16px; flex: 0 0 16px; border: 0 !important; border-radius: 3px !important; box-shadow: none !important; }
+  html[data-colors="eink"] .cr-player__dot { background: radial-gradient(circle closest-side, #000 80%, #fff 84%) !important; }
+  html[data-colors="eink"] .cr-player__dot[style*="cr-p1"] { background: radial-gradient(circle closest-side, transparent 56%, #000 60%, #000 80%, #fff 84%), #fff !important; }
 </style>
 </head>
 <body>
@@ -746,6 +753,8 @@ if (typeof module !== 'undefined') module.exports = CorridorEngineFactory;
   /* --------------------------------------------------------------- draw */
 
   function colors() {
+    // E-ink (#2002): white board, black walls, one pawn solid and one an outline
+    if (C.eink && C.eink()) return { ink: true, board: '#FFF', cell: '#FFF', groove: '#FFF', wall: '#000', wallDk: '#000', p0: '#000', p1: '#FFF', ok: '#000', bad: '#000', accent: '#000' };
     var cs = getComputedStyle(document.documentElement);
     var v = function (k, f) { return cs.getPropertyValue(k).trim() || f; };
     return { board: v('--cr-board', '#2B2622'), cell: v('--cr-cell', '#3A3530'), groove: v('--cr-groove', '#B3262E'),
@@ -777,9 +786,11 @@ if (typeof module !== 'undefined') module.exports = CorridorEngineFactory;
       var p = cellXY(Q, i), r = Math.floor(i / E.N);
       g.fillStyle = col.cell;
       C.rrect(g, p.x, p.y, Q.s, Q.s, Q.s * 0.14); g.fill();
+      if (col.ink) { g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke(); }
       if (!S.flags.length && (r === 0 || r === E.N - 1)) {
-        g.globalAlpha = 0.16; g.fillStyle = r === 0 ? col.p0 : col.p1;
-        C.rrect(g, p.x, p.y, Q.s, Q.s, Q.s * 0.14); g.fill(); g.globalAlpha = 1;
+        if (col.ink) { g.fillStyle = '#000'; g.fillRect(p.x + Q.s * 0.2, r === 0 ? p.y + Q.s * 0.1 : p.y + Q.s * 0.8, Q.s * 0.6, Q.s * 0.1); }
+        else { g.globalAlpha = 0.16; g.fillStyle = r === 0 ? col.p0 : col.p1;
+        C.rrect(g, p.x, p.y, Q.s, Q.s, Q.s * 0.14); g.fill(); g.globalAlpha = 1; }
       }
     }
     if (o.targets) o.targets.forEach(function (t) {
@@ -789,10 +800,10 @@ if (typeof module !== 'undefined') module.exports = CorridorEngineFactory;
     });
     S.flags.forEach(function (f) {
       var q = cellXY(Q, f), x = q.x + Q.s * 0.36, y0 = q.y + Q.s * 0.14, y1 = q.y + Q.s * 0.88;
-      g.fillStyle = '#4A423B'; C.rrect(g, q.x, q.y, Q.s, Q.s, Q.s * 0.14); g.fill();
-      g.strokeStyle = '#E8C27A'; g.lineWidth = Math.max(2, Q.s * 0.07); g.lineCap = 'round';
+      g.fillStyle = col.ink ? '#FFF' : '#4A423B'; C.rrect(g, q.x, q.y, Q.s, Q.s, Q.s * 0.14); g.fill();
+      g.strokeStyle = col.ink ? '#000' : '#E8C27A'; g.lineWidth = Math.max(2, Q.s * 0.07); g.lineCap = 'round';
       g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke();
-      g.fillStyle = '#E23B3B';
+      g.fillStyle = col.ink ? '#000' : '#E23B3B';
       g.beginPath(); g.moveTo(x, y0); g.lineTo(x + Q.s * 0.46, y0 + Q.s * 0.17); g.lineTo(x, y0 + Q.s * 0.34); g.closePath(); g.fill();
     });
     function wall(w, fill, edge, alpha) {
@@ -803,9 +814,22 @@ if (typeof module !== 'undefined') module.exports = CorridorEngineFactory;
       g.globalAlpha = 1;
     }
     S.walls.forEach(function (w) { wall(w, col.wall, col.wallDk, 1); });
-    if (o.preview) wall(o.preview, o.previewOk ? col.ok : col.bad, o.previewOk ? col.ok : col.bad, 0.78);
+    if (o.preview && col.ink) {
+      // not yet placed: a dashed outline, struck through when it may not stand there
+      var R0 = wallRect(Q, o.preview);
+      g.fillStyle = '#FFF'; g.fillRect(R0.x, R0.y, R0.w, R0.h);
+      g.strokeStyle = '#000'; g.lineWidth = 2; g.setLineDash([5, 3]); g.strokeRect(R0.x, R0.y, R0.w, R0.h); g.setLineDash([]);
+      if (!o.previewOk) { g.beginPath(); g.moveTo(R0.x, R0.y); g.lineTo(R0.x + R0.w, R0.y + R0.h); g.moveTo(R0.x + R0.w, R0.y); g.lineTo(R0.x, R0.y + R0.h); g.stroke(); }
+    } else if (o.preview) wall(o.preview, o.previewOk ? col.ok : col.bad, o.previewOk ? col.ok : col.bad, 0.78);
     [0, 1].forEach(function (seat) {
       var q = cellXY(Q, S.pos[seat]), cx = q.x + Q.s / 2, cy = q.y + Q.s / 2, R = Q.s * 0.34;
+      if (col.ink) {
+        g.fillStyle = seat ? '#FFF' : '#000'; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#000'; g.lineWidth = Math.max(2, R * 0.22); g.stroke();
+        if (!seat) { g.strokeStyle = '#FFF'; g.lineWidth = Math.max(1, R * 0.14); g.beginPath(); g.arc(cx, cy, R * 0.55, 0, Math.PI * 2); g.stroke(); }
+        if (o.turn === seat && !o.done) { g.strokeStyle = '#000'; g.lineWidth = Math.max(1.5, R * 0.14); g.beginPath(); g.arc(cx, cy, R * 1.34, 0, Math.PI * 2); g.stroke(); }
+        return;
+      }
       g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(cx + R * 0.08, cy + R * 0.14, R, 0, Math.PI * 2); g.fill();
       var grd = g.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
       grd.addColorStop(0, seat === 0 ? '#FFF6E2' : '#A56A44'); grd.addColorStop(1, seat === 0 ? col.p0 : col.p1);
@@ -815,7 +839,7 @@ if (typeof module !== 'undefined') module.exports = CorridorEngineFactory;
     });
     if (o.cursor >= 0) {
       var k = cellXY(Q, o.cursor);
-      g.strokeStyle = '#FFFFFF'; g.lineWidth = Math.max(2, Q.s * 0.06);
+      g.strokeStyle = col.ink ? '#000' : '#FFFFFF'; g.lineWidth = Math.max(2, Q.s * (col.ink ? 0.12 : 0.06));
       C.rrect(g, k.x + 1, k.y + 1, Q.s - 2, Q.s - 2, Q.s * 0.14); g.stroke();
     }
   }

@@ -27,7 +27,7 @@ module.exports = function (T) {
               if (inside) painted++; else dropped++;
             } };
         } });
-        const env = { L, S, E, pic, window: { devicePixelRatio: d }, document: { createElement: mkCanvas } };
+        const env = { L, S, E, pic, C: {}, window: { devicePixelRatio: d }, document: { createElement: mkCanvas } };
         const run = new Function(...Object.keys(env), fns.join('\n') + '; var n = ' + (cr[0] * cr[1]) + '; for (var i = 0; i < n; i++) pieceCanvas(i, 1); return n;');
         const n = run(...Object.values(env));
         ok(n > 0 && drawn === n, count + ' pieces at dpr ' + d + ': every piece draws the picture once (' + drawn + ' of ' + n + ')');

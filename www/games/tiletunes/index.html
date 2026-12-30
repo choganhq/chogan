@@ -41,6 +41,14 @@
   }
   .ch-nocq .ch-gamemain.ch-wide .tt-wrap > .ch-fit { --fit-ar: 2; }
   .ch-nocq .ch-gamemain.ch-wide .ch-fit > .tt-box { --tt-across: 1; }
+  /* e-ink (#2002): the field is painted in black on white; the dark set inverts the whole canvas */
+  html[data-colors="eink"] .tt-box canvas { box-shadow: 0 0 0 2px #000; }
+  html[data-colors="eink"][data-theme="dark"] .tt-box canvas { -webkit-filter: invert(1); filter: invert(1); }
+  @media (prefers-color-scheme: dark) { html[data-colors="eink"]:not([data-theme="light"]) .tt-box canvas { -webkit-filter: invert(1); filter: invert(1); } }
+  html[data-colors="eink"] .tt-slip { border-color: #000; }
+  html[data-colors="eink"][data-theme="dark"] .tt-slip { border-color: #FFF; }
+  @media (prefers-color-scheme: dark) { html[data-colors="eink"]:not([data-theme="light"]) .tt-slip { border-color: #FFF; } }
+  html[data-colors="eink"] .tt-slip.tt-gone { background: var(--c-text); }
 </style>
 </head>
 <body>
@@ -671,6 +679,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TileTunesE
     return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
   }
   function palette() {
+    // e-ink (#2002): black on white in both sets; the dark one is the canvas inverted in CSS
+    if (C.eink && C.eink()) return { bg: '#FFF', lane: '#FFF', sep: '#000', line: '#000', tile: '#000', tile2: '#FFF', ink: '#FFF', done: null, bad: '#000', glow: null };
     return dark()
       ? { bg: '#18131D', lane: '#221A2A', sep: '#33283F', line: '#7C5FA0', tile: '#A57AD6', tile2: '#8C5EC2', ink: '#170B22', done: 'rgba(165,122,214,0.16)', bad: '#F0695E', glow: 'rgba(165,122,214,0.35)' }
       : { bg: '#FBF8FD', lane: '#F3EDF8', sep: '#E3D8EC', line: '#9B7DB8', tile: '#5C0092', tile2: '#7A2BB0', ink: '#FFFFFF', done: 'rgba(92,0,146,0.12)', bad: '#D8443A', glow: 'rgba(92,0,146,0.22)' };
@@ -729,12 +739,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TileTunesE
     // flashes under the tiles: a red lane for a slip
     flashes = flashes.filter(function (f) { return now - f.at < 600; });
     flashes.forEach(function (f) {
+      // a slip hatches its lane: a faded tint would be grey
+      if (C.eink && C.eink()) { hatch(g, f.lane * V.lw, V.lw, Z.h); return; }
       g.globalAlpha = Math.max(0, 1 - (now - f.at) / 600) * 0.45;
       g.fillStyle = P.bad; g.fillRect(f.lane * V.lw, 0, V.lw, Z.h);
       g.globalAlpha = 1;
     });
     // the line the tiles are played at
-    g.fillStyle = P.line; g.fillRect(0, Math.round(V.lineY), Z.w, 2);
+    g.fillStyle = P.line; g.fillRect(0, Math.round(V.lineY), Z.w, P.done ? 2 : 4);
 
     var notes = E.chart(S.song).notes, pad = Math.max(2, Math.round(V.lw * 0.04));
     if (turn && keyHint) drawKeys(g, P, V, Z);
@@ -749,6 +761,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TileTunesE
       if (i < S.i) {
         // a played tile fades where it was
         var age = hitAt[i] ? Math.min(1, (now - hitAt[i]) / 260) : 1;
+        if (!P.done) { playedTile(g, x, y, w, h); continue; }
         g.fillStyle = P.done; rr(g, x, y, w, h, 10); g.fill();
         if (age < 1) { g.globalAlpha = 1 - age; g.fillStyle = E.paint(prefs.colors, n.m, i) || P.tile; rr(g, x, y, w, h, 10); g.fill(); g.globalAlpha = 1; }
         continue;
@@ -757,12 +770,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TileTunesE
     }
   }
   function paintTile(g, P, n, i, x, y, w, h, isNext) {
-    if (isNext) { g.fillStyle = P.glow; rr(g, x - 3, y - 3, w + 6, h + 6, 13); g.fill(); }
+    var ink = !P.glow;
+    if (isNext && !ink) { g.fillStyle = P.glow; rr(g, x - 3, y - 3, w + 6, h + 6, 13); g.fill(); }
     var color = E.paint(prefs.colors, n.m, i);
+    if (ink) color = null;
     // a colourful tile further up is dimmed a little, so the next one still stands out as the plain tiles do
     if (color && !isNext) g.globalAlpha = 0.72;
     g.fillStyle = color || (isNext ? P.tile : P.tile2); rr(g, x, y, w, h, 10); g.fill();
     g.globalAlpha = 1;
+    // on e-ink the next tile is the only solid one; the rest are outlined
+    if (ink) { g.strokeStyle = '#000'; g.lineWidth = 3; g.stroke(); }
     if (isNext && S.wait && !S.over) {
       // the rainbow colours are too pale for white text, so their tiles take dark ink
       g.fillStyle = color ? '#1A1020' : P.ink;
@@ -781,12 +798,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TileTunesE
       else { g.beginPath(); g.arc(x + w / 2, y + h / 2, Math.min(6, h / 3), 0, Math.PI * 2); g.fill(); }
     }
   }
+  function playedTile(g, x, y, w, h) {
+    g.strokeStyle = '#000'; g.lineWidth = 1.5; if (g.setLineDash) g.setLineDash([4, 4]);
+    rr(g, x, y, w, h, 10); g.stroke(); if (g.setLineDash) g.setLineDash([]);
+  }
+  function hatch(g, x, w, h) {
+    g.save(); g.beginPath(); g.rect(x, 0, w, h); g.clip();
+    g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath();
+    for (var y = -w; y < h; y += 14) { g.moveTo(x, y + w); g.lineTo(x + w, y); }
+    g.stroke(); g.restore();
+  }
   // Turned, the arrows no longer point at their lanes (← plays the top row), so once a player
   // has used the keys each row shows its key past the line.
   function drawKeys(g, P, V, Z) {
     var marks = keyHint === 'arrow' ? ['←', '↓', '↑', '→'] : ['D', 'F', 'J', 'K'], fs = Math.max(12, Math.min(22, V.lw * 0.22));
     g.save();
-    g.fillStyle = P.line; g.globalAlpha = 0.8;
+    g.fillStyle = P.line; g.globalAlpha = P.done ? 0.8 : 1;
     g.font = '800 ' + fs + 'px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif');
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (var l = 0; l < E.LANES; l++) {
@@ -804,7 +831,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TileTunesE
     var lift = (1 - p) * row;
     E.column(S).forEach(function (t) {
       var x = t.n.lane * V.lw + pad, w = V.lw - pad * 2, h = row - pad * 2, y = V.lineY - (t.row + 1) * row - lift + pad;
-      if (t.row < 0) { g.fillStyle = P.done; rr(g, x, y, w, h, 10); g.fill(); return; }
+      if (t.row < 0) { if (!P.done) { playedTile(g, x, y, w, h); return; } g.fillStyle = P.done; rr(g, x, y, w, h, 10); g.fill(); return; }
       paintTile(g, P, t.n, t.i, x, y, w, h, t.row === 0);
     });
   }

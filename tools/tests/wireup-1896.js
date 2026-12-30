@@ -242,7 +242,8 @@ module.exports = function (T) {
     const used = [...new Set([...html.matchAll(/C\.t\('([A-Za-z0-9]+)'/g)].map((m) => m[1]))];
     const undef = used.filter((k) => enKeys.indexOf(k) < 0 && !new RegExp('\\b' + k + ': ').test(core));
     ok(used.length >= 15 && undef.length === 0, 'every C.t key the page uses exists' + (undef.length ? ' (missing: ' + undef.join(', ') + ')' : ''));
-    ok(enKeys.every((k) => used.indexOf(k) >= 0 || html.indexOf("'" + k + "'") > 0), 'and every string the page defines is used');
+    // a _ink wording is never named by the page: the core's C.t picks it from its base key
+    ok(enKeys.map((k) => k.replace(/_ink$/, '')).every((k) => used.indexOf(k) >= 0 || html.indexOf("'" + k + "'") > 0), 'and every string the page defines is used');
     // awards
     const awards = fs.readFileSync(path.join(ROOT, 'www/lib/awards.js'), 'utf8');
     const ids = ['wu-all', 'wu-gate', 'wu-par'];

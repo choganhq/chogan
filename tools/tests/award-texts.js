@@ -57,8 +57,12 @@ module.exports = function (T) {
         for (const k of [l, 'd' + l]) if (typeof r[k] !== 'string' || !r[k].trim()) gaps.push(r.id + '.' + k);
       }
       // a title is keyed by the language ('de'), its description by 'd' + language ('dde')
-      const extra = Object.keys(r).filter((k) => k !== 'id' && LOCALE_CODES.indexOf(k) < 0 && !(k[0] === 'd' && LOCALE_CODES.indexOf(k.slice(1)) >= 0));
+      const extra = Object.keys(r).filter((k) => k !== 'id' && LOCALE_CODES.indexOf(k) < 0 && !(k[0] === 'd' && LOCALE_CODES.indexOf(k.slice(1)) >= 0) &&
+        !(k[0] === 'd' && k.slice(-4) === '_ink' && LOCALE_CODES.indexOf(k.slice(1, -4)) >= 0));
       if (extra.length) gaps.push(r.id + ' has ' + extra.join(','));
+      // an E-ink description (#2010) is optional, but never for some languages only
+      const inked = LOCALE_CODES.filter((l) => typeof r['d' + l + '_ink'] === 'string' && r['d' + l + '_ink'].trim());
+      if (inked.length && inked.length < LOCALE_CODES.length) gaps.push(r.id + ' has E-ink text in ' + inked.length + ' languages only');
     }
     ok(!gaps.length, 'every award has a title and a description in every language' + (gaps.length ? ': ' + gaps.slice(0, 8).join(' ') + (gaps.length > 8 ? ' …' : '') : ''));
     // two awards with one title read as the same award on the Awards screen and in its notice;
