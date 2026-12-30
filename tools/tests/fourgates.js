@@ -193,7 +193,7 @@ module.exports = function (T) {
     head('Four Gates: the page and its catalogue entry (#2013)');
     const all = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/games.json'), 'utf8')).games;
     const g = all.find((x) => x.id === 'fourgates');
-    ok(!!g && g.cat === 'puzzle' && g.people === 1 && g.daily === false && g.color === '#7A2A3E', 'listed as a one-player puzzle with no daily');
+    ok(!!g && g.cat === 'puzzle' && g.people === 1 && g.daily === false && g.color === '#87032F', 'listed as a one-player puzzle with no daily');
     ok(LOCALE_CODES.every((c) => g.name[c] && g.summary[c] && html.includes(c + ": '" + g.name[c] + "'")), 'name and summary in every language, the page using the same names');
     const src = html.match(/strings: \{([\s\S]*?)\n    \}\n  \}\);/)[1];
     const tables = vm.runInNewContext('({' + src + '})');
