@@ -140,6 +140,9 @@ module.exports = function (T) {
     ok(d.won && d.pieces === E.DAILY_PIECES && !d.piece, 'the daily run ends after its ' + E.DAILY_PIECES + ' blocks (' + d.score + ')');
 
     const page = fs.readFileSync(path.join(ROOT, 'www', 'games', 'sweepline', 'index.html'), 'utf8');
+    const fn = (name) => (page.match(new RegExp('  function ' + name + '\\(\\) \\{[\\s\\S]*?\\n  \\}')) || [''])[0];
+    ok(/canvas\.style\.visibility = 'hidden';/.test(fn('pause')) && /canvas\.style\.visibility = '';/.test(fn('resume')),
+      'the well is hidden under the Start cover, so the line cannot show at its edge, and comes back');
     const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
       .map((c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)))
       .reduce((s, c, i) => s + c * [0.2126, 0.7152, 0.0722][i], 0);

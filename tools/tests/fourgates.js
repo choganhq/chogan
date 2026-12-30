@@ -18,15 +18,28 @@ module.exports = function (T) {
     return sb.E;
   }
 
-  // One throw, from the rules: the list is ordered from the middle outwards, 9 is the burst.
+  // One throw, from the rules: the list is ordered from the middle outwards, 9 is the burst
+  // and 8 the bomb, which reaches past its own corridor and is judged by refBomb below.
   function ref(list, keeper) {
     const l = list.slice();
     if (!l.length) return null;
     if (l[0] === 9) return { list: [], keeper, gone: l.length };
     let gone = 0;
     while (l.length && l[0] === keeper) { l.shift(); gone++; }
-    if (l.length && l[0] !== 9) { const t = l[0]; l[0] = keeper; keeper = t; }
+    if (l.length && l[0] < 8) { const t = l[0]; l[0] = keeper; keeper = t; }
     return { list: l, keeper, gone };
+  }
+  // The bomb, on a drawn board: put every shape on an 11 by 11 square, wipe the 3 by 3 round the
+  // bomb, and read the corridors back from the middle outwards.
+  function refBomb(lanes, lane) {
+    const board = Array.from({ length: 11 }, () => Array(11).fill(null));
+    // the cells of a corridor from its outer edge inwards: up, right, down, left
+    const way = (n) => [0, 1, 2, 3].map((s) => { const i = 4 + n % 3; return [[i, s], [10 - s, i], [i, 10 - s], [s, i]][(n - n % 3) / 3]; });
+    lanes.forEach((l, n) => l.slice().reverse().forEach((v, s) => { const [x, y] = way(n)[s]; board[y][x] = v; }));
+    const [bx, by] = way(lane)[lanes[lane].length - 1];
+    let gone = 0;
+    for (let y = by - 1; y <= by + 1; y++) for (let x = bx - 1; x <= bx + 1; x++) if (y >= 0 && y < 11 && x >= 0 && x < 11 && board[y][x] !== null) { board[y][x] = null; gone++; }
+    return { lanes: lanes.map((l, n) => way(n).map(([x, y]) => board[y][x]).filter((v) => v !== null).reverse()), gone };
   }
   // A board with chosen shapes in the upper left corridor; far-off shapes keep the courtyard from being empty.
   function set(e, list, keeper, o) {
@@ -51,8 +64,35 @@ module.exports = function (T) {
     ok(t.r.n === 1 && !t.r.swapped && eq(t.S.lanes[0], [9, 0]) && t.S.k === 1, 'a burst behind a run stays for the next throw and is never carried');
     const S = set(E, [], 1), before = JSON.stringify(S.lanes);
     ok(E.shoot(S, 0) === null && JSON.stringify(S.lanes) === before && S.due === 0 && !S.started, 'an empty corridor costs nothing');
-    ok(broken('if (l.length && l[0] !== BURST) {', 'if (!r.n && l[0] !== BURST) {').shoot !== E.shoot && throwUp(broken('if (l.length && l[0] !== BURST) {', 'if (!r.n && l[0] !== BURST) {'), [1, 1, 0, 1], 1).S.k === 1, 'mutation: no trade behind a run is caught');
+    ok(broken('if (l.length && l[0] < BOMB) {', 'if (!r.n && l[0] < BOMB) {').shoot !== E.shoot && throwUp(broken('if (l.length && l[0] < BOMB) {', 'if (!r.n && l[0] < BOMB) {'), [1, 1, 0, 1], 1).S.k === 1, 'mutation: no trade behind a run is caught');
     ok(throwUp(broken('while (l.length && l[0] === S.k)', 'if (l.length && l[0] === S.k)'), [1, 1, 1], 1).r.n === 1, 'mutation: clearing only one of a run is caught');
+  }
+
+  function testBomb() {
+    head('Four Gates: the bomb');
+    ok(E.BOMB === 8, 'the bomb is a shape of its own, beside the burst');
+    // the middle corridor above holds the bomb in its second cell from the edge
+    const lay = (e, o) => { const S = set(e, [], 1); S.x = 1; Object.keys(o).forEach((n) => { S.lanes[n] = o[n].slice(); }); return S; };
+    let S = lay(E, { 0: [0, 1, 2, 0], 1: [8, 0], 2: [1], 4: [2, 2] });
+    let r = E.shoot(S, 0);
+    ok(r && r.n === 6 && !r.swapped && S.k === 1 && S.cleared === 6 && S.score === 85, 'a bomb at the front clears what lies in the square round it and leaves the keeper alone (' + (r && r.n) + ')');
+    ok(eq(S.lanes[0].slice(0, 1), [0]) && S.lanes[1].length <= r.spawned && S.lanes[2].length <= r.spawned, 'neighbouring corridors lose the cells inside the square and no more');
+    ok(eq(S.lanes[4].slice(0, 2), [2, 2]) && S.lanes[6][0] === 2, 'corridors out of its reach keep everything');
+    S = lay(E, { 0: [8, 0, 0, 0], 9: [1, 1, 1, 1], 10: [2, 2, 2, 2] }); S.x = 0;
+    r = E.shoot(S, 0);
+    ok(r.n === 3 && eq(S.lanes[0].slice(0, 2), [0, 0]) && eq(S.lanes[9].slice(0, 3), [1, 1, 1]) && eq(S.lanes[10].slice(0, 4), [2, 2, 2, 2]), 'round the courtyard’s corner it takes the one cell that touches');
+    let t = throwUp(E, [1, 8, 0], 1);
+    ok(t.r.n === 1 && !t.r.swapped && eq(t.S.lanes[0].slice(0, 2), [8, 0]) && t.S.k === 1, 'a bomb behind a run stays for the next throw and is never carried');
+    S = lay(E, { 0: [9, 0], 1: [8, 0] });
+    r = E.shoot(S, 0);
+    ok(r.n === 4 && r.bomb && !r.burst, 'a special caught in the square goes quietly, without going off itself');
+    const early = E.newGame({ mode: 'levels', level: 0, seed: 4 }), late = E.newGame({ mode: 'levels', level: 8, seed: 4 });
+    const seen = (G) => { let n = 0; for (let i = 0; i < 2000; i++) { if (G.next.kind === 8) n++; G.lanes = G.lanes.map(() => []); E.spawn(G); } return n; };
+    const a = seen(early), b = seen(late);
+    ok(a === 0 && b > 40 && b < 160, 'bombs come only from level 6 on, about one shape in twenty-three (' + b + ' of 2000)');
+    ok(E.validate(lay(E, { 0: [8, 1] })), 'a save with a bomb on the board is taken back');
+    ok(eq(E.cellOf(0, 0, 3), [4, 3]) && eq(E.cellOf(1, 2, 0), [10, 6]) && eq(E.cellOf(2, 1, 0), [5, 10]) && eq(E.cellOf(3, 0, 3), [3, 4]), 'the board places the four sides where they are drawn');
+    ok(broken('at[1] - c[1]) > 1', 'at[1] - c[1]) > 0').shoot(lay(E, { 1: [8, 0] }), 0).n === 1, 'mutation: a flat blast is caught');
   }
 
   function testMoves() {
@@ -71,7 +111,7 @@ module.exports = function (T) {
   // Random games checked throw by throw: the corridor against the referee, then what came in.
   function testReferee() {
     head('Four Gates: long random games against a referee');
-    let throws = 0, spawns = 0, losses = 0, bursts = 0, bad = '';
+    let throws = 0, spawns = 0, losses = 0, bursts = 0, bombs = 0, bad = '';
     const rnd = T.rng(2013);
     for (let g = 0; g < 300 && !bad; g++) {
       const S = E.newGame(g % 2 ? { mode: 'endless', seed: g + 1 } : { mode: 'levels', level: g % 20, seed: g + 1 });
@@ -79,20 +119,23 @@ module.exports = function (T) {
         const dir = Math.floor(rnd() * 4);
         E.aim(S, dir, Math.floor(rnd() * 3));
         const lane = E.laneFor(S, dir), want = ref(S.lanes[lane], S.k), before = clone(S), arm = S.lastArm;
+        const bomb = before.lanes[lane][0] === 8 ? refBomb(before.lanes, lane) : null;
+        if (bomb) { want.gone = bomb.gone; want.list = bomb.lanes[lane]; want.keeper = before.k; }
         const r = E.shoot(S, dir);
         if (!want) { if (r !== null) bad = 'a throw into nothing'; continue; }
-        throws++; if (r.burst) bursts++;
+        throws++; if (r.burst) bursts++; if (bomb) bombs++;
+        if (bomb && !bomb.lanes.every((l, n) => eq(S.lanes[n].slice(0, l.length), l))) bad = 'the bomb of game ' + g + ', throw ' + t;
         // what came in afterwards sits at the outer ends, so the corridor after the throw is a prefix
         if (!eq(S.lanes[lane].slice(0, want.list.length), want.list) || S.k !== want.keeper || r.n !== want.gone) bad = 'throw ' + t + ' of game ' + g;
         const came = count(S) - (count(before) - want.gone);
         if (came !== r.spawned && S.over !== 'lost') bad = 'shapes appeared from nowhere in game ' + g;
         if (r.spawned === 1 && arm >= 0 && Math.floor(before.next.lane / 3) === S.lastArm && before.lanes.filter((l) => l.length >= E.DEPTH).length === 0 && S.lastArm === arm) bad = 'the same side twice in a row in game ' + g;
         spawns += r.spawned;
-        if (!S.over && (S.lanes.some((l) => l.length > E.DEPTH) || S.k === E.BURST || S.k >= E.kinds(S))) bad = 'an impossible board in game ' + g;
+        if (!S.over && (S.lanes.some((l) => l.length > E.DEPTH) || S.k >= 8 || S.k >= E.kinds(S))) bad = 'an impossible board in game ' + g;
         if (S.over === 'lost') { losses++; if (!S.lanes.some((l) => l.length > E.DEPTH)) bad = 'lost with no corridor overfull'; }
       }
     }
-    ok(!bad && throws > 5000 && spawns > 3000 && losses > 100 && bursts > 20, 'every throw agrees with the referee' + (bad ? ': ' + bad : ' (' + throws + ' throws, ' + spawns + ' shapes, ' + bursts + ' bursts)'));
+    ok(!bad && throws > 5000 && spawns > 3000 && losses > 100 && bursts > 20 && bombs > 20, 'every throw agrees with the referee' + (bad ? ': ' + bad : ' (' + throws + ' throws, ' + spawns + ' shapes, ' + bursts + ' bursts, ' + bombs + ' bombs)'));
   }
 
   function testArrivals() {
@@ -145,7 +188,7 @@ module.exports = function (T) {
   function worth(S) {
     if (S.over) return S.over === 'win' ? 1e6 : -1e6;
     let v = S.cleared * 10;
-    for (const l of S.lanes) { v -= l.length * l.length * 3; if (l.length && (l[0] === S.k || l[0] === 9)) v += 4; }
+    for (const l of S.lanes) { v -= l.length * l.length * 3; if (l.length && (l[0] === S.k || l[0] >= 8)) v += 4; }
     return v - S.lanes[S.next.lane].length * 4;
   }
   function bot(S) {
@@ -199,6 +242,7 @@ module.exports = function (T) {
     const tables = vm.runInNewContext('({' + src + '})');
     const keys = Object.keys(tables.en);
     ok(keys.length > 20 && LOCALE_CODES.every((c) => tables[c] && eq(Object.keys(tables[c]).sort(), keys.slice().sort())), keys.length + ' strings in all ' + LOCALE_CODES.length + ' languages');
+    ok(LOCALE_CODES.every((c) => /[3۳][×x][3۳]/.test(tables[c].fgRules)), 'the help tells of the bomb’s square in every language');
     const used = [...html.matchAll(/C\.t\('(fg\w+)'/g)].map((m) => m[1]);
     ok(used.length > 15 && used.every((k) => keys.includes(k)), 'every key the page asks for exists');
     for (const id of ['fgt-win', 'fgt-chain', 'fgt-all', 'fgt-endless']) ok(html.includes("unlock('" + id + "')"), 'the page can unlock ' + id);
@@ -217,5 +261,5 @@ module.exports = function (T) {
     ok(1.05 / (r * 0.2126 + gr * 0.7152 + b * 0.0722 + 0.05) >= 4.5, 'white text reads on it');
   }
 
-  return { testFourGatesThrow: testThrow, testFourGatesMoves: testMoves, testFourGatesReferee: testReferee, testFourGatesArrivals: testArrivals, testFourGatesPaces: testPaces, testFourGatesLevels: testLevels, testFourGatesSave: testSave, testFourGatesPage: testPage };
+  return { testFourGatesThrow: testThrow, testFourGatesBomb: testBomb, testFourGatesMoves: testMoves, testFourGatesReferee: testReferee, testFourGatesArrivals: testArrivals, testFourGatesPaces: testPaces, testFourGatesLevels: testLevels, testFourGatesSave: testSave, testFourGatesPage: testPage };
 };
