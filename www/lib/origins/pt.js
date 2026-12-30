@@ -48,6 +48,7 @@ Chogan.originsLoaded('pt', {
   "flood": ["A ideia de montar canos antes de o líquido chegar remonta ao jogo de puzzle Pipe Mania, publicado para o computador Amiga em 1989.", "https://pt.wikipedia.org/wiki/Pipe_Mania"],
   "football": ["Terá nascido de jogos com caricas e moedas. No Brasil, Geraldo Décourt é considerado o patrono do futebol de botão; publicou o primeiro livro de regras em 1930.", "https://pt.wikipedia.org/wiki/Futebol_de_bot%C3%A3o"],
   "fourfold": ["Este jogo de tabuleiro foi inventado pelo matemático suíço Blaise Muller. Conhecido como Quarto, já ganhava prémios em 1989.", "https://pt.wikipedia.org/wiki/Quarto_(jogo_de_tabuleiro)"],
+  "fourgates": ["Feito para o Chogan, da família dos quebra-cabeças de arcade dos anos 1990 em que se eliminam peças antes que elas o alcancem.", "https://pt.wikipedia.org/wiki/Jogo_eletr%C3%B4nico_de_quebra-cabe%C3%A7a"],
   "fourrow": ["Pertence à família dos jogos de “k em linha”, como o jogo da velha e o gomoku: vence quem alinhar primeiro.", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["Paul Alfille, estudante de medicina da Universidade de Illinois, criou o FreeCell em 1978 no sistema de computadores PLATO, modificando uma paciência mais antiga, o Baker's Game.", "https://pt.wikipedia.org/wiki/FreeCell"],
   "gemcave": ["Criado para o Chogan: um videojogo de puzzle, género que tem origem nos quebra-cabeças de toda a história humana.", "https://pt.wikipedia.org/wiki/Jogo_eletr%C3%B4nico_de_quebra-cabe%C3%A7a"],

@@ -48,6 +48,7 @@ Chogan.originsLoaded('zh', {
   "flood": ["抢在液体流到之前铺设水管的玩法，可追溯到1989年在Amiga电脑上发行的益智游戏《Pipe Mania》。", "https://en.wikipedia.org/wiki/Pipe_Mania"],
   "football": ["它很可能源自用瓶盖和硬币玩的游戏。巴西普遍把Geraldo Décourt视为这项运动的奠基人，他于1930年出版了第一本规则书。", "https://en.wikipedia.org/wiki/Button_football"],
   "fourfold": ["这款棋盘游戏由瑞士数学家布莱斯·穆勒发明，名为 Quarto，早在1989年就已获奖。", "https://zh.wikipedia.org/wiki/%E5%A4%A7%E5%90%8C%E6%A3%8B"],
+  "fourgates": ["为Chogan制作，属于20世纪90年代的街机益智游戏一族：要在棋子逼近之前把它们消除。", "https://zh.wikipedia.org/wiki/%E7%9B%8A%E6%99%BA%E7%B1%BB%E7%94%B5%E5%AD%90%E6%B8%B8%E6%88%8F"],
   "fourrow": ["它属于“k子连线”类棋类游戏，与井字棋和五子棋同类：先连成一线者胜。", "https://zh.wikipedia.org/wiki/M,n,k%E5%9E%8B%E6%B8%B8%E6%88%8F"],
   "freecell": ["1978年，伊利诺伊大学医学生保罗·阿尔菲尔改编较早的单人纸牌游戏Baker's Game，在PLATO计算机系统上创造了空当接龙。", "https://en.wikipedia.org/wiki/FreeCell"],
   "gemcave": ["为 Chogan 设计的益智电子游戏；这一类型源自人类历史上的各种谜题和智力题。", "https://zh.wikipedia.org/wiki/%E7%9B%8A%E6%99%BA%E7%B1%BB%E7%94%B5%E5%AD%90%E6%B8%B8%E6%88%8F"],
