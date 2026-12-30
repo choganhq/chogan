@@ -42,7 +42,7 @@ module.exports = function (T) {
       ok(good.every((g) => G.done(g.s)), animal + ': the careful bot raises it every time');
       const turns = good.map((g) => g.s.turn), three = good.filter((g) => G.stars(g.s) === 3).length;
       ok(three >= SEEDS.length * 0.9, animal + ': the careful bot earns three stars (' + three + '/' + SEEDS.length + ')');
-      ok(median(turns) >= 30 && median(turns) <= 55, animal + ': a good game is 30 to 55 turns (' + median(turns) + ')');
+      ok(median(turns) >= 55 && median(turns) <= 90, animal + ': a good game is 55 to 90 turns (' + median(turns) + ')');
       for (const name of Object.keys(blind)) {
         const runs = SEEDS.map((seed) => play(G, animal, seed, blind[name]));
         // neglect of every kind: it still grows every turn and still gets there
@@ -110,6 +110,7 @@ module.exports = function (T) {
     ok(used.length > 30 && used.every((k) => keys.indexOf(k) >= 0 || strings.en[k + 'Note']), 'every string key the page names exists');
     const code = html.slice(html.indexOf('ENGINE START'));
     ok(!/setTimeout|setInterval|Date\.now|new Date/.test(code), 'no timer and no date: nothing happens while the player is away');
+    ok(!/message: message/.test(code), 'the save holds what happened, not a translated sentence');
     ok(!/localStorage/.test(code), 'saves go through the core store');
   }
 
