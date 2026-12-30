@@ -122,6 +122,7 @@ Chogan.originsLoaded('pl', {
   "quilt": ["Stworzona dla Chogan, czerpie z łamigłówek z dopasowywaniem krawędzi. Pierwsze opatentował w USA E. L. Thurston w 1892 roku.", "https://en.wikipedia.org/wiki/Edge-matching_puzzle"],
   "rebound": ["Stworzona dla Chogan: nawiązuje do gier platformowych; prowadzisz skaczącą piłkę przez nierówny teren i przeszkody.", "https://pl.wikipedia.org/wiki/Komputerowa_gra_platformowa"],
   "reversi": ["Reversi powstało w 1883 roku. Dwaj Anglicy, Lewis Waterman i John W. Mollett, przypisywali sobie jego wynalezienie; pod koniec XIX wieku gra zyskała popularność w Anglii.", "https://pl.wikipedia.org/wiki/Reversi"],
+  "sandpour": ["Stworzona dla Chogan z pomysłu gracza: łączy gry z sypiącym się piaskiem, które naśladują zachowanie ziaren, z łamigłówkami ze spadającymi klockami.", "https://en.wikipedia.org/wiki/Falling-sand_game"],
   "senet": ["Gra planszowa ze starożytnego Egiptu, najstarsze przedstawienie pochodzi z około 2620 roku p.n.e. Wyszła z użycia w czasach rzymskich, a jej pierwotne zasady nie są pewne.", "https://pl.wikipedia.org/wiki/Senet_(gra)"],
   "shelem": ["Szelem to irańska gra karciana. Nazwa pochodzi od francuskiego chelem (szlem). Być może wiąże się z amerykańską grą Rook, ale nie jest jasne, z jakiej gry się wywodzi.", "https://en.wikipedia.org/wiki/Shelem"],
   "shogi": ["Shogi, japońskie szachy, wywodzą się z indyjskiej czaturangi. Najstarsza powszechnie uznana wzmianka pochodzi z japońskiego tekstu z lat 1058–1064.", "https://pl.wikipedia.org/wiki/Sh%C5%8Dgi"],

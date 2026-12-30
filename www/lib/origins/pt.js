@@ -122,6 +122,7 @@ Chogan.originsLoaded('pt', {
   "quilt": ["Feito para o Chogan, inspira-se nos quebra-cabeças de combinar bordas. Os primeiros foram patenteados nos Estados Unidos por E. L. Thurston em 1892.", "https://en.wikipedia.org/wiki/Edge-matching_puzzle"],
   "rebound": ["Criado para o Chogan: inspirado nos jogos de plataformas, guia uma bola saltitante por terreno irregular e obstáculos.", "https://pt.wikipedia.org/wiki/Jogo_eletr%C3%B4nico_de_plataforma"],
   "reversi": ["O reversi data de 1883. Dois ingleses, Lewis Waterman e John W. Mollett, reclamaram cada um a sua invenção, e o jogo tornou-se popular em Inglaterra no fim do século XIX.", "https://pt.wikipedia.org/wiki/Reversi"],
+  "sandpour": ["Feito para o Chogan a partir da ideia de um jogador: une os jogos de areia que cai, que imitam como os grãos se amontoam, aos quebra-cabeças de peças que caem.", "https://pt.wikipedia.org/wiki/Jogo_de_queda_de_areia"],
   "senet": ["Jogo de tabuleiro do Antigo Egito, representado por volta de 2620 a.C. Caiu em desuso no período romano, e as regras originais são incertas.", "https://pt.wikipedia.org/wiki/Senet"],
   "shelem": ["O shelem é um jogo de cartas iraniano. O nome vem do francês chelem («slam»). Pode estar ligado ao jogo americano Rook, mas não é claro de que jogo deriva.", "https://en.wikipedia.org/wiki/Shelem"],
   "shogi": ["O shogi, o xadrez japonês, deriva do chaturanga indiano. A menção mais antiga geralmente aceite está num texto japonês de 1058–1064.", "https://pt.wikipedia.org/wiki/Shogi"],
