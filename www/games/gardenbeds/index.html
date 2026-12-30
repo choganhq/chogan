@@ -1,0 +1,896 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/gardenbeds/">
+<meta name="theme-color" content="#FBF6EF">
+<title>کرت‌بندی — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  :root { --gb-soil: #F4EBDD; --gb-line: #C6B494; --gb-bed: #C4E6CC; --gb-edge: #0F5A48; --gb-wrong: #A8221B; --gb-wrongfill: #F9D6D0; --gb-tag: #FFFFFF; --gb-ink: #23211C; --gb-mark: #005664; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --gb-soil: #2A241C; --gb-line: #564A3B; --gb-bed: #1F4A3C; --gb-edge: #7FD6B8; --gb-wrong: #FF8A80; --gb-wrongfill: #4A221F; --gb-tag: #15120E; --gb-ink: #F4EEE4; --gb-mark: #5FD0DF; } }
+  :root[data-theme="dark"] { --gb-soil: #2A241C; --gb-line: #564A3B; --gb-bed: #1F4A3C; --gb-edge: #7FD6B8; --gb-wrong: #FF8A80; --gb-wrongfill: #4A221F; --gb-tag: #15120E; --gb-ink: #F4EEE4; --gb-mark: #5FD0DF; }
+  /* e-ink: a finished bed is a dotted one with a solid edge, a wrong one a dashed edge */
+  html[data-colors="eink"][data-colors] { --gb-soil: var(--c-bg); --gb-line: var(--c-text); --gb-bed: var(--c-bg); --gb-edge: var(--c-text); --gb-wrong: var(--c-text); --gb-wrongfill: var(--c-bg); --gb-tag: var(--c-bg); --gb-ink: var(--c-text); --gb-mark: var(--c-text); }
+  .gb-wrap > .ch-fit { --fit-ar: 1; }
+  .ch-fit > .gb-box { position: relative; aspect-ratio: 1; min-width: 0; min-height: 0; }
+  .gb-box canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .gb-box canvas:focus-visible { outline: 3px solid var(--c-text); outline-offset: 2px; }
+  .gb-side { align-items: center; gap: var(--s-2); }
+  .gb-top { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 var(--s-3); }
+  .gb-level { font-weight: 800; }
+  .gb-left { font-weight: 700; color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
+  .gb-msg { min-height: 2.8em; font-size: var(--fs-sm); line-height: 1.4; text-align: center; color: var(--c-text-dim); }
+  .gb-acts { display: grid; grid-template-columns: repeat(2, auto); gap: var(--s-2); justify-content: center; }
+  .gb-acts .ch-btn { min-height: 44px; white-space: nowrap; }
+  .gb-acts svg { flex: none; } /* shrank to a dot beside the longer Persian labels in landscape */
+  .gb-acts .ch-btn:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; } /* the daily page has three */
+  .gb-pick { display: flex; flex-direction: column; gap: var(--s-3); }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+
+<script>
+/* ==== ENGINE START ==== */
+/* Garden Beds (#2022): cut a square garden into rectangular beds, each holding one number that is
+   its size. No DOM here: tools/tests/gardenbeds.js loads this part and checks every puzzle.
+   A puzzle is { n: side, c: [[cell, size], ...] }; a bed is [x, y, w, h].
+   The solver only ever removes beds that cannot be, so a puzzle it finishes has exactly one
+   solution, and that solution can be reached by reasoning, never by guessing. */
+function GardenBedsEngineFactory() {
+  'use strict';
+  var LEVELS = ['easy', 'medium', 'hard'];
+  var SPEC = { easy: { n: 6, max: 6, deep: false }, medium: { n: 8, max: 9, deep: false }, hard: { n: 10, max: 12, deep: true } };
+
+  function cellsOf(n, r) {
+    var out = [], x, y;
+    for (y = r[1]; y < r[1] + r[3]; y++) for (x = r[0]; x < r[0] + r[2]; x++) out.push(y * n + x);
+    return out;
+  }
+  function holds(n, r, cell) {
+    var x = cell % n, y = (cell - x) / n;
+    return x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3];
+  }
+  function overlap(a, b) { return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]; }
+  function same(a, b) { return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3]; }
+  function span(a, b) { return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]) + 1, Math.abs(a[1] - b[1]) + 1]; }
+
+  // every bed that could belong to each number: the right size, on the board, no second number
+  function candidates(p) {
+    var n = p.n, has = [], i;
+    for (i = 0; i < n * n; i++) has.push(-1);
+    p.c.forEach(function (c, k) { has[c[0]] = k; });
+    return p.c.map(function (c, k) {
+      var cx = c[0] % n, cy = (c[0] - cx) / n, out = [], w, h, x, y;
+      for (w = 1; w <= n; w++) {
+        h = c[1] / w;
+        if (h % 1 || h > n) continue;
+        for (y = Math.max(0, cy - h + 1); y <= Math.min(cy, n - h); y++) {
+          for (x = Math.max(0, cx - w + 1); x <= Math.min(cx, n - w); x++) {
+            var r = [x, y, w, h], cells = cellsOf(n, r);
+            if (cells.every(function (q) { return has[q] < 0 || has[q] === k; })) out.push({ r: r, cells: cells });
+          }
+        }
+      }
+      return out;
+    });
+  }
+
+  function clone(s) { return { n: s.n, cand: s.cand.map(function (a) { return a.slice(); }), fixed: s.fixed.slice(), order: s.order.slice() }; }
+
+  // drops from the other numbers every bed that touches one of these cells
+  function claim(s, k, cells) {
+    var mine = [], i, j;
+    for (i = 0; i < cells.length; i++) mine[cells[i]] = true;
+    var changed = false;
+    for (j = 0; j < s.cand.length; j++) {
+      if (j === k) continue;
+      var kept = s.cand[j].filter(function (b) { return !b.cells.some(function (q) { return mine[q]; }); });
+      if (kept.length !== s.cand[j].length) { s.cand[j] = kept; changed = true; }
+    }
+    return changed;
+  }
+
+  // false: the board cannot be filled from here
+  function propagate(s) {
+    var total = s.n * s.n, changed = true, k, i, q;
+    while (changed) {
+      changed = false;
+      for (k = 0; k < s.cand.length; k++) {
+        var list = s.cand[k];
+        if (!list.length) return false;
+        if (s.fixed[k]) continue;
+        if (list.length === 1) {
+          s.fixed[k] = true; s.order.push(k); changed = true;
+          claim(s, k, list[0].cells);
+          continue;
+        }
+        // squares inside every bed this number could have belong to it whichever it is
+        var seen = {};
+        for (i = 0; i < list.length; i++) for (q = 0; q < list[i].cells.length; q++) seen[list[i].cells[q]] = (seen[list[i].cells[q]] || 0) + 1;
+        var sure = [];
+        for (var c in seen) if (seen[c] === list.length) sure.push(+c);
+        if (claim(s, k, sure)) changed = true;
+      }
+      // a square only one number can reach settles which beds that number may have
+      var owner = [];
+      for (k = 0; k < s.cand.length; k++) {
+        for (i = 0; i < s.cand[k].length; i++) {
+          var cells = s.cand[k][i].cells;
+          for (q = 0; q < cells.length; q++) {
+            var at = cells[q];
+            if (owner[at] === undefined) owner[at] = k; else if (owner[at] !== k) owner[at] = -1;
+          }
+        }
+      }
+      for (var cell = 0; cell < total; cell++) {
+        var o = owner[cell];
+        if (o === undefined) return false;
+        if (o < 0) continue;
+        var kept = s.cand[o].filter(function (b) { return b.cells.indexOf(cell) >= 0; });
+        if (!kept.length) return false;
+        if (kept.length !== s.cand[o].length) { s.cand[o] = kept; changed = true; }
+      }
+    }
+    return true;
+  }
+
+  // one step deeper: a bed that leads to a dead end when drawn is not one
+  function probe(s) {
+    var order = [], k, i;
+    for (k = 0; k < s.cand.length; k++) if (!s.fixed[k]) order.push(k);
+    order.sort(function (a, b) { return s.cand[a].length - s.cand[b].length || a - b; });
+    for (var j = 0; j < order.length; j++) {
+      k = order[j];
+      var good = [];
+      for (i = 0; i < s.cand[k].length; i++) {
+        var t = clone(s);
+        t.cand[k] = [s.cand[k][i]];
+        if (propagate(t)) good.push(s.cand[k][i]);
+      }
+      if (good.length !== s.cand[k].length) { s.cand[k] = good; return true; }
+    }
+    return false;
+  }
+
+  // given: beds already on the board that are known to be right
+  function solve(p, deep, given) {
+    var s = { n: p.n, cand: candidates(p), fixed: [], order: [] }, k;
+    for (k = 0; k < p.c.length; k++) s.fixed.push(false);
+    (given || []).forEach(function (r) {
+      for (var i = 0; i < p.c.length; i++) {
+        if (!holds(p.n, r, p.c[i][0])) continue;
+        s.cand[i] = s.cand[i].filter(function (b) { return same(b.r, r); });
+        if (s.cand[i].length === 1) { s.fixed[i] = true; claim(s, i, s.cand[i][0].cells); }
+      }
+    });
+    var ok = propagate(s), probes = 0;
+    while (ok && deep && s.order.length + (given || []).length < p.c.length && probe(s)) { probes++; ok = propagate(s); }
+    var done = ok && s.fixed.every(Boolean);
+    return { solved: done, probes: probes, order: s.order, rects: s.cand.map(function (a, i) { return s.fixed[i] ? a[0].r : null; }) };
+  }
+
+  function int(rng, k) { return Math.floor(rng() * k); }
+
+  // cuts the garden into beds of two squares or more, first free square first; null when it ends
+  // with a lone square no neighbour can take
+  function cut(n, max, rng) {
+    var used = [], beds = [], i, x, y;
+    for (i = 0; i < n * n; i++) used.push(-1);
+    function paint(k) { cellsOf(n, beds[k]).forEach(function (q) { used[q] = k; }); }
+    for (i = 0; i < n * n; i++) {
+      if (used[i] >= 0) continue;
+      x = i % n; y = (i - x) / n;
+      var fits = [], total = 0, reach = n - x;
+      for (var h = 1; y + h <= n && h <= max; h++) {
+        var w = 0;
+        while (w < reach && used[(y + h - 1) * n + x + w] < 0) w++;
+        reach = w;
+        for (var a = 1; a <= w && a * h <= max; a++) {
+          if (a * h < 2) continue;
+          // thin strips read as too easy, so squarer beds are favoured
+          var weight = a * h * (a > 1 && h > 1 ? 2 : 1);
+          fits.push([a, h, weight]); total += weight;
+        }
+      }
+      if (fits.length) {
+        var pick = rng() * total, f = 0;
+        while (f < fits.length - 1 && pick >= fits[f][2]) pick -= fits[f++][2];
+        beds.push([x, y, fits[f][0], fits[f][1]]); paint(beds.length - 1);
+        continue;
+      }
+      var left = x > 0 ? used[i - 1] : -1, up = y > 0 ? used[i - n] : -1;
+      if (left >= 0 && beds[left][3] === 1 && beds[left][2] < max && beds[left][0] + beds[left][2] === x) { beds[left][2]++; paint(left); }
+      else if (up >= 0 && beds[up][2] === 1 && beds[up][3] < max && beds[up][1] + beds[up][3] === y) { beds[up][3]++; paint(up); }
+      else return null;
+    }
+    return beds;
+  }
+
+  function numberIn(n, r, rng) { return (r[1] + int(rng, r[3])) * n + r[0] + int(rng, r[2]); }
+
+  // one try: cut, write the numbers, and move the ones the solver cannot settle a few times
+  function attempt(level, rng) {
+    var sp = SPEC[level], beds = cut(sp.n, sp.max, rng);
+    if (!beds) return null;
+    var p = { n: sp.n, c: beds.map(function (r) { return [numberIn(sp.n, r, rng), r[2] * r[3]]; }) };
+    for (var step = 0; step < 40; step++) {
+      var res = solve(p, false), probes = 0;
+      if (!res.solved && sp.deep) { res = solve(p, true); probes = res.probes; }
+      // a hard garden needs at least one look ahead, or it is a big medium one
+      if (res.solved && (!sp.deep || probes > 0)) {
+        p.c.sort(function (a, b) { return a[0] - b[0]; });
+        return p;
+      }
+      var open = [];
+      for (var k = 0; k < p.c.length; k++) if (res.solved || !res.rects[k]) open.push(k);
+      k = open[int(rng, open.length)];
+      p.c[k][0] = numberIn(sp.n, beds[k], rng);
+    }
+    return null;
+  }
+  // the caller runs one try at a time, so a slow phone never freezes while a garden is made
+  function maker(level, rng) { return function () { return attempt(level, rng); }; }
+  function make(level, rng) {
+    var p = null;
+    for (var i = 0; i < 500 && !p; i++) p = attempt(level, rng);
+    return p;
+  }
+
+  // a puzzle read back from storage
+  function valid(p) {
+    if (!p || !(p.n >= 2 && p.n <= 12 && p.n % 1 === 0) || !Array.isArray(p.c) || !p.c.length) return false;
+    var seen = {}, sum = 0;
+    var ok = p.c.every(function (c) {
+      if (!Array.isArray(c) || !(c[0] >= 0 && c[0] < p.n * p.n && c[0] % 1 === 0) || !(c[1] >= 1 && c[1] % 1 === 0) || seen[c[0]]) return false;
+      seen[c[0]] = true; sum += c[1];
+      return true;
+    });
+    return ok && sum === p.n * p.n && solve(p, true).solved;
+  }
+  function onBoard(p, r) {
+    return Array.isArray(r) && r.length === 4 && r.every(function (v) { return v % 1 === 0; }) && r[0] >= 0 && r[1] >= 0 && r[2] >= 1 && r[3] >= 1 && r[0] + r[2] <= p.n && r[1] + r[3] <= p.n;
+  }
+  // a bed is right in itself when it holds one number and that number is its size
+  function good(p, r) {
+    var inside = p.c.filter(function (c) { return holds(p.n, r, c[0]); });
+    return inside.length === 1 && inside[0][1] === r[2] * r[3];
+  }
+  function under(p, beds, cell) {
+    for (var i = 0; i < beds.length; i++) if (holds(p.n, beds[i], cell)) return i;
+    return -1;
+  }
+  // a new bed replaces whatever it lies on
+  function add(beds, r) { return beds.filter(function (b) { return !overlap(b, r); }).concat([r]); }
+  function bare(p, beds) { return beds.reduce(function (left, r) { return left - r[2] * r[3]; }, p.n * p.n); }
+  function done(p, beds) { return bare(p, beds) === 0 && beds.every(function (r) { return good(p, r); }); }
+
+  // first a bed that is not part of the answer, otherwise the next one that can be worked out
+  function hint(p, beds) {
+    var all = solve(p, true);
+    for (var i = 0; i < beds.length; i++) {
+      if (!all.rects.some(function (r) { return r && same(r, beds[i]); })) return { wrong: true, rect: beds[i], clue: -1 };
+    }
+    var next = solve(p, true, beds), order = next.order;
+    for (var j = 0; j < order.length; j++) {
+      var r = next.rects[order[j]];
+      if (!beds.some(function (b) { return same(b, r); })) return { wrong: false, rect: r, clue: order[j] };
+    }
+    return null;
+  }
+
+  return {
+    LEVELS: LEVELS, SPEC: SPEC, cellsOf: cellsOf, holds: holds, overlap: overlap, same: same, span: span,
+    candidates: candidates, solve: solve, cut: cut, maker: maker, make: make, valid: valid, onBoard: onBoard,
+    good: good, under: under, add: add, bare: bare, done: done, hint: hint
+  };
+}
+if (typeof module !== 'undefined') module.exports = GardenBedsEngineFactory;
+/* ==== ENGINE END ==== */
+
+(function () {
+  'use strict';
+  var C = window.Chogan, E = GardenBedsEngineFactory();
+  C.boot({});
+  var el = C.el;
+
+  var ctx = C.game({
+    id: 'gardenbeds',
+    name: { fa: 'کرت‌بندی', en: 'Garden Beds', zh: '划菜畦', de: 'Gartenbeete', es: 'Bancales', pl: 'Grządki', fr: 'Parterres', ar: 'أحواض الحديقة', hi: 'क्यारियाँ', ru: 'Грядки', pt: 'Canteiros', it: 'Aiuole', el: 'Παρτέρια', ca: 'Bancals' },
+    accent: '#005664',
+    mood: 'menu',
+    strings: {
+      fa: {
+        gbBoard: 'باغچه', gbNew: 'باغچه‌ی تازه', gbDaily: 'باغچه‌ی امروز', gbMaking: 'دارم باغچه‌ی تازه می‌کشم…',
+        gbSize: 'اندازه: {n}', gbBare: 'خانه‌های خالی: {n}', gbHints: 'راهنمایی‌ها: {n}',
+        gbStart: 'انگشتت را روی خانه‌ها بکش تا یک کرت ساخته شود.',
+        gbBad: 'هر کرت باید دقیقاً یک عدد داشته باشد و تعداد خانه‌هایش همان عدد باشد.',
+        gbHintLook: 'به عدد مشخص‌شده نگاه کن: کرتش معلوم است. دوباره «راهنمایی» بزن تا کشیده شود.',
+        gbHintWrong: 'کرت مشخص‌شده درست نیست. رویش بزن تا پاک شود.',
+        gbHintPut: 'کرت کشیده شد.',
+        gbWin: 'همه‌ی باغچه کرت‌بندی شد!',
+        gbRules: 'باغچه را به کرت‌های مستطیلی تقسیم کن. در هر کرت باید دقیقاً یک عدد باشد و تعداد خانه‌هایش با آن عدد برابر باشد. هیچ خانه‌ای خالی نماند و کرت‌ها روی هم نیفتند. هر باغچه فقط یک جواب دارد و با استدلال به دست می‌آید، بدون حدس.',
+        gbRules2: 'برای ساختن کرت، از یک گوشه تا گوشه‌ی روبه‌رو بکش. کرت تازه جای کرت‌های زیرش را می‌گیرد. برای پاک کردن، روی کرت بزن. خط‌چین یعنی آن کرت هنوز درست نیست.',
+        gbKMove: 'حرکت نشانگر', gbKMark: 'شروع و پایان کرت', gbKDel: 'پاک کردن کرت', gbKCancel: 'لغو انتخاب',
+        gbTutT0: 'کرت بکش', gbTut0: 'از یک گوشه تا گوشه‌ی دیگر بکش. برای پاک کردن، روی کرت بزن.',
+        gbTutT1: 'یک عدد، همان اندازه', gbTut1: 'هر کرت یک عدد دارد و به همان تعداد خانه.',
+        gbTutT2: 'بدون حدس', gbTut2: 'از عددهایی شروع کن که فقط یک جا برایشان هست. اگر گیر کردی «راهنمایی» بزن.'
+      },
+      en: {
+        gbBoard: 'Garden', gbNew: 'New garden', gbDaily: 'Daily garden', gbMaking: 'Laying out a new garden…',
+        gbSize: 'Size: {n}', gbBare: 'Bare squares: {n}', gbHints: 'Hints: {n}',
+        gbStart: 'Drag across squares to mark out a bed.',
+        gbBad: 'A bed needs exactly one number, equal to how many squares it has.',
+        gbHintLook: 'Look at the marked number: its bed is settled. Press Hint again to draw it.',
+        gbHintWrong: 'The marked bed is not right. Tap it to remove it.',
+        gbHintPut: 'The bed is drawn.',
+        gbWin: 'The whole garden is laid out!',
+        gbRules: 'Divide the garden into rectangular beds. Each bed holds exactly one number, and has that many squares. No square is left bare and beds do not overlap. Every garden has one answer, reached by reasoning, never by guessing.',
+        gbRules2: 'Drag from one corner to the opposite one to mark out a bed. A new bed replaces the ones under it. Tap a bed to remove it. A dashed edge means the bed is not right yet.',
+        gbKMove: 'Move the cursor', gbKMark: 'Start and finish a bed', gbKDel: 'Remove a bed', gbKCancel: 'Cancel',
+        gbTutT0: 'Mark out beds', gbTut0: 'Drag from one corner to the other. Tap a bed to remove it.',
+        gbTutT1: 'One number, that size', gbTut1: 'Each bed holds one number and has that many squares.',
+        gbTutT2: 'No guessing', gbTut2: 'Start with numbers that fit in only one place. Stuck? Press Hint.'
+      },
+      zh: {
+        gbBoard: '菜园', gbNew: '新菜园', gbDaily: '每日菜园', gbMaking: '正在布置新菜园……',
+        gbSize: '大小：{n}', gbBare: '空格：{n}', gbHints: '提示次数：{n}',
+        gbStart: '在格子上拖动，划出一块菜畦。',
+        gbBad: '每块菜畦要正好有一个数字，并且格子数等于它。',
+        gbHintLook: '看标出的数字：它的菜畦已经能确定。再按一次“提示”画出来。',
+        gbHintWrong: '标出的菜畦不对。点一下删掉它。',
+        gbHintPut: '菜畦画好了。',
+        gbWin: '整个菜园都划好了！',
+        gbRules: '把菜园分成长方形菜畦。每块菜畦正好含一个数字，格子数等于这个数字。不能留空格，菜畦不能重叠。每个菜园只有一个答案，靠推理就能得出，不用猜。',
+        gbRules2: '从一个角拖到对角，划出菜畦。新菜畦会替换下面的。点一下菜畦即可删除。虚线边表示这块还不对。',
+        gbKMove: '移动光标', gbKMark: '开始和结束菜畦', gbKDel: '删除菜畦', gbKCancel: '取消',
+        gbTutT0: '划菜畦', gbTut0: '从一个角拖到另一个角。点一下菜畦即可删除。',
+        gbTutT1: '一个数字，一样大', gbTut1: '每块菜畦有一个数字，格子数就是这个数。',
+        gbTutT2: '不用猜', gbTut2: '先从只有一种放法的数字开始。卡住了就按“提示”。'
+      },
+      de: {
+        gbBoard: 'Garten', gbNew: 'Neuer Garten', gbDaily: 'Garten des Tages', gbMaking: 'Ein neuer Garten wird angelegt…',
+        gbSize: 'Größe: {n}', gbBare: 'Freie Felder: {n}', gbHints: 'Tipps: {n}',
+        gbStart: 'Ziehe über die Felder, um ein Beet abzustecken.',
+        gbBad: 'Ein Beet braucht genau eine Zahl, so groß wie seine Felderzahl.',
+        gbHintLook: 'Sieh dir die markierte Zahl an: Ihr Beet steht fest. Noch einmal „Tipp“, um es zu zeichnen.',
+        gbHintWrong: 'Das markierte Beet stimmt nicht. Tippe darauf, um es zu entfernen.',
+        gbHintPut: 'Das Beet ist gezeichnet.',
+        gbWin: 'Der ganze Garten ist angelegt!',
+        gbRules: 'Teile den Garten in rechteckige Beete. Jedes Beet enthält genau eine Zahl und hat so viele Felder. Kein Feld bleibt frei und Beete überlappen nicht. Jeder Garten hat eine Lösung, die man durch Nachdenken findet, nie durch Raten.',
+        gbRules2: 'Ziehe von einer Ecke zur gegenüberliegenden. Ein neues Beet ersetzt die darunter. Tippe auf ein Beet, um es zu entfernen. Ein gestrichelter Rand heißt: noch nicht richtig.',
+        gbKMove: 'Cursor bewegen', gbKMark: 'Beet beginnen und beenden', gbKDel: 'Beet entfernen', gbKCancel: 'Abbrechen',
+        gbTutT0: 'Beete abstecken', gbTut0: 'Ziehe von einer Ecke zur anderen. Antippen entfernt ein Beet.',
+        gbTutT1: 'Eine Zahl, so groß', gbTut1: 'Jedes Beet hat eine Zahl und genau so viele Felder.',
+        gbTutT2: 'Ohne Raten', gbTut2: 'Beginne mit Zahlen, die nur an eine Stelle passen. Fest? Drücke „Tipp“.'
+      },
+      es: {
+        gbBoard: 'Huerto', gbNew: 'Huerto nuevo', gbDaily: 'Huerto del día', gbMaking: 'Preparando un huerto nuevo…',
+        gbSize: 'Tamaño: {n}', gbBare: 'Casillas libres: {n}', gbHints: 'Pistas: {n}',
+        gbStart: 'Arrastra sobre las casillas para marcar un bancal.',
+        gbBad: 'Un bancal necesita un solo número, igual a sus casillas.',
+        gbHintLook: 'Mira el número señalado: su bancal está claro. Pulsa «Pista» otra vez para dibujarlo.',
+        gbHintWrong: 'El bancal señalado no es correcto. Tócalo para quitarlo.',
+        gbHintPut: 'Bancal dibujado.',
+        gbWin: '¡Todo el huerto está repartido!',
+        gbRules: 'Divide el huerto en bancales rectangulares. Cada bancal tiene exactamente un número y ese número de casillas. No queda ninguna casilla libre y los bancales no se solapan. Cada huerto tiene una sola solución, que se deduce sin adivinar.',
+        gbRules2: 'Arrastra de una esquina a la opuesta para marcar un bancal. Uno nuevo sustituye a los que tapa. Toca un bancal para quitarlo. El borde discontinuo indica que aún no es correcto.',
+        gbKMove: 'Mover el cursor', gbKMark: 'Empezar y terminar un bancal', gbKDel: 'Quitar un bancal', gbKCancel: 'Cancelar',
+        gbTutT0: 'Marca bancales', gbTut0: 'Arrastra de una esquina a otra. Toca un bancal para quitarlo.',
+        gbTutT1: 'Un número, ese tamaño', gbTut1: 'Cada bancal tiene un número y ese número de casillas.',
+        gbTutT2: 'Sin adivinar', gbTut2: 'Empieza por los números que solo caben en un sitio. ¿Atascado? Pulsa «Pista».'
+      },
+      pl: {
+        gbBoard: 'Ogród', gbNew: 'Nowy ogród', gbDaily: 'Ogród dnia', gbMaking: 'Układam nowy ogród…',
+        gbSize: 'Rozmiar: {n}', gbBare: 'Wolne pola: {n}', gbHints: 'Podpowiedzi: {n}',
+        gbStart: 'Przeciągnij po polach, aby wytyczyć grządkę.',
+        gbBad: 'Grządka musi mieć dokładnie jedną liczbę, równą liczbie jej pól.',
+        gbHintLook: 'Spójrz na zaznaczoną liczbę: jej grządka jest pewna. Naciśnij „Podpowiedź” jeszcze raz, by ją narysować.',
+        gbHintWrong: 'Zaznaczona grządka jest zła. Dotknij jej, aby ją usunąć.',
+        gbHintPut: 'Grządka narysowana.',
+        gbWin: 'Cały ogród rozplanowany!',
+        gbRules: 'Podziel ogród na prostokątne grządki. Każda ma dokładnie jedną liczbę i tyle pól. Żadne pole nie zostaje wolne, grządki się nie nakładają. Każdy ogród ma jedno rozwiązanie, do którego dochodzi się rozumowaniem, bez zgadywania.',
+        gbRules2: 'Przeciągnij od rogu do przeciwległego rogu. Nowa grządka zastępuje te pod nią. Dotknij grządki, aby ją usunąć. Przerywana krawędź oznacza, że jeszcze nie pasuje.',
+        gbKMove: 'Ruch kursora', gbKMark: 'Początek i koniec grządki', gbKDel: 'Usuń grządkę', gbKCancel: 'Anuluj',
+        gbTutT0: 'Wytycz grządki', gbTut0: 'Przeciągnij od rogu do rogu. Dotknięcie usuwa grządkę.',
+        gbTutT1: 'Jedna liczba, taki rozmiar', gbTut1: 'Każda grządka ma jedną liczbę i tyle pól.',
+        gbTutT2: 'Bez zgadywania', gbTut2: 'Zacznij od liczb, które pasują tylko w jedno miejsce. Utknąłeś? „Podpowiedź”.'
+      },
+      fr: {
+        gbBoard: 'Jardin', gbNew: 'Nouveau jardin', gbDaily: 'Jardin du jour', gbMaking: 'Préparation d’un nouveau jardin…',
+        gbSize: 'Taille : {n}', gbBare: 'Cases libres : {n}', gbHints: 'Indices : {n}',
+        gbStart: 'Glissez sur les cases pour tracer un parterre.',
+        gbBad: 'Un parterre doit avoir un seul nombre, égal à son nombre de cases.',
+        gbHintLook: 'Regardez le nombre marqué : son parterre est certain. Appuyez encore sur « Indice » pour le tracer.',
+        gbHintWrong: 'Le parterre marqué est faux. Touchez-le pour l’enlever.',
+        gbHintPut: 'Parterre tracé.',
+        gbWin: 'Tout le jardin est dessiné !',
+        gbRules: 'Découpez le jardin en parterres rectangulaires. Chacun contient exactement un nombre et autant de cases. Aucune case ne reste libre et les parterres ne se chevauchent pas. Chaque jardin a une seule solution, trouvée par déduction, sans deviner.',
+        gbRules2: 'Glissez d’un coin au coin opposé. Un nouveau parterre remplace ceux qu’il recouvre. Touchez un parterre pour l’enlever. Un bord en pointillés signale qu’il n’est pas encore juste.',
+        gbKMove: 'Déplacer le curseur', gbKMark: 'Commencer et finir un parterre', gbKDel: 'Enlever un parterre', gbKCancel: 'Annuler',
+        gbTutT0: 'Tracez des parterres', gbTut0: 'Glissez d’un coin à l’autre. Touchez un parterre pour l’enlever.',
+        gbTutT1: 'Un nombre, cette taille', gbTut1: 'Chaque parterre a un nombre et autant de cases.',
+        gbTutT2: 'Sans deviner', gbTut2: 'Commencez par les nombres qui n’ont qu’une place. Bloqué ? Appuyez sur « Indice ».'
+      },
+      ar: {
+        gbBoard: 'الحديقة', gbNew: 'حديقة جديدة', gbDaily: 'حديقة اليوم', gbMaking: 'أجهّز حديقة جديدة…',
+        gbSize: 'الحجم: {n}', gbBare: 'المربعات الخالية: {n}', gbHints: 'التلميحات: {n}',
+        gbStart: 'اسحب فوق المربعات لرسم حوض.',
+        gbBad: 'يحتاج الحوض إلى رقم واحد بالضبط يساوي عدد مربعاته.',
+        gbHintLook: 'انظر إلى الرقم المحدد: حوضه مؤكد. اضغط «تلميح» مرة أخرى لرسمه.',
+        gbHintWrong: 'الحوض المحدد ليس صحيحًا. المسه لإزالته.',
+        gbHintPut: 'رُسم الحوض.',
+        gbWin: 'قُسّمت الحديقة كلها!',
+        gbRules: 'قسّم الحديقة إلى أحواض مستطيلة. في كل حوض رقم واحد بالضبط وعدد مربعاته يساويه. لا يبقى مربع خالٍ ولا تتداخل الأحواض. لكل حديقة حل واحد يُستنتج بالمنطق دون تخمين.',
+        gbRules2: 'اسحب من ركن إلى الركن المقابل. الحوض الجديد يحل محل ما تحته. المس الحوض لإزالته. الحافة المتقطعة تعني أنه غير صحيح بعد.',
+        gbKMove: 'تحريك المؤشر', gbKMark: 'بدء الحوض وإنهاؤه', gbKDel: 'إزالة حوض', gbKCancel: 'إلغاء',
+        gbTutT0: 'ارسم الأحواض', gbTut0: 'اسحب من ركن إلى آخر. المس الحوض لإزالته.',
+        gbTutT1: 'رقم واحد بهذا الحجم', gbTut1: 'لكل حوض رقم واحد وعدد مربعات يساويه.',
+        gbTutT2: 'دون تخمين', gbTut2: 'ابدأ بالأرقام التي لا تناسبها إلا مكان واحد. علقت؟ اضغط «تلميح».'
+      },
+      hi: {
+        gbBoard: 'बगीचा', gbNew: 'नया बगीचा', gbDaily: 'आज का बगीचा', gbMaking: 'नया बगीचा बन रहा है…',
+        gbSize: 'आकार: {n}', gbBare: 'खाली खाने: {n}', gbHints: 'संकेत: {n}',
+        gbStart: 'क्यारी बनाने के लिए खानों पर खींचें।',
+        gbBad: 'हर क्यारी में ठीक एक संख्या हो और उतने ही खाने।',
+        gbHintLook: 'चिह्नित संख्या देखें: उसकी क्यारी तय है। उसे बनाने के लिए फिर «संकेत» दबाएँ।',
+        gbHintWrong: 'चिह्नित क्यारी सही नहीं है। हटाने के लिए उसे छुएँ।',
+        gbHintPut: 'क्यारी बन गई।',
+        gbWin: 'पूरा बगीचा क्यारियों में बँट गया!',
+        gbRules: 'बगीचे को आयताकार क्यारियों में बाँटें। हर क्यारी में ठीक एक संख्या और उतने ही खाने हों। कोई खाना खाली न रहे और क्यारियाँ एक-दूसरे पर न चढ़ें। हर बगीचे का एक ही हल है, जो तर्क से मिलता है, अटकल से नहीं।',
+        gbRules2: 'एक कोने से सामने वाले कोने तक खींचें। नई क्यारी नीचे वाली की जगह ले लेती है। हटाने के लिए क्यारी को छुएँ। टूटी रेखा का किनारा बताता है कि वह अभी सही नहीं।',
+        gbKMove: 'कर्सर चलाएँ', gbKMark: 'क्यारी शुरू और पूरी करें', gbKDel: 'क्यारी हटाएँ', gbKCancel: 'रद्द करें',
+        gbTutT0: 'क्यारियाँ बनाएँ', gbTut0: 'एक कोने से दूसरे तक खींचें। हटाने के लिए क्यारी को छुएँ।',
+        gbTutT1: 'एक संख्या, उतना आकार', gbTut1: 'हर क्यारी में एक संख्या और उतने ही खाने।',
+        gbTutT2: 'अटकल नहीं', gbTut2: 'पहले वे संख्याएँ लें जो एक ही जगह बैठती हैं। अटके हैं? «संकेत» दबाएँ।'
+      },
+      ru: {
+        gbBoard: 'Огород', gbNew: 'Новый огород', gbDaily: 'Огород дня', gbMaking: 'Размечаю новый огород…',
+        gbSize: 'Размер: {n}', gbBare: 'Пустые клетки: {n}', gbHints: 'Подсказки: {n}',
+        gbStart: 'Проведите по клеткам, чтобы разметить грядку.',
+        gbBad: 'В грядке должно быть ровно одно число, равное числу её клеток.',
+        gbHintLook: 'Посмотрите на отмеченное число: его грядка определяется. Нажмите «Подсказка» ещё раз, чтобы нарисовать её.',
+        gbHintWrong: 'Отмеченная грядка неверна. Коснитесь её, чтобы убрать.',
+        gbHintPut: 'Грядка нарисована.',
+        gbWin: 'Весь огород размечен!',
+        gbRules: 'Разделите огород на прямоугольные грядки. В каждой ровно одно число, и клеток в ней столько же. Пустых клеток не остаётся, грядки не накладываются. У каждого огорода одно решение, и к нему приводят рассуждения, а не догадки.',
+        gbRules2: 'Проведите из одного угла в противоположный. Новая грядка заменяет те, что под ней. Коснитесь грядки, чтобы убрать. Пунктирный край значит, что она пока неверна.',
+        gbKMove: 'Двигать курсор', gbKMark: 'Начать и закончить грядку', gbKDel: 'Убрать грядку', gbKCancel: 'Отмена',
+        gbTutT0: 'Размечайте грядки', gbTut0: 'Проведите из угла в угол. Касание убирает грядку.',
+        gbTutT1: 'Одно число — такой размер', gbTut1: 'В каждой грядке одно число и столько же клеток.',
+        gbTutT2: 'Без угадывания', gbTut2: 'Начните с чисел, которым подходит только одно место. Застряли? «Подсказка».'
+      },
+      pt: {
+        gbBoard: 'Horta', gbNew: 'Nova horta', gbDaily: 'Horta do dia', gbMaking: 'Preparando uma nova horta…',
+        gbSize: 'Tamanho: {n}', gbBare: 'Casas vazias: {n}', gbHints: 'Dicas: {n}',
+        gbStart: 'Arraste sobre as casas para marcar um canteiro.',
+        gbBad: 'Um canteiro precisa de um só número, igual às suas casas.',
+        gbHintLook: 'Olhe o número marcado: o canteiro dele está definido. Toque em «Dica» de novo para desenhá-lo.',
+        gbHintWrong: 'O canteiro marcado está errado. Toque nele para remover.',
+        gbHintPut: 'Canteiro desenhado.',
+        gbWin: 'A horta inteira está dividida!',
+        gbRules: 'Divida a horta em canteiros retangulares. Cada um tem exatamente um número e esse tanto de casas. Nenhuma casa fica vazia e os canteiros não se sobrepõem. Cada horta tem uma só solução, alcançada por raciocínio, nunca por palpite.',
+        gbRules2: 'Arraste de um canto ao canto oposto. Um canteiro novo substitui os que cobre. Toque num canteiro para removê-lo. A borda tracejada indica que ainda não está certo.',
+        gbKMove: 'Mover o cursor', gbKMark: 'Começar e terminar um canteiro', gbKDel: 'Remover um canteiro', gbKCancel: 'Cancelar',
+        gbTutT0: 'Marque canteiros', gbTut0: 'Arraste de um canto ao outro. Toque num canteiro para removê-lo.',
+        gbTutT1: 'Um número, esse tamanho', gbTut1: 'Cada canteiro tem um número e esse tanto de casas.',
+        gbTutT2: 'Sem palpites', gbTut2: 'Comece pelos números que só cabem num lugar. Travou? Toque em «Dica».'
+      },
+      it: {
+        gbBoard: 'Giardino', gbNew: 'Nuovo giardino', gbDaily: 'Giardino del giorno', gbMaking: 'Preparo un nuovo giardino…',
+        gbSize: 'Dimensione: {n}', gbBare: 'Caselle libere: {n}', gbHints: 'Suggerimenti: {n}',
+        gbStart: 'Trascina sulle caselle per segnare un’aiuola.',
+        gbBad: 'Un’aiuola deve avere un solo numero, uguale alle sue caselle.',
+        gbHintLook: 'Guarda il numero evidenziato: la sua aiuola è certa. Premi di nuovo «Suggerimento» per disegnarla.',
+        gbHintWrong: 'L’aiuola evidenziata è sbagliata. Toccala per toglierla.',
+        gbHintPut: 'Aiuola disegnata.',
+        gbWin: 'Tutto il giardino è sistemato!',
+        gbRules: 'Dividi il giardino in aiuole rettangolari. Ognuna contiene un solo numero e ha altrettante caselle. Nessuna casella resta libera e le aiuole non si sovrappongono. Ogni giardino ha una sola soluzione, che si trova ragionando, senza tirare a indovinare.',
+        gbRules2: 'Trascina da un angolo a quello opposto. Una nuova aiuola sostituisce quelle che copre. Tocca un’aiuola per toglierla. Il bordo tratteggiato indica che non è ancora giusta.',
+        gbKMove: 'Muovi il cursore', gbKMark: 'Inizia e chiudi un’aiuola', gbKDel: 'Togli un’aiuola', gbKCancel: 'Annulla',
+        gbTutT0: 'Segna le aiuole', gbTut0: 'Trascina da un angolo all’altro. Tocca un’aiuola per toglierla.',
+        gbTutT1: 'Un numero, quella misura', gbTut1: 'Ogni aiuola ha un numero e altrettante caselle.',
+        gbTutT2: 'Senza indovinare', gbTut2: 'Parti dai numeri che stanno in un solo posto. Fermo? Premi «Suggerimento».'
+      },
+      el: {
+        gbBoard: 'Κήπος', gbNew: 'Νέος κήπος', gbDaily: 'Κήπος της ημέρας', gbMaking: 'Σχεδιάζεται νέος κήπος…',
+        gbSize: 'Μέγεθος: {n}', gbBare: 'Άδεια τετράγωνα: {n}', gbHints: 'Υποδείξεις: {n}',
+        gbStart: 'Σύρε πάνω στα τετράγωνα για να ορίσεις ένα παρτέρι.',
+        gbBad: 'Κάθε παρτέρι θέλει ακριβώς έναν αριθμό, ίσο με τα τετράγωνά του.',
+        gbHintLook: 'Δες τον σημειωμένο αριθμό: το παρτέρι του είναι βέβαιο. Πάτα ξανά «Υπόδειξη» για να σχεδιαστεί.',
+        gbHintWrong: 'Το σημειωμένο παρτέρι δεν είναι σωστό. Άγγιξέ το για να σβηστεί.',
+        gbHintPut: 'Το παρτέρι σχεδιάστηκε.',
+        gbWin: 'Όλος ο κήπος χωρίστηκε!',
+        gbRules: 'Χώρισε τον κήπο σε ορθογώνια παρτέρια. Κάθε παρτέρι έχει ακριβώς έναν αριθμό και τόσα τετράγωνα. Κανένα τετράγωνο δεν μένει άδειο και τα παρτέρια δεν επικαλύπτονται. Κάθε κήπος έχει μία λύση, που βγαίνει με λογική, ποτέ με μαντεψιά.',
+        gbRules2: 'Σύρε από τη μία γωνία στην απέναντι. Ένα νέο παρτέρι αντικαθιστά όσα καλύπτει. Άγγιξε ένα παρτέρι για να σβηστεί. Διακεκομμένη άκρη σημαίνει ότι δεν είναι ακόμη σωστό.',
+        gbKMove: 'Μετακίνηση δρομέα', gbKMark: 'Αρχή και τέλος παρτεριού', gbKDel: 'Σβήσιμο παρτεριού', gbKCancel: 'Ακύρωση',
+        gbTutT0: 'Όρισε παρτέρια', gbTut0: 'Σύρε από γωνία σε γωνία. Άγγιξε ένα παρτέρι για να σβηστεί.',
+        gbTutT1: 'Ένας αριθμός, τόσο μέγεθος', gbTut1: 'Κάθε παρτέρι έχει έναν αριθμό και τόσα τετράγωνα.',
+        gbTutT2: 'Χωρίς μαντεψιές', gbTut2: 'Ξεκίνα από αριθμούς που χωράνε μόνο σε μία θέση. Κόλλησες; Πάτα «Υπόδειξη».'
+      },
+      ca: {
+        gbBoard: 'Hort', gbNew: 'Hort nou', gbDaily: 'Hort del dia', gbMaking: 'Preparant un hort nou…',
+        gbSize: 'Mida: {n}', gbBare: 'Caselles lliures: {n}', gbHints: 'Pistes: {n}',
+        gbStart: 'Arrossega sobre les caselles per marcar un bancal.',
+        gbBad: 'Un bancal necessita un sol número, igual a les seves caselles.',
+        gbHintLook: 'Mira el número assenyalat: el seu bancal és segur. Prem «Pista» un altre cop per dibuixar-lo.',
+        gbHintWrong: 'El bancal assenyalat no és correcte. Toca’l per treure’l.',
+        gbHintPut: 'Bancal dibuixat.',
+        gbWin: 'Tot l’hort està repartit!',
+        gbRules: 'Divideix l’hort en bancals rectangulars. Cada bancal té exactament un número i aquest nombre de caselles. No queda cap casella lliure i els bancals no se solapen. Cada hort té una sola solució, que es dedueix sense endevinar.',
+        gbRules2: 'Arrossega d’una cantonada a l’oposada. Un bancal nou substitueix els que tapa. Toca un bancal per treure’l. La vora discontínua indica que encara no és correcte.',
+        gbKMove: 'Moure el cursor', gbKMark: 'Començar i acabar un bancal', gbKDel: 'Treure un bancal', gbKCancel: 'Cancel·la',
+        gbTutT0: 'Marca bancals', gbTut0: 'Arrossega d’una cantonada a l’altra. Toca un bancal per treure’l.',
+        gbTutT1: 'Un número, aquesta mida', gbTut1: 'Cada bancal té un número i aquest nombre de caselles.',
+        gbTutT2: 'Sense endevinar', gbTut2: 'Comença pels números que només caben en un lloc. Encallat? Prem «Pista».'
+      }
+    }
+  });
+
+  var dailyDate = new URLSearchParams(location.search).get('daily');
+  var prefs = ctx.store.get('prefs', null) || {};
+  if (E.LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium');
+  if (!(prefs.solved >= 0)) prefs.solved = 0;
+
+  var puzzle = null, level = prefs.level, daily = null, beds = [], past = [], hints = 0, over = false, startedAt = 0, making = 0;
+  var cur = [0, 0], anchor = null, showCur = false, drag = null, hint = null, winTimer = 0;
+
+  /* ---------------------------------------------------------------- page */
+
+  var canvas = el('canvas', { tabindex: '0', role: 'img' });
+  var g = canvas.getContext('2d');
+  var box = el('div', { class: 'gb-box' }, [canvas]);
+  var levelEl = el('div', { class: 'gb-level' });
+  var leftEl = el('div', { class: 'gb-left' });
+  var msg = el('div', { class: 'gb-msg', role: 'status', 'aria-live': 'polite' });
+  function act(icon, label, fn) {
+    return el('button', { class: 'ch-btn ch-btn--soft ch-btn--sm', type: 'button', onclick: fn }, [C.icon(icon, 18), el('span', { text: label })]);
+  }
+  var hintBtn = act('bulb', C.t('hint'), function () { useHint(); });
+  var undoBtn = act('undo', C.t('undo'), function () { undo(); });
+  var restartBtn = act('refresh', C.t('restart'), function () { restart(); });
+  var newBtn = act('grid', C.t('gbNew'), function () { showNew(); });
+  // the daily page is one garden: there is no other to start from here
+  var wrap = el('div', { class: 'gb-wrap ch-split' }, [
+    el('div', { class: 'ch-fit' }, [box]),
+    el('div', { class: 'ch-side gb-side' }, [
+      el('div', { class: 'gb-top ch-above' }, [levelEl, leftEl]),
+      msg,
+      el('div', { class: 'gb-acts' }, dailyDate ? [hintBtn, undoBtn, restartBtn] : [hintBtn, undoBtn, restartBtn, newBtn])
+    ])
+  ]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* --------------------------------------------------------------- view */
+
+  var view = { s: 1, x: 0, y: 0, w: 1, h: 1, dpr: 0 };
+  function tone(name) { return getComputedStyle(box).getPropertyValue(name).trim(); }
+  function side() { return puzzle ? puzzle.n : E.SPEC[level].n; }
+  function resize() {
+    var w = box.clientWidth, h = box.clientHeight;
+    if (!w || !h) return;
+    var dpr = Math.min(3, window.devicePixelRatio || 1);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    var n = side();
+    view.s = (Math.min(w, h) - 6) / n;
+    view.x = (w - view.s * n) / 2;
+    view.y = (h - view.s * n) / 2;
+    view.w = w; view.h = h; view.dpr = dpr;
+    draw();
+  }
+  function frame(r, inset) { return [view.x + r[0] * view.s + inset, view.y + r[1] * view.s + inset, r[2] * view.s - 2 * inset, r[3] * view.s - 2 * inset]; }
+  function outline(r, inset, width, colour, dash) {
+    var f = frame(r, inset);
+    g.lineWidth = width; g.strokeStyle = colour; g.setLineDash(dash || []);
+    g.strokeRect(f[0], f[1], f[2], f[3]);
+    g.setLineDash([]);
+  }
+  function dots() {
+    var t = document.createElement('canvas'), k = t.getContext('2d');
+    t.width = t.height = 8;
+    k.fillStyle = tone('--gb-edge'); k.fillRect(1, 1, 2, 2);
+    return g.createPattern(t, 'repeat');
+  }
+  function pending() { return drag && drag.moved ? E.span(drag.a, drag.b) : anchor ? E.span(anchor, cur) : null; }
+  function draw() {
+    if (!view.dpr) return;
+    var n = side(), s = view.s, eink = C.eink(), i;
+    g.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    g.clearRect(0, 0, view.w, view.h);
+    var all = frame([0, 0, n, n], 0);
+    g.fillStyle = tone('--gb-soil'); g.fillRect(all[0], all[1], all[2], all[3]);
+    g.strokeStyle = tone('--gb-line'); g.lineWidth = 1;
+    g.beginPath();
+    for (i = 1; i < n; i++) {
+      g.moveTo(all[0] + i * s, all[1]); g.lineTo(all[0] + i * s, all[1] + all[3]);
+      g.moveTo(all[0], all[1] + i * s); g.lineTo(all[0] + all[2], all[1] + i * s);
+    }
+    g.stroke();
+    var pattern = eink ? dots() : null;
+    beds.forEach(function (r) {
+      var fine = puzzle && E.good(puzzle, r), f = frame(r, 2);
+      g.fillStyle = tone(fine ? '--gb-bed' : '--gb-wrongfill'); g.fillRect(f[0], f[1], f[2], f[3]);
+      if (fine && eink) { g.fillStyle = pattern; g.fillRect(f[0], f[1], f[2], f[3]); }
+      outline(r, 2.5, 3, tone(fine ? '--gb-edge' : '--gb-wrong'), fine ? null : [6, 4]);
+    });
+    outline([0, 0, n, n], -1, 2, tone('--gb-line'));
+    if (puzzle) {
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '800 ' + Math.round(s * 0.46) + 'px Vazirmatn, sans-serif';
+      puzzle.c.forEach(function (c, k) {
+        var x = view.x + (c[0] % n + 0.5) * s, y = view.y + (Math.floor(c[0] / n) + 0.5) * s;
+        g.beginPath(); g.arc(x, y, s * 0.36, 0, 7); g.fillStyle = tone('--gb-tag'); g.fill();
+        g.lineWidth = 1.5; g.strokeStyle = tone('--gb-ink'); g.stroke();
+        g.fillStyle = tone('--gb-ink'); g.fillText(C.num(c[1]), x, y + s * 0.03);
+        if (hint && hint.clue === k) { g.beginPath(); g.arc(x, y, s * 0.46, 0, 7); g.lineWidth = 3.5; g.strokeStyle = tone('--gb-mark'); g.stroke(); }
+      });
+    }
+    if (hint && hint.wrong) { outline(hint.rect, 1, 5, tone('--gb-mark')); outline(hint.rect, 6, 2, tone('--gb-mark')); }
+    var p = pending();
+    if (p) {
+      outline(p, 1.5, 4, tone('--gb-mark'), [9, 5]);
+      // the size stands above the bed (below, on the top row), clear of the finger
+      var bx = view.x + (p[0] + p[2] / 2) * s, by = p[1] > 0 ? view.y + p[1] * s - 2 : view.y + (p[1] + p[3]) * s + 2;
+      g.beginPath(); g.arc(bx, by, 15, 0, 7); g.fillStyle = tone('--gb-mark'); g.fill();
+      g.fillStyle = tone('--gb-tag'); g.font = '800 17px Vazirmatn, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(C.num(p[2] * p[3]), bx, by + 1);
+    }
+    if (showCur && !over && puzzle) outline([cur[0], cur[1], 1, 1], 2, 3, tone('--gb-ink'));
+  }
+
+  function levelName(lv) { return lv === 'easy' ? C.t('easy') : lv === 'medium' ? C.t('medium') : C.t('hard'); }
+  function say(text) { msg.textContent = text; }
+  function panel() {
+    levelEl.textContent = (daily ? C.t('gbDaily') : levelName(level)) + ' · ' + C.num(side()) + '×' + C.num(side());
+    leftEl.textContent = puzzle ? C.t('gbBare', { n: C.num(E.bare(puzzle, beds)) }) : '';
+    hintBtn.disabled = !puzzle || over;
+    undoBtn.disabled = !past.length || over;
+    restartBtn.disabled = !beds.length || over;
+    canvas.setAttribute('aria-label', C.t('gbBoard') + ': ' + levelEl.textContent + ', ' + leftEl.textContent);
+  }
+  function render() { panel(); draw(); }
+
+  /* --------------------------------------------------------------- play */
+
+  function seat(p, lv, date) {
+    clearTimeout(winTimer);
+    puzzle = p; level = lv; daily = date || null; beds = []; past = []; hints = 0; over = false; hint = null;
+    cur = [0, 0]; anchor = null; drag = null; startedAt = C.now();
+  }
+  // made one try at a time, so an old phone keeps answering meanwhile
+  function begin(lv, date) {
+    var token = ++making, rng = date ? C.daily('gardenbeds', date).rng : C.rng((Math.random() * 4294967296) >>> 0);
+    var go = E.maker(lv, rng);
+    seat(null, lv, date);
+    say(C.t('gbMaking')); resize(); panel();
+    (function next() {
+      if (token !== making) return;
+      var p = go();
+      if (!p) { setTimeout(next, 0); return; }
+      seat(p, lv, date);
+      say(C.t('gbStart')); resize(); panel(); ctx.save();
+    })();
+  }
+  function changed(next) {
+    past.push(beds);
+    if (past.length > 200) past.shift();
+    beds = next; hint = null;
+  }
+  function settled() {
+    render();
+    if (E.done(puzzle, beds)) { win(); return; }
+    var last = beds[beds.length - 1];
+    var wrong = last && !E.good(puzzle, last);
+    say(wrong ? C.t('gbBad') : C.t('gbStart'));
+    C.feedback(wrong ? 'bad' : 'tap');
+    ctx.save();
+  }
+  function mark(r) { changed(E.add(beds, r)); settled(); }
+  function remove(cell) {
+    var i = E.under(puzzle, beds, cell);
+    if (i < 0) return false;
+    var next = beds.slice(); next.splice(i, 1);
+    changed(next); render(); say(C.t('gbStart')); C.feedback('tap'); ctx.save();
+    return true;
+  }
+  function undo() {
+    if (over || !past.length) return;
+    beds = past.pop(); hint = null; anchor = null;
+    render(); say(C.t('gbStart')); C.feedback('tap'); ctx.save();
+  }
+  function restart() {
+    if (over || !beds.length) return;
+    changed([]); anchor = null;
+    render(); say(C.t('gbStart')); C.feedback('tap'); ctx.save();
+  }
+  // first where to look, then, asked again on the same board, the bed itself
+  function useHint() {
+    if (over || !puzzle) return;
+    anchor = null;
+    if (hint && !hint.wrong) {
+      hints++; changed(E.add(beds, hint.rect)); render();
+      if (E.done(puzzle, beds)) { win(); return; }
+      say(C.t('gbHintPut')); C.feedback('tap'); ctx.save(); return;
+    }
+    var h = E.hint(puzzle, beds);
+    if (!h) return;
+    if (!hint) hints++;
+    hint = h;
+    render(); say(C.t(h.wrong ? 'gbHintWrong' : 'gbHintLook')); C.feedback('tap'); ctx.save();
+  }
+  function stars() { return hints === 0 ? 3 : hints <= 3 ? 2 : 1; }
+  // the win is stored at once; only the result window waits for the finished garden to be seen
+  function win() {
+    over = true; anchor = null; drag = null; hint = null; showCur = false; ctx.clearSave();
+    var st = stars(), ms = Math.round(C.now() - startedAt), date = daily, lv = level;
+    var label = date ? C.t('gbDaily') : levelName(lv), base = lv === 'easy' ? 6 : lv === 'medium' ? 10 : 14;
+    var coins = base + st, points = base * st;
+    prefs.solved++; ctx.store.set('prefs', prefs);
+    C.stats.best('gardenbeds', 'cleared', prefs.solved, false);
+    C.achievements.unlock('bed-win');
+    if (st === 3 && lv === 'hard') C.achievements.unlock('bed-hard');
+    if (prefs.solved >= 10) C.achievements.unlock('bed-ten');
+    if (date && !C.stats.daily('gardenbeds', date, { label: C.time(ms) + ' ' + '★'.repeat(st), win: true, tries: 1 })) { coins = Math.max(1, Math.round(coins * 0.2)); points = Math.max(1, Math.round(points * 0.2)); }
+    render(); say(C.t('gbWin')); C.feedback('good');
+    var used = C.t('gbHints', { n: C.num(hints) });
+    var result = {
+      won: true, title: C.t('gbWin'), stars: st, timeMs: ms, coins: coins, points: points,
+      lines: [{ label: label, value: '' }, { label: used, value: '' }],
+      shareText: C.shareHead(date) + '\n' + label + ' · ' + C.time(ms) + ' · ' + used + '\n' + '★'.repeat(st),
+      againLabel: date ? null : C.t('gbNew'),
+      onAgain: date ? null : function () { begin(prefs.level); }
+    };
+    winTimer = setTimeout(function () { ctx.finish(result); }, 900);
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  function cellAt(e) {
+    var r = canvas.getBoundingClientRect(), n = side();
+    function clamp(v) { return Math.max(0, Math.min(n - 1, Math.floor(v))); }
+    var x = (e.clientX - r.left - view.x) / view.s, y = (e.clientY - r.top - view.y) / view.s;
+    return [clamp(x), clamp(y)];
+  }
+  canvas.addEventListener('pointerdown', function (e) {
+    if (over || !puzzle || drag || e.button > 0) return;
+    e.preventDefault();
+    canvas.focus({ preventScroll: true });
+    var a = cellAt(e);
+    anchor = null; showCur = false;
+    drag = { id: e.pointerId, a: a, b: a, moved: false };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* a synthetic pointer has nothing to capture */ }
+    draw();
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var b = cellAt(e);
+    if (b[0] === drag.b[0] && b[1] === drag.b[1]) return;
+    drag.b = b;
+    drag.moved = true;
+    var p = E.span(drag.a, b);
+    say(C.t('gbSize', { n: C.num(p[2] * p[3]) }));
+    draw();
+  });
+  canvas.addEventListener('pointerup', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var d = drag; drag = null; cur = d.b.slice();
+    var r = E.span(d.a, d.b);
+    if (r[2] * r[3] > 1) { mark(r); return; }
+    // a tap: on a bed it takes the bed away; a lone square is a bed only where a 1 is written
+    var cell = d.a[1] * side() + d.a[0];
+    if (remove(cell)) return;
+    if (E.good(puzzle, r)) mark(r); else { render(); say(C.t('gbStart')); }
+  });
+  canvas.addEventListener('pointercancel', function () { if (drag) { drag = null; render(); say(C.t('gbStart')); } });
+
+  var ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || over || !puzzle) return;
+    if (C.undoKey(e)) { e.preventDefault(); undo(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var a = ARROWS[e.key], n = side(), cell = cur[1] * n + cur[0];
+    if (a) {
+      e.preventDefault();
+      if (showCur) cur = [Math.max(0, Math.min(n - 1, cur[0] + a[0])), Math.max(0, Math.min(n - 1, cur[1] + a[1]))];
+      showCur = true; draw();
+      if (anchor) { var p = E.span(anchor, cur); say(C.t('gbSize', { n: C.num(p[2] * p[3]) })); }
+      return;
+    }
+    if ((e.key === 'Enter' || e.key === ' ') && !(e.target && e.target.closest && e.target.closest('button, a'))) {
+      e.preventDefault();
+      if (!anchor) { showCur = true; anchor = cur.slice(); draw(); say(C.t('gbSize', { n: C.num(1) })); return; }
+      var r = E.span(anchor, cur); anchor = null;
+      if (r[2] * r[3] > 1 || E.good(puzzle, r)) mark(r); else if (!remove(cell)) { render(); say(C.t('gbStart')); }
+      return;
+    }
+    if (e.key === 'Escape' && anchor) { e.preventDefault(); anchor = null; draw(); say(C.t('gbStart')); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); anchor = null; if (!remove(cell)) draw(); return; }
+    if (C.keyIs(e, 'h')) { e.preventDefault(); useHint(); }
+    else if (C.keyIs(e, 'r')) { e.preventDefault(); restart(); }
+    else if (C.keyIs(e, 'n') && !dailyDate) { e.preventDefault(); showNew(); }
+  });
+
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(box);
+  window.addEventListener('resize', resize);
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true });
+  if (window.matchMedia) {
+    var scheme = window.matchMedia('(prefers-color-scheme: dark)');
+    if (scheme.addEventListener) scheme.addEventListener('change', draw);
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+
+  /* -------------------------------------------------------------- dialogs */
+
+  function showNew() {
+    var lv = prefs.level;
+    var seg = C.ui.segmented(E.LEVELS.map(function (k) { return { value: k, label: levelName(k) }; }), lv, function (v) { lv = v; });
+    C.ui.modal({
+      title: C.t('gbNew'),
+      body: [el('div', { class: 'gb-pick' }, [seg, beds.length && !over ? el('p', { class: 'ch-dim', text: C.t('resetWarn') }) : null])],
+      actions: [{ label: C.t('cancel') }, { label: C.t('start'), kind: 'primary', onClick: function () { prefs.level = lv; ctx.store.set('prefs', prefs); ctx.clearSave(); begin(lv); } }]
+    });
+  }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { text: C.t('gbRules') }),
+        el('p', { text: C.t('gbRules2') }),
+        el('ul', { class: 'ch-list' }, [['←↑↓→', 'gbKMove'], ['Enter', 'gbKMark'], ['Delete', 'gbKDel'], ['Esc', 'gbKCancel'], ['H', 'hint'], ['U / Ctrl+Z', 'undo'], ['R', 'restart'], ['N', 'gbNew']].map(function (row) {
+          return el('li', {}, [el('b', { text: row[0], dir: 'ltr' }), ' — ' + C.t(row[1])]);
+        }))
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  function tutArt(kind) {
+    var s = '<svg viewBox="0 0 200 110" width="100%" direction="ltr" aria-hidden="true">';
+    function bed(x, y, w, h, fill, dash) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="4" fill="' + fill + '" stroke="#0F5A48" stroke-width="4"' + (dash ? ' stroke-dasharray="8 5"' : '') + '/>'; }
+    function tag(x, y, n) { return '<circle cx="' + x + '" cy="' + y + '" r="13" fill="#fff" stroke="#23211C" stroke-width="1.5"/><text x="' + x + '" y="' + (y + 6) + '" text-anchor="middle" font-size="17" font-weight="800" fill="#23211C">' + C.num(n) + '</text>'; }
+    s += '<rect x="40" y="10" width="120" height="90" fill="#F4EBDD"/>';
+    s += '<path d="M40 10h120M40 40h120M40 70h120M40 100h120M40 10v90M70 10v90M100 10v90M130 10v90M160 10v90" stroke="#C9B393" stroke-width="1" fill="none"/>';
+    if (kind === 0) s += bed(42, 12, 56, 56, '#E6F3E8', true) + tag(55, 25, 4) + '<path d="M60 30L88 58m-16 0h16v-16" fill="none" stroke="#005664" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>';
+    else if (kind === 1) s += bed(42, 12, 56, 56, '#C4E6CC') + tag(55, 25, 4);
+    else s += bed(42, 12, 56, 56, '#C4E6CC') + bed(102, 12, 56, 86, '#C4E6CC') + bed(42, 72, 56, 26, '#C4E6CC') + tag(55, 25, 4) + tag(145, 55, 6) + tag(55, 85, 2);
+    return s + '</svg>';
+  }
+  var TUT = [0, 1, 2].map(function (i) { return { title: C.t('gbTutT' + i), text: C.t('gbTut' + i), art: tutArt(i) }; });
+
+  /* -------------------------------------------------------------- start */
+
+  ctx.autosave(function () {
+    if (!puzzle || over || !(beds.length || hints)) return { inProgress: false };
+    return { p: puzzle, level: level, daily: daily, beds: beds, hints: hints, elapsed: C.now() - startedAt };
+  });
+  function resume(saved) {
+    // a saved daily is only for the day it was opened on, and a saved garden not for the daily page
+    if (!saved || (saved.daily || null) !== (dailyDate || null) || E.LEVELS.indexOf(saved.level) < 0 || !Array.isArray(saved.beds) || !E.valid(saved.p)) return false;
+    var p = saved.p, back = [];
+    saved.beds.forEach(function (r) { if (E.onBoard(p, r)) back = E.add(back, r); });
+    if (E.done(p, back)) return false;
+    seat(p, saved.level, saved.daily);
+    beds = back; hints = saved.hints > 0 ? saved.hints : 0;
+    startedAt = C.now() - (saved.elapsed > 0 ? saved.elapsed : 0);
+    resize(); panel(); say(C.t('gbStart'));
+    return true;
+  }
+  if (!resume(ctx.loadSave())) begin(dailyDate ? 'medium' : prefs.level, dailyDate);
+  if (dailyDate && C.stats.dailyDone('gardenbeds', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).gardenbeds;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>

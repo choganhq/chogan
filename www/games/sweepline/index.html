@@ -1,0 +1,1003 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/sweepline/">
+<meta name="theme-color" content="#FBF6EF">
+<title>خط‌جارو — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* The two colours are never the only difference: a pale cell carries a ring, a deep one a
+     diamond (tools/tests/sweepline.js reads these pairs and checks their contrast) */
+  :root {
+    --sw-a: #F6B93B; --sw-a-i: #3A2600; --sw-b: #4330A8; --sw-b-i: #FFFFFF;
+    --sw-bg: #ECE8F7; --sw-grid: #D9D3EE; --sw-line: #1B1446; --sw-mark: #111111;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --sw-a: #F2B13A; --sw-a-i: #2E1E00; --sw-b: #614BD9; --sw-b-i: #FFFFFF;
+      --sw-bg: #1B1930; --sw-grid: #2B2848; --sw-line: #FFFFFF; --sw-mark: #FFFFFF;
+    }
+  }
+  :root[data-theme="dark"] {
+    --sw-a: #F2B13A; --sw-a-i: #2E1E00; --sw-b: #614BD9; --sw-b-i: #FFFFFF;
+    --sw-bg: #1B1930; --sw-grid: #2B2848; --sw-line: #FFFFFF; --sw-mark: #FFFFFF;
+  }
+  /* e-ink: white with a black ring against black with a white diamond */
+  html[data-colors="eink"] {
+    --sw-a: #FFFFFF; --sw-a-i: #000000; --sw-b: #000000; --sw-b-i: #FFFFFF;
+    --sw-bg: #FFFFFF; --sw-grid: #BBBBBB; --sw-line: #000000; --sw-mark: #000000;
+  }
+  .sw-wrap > .ch-fit { --fit-ar: calc(80 / 61); }
+  .ch-fit > .sw-box { position: relative; }
+  .sw-board { display: block; width: 100%; aspect-ratio: 80 / 61; touch-action: none; user-select: none;
+    -webkit-user-select: none; border-radius: 10px; cursor: pointer; }
+  .sw-board:focus-visible { outline: 3px solid var(--c-accent); outline-offset: 3px; }
+  .sw-board canvas { display: block; width: 100%; height: 100%; border-radius: inherit; }
+  .sw-cover { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: var(--s-3); border-radius: 10px; background: var(--c-surface); }
+  .sw-cover[hidden] { display: none; }
+  .sw-cover__t { font-size: 1.3rem; font-weight: 800; color: var(--c-text); text-align: center; padding: 0 var(--s-3); }
+  .sw-cover .ch-btn { min-height: 44px; min-width: 9rem; }
+  .sw-side { align-items: center; }
+  .sw-hud { display: flex; gap: var(--s-2); justify-content: center; align-items: stretch; flex-wrap: wrap; }
+  .sw-stat { min-width: 76px; padding: var(--s-2) var(--s-3); border-radius: var(--r-md, 14px); background: var(--c-surface);
+    box-shadow: var(--sh-1); text-align: center; }
+  .sw-stat__l { font-size: .78rem; color: var(--c-text-dim); font-weight: 700; }
+  .sw-stat__v { font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--c-text); }
+  .sw-next canvas { display: block; width: 34px; height: 34px; margin: 2px auto 0; direction: ltr; }
+  .sw-status { min-height: 3em; font-weight: 700; color: var(--c-text-dim); text-align: center; }
+  /* the buttons point where the block goes, so their order never follows the page's direction */
+  .sw-pad { display: flex; flex-wrap: wrap; gap: var(--s-1); justify-content: center; direction: ltr; }
+  .sw-pad .sw-key { flex: 1 1 0; min-width: 44px; max-width: 76px; min-height: 56px; padding: 0; touch-action: none;
+    display: grid; place-items: center; user-select: none; -webkit-user-select: none; }
+  .sw-key svg { width: 26px; height: 26px; pointer-events: none; }
+  .sw-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); direction: ltr; }
+  .sw-lv { min-height: 56px; padding: 4px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .sw-lv[aria-current="true"] { outline: 3px solid var(--c-accent); outline-offset: -3px; }
+  .sw-lv__s { font-size: .7rem; letter-spacing: 1px; min-height: 1em; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function SweeplineEngineFactory() {
+  'use strict';
+
+  // 16 columns, 10 rows of well, and 2 rows above it where a new block appears
+  var COLS = 16, HIDE = 2, ROWS = 10, H = ROWS + HIDE, N = COLS * H;
+  var SPAWN_X = 7, DAILY_PIECES = 90, SOFT_MS = 45, GEM = 4, MAX_SCORE = 999999, MAX_MULT = 5;
+  var SQUARE = 40, EMPTY_BONUS = 1000, ONE_BONUS = 500;
+  // squares to erase, milliseconds per row, milliseconds for one crossing of the line
+  var LEVELS = [
+    [4, 900, 7000], [6, 860, 7000], [8, 820, 6500], [10, 780, 6000], [12, 740, 5500], [14, 700, 8000],
+    [16, 660, 5000], [18, 620, 5000], [20, 580, 4500], [22, 540, 6500], [25, 500, 4000], [28, 460, 3600]
+  ];
+
+  // the whole generator is one integer, so a saved game draws the blocks it would have drawn
+  function rand(S) {
+    var t = (S.seed = (S.seed + 0x6D2B79F5) | 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  // a block is four cells: top left, top right, bottom right, bottom left
+  function pick(S) {
+    var c = [], i;
+    for (i = 0; i < 4; i++) c.push(rand(S) < 0.5 ? 1 : 2);
+    var gem = rand(S), at = Math.floor(rand(S) * 4);
+    if (gem < 1 / 14) c[at] += GEM;
+    return c;
+  }
+  function colour(v) { return v & 3; }
+
+  function newGame(o) {
+    var mode = o.mode === 'endless' || o.mode === 'daily' ? o.mode : 'level';
+    var S = {
+      g: new Array(N).fill(0), piece: null, next: null, seed: o.seed | 0, mode: mode,
+      level: mode === 'level' ? Math.max(1, Math.min(LEVELS.length, o.level | 0 || 1)) : 1,
+      score: 0, squares: 0, pieces: 0, chain: 0, passSq: 0, sweep: 0, col: 0, taken: [], wait: 0, time: 0,
+      over: false, won: false
+    };
+    S.next = pick(S);
+    spawn(S);
+    return S;
+  }
+
+  function goal(S) { return S.mode === 'level' ? LEVELS[S.level - 1][0] : 0; }
+  // the endless game gets faster every 15 squares, down to a floor a thumb can still follow
+  function stage(S) { return S.mode === 'level' ? S.level : 1 + Math.floor(S.squares / 15); }
+  function fallMs(S) {
+    if (S.mode === 'level') return LEVELS[S.level - 1][1];
+    return S.mode === 'daily' ? 750 : Math.max(300, 850 - 45 * (stage(S) - 1));
+  }
+  function sweepMs(S) {
+    if (S.mode === 'level') return LEVELS[S.level - 1][2];
+    return S.mode === 'daily' ? 6000 : Math.max(3600, 6600 - 250 * (stage(S) - 1));
+  }
+
+  // a new block rests a moment at the top before it starts to fall
+  function spawn(S) {
+    S.piece = { x: SPAWN_X, y: 0, c: S.next };
+    S.next = pick(S);
+    S.wait = -fallMs(S) * 0.5;
+  }
+
+  function fits(S, x, y) {
+    if (x < 0 || x > COLS - 2 || y < 0 || y > H - 2) return false;
+    var i = y * COLS + x;
+    return !S.g[i] && !S.g[i + 1] && !S.g[i + COLS] && !S.g[i + COLS + 1];
+  }
+  function live(S) { return !S.over && !S.won && !!S.piece; }
+
+  function move(S, dx) {
+    if (!live(S) || !fits(S, S.piece.x + dx, S.piece.y)) return false;
+    S.piece.x += dx;
+    return true;
+  }
+  // the block is a full 2×2, so turning it always fits
+  function rotate(S, dir) {
+    if (!live(S)) return false;
+    var c = S.piece.c;
+    S.piece.c = dir < 0 ? [c[1], c[2], c[3], c[0]] : [c[3], c[0], c[1], c[2]];
+    return true;
+  }
+  function softStep(S) {
+    if (!live(S) || !fits(S, S.piece.x, S.piece.y + 1)) return false;
+    S.piece.y++; S.wait = 0;
+    return true;
+  }
+
+  // Each half of a landed block falls on its own: the half over a gap keeps going
+  function land(S, ev) {
+    var p = S.piece, placed = [];
+    [[0, p.c[3], p.c[0]], [1, p.c[2], p.c[1]]].forEach(function (half) {
+      var x = p.x + half[0], r = H - 1;
+      while (r >= 0 && S.g[r * COLS + x]) r--;
+      [[half[1], p.y + 1], [half[2], p.y]].forEach(function (cell) {
+        S.g[r * COLS + x] = cell[0];
+        placed.push({ i: r * COLS + x, from: cell[1] });
+        r--;
+      });
+    });
+    S.piece = null;
+    S.pieces++;
+    ev.push({ t: 'land', cells: placed });
+    for (var i = 0; i < HIDE * COLS; i++) {
+      if (S.g[i]) { S.over = true; ev.push({ t: 'over' }); return; }
+    }
+    if (!(S.mode === 'daily' && S.pieces >= DAILY_PIECES)) spawn(S);
+  }
+
+  // every cell that is part of a same-colour 2×2 square
+  function marked(g) {
+    var m = new Array(N).fill(false);
+    for (var r = 0; r < H - 1; r++) {
+      for (var x = 0; x < COLS - 1; x++) {
+        var i = r * COLS + x, v = colour(g[i]);
+        if (v && colour(g[i + 1]) === v && colour(g[i + COLS]) === v && colour(g[i + COLS + 1]) === v) {
+          m[i] = m[i + 1] = m[i + COLS] = m[i + COLS + 1] = true;
+        }
+      }
+    }
+    return m;
+  }
+
+  function gravity(g) {
+    var falls = [];
+    for (var x = 0; x < COLS; x++) {
+      var w = H - 1;
+      for (var r = H - 1; r >= 0; r--) {
+        var i = r * COLS + x;
+        if (!g[i]) continue;
+        if (r !== w) { var to = w * COLS + x; g[to] = g[i]; g[i] = 0; falls.push({ i: to, from: r }); }
+        w--;
+      }
+    }
+    return falls;
+  }
+
+  // The line has left a marked stretch: take what it caught. Only squares caught whole score,
+  // so a square finished while the line was inside it loses its passed half for nothing.
+  function clear(S, ev) {
+    if (!S.taken.length) return;
+    var g = S.g, hit = {}, sq = 0, i;
+    S.taken.forEach(function (k) { hit[k] = true; });
+    S.taken.forEach(function (k) {
+      if (k % COLS < COLS - 1 && k + COLS + 1 < N && hit[k + 1] && hit[k + COLS] && hit[k + COLS + 1] &&
+        colour(g[k + 1]) === colour(g[k]) && colour(g[k + COLS]) === colour(g[k]) && colour(g[k + COLS + 1]) === colour(g[k])) sq++;
+    });
+    // a gem caught in a square pulls every touching cell of its colour along
+    // the walk also crosses cells the line already holds, or the run behind them would be missed
+    var queue = S.taken.filter(function (k) { return g[k] & GEM; }), gemmed = 0, walked = {};
+    queue.forEach(function (k) { walked[k] = true; });
+    while (queue.length) {
+      var k = queue.pop(), x = k % COLS;
+      [x > 0 ? k - 1 : -1, x < COLS - 1 ? k + 1 : -1, k - COLS, k + COLS].forEach(function (j) {
+        if (j < 0 || j >= N || walked[j] || !g[j] || colour(g[j]) !== colour(g[k])) return;
+        walked[j] = true; queue.push(j);
+        if (!hit[j]) { hit[j] = true; gemmed++; }
+      });
+    }
+    var gone = [];
+    for (i = 0; i < N; i++) if (hit[i]) { gone.push({ i: i, v: g[i] }); g[i] = 0; }
+    S.taken = [];
+    var mult = Math.min(MAX_MULT, S.chain + 1), pts = sq * SQUARE * mult;
+    if (sq) { S.passSq += sq; S.squares += sq; }
+    var falls = gravity(g);
+    ev.push({ t: 'clear', cells: gone, falls: falls, sq: sq, pts: pts, mult: mult, gemmed: gemmed });
+    var seen = {}, left = 0;
+    for (i = 0; i < N; i++) if (g[i]) seen[colour(g[i])] = true;
+    left = Object.keys(seen).length;
+    // only after a whole square: a cut one early on would otherwise pay out on an almost new well
+    if (sq && left < 2) {
+      var bonus = left ? ONE_BONUS : EMPTY_BONUS;
+      pts += bonus;
+      ev.push({ t: 'bonus', kind: left ? 'one' : 'empty', pts: bonus });
+    }
+    S.score = Math.min(MAX_SCORE, S.score + pts);
+    if (S.mode === 'level' && S.squares >= goal(S) && !S.over) { S.won = true; ev.push({ t: 'win' }); }
+  }
+
+  // the line has just reached column S.col
+  function column(S, ev) {
+    var m = marked(S.g), found = false;
+    for (var r = 0; r < H; r++) {
+      var i = r * COLS + S.col;
+      if (m[i]) { found = true; if (S.taken.indexOf(i) < 0) S.taken.push(i); }
+    }
+    if (!found) clear(S, ev);
+  }
+
+  function endPass(S, ev) {
+    clear(S, ev);
+    S.chain = S.passSq ? S.chain + 1 : 0;
+    S.passSq = 0;
+    // the daily run ends once its blocks are used and the line finds nothing more
+    if (S.mode === 'daily' && !S.piece && !S.over && !S.won && !marked(S.g).some(Boolean)) { S.won = true; ev.push({ t: 'done' }); }
+  }
+
+  function advance(S, dt, soft, ev) {
+    S.time += dt;
+    if (S.piece) {
+      S.wait += dt;
+      var need = soft && S.wait >= 0 ? SOFT_MS : fallMs(S);
+      if (S.wait >= need) {
+        S.wait = 0;
+        if (fits(S, S.piece.x, S.piece.y + 1)) S.piece.y++; else land(S, ev);
+      }
+    }
+    if (S.over) return;
+    S.sweep += dt * COLS / sweepMs(S);
+    while (!S.won && S.sweep >= S.col) {
+      if (S.col >= COLS) { endPass(S, ev); S.sweep -= COLS; S.col = 0; }
+      else { column(S, ev); S.col++; }
+    }
+  }
+
+  // time moves in small steps, so a slow frame plays out like several quick ones
+  function tick(S, dt, soft) {
+    var ev = [];
+    while (dt > 0 && !S.over && !S.won) {
+      var d = Math.min(dt, 25);
+      advance(S, d, soft, ev);
+      dt -= d;
+    }
+    return ev;
+  }
+
+  function hardDrop(S) {
+    var ev = [];
+    if (!live(S)) return ev;
+    while (fits(S, S.piece.x, S.piece.y + 1)) S.piece.y++;
+    S.wait = 0;
+    land(S, ev);
+    return ev;
+  }
+
+  // fewer blocks, more stars
+  function stars(S) {
+    var g = goal(S);
+    return S.pieces <= g * 2 + 8 ? 3 : S.pieces <= g * 3 + 14 ? 2 : 1;
+  }
+
+  function cell(v) { return Number.isInteger(v) && (v === 0 || colour(v) === 1 || colour(v) === 2) && v >= 0 && v <= 6; }
+  function quad(c) { return Array.isArray(c) && c.length === 4 && c.every(function (v) { return v && cell(v); }); }
+  function count(v) { return Number.isInteger(v) && v >= 0; }
+  function valid(s) {
+    if (!s || !Array.isArray(s.g) || s.g.length !== N || !s.g.every(cell)) return false;
+    if (s.mode !== 'level' && s.mode !== 'endless' && s.mode !== 'daily') return false;
+    if (!(Number.isInteger(s.level) && s.level >= 1 && s.level <= LEVELS.length)) return false;
+    if (s.over || s.won || !quad(s.next)) return false;
+    if (!(Number.isInteger(s.seed) && count(s.score) && count(s.squares) && count(s.pieces) && count(s.chain) && count(s.passSq))) return false;
+    if (!(typeof s.sweep === 'number' && s.sweep >= 0 && s.sweep <= COLS + 1 && count(s.col) && s.col <= COLS)) return false;
+    if (!(typeof s.wait === 'number' && typeof s.time === 'number')) return false;
+    if (!Array.isArray(s.taken) || !s.taken.every(function (i) { return count(i) && i < N && s.g[i]; })) return false;
+    var p = s.piece;
+    if (p === null) return s.mode === 'daily' && s.pieces >= DAILY_PIECES;
+    return !!p && quad(p.c) && Number.isInteger(p.x) && Number.isInteger(p.y) && fits(s, p.x, p.y);
+  }
+
+  return { COLS: COLS, ROWS: ROWS, HIDE: HIDE, H: H, N: N, GEM: GEM, LEVELS: LEVELS, DAILY_PIECES: DAILY_PIECES, MAX_MULT: MAX_MULT,
+    newGame: newGame, move: move, rotate: rotate, softStep: softStep, hardDrop: hardDrop, tick: tick, marked: marked, fits: fits,
+    colour: colour, goal: goal, stage: stage, fallMs: fallMs, sweepMs: sweepMs, stars: stars, valid: valid };
+}
+if (typeof module !== 'undefined') module.exports = SweeplineEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = SweeplineEngineFactory();
+  var COLS = E.COLS, H = E.H, HIDE = E.HIDE;
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'sweepline',
+    name: { fa: 'خط‌جارو', en: 'Sweepline', zh: '扫线方阵', de: 'Fegelinie', es: 'Línea escoba', pl: 'Linia miotła', fr: 'Ligne balai', ar: 'خط الكنس', hi: 'बुहारी रेखा', ru: 'Черта-метла', pt: 'Linha vassoura', it: 'Linea scopa', el: 'Γραμμή σκούπα', ca: 'Línia escombra' },
+    accent: '#1200F0',
+    mood: 'menu',
+    strings: {
+      fa: {
+        swBoard: 'چاه خط‌جارو', swBoardN: 'امتیاز {s}، مربع {q}', swDaily: 'خط‌جاروی روزانه', swEndless: 'بی‌پایان', swLevelN: 'مرحله: {n}',
+        swSquares: 'مربع', swLeftN: 'بلوک مانده: {n}', swStageN: 'سرعت: {n}', swNext: 'بعدی', swMultN: 'ضریب ×{n}', swPtsN: '+{n}',
+        swStart: 'شروع', swResume: 'ادامه', swPause: 'مکث', swPaused: 'مکث', swLevels: 'مرحله‌ها', swLocked: 'قفل',
+        swWinT: 'مرحله تمام شد!', swOverT: 'چاه پر شد', swDoneT: 'دور امروز تمام شد', swRetry: 'دوباره', swNextLv: 'مرحله‌ی بعد', swBlocks: 'بلوک', swScoreN: 'امتیاز: {s}', swNewBest: 'رکورد تازه!',
+        swEmptyN: 'چاه خالی! +{n}', swOneN: 'فقط یک رنگ ماند! +{n}', swGemN: 'ستاره! +{n}',
+        swLeftB: 'چپ', swRightB: 'راست', swRot: 'چرخاندن', swSoft: 'تندتر پایین', swDrop: 'انداختن',
+        swKMove: 'جابه‌جا کردن', swKRot: 'چرخاندن', swKRotB: 'چرخاندن برعکس', swKPause: 'مکث و ادامه', swKNew: 'بازی تازه',
+        swRules: 'بلوک‌های چهارخانه‌ای دورنگ توی چاه می‌افتند. جابه‌جایشان کن و بچرخانشان. وقتی بلوک می‌نشیند، اگر زیر یک نیمه‌اش خالی باشد آن نیمه پایین‌تر می‌رود. چهار خانه‌ی هم‌رنگ در یک مربع ۲×۲ نشان می‌شوند و مربع‌ها می‌توانند روی هم بیفتند و شکل‌های بزرگ‌تر بسازند. یک خط مدام از چپ به راست می‌رود و مربع‌های نشان‌شده را که از رویشان گذشت برمی‌دارد. اگر مربع وقتی کامل شود که خط وسطش است، نیمه‌ی پیشِ رو بی‌امتیاز پاک می‌شود. برداشتن مربع در دورهای پشت سر هم امتیاز را تا ×۵ ضرب می‌کند. خانه‌ی ستاره‌دار اگر در مربعی باشد، همه‌ی خانه‌های هم‌رنگِ چسبیده به خود را می‌برد. خالی کردن چاه یا رساندنش به یک رنگ جایزه دارد. اگر خانه‌ای بالای خط‌چین بماند بازی تمام است. دو رنگ با شکل هم فرق دارند: حلقه و لوزی.',
+        swTut1: 'بلوک را جا بده', swTxt1: 'با دکمه‌ها، یا با کشیدن روی چاه، بلوک را جابه‌جا کن. با یک ضربه می‌چرخد.',
+        swTut2: 'مربع هم‌رنگ بساز', swTxt2: 'چهار خانه‌ی هم‌رنگ کنار هم، در دو ردیف و دو ستون، نشان می‌شوند.',
+        swTut3: 'خط جارو می‌کند', swTxt3: 'خط که از روی مربع بگذرد برداشته می‌شود. بگذار مربع‌ها بزرگ شوند.'
+      },
+      en: {
+        swBoard: 'Sweepline well', swBoardN: 'score {s}, squares {q}', swDaily: 'Daily Sweepline', swEndless: 'Endless', swLevelN: 'Level: {n}',
+        swSquares: 'Squares', swLeftN: 'Blocks left: {n}', swStageN: 'Speed: {n}', swNext: 'Next', swMultN: 'Multiplier ×{n}', swPtsN: '+{n}',
+        swStart: 'Start', swResume: 'Resume', swPause: 'Pause', swPaused: 'Paused', swLevels: 'Levels', swLocked: 'Locked',
+        swWinT: 'Level cleared!', swOverT: 'The well is full', swDoneT: 'Daily run finished', swRetry: 'Try again', swNextLv: 'Next level', swBlocks: 'Blocks', swScoreN: 'Score: {s}', swNewBest: 'New best!',
+        swEmptyN: 'Empty well! +{n}', swOneN: 'One colour left! +{n}', swGemN: 'Star! +{n}',
+        swLeftB: 'Left', swRightB: 'Right', swRot: 'Turn', swSoft: 'Fall faster', swDrop: 'Drop',
+        swKMove: 'Move', swKRot: 'Turn', swKRotB: 'Turn the other way', swKPause: 'Pause and resume', swKNew: 'New game',
+        swRules: 'Blocks of four cells in two colours fall into the well. Move and turn them. When a block lands and one half has nothing under it, that half keeps falling. Four cells of one colour in a 2×2 square light up, and squares can overlap into bigger shapes. A line crosses the well from left to right again and again, and takes away the lit squares it has passed. A square finished while the line is inside it loses the part still ahead without points. Taking squares on crossings one after another multiplies the score, up to ×5. A starred cell caught in a square takes every touching cell of its colour with it. Emptying the well, or leaving a single colour, gives a bonus. If a cell stays above the dashed line, the game is over. The two colours also differ in shape: ring and diamond.',
+        swTut1: 'Place the block', swTxt1: 'Move it with the buttons or by dragging on the well. A tap turns it.',
+        swTut2: 'Make squares of one colour', swTxt2: 'Four cells of one colour, two by two, light up.',
+        swTut3: 'The line sweeps', swTxt3: 'When the line passes a square, it is taken away. Let your squares grow first.'
+      },
+      zh: {
+        swBoard: '扫线方阵的井', swBoardN: '分数 {s}，方块组 {q}', swDaily: '每日扫线方阵', swEndless: '无尽', swLevelN: '关卡：{n}',
+        swSquares: '方格组', swLeftN: '剩余方块：{n}', swStageN: '速度：{n}', swNext: '下一块', swMultN: '倍数 ×{n}', swPtsN: '+{n}',
+        swStart: '开始', swResume: '继续', swPause: '暂停', swPaused: '已暂停', swLevels: '关卡', swLocked: '未解锁',
+        swWinT: '过关！', swOverT: '井满了', swDoneT: '今日挑战完成', swRetry: '再试一次', swNextLv: '下一关', swBlocks: '方块', swScoreN: '分数：{s}', swNewBest: '新纪录！',
+        swEmptyN: '清空！+{n}', swOneN: '只剩一种颜色！+{n}', swGemN: '星星！+{n}',
+        swLeftB: '向左', swRightB: '向右', swRot: '旋转', swSoft: '加速下落', swDrop: '直接落下',
+        swKMove: '移动', swKRot: '旋转', swKRotB: '反向旋转', swKPause: '暂停和继续', swKNew: '新游戏',
+        swRules: '由两种颜色组成的四格方块落入井中。移动并旋转它们。方块落地时，如果其中一半下面是空的，那一半会继续下落。同色四格排成 2×2 就会亮起，方格组可以重叠成更大的图形。一条线不断从左向右扫过，把扫过的亮起方格收走。如果线已经进入一组时它才拼成，前面剩下的部分会被清除但不得分。连续多次扫过都收走方格，分数倍数最高到 ×5。带星的格子一旦组成方格，会带走所有相连的同色格子。清空井或只留下一种颜色有奖励。有格子停在虚线以上，游戏结束。两种颜色的图形也不同：圆环和菱形。',
+        swTut1: '放好方块', swTxt1: '用按钮或在井上拖动来移动它。点一下旋转。',
+        swTut2: '拼出同色方格', swTxt2: '同色的四格排成两行两列就会亮起。',
+        swTut3: '扫描线清除', swTxt3: '线扫过亮起的方格就把它收走。先让方格变大。'
+      },
+      de: {
+        swBoard: 'Schacht der Fegelinie', swBoardN: 'Punkte {s}, Quadrate {q}', swDaily: 'Fegelinie des Tages', swEndless: 'Endlos', swLevelN: 'Level: {n}',
+        swSquares: 'Quadrate', swLeftN: 'Blöcke übrig: {n}', swStageN: 'Tempo: {n}', swNext: 'Nächster', swMultN: 'Faktor ×{n}', swPtsN: '+{n}',
+        swStart: 'Start', swResume: 'Weiter', swPause: 'Pause', swPaused: 'Pausiert', swLevels: 'Level', swLocked: 'Gesperrt',
+        swWinT: 'Level geschafft!', swOverT: 'Der Schacht ist voll', swDoneT: 'Tagesrunde beendet', swRetry: 'Nochmal', swNextLv: 'Nächstes Level', swBlocks: 'Blöcke', swScoreN: 'Punkte: {s}', swNewBest: 'Neuer Rekord!',
+        swEmptyN: 'Schacht leer! +{n}', swOneN: 'Nur eine Farbe übrig! +{n}', swGemN: 'Stern! +{n}',
+        swLeftB: 'Links', swRightB: 'Rechts', swRot: 'Drehen', swSoft: 'Schneller fallen', swDrop: 'Fallen lassen',
+        swKMove: 'Verschieben', swKRot: 'Drehen', swKRotB: 'Anders herum drehen', swKPause: 'Pause und weiter', swKNew: 'Neues Spiel',
+        swRules: 'Blöcke aus vier Feldern in zwei Farben fallen in den Schacht. Verschiebe und drehe sie. Landet ein Block und unter einer Hälfte ist nichts, fällt diese Hälfte weiter. Vier Felder einer Farbe im 2×2-Quadrat leuchten auf, und Quadrate können sich zu größeren Formen überlappen. Eine Linie zieht immer wieder von links nach rechts und nimmt die leuchtenden Quadrate mit, an denen sie vorbei ist. Wird ein Quadrat fertig, während die Linie schon darin steht, verschwindet der Teil vor ihr ohne Punkte. Quadrate in aufeinanderfolgenden Durchläufen vervielfachen die Punkte bis ×5. Ein Sternfeld in einem Quadrat nimmt alle angrenzenden Felder seiner Farbe mit. Ein leerer Schacht oder eine einzige übrige Farbe bringt einen Bonus. Bleibt ein Feld über der gestrichelten Linie, ist das Spiel vorbei. Die Farben unterscheiden sich auch in der Form: Ring und Raute.',
+        swTut1: 'Setze den Block', swTxt1: 'Verschiebe ihn mit den Tasten oder durch Ziehen im Schacht. Antippen dreht ihn.',
+        swTut2: 'Baue einfarbige Quadrate', swTxt2: 'Vier Felder einer Farbe, zwei mal zwei, leuchten auf.',
+        swTut3: 'Die Linie fegt', swTxt3: 'Zieht die Linie über ein Quadrat, wird es abgeräumt. Lass die Quadrate erst wachsen.'
+      },
+      es: {
+        swBoard: 'Pozo de Línea escoba', swBoardN: 'puntos {s}, cuadrados {q}', swDaily: 'Línea escoba diaria', swEndless: 'Sin fin', swLevelN: 'Nivel: {n}',
+        swSquares: 'Cuadrados', swLeftN: 'Bloques restantes: {n}', swStageN: 'Velocidad: {n}', swNext: 'Siguiente', swMultN: 'Multiplicador ×{n}', swPtsN: '+{n}',
+        swStart: 'Empezar', swResume: 'Seguir', swPause: 'Pausa', swPaused: 'En pausa', swLevels: 'Niveles', swLocked: 'Bloqueado',
+        swWinT: '¡Nivel superado!', swOverT: 'El pozo está lleno', swDoneT: 'Ronda diaria terminada', swRetry: 'Otra vez', swNextLv: 'Nivel siguiente', swBlocks: 'Bloques', swScoreN: 'Puntos: {s}', swNewBest: '¡Nuevo récord!',
+        swEmptyN: '¡Pozo vacío! +{n}', swOneN: '¡Queda un solo color! +{n}', swGemN: '¡Estrella! +{n}',
+        swLeftB: 'Izquierda', swRightB: 'Derecha', swRot: 'Girar', swSoft: 'Caer más rápido', swDrop: 'Soltar',
+        swKMove: 'Mover', swKRot: 'Girar', swKRotB: 'Girar al revés', swKPause: 'Pausar y seguir', swKNew: 'Partida nueva',
+        swRules: 'Caen al pozo bloques de cuatro casillas en dos colores. Muévelos y gíralos. Si al posarse una mitad no tiene nada debajo, esa mitad sigue cayendo. Cuatro casillas de un color en un cuadrado de 2×2 se iluminan, y los cuadrados pueden solaparse en formas mayores. Una línea cruza el pozo de izquierda a derecha una y otra vez y se lleva los cuadrados iluminados que ha dejado atrás. Si un cuadrado se completa cuando la línea ya está dentro, la parte que queda delante se borra sin puntos. Recoger cuadrados en pasadas seguidas multiplica los puntos hasta ×5. Una casilla con estrella dentro de un cuadrado se lleva todas las casillas de su color que la tocan. Vaciar el pozo o dejar un solo color da premio. Si una casilla queda por encima de la línea de puntos, se acaba la partida. Los colores también se distinguen por la forma: anillo y rombo.',
+        swTut1: 'Coloca el bloque', swTxt1: 'Muévelo con los botones o arrastrando sobre el pozo. Un toque lo gira.',
+        swTut2: 'Forma cuadrados de un color', swTxt2: 'Cuatro casillas de un color, dos por dos, se iluminan.',
+        swTut3: 'La línea barre', swTxt3: 'Cuando la línea pasa por un cuadrado, se lo lleva. Deja que crezcan antes.'
+      },
+      pl: {
+        swBoard: 'Studnia z linią', swBoardN: 'wynik {s}, kwadraty {q}', swDaily: 'Codzienna Linia miotła', swEndless: 'Bez końca', swLevelN: 'Poziom: {n}',
+        swSquares: 'Kwadraty', swLeftN: 'Pozostałe klocki: {n}', swStageN: 'Tempo: {n}', swNext: 'Następny', swMultN: 'Mnożnik ×{n}', swPtsN: '+{n}',
+        swStart: 'Start', swResume: 'Wznów', swPause: 'Pauza', swPaused: 'Pauza', swLevels: 'Poziomy', swLocked: 'Zablokowany',
+        swWinT: 'Poziom ukończony!', swOverT: 'Studnia jest pełna', swDoneT: 'Dzisiejsza runda skończona', swRetry: 'Jeszcze raz', swNextLv: 'Następny poziom', swBlocks: 'Klocki', swScoreN: 'Wynik: {s}', swNewBest: 'Nowy rekord!',
+        swEmptyN: 'Pusta studnia! +{n}', swOneN: 'Został jeden kolor! +{n}', swGemN: 'Gwiazdka! +{n}',
+        swLeftB: 'W lewo', swRightB: 'W prawo', swRot: 'Obróć', swSoft: 'Spadaj szybciej', swDrop: 'Upuść',
+        swKMove: 'Przesuwanie', swKRot: 'Obrót', swKRotB: 'Obrót w drugą stronę', swKPause: 'Pauza i wznowienie', swKNew: 'Nowa gra',
+        swRules: 'Do studni spadają klocki z czterech pól w dwóch kolorach. Przesuwaj je i obracaj. Gdy klocek ląduje, a pod jedną połową nic nie ma, ta połowa spada dalej. Cztery pola jednego koloru w kwadracie 2×2 zapalają się, a kwadraty mogą na siebie zachodzić i tworzyć większe kształty. Linia wciąż przechodzi od lewej do prawej i zabiera zapalone kwadraty, które minęła. Jeśli kwadrat powstanie, gdy linia jest już w środku, część przed nią znika bez punktów. Zbieranie kwadratów w kolejnych przejściach mnoży punkty nawet ×5. Pole z gwiazdką w kwadracie zabiera wszystkie stykające się pola swojego koloru. Opróżnienie studni lub zostawienie jednego koloru daje premię. Jeśli pole zostanie nad przerywaną linią, gra się kończy. Kolory różnią się też kształtem: pierścień i romb.',
+        swTut1: 'Ułóż klocek', swTxt1: 'Przesuwaj go przyciskami lub przeciągając po studni. Stuknięcie obraca.',
+        swTut2: 'Twórz jednokolorowe kwadraty', swTxt2: 'Cztery pola jednego koloru, dwa na dwa, zapalają się.',
+        swTut3: 'Linia zamiata', swTxt3: 'Gdy linia minie kwadrat, zabiera go. Najpierw pozwól kwadratom urosnąć.'
+      },
+      fr: {
+        swBoard: 'Puits de Ligne balai', swBoardN: 'score {s}, carrés {q}', swDaily: 'Ligne balai du jour', swEndless: 'Sans fin', swLevelN: 'Niveau : {n}',
+        swSquares: 'Carrés', swLeftN: 'Blocs restants : {n}', swStageN: 'Vitesse : {n}', swNext: 'Suivant', swMultN: 'Multiplicateur ×{n}', swPtsN: '+{n}',
+        swStart: 'Commencer', swResume: 'Reprendre', swPause: 'Pause', swPaused: 'En pause', swLevels: 'Niveaux', swLocked: 'Verrouillé',
+        swWinT: 'Niveau réussi !', swOverT: 'Le puits est plein', swDoneT: 'Manche du jour terminée', swRetry: 'Réessayer', swNextLv: 'Niveau suivant', swBlocks: 'Blocs', swScoreN: 'Score : {s}', swNewBest: 'Nouveau record !',
+        swEmptyN: 'Puits vide ! +{n}', swOneN: 'Une seule couleur ! +{n}', swGemN: 'Étoile ! +{n}',
+        swLeftB: 'Gauche', swRightB: 'Droite', swRot: 'Tourner', swSoft: 'Tomber plus vite', swDrop: 'Lâcher',
+        swKMove: 'Déplacer', swKRot: 'Tourner', swKRotB: 'Tourner dans l’autre sens', swKPause: 'Pause et reprise', swKNew: 'Nouvelle partie',
+        swRules: 'Des blocs de quatre cases en deux couleurs tombent dans le puits. Déplace-les et tourne-les. Quand un bloc se pose et qu’une moitié n’a rien dessous, cette moitié continue de tomber. Quatre cases d’une couleur en carré de 2×2 s’allument, et les carrés peuvent se chevaucher en formes plus grandes. Une ligne traverse le puits de gauche à droite, encore et encore, et emporte les carrés allumés qu’elle a dépassés. Si un carré se forme alors que la ligne est déjà dedans, la partie devant elle disparaît sans points. Prendre des carrés à des passages successifs multiplie les points jusqu’à ×5. Une case étoilée prise dans un carré emporte toutes les cases de sa couleur qui la touchent. Vider le puits ou ne laisser qu’une couleur donne un bonus. Si une case reste au-dessus de la ligne pointillée, la partie est finie. Les couleurs diffèrent aussi par la forme : anneau et losange.',
+        swTut1: 'Place le bloc', swTxt1: 'Déplace-le avec les boutons ou en glissant sur le puits. Une touche le tourne.',
+        swTut2: 'Forme des carrés d’une couleur', swTxt2: 'Quatre cases d’une couleur, deux sur deux, s’allument.',
+        swTut3: 'La ligne balaie', swTxt3: 'Quand la ligne passe sur un carré, elle l’emporte. Laisse-les d’abord grandir.'
+      },
+      ar: {
+        swBoard: 'بئر خط الكنس', swBoardN: 'النقاط {s}، المربعات {q}', swDaily: 'خط الكنس اليومي', swEndless: 'بلا نهاية', swLevelN: 'المرحلة: {n}',
+        swSquares: 'المربعات', swLeftN: 'القطع المتبقية: {n}', swStageN: 'السرعة: {n}', swNext: 'التالي', swMultN: 'المضاعف ×{n}', swPtsN: '+{n}',
+        swStart: 'ابدأ', swResume: 'تابع', swPause: 'إيقاف مؤقت', swPaused: 'متوقفة مؤقتًا', swLevels: 'المراحل', swLocked: 'مقفلة',
+        swWinT: 'أنهيت المرحلة!', swOverT: 'امتلأ البئر', swDoneT: 'انتهت جولة اليوم', swRetry: 'أعد المحاولة', swNextLv: 'المرحلة التالية', swBlocks: 'القطع', swScoreN: 'النقاط: {s}', swNewBest: 'رقم قياسي جديد!',
+        swEmptyN: 'البئر فارغ! +{n}', swOneN: 'بقي لون واحد! +{n}', swGemN: 'نجمة! +{n}',
+        swLeftB: 'يسار', swRightB: 'يمين', swRot: 'تدوير', swSoft: 'سقوط أسرع', swDrop: 'إسقاط',
+        swKMove: 'تحريك', swKRot: 'تدوير', swKRotB: 'تدوير عكسي', swKPause: 'إيقاف ومتابعة', swKNew: 'لعبة جديدة',
+        swRules: 'تسقط في البئر قطع من أربع خانات بلونين. حرّكها ودوّرها. إذا استقرت القطعة ولم يكن تحت أحد نصفيها شيء، يواصل ذلك النصف سقوطه. تضيء أربع خانات من لون واحد في مربع 2×2، وقد تتداخل المربعات في أشكال أكبر. يعبر خط البئر من اليسار إلى اليمين مرة بعد مرة ويأخذ المربعات المضيئة التي تجاوزها. إذا اكتمل مربع والخط داخله، يزول الجزء الذي أمامه بلا نقاط. أخذ المربعات في مرات متتالية يضاعف النقاط حتى ×5. الخانة ذات النجمة داخل مربع تأخذ معها كل الخانات الملاصقة من لونها. إفراغ البئر أو إبقاء لون واحد يمنح مكافأة. إذا بقيت خانة فوق الخط المتقطع انتهت اللعبة. يختلف اللونان في الشكل أيضًا: حلقة ومعين.',
+        swTut1: 'ضع القطعة', swTxt1: 'حرّكها بالأزرار أو بالسحب على البئر. النقرة تدوّرها.',
+        swTut2: 'كوّن مربعات من لون واحد', swTxt2: 'أربع خانات من لون واحد، اثنتان في اثنتين، تضيء.',
+        swTut3: 'الخط يكنس', swTxt3: 'حين يمر الخط على مربع يأخذه. دع المربعات تكبر أولًا.'
+      },
+      hi: {
+        swBoard: 'बुहारी रेखा का कुआँ', swBoardN: 'स्कोर {s}, वर्ग {q}', swDaily: 'रोज़ की बुहारी रेखा', swEndless: 'अंतहीन', swLevelN: 'स्तर: {n}',
+        swSquares: 'वर्ग', swLeftN: 'बचे ब्लॉक: {n}', swStageN: 'रफ़्तार: {n}', swNext: 'अगला', swMultN: 'गुणक ×{n}', swPtsN: '+{n}',
+        swStart: 'शुरू करें', swResume: 'जारी रखें', swPause: 'रोकें', swPaused: 'रुका हुआ', swLevels: 'स्तर', swLocked: 'बंद',
+        swWinT: 'स्तर पूरा!', swOverT: 'कुआँ भर गया', swDoneT: 'आज की पारी पूरी', swRetry: 'फिर कोशिश करें', swNextLv: 'अगला स्तर', swBlocks: 'ब्लॉक', swScoreN: 'स्कोर: {s}', swNewBest: 'नया रिकॉर्ड!',
+        swEmptyN: 'कुआँ खाली! +{n}', swOneN: 'बस एक रंग बचा! +{n}', swGemN: 'तारा! +{n}',
+        swLeftB: 'बाएँ', swRightB: 'दाएँ', swRot: 'घुमाएँ', swSoft: 'तेज़ गिराएँ', swDrop: 'गिरा दें',
+        swKMove: 'खिसकाएँ', swKRot: 'घुमाएँ', swKRotB: 'उल्टा घुमाएँ', swKPause: 'रोकें और जारी रखें', swKNew: 'नया खेल',
+        swRules: 'दो रंगों के चार खानों वाले ब्लॉक कुएँ में गिरते हैं। उन्हें खिसकाएँ और घुमाएँ। ब्लॉक टिकने पर अगर एक आधे के नीचे कुछ न हो, तो वह आधा गिरता रहता है। एक रंग के चार खाने 2×2 वर्ग में चमक उठते हैं, और वर्ग एक-दूसरे पर चढ़कर बड़े आकार बना सकते हैं। एक रेखा बार-बार बाएँ से दाएँ चलती है और जिन चमकते वर्गों को पार करती है उन्हें ले जाती है। अगर रेखा के अंदर पहुँचने पर वर्ग बने, तो आगे वाला हिस्सा बिना अंक के मिटता है। लगातार फेरों में वर्ग लेने से अंक ×5 तक गुना होते हैं। वर्ग में फँसा तारे वाला खाना अपने से सटे उसी रंग के सारे खाने ले जाता है। कुआँ खाली करने या एक ही रंग छोड़ने पर इनाम मिलता है। टूटी रेखा के ऊपर कोई खाना रह जाए तो खेल ख़त्म। दोनों रंग आकार से भी अलग हैं: छल्ला और हीरा।',
+        swTut1: 'ब्लॉक रखें', swTxt1: 'बटनों से या कुएँ पर उँगली खींचकर खिसकाएँ। छूने से घूमता है।',
+        swTut2: 'एक रंग के वर्ग बनाएँ', swTxt2: 'एक रंग के चार खाने, दो गुणा दो, चमक उठते हैं।',
+        swTut3: 'रेखा बुहारती है', swTxt3: 'रेखा वर्ग पर से गुज़रे तो उसे ले जाती है। पहले वर्गों को बड़ा होने दें।'
+      },
+      ru: {
+        swBoard: 'Колодец с чертой', swBoardN: 'очки {s}, квадраты {q}', swDaily: 'Черта-метла дня', swEndless: 'Без конца', swLevelN: 'Уровень: {n}',
+        swSquares: 'Квадраты', swLeftN: 'Осталось блоков: {n}', swStageN: 'Скорость: {n}', swNext: 'Далее', swMultN: 'Множитель ×{n}', swPtsN: '+{n}',
+        swStart: 'Начать', swResume: 'Продолжить', swPause: 'Пауза', swPaused: 'Пауза', swLevels: 'Уровни', swLocked: 'Закрыт',
+        swWinT: 'Уровень пройден!', swOverT: 'Колодец полон', swDoneT: 'Забег дня окончен', swRetry: 'Ещё раз', swNextLv: 'Следующий уровень', swBlocks: 'Блоки', swScoreN: 'Очки: {s}', swNewBest: 'Новый рекорд!',
+        swEmptyN: 'Колодец пуст! +{n}', swOneN: 'Остался один цвет! +{n}', swGemN: 'Звезда! +{n}',
+        swLeftB: 'Влево', swRightB: 'Вправо', swRot: 'Повернуть', swSoft: 'Падать быстрее', swDrop: 'Бросить',
+        swKMove: 'Двигать', swKRot: 'Повернуть', swKRotB: 'Повернуть обратно', swKPause: 'Пауза и продолжение', swKNew: 'Новая игра',
+        swRules: 'В колодец падают блоки из четырёх клеток двух цветов. Двигай и поворачивай их. Если блок приземлился, а под одной половиной пусто, эта половина падает дальше. Четыре клетки одного цвета квадратом 2×2 загораются, и квадраты могут накладываться в фигуры побольше. Черта снова и снова идёт слева направо и забирает загоревшиеся квадраты, которые прошла. Если квадрат сложился, когда черта уже внутри него, часть перед ней исчезает без очков. Квадраты на проходах подряд умножают очки до ×5. Клетка со звездой в квадрате забирает с собой все соседние клетки своего цвета. За пустой колодец или один оставшийся цвет даётся премия. Если клетка остаётся выше пунктира, игра окончена. Цвета различаются и формой: кольцо и ромб.',
+        swTut1: 'Поставь блок', swTxt1: 'Двигай его кнопками или проводя пальцем по колодцу. Касание поворачивает.',
+        swTut2: 'Собирай одноцветные квадраты', swTxt2: 'Четыре клетки одного цвета, два на два, загораются.',
+        swTut3: 'Черта подметает', swTxt3: 'Проходя по квадрату, черта забирает его. Сначала дай квадратам вырасти.'
+      },
+      pt: {
+        swBoard: 'Poço da Linha vassoura', swBoardN: 'pontos {s}, quadrados {q}', swDaily: 'Linha vassoura diária', swEndless: 'Sem fim', swLevelN: 'Fase: {n}',
+        swSquares: 'Quadrados', swLeftN: 'Blocos restantes: {n}', swStageN: 'Velocidade: {n}', swNext: 'Próximo', swMultN: 'Multiplicador ×{n}', swPtsN: '+{n}',
+        swStart: 'Começar', swResume: 'Continuar', swPause: 'Pausar', swPaused: 'Pausado', swLevels: 'Fases', swLocked: 'Bloqueada',
+        swWinT: 'Fase concluída!', swOverT: 'O poço está cheio', swDoneT: 'Rodada do dia concluída', swRetry: 'Tentar de novo', swNextLv: 'Próxima fase', swBlocks: 'Blocos', swScoreN: 'Pontos: {s}', swNewBest: 'Novo recorde!',
+        swEmptyN: 'Poço vazio! +{n}', swOneN: 'Sobrou uma só cor! +{n}', swGemN: 'Estrela! +{n}',
+        swLeftB: 'Esquerda', swRightB: 'Direita', swRot: 'Girar', swSoft: 'Cair mais rápido', swDrop: 'Soltar',
+        swKMove: 'Mover', swKRot: 'Girar', swKRotB: 'Girar ao contrário', swKPause: 'Pausar e continuar', swKNew: 'Novo jogo',
+        swRules: 'Blocos de quatro casas em duas cores caem no poço. Mova e gire. Quando um bloco pousa e uma metade não tem nada embaixo, essa metade continua caindo. Quatro casas de uma cor num quadrado 2×2 se acendem, e os quadrados podem se sobrepor em formas maiores. Uma linha atravessa o poço da esquerda para a direita sem parar e leva os quadrados acesos que já passou. Se um quadrado se completa quando a linha já está dentro dele, a parte à frente some sem pontos. Levar quadrados em passagens seguidas multiplica os pontos até ×5. Uma casa com estrela presa num quadrado leva todas as casas da mesma cor que a tocam. Esvaziar o poço ou deixar uma só cor dá bônus. Se uma casa ficar acima da linha tracejada, o jogo acaba. As cores também se diferenciam pela forma: anel e losango.',
+        swTut1: 'Encaixe o bloco', swTxt1: 'Mova com os botões ou arrastando no poço. Um toque gira.',
+        swTut2: 'Faça quadrados de uma cor', swTxt2: 'Quatro casas de uma cor, duas por duas, se acendem.',
+        swTut3: 'A linha varre', swTxt3: 'Quando a linha passa por um quadrado, ela o leva. Deixe-os crescer antes.'
+      },
+      it: {
+        swBoard: 'Pozzo della Linea scopa', swBoardN: 'punti {s}, quadrati {q}', swDaily: 'Linea scopa del giorno', swEndless: 'Senza fine', swLevelN: 'Livello: {n}',
+        swSquares: 'Quadrati', swLeftN: 'Blocchi rimasti: {n}', swStageN: 'Velocità: {n}', swNext: 'Prossimo', swMultN: 'Moltiplicatore ×{n}', swPtsN: '+{n}',
+        swStart: 'Inizia', swResume: 'Riprendi', swPause: 'Pausa', swPaused: 'In pausa', swLevels: 'Livelli', swLocked: 'Bloccato',
+        swWinT: 'Livello superato!', swOverT: 'Il pozzo è pieno', swDoneT: 'Partita del giorno finita', swRetry: 'Riprova', swNextLv: 'Livello successivo', swBlocks: 'Blocchi', swScoreN: 'Punti: {s}', swNewBest: 'Nuovo record!',
+        swEmptyN: 'Pozzo vuoto! +{n}', swOneN: 'È rimasto un solo colore! +{n}', swGemN: 'Stella! +{n}',
+        swLeftB: 'Sinistra', swRightB: 'Destra', swRot: 'Ruota', swSoft: 'Cadi più in fretta', swDrop: 'Lascia cadere',
+        swKMove: 'Sposta', swKRot: 'Ruota', swKRotB: 'Ruota al contrario', swKPause: 'Pausa e ripresa', swKNew: 'Nuova partita',
+        swRules: 'Nel pozzo cadono blocchi di quattro caselle in due colori. Spostali e ruotali. Quando un blocco si posa e sotto una metà non c’è niente, quella metà continua a cadere. Quattro caselle di un colore in un quadrato 2×2 si illuminano, e i quadrati possono sovrapporsi in forme più grandi. Una linea attraversa di continuo il pozzo da sinistra a destra e porta via i quadrati illuminati che ha superato. Se un quadrato si completa quando la linea è già al suo interno, la parte davanti sparisce senza punti. Prendere quadrati in passaggi consecutivi moltiplica i punti fino a ×5. Una casella con la stella in un quadrato porta con sé tutte le caselle dello stesso colore che la toccano. Svuotare il pozzo o lasciare un solo colore dà un premio. Se una casella resta sopra la linea tratteggiata, la partita è finita. I colori si distinguono anche per la forma: anello e rombo.',
+        swTut1: 'Sistema il blocco', swTxt1: 'Spostalo con i pulsanti o trascinando sul pozzo. Un tocco lo ruota.',
+        swTut2: 'Forma quadrati di un colore', swTxt2: 'Quattro caselle di un colore, due per due, si illuminano.',
+        swTut3: 'La linea spazza', swTxt3: 'Quando la linea passa su un quadrato, lo porta via. Prima lasciali crescere.'
+      },
+      el: {
+        swBoard: 'Πηγάδι της Γραμμής σκούπας', swBoardN: 'σκορ {s}, τετράγωνα {q}', swDaily: 'Ημερήσια Γραμμή σκούπα', swEndless: 'Χωρίς τέλος', swLevelN: 'Πίστα: {n}',
+        swSquares: 'Τετράγωνα', swLeftN: 'Μπλοκ που μένουν: {n}', swStageN: 'Ταχύτητα: {n}', swNext: 'Επόμενο', swMultN: 'Πολλαπλασιαστής ×{n}', swPtsN: '+{n}',
+        swStart: 'Έναρξη', swResume: 'Συνέχεια', swPause: 'Παύση', swPaused: 'Σε παύση', swLevels: 'Πίστες', swLocked: 'Κλειδωμένη',
+        swWinT: 'Πέρασες την πίστα!', swOverT: 'Το πηγάδι γέμισε', swDoneT: 'Ο σημερινός γύρος τελείωσε', swRetry: 'Ξανά', swNextLv: 'Επόμενη πίστα', swBlocks: 'Μπλοκ', swScoreN: 'Σκορ: {s}', swNewBest: 'Νέο ρεκόρ!',
+        swEmptyN: 'Άδειο πηγάδι! +{n}', swOneN: 'Έμεινε ένα χρώμα! +{n}', swGemN: 'Αστέρι! +{n}',
+        swLeftB: 'Αριστερά', swRightB: 'Δεξιά', swRot: 'Στροφή', swSoft: 'Πιο γρήγορη πτώση', swDrop: 'Άσε το',
+        swKMove: 'Μετακίνηση', swKRot: 'Στροφή', swKRotB: 'Αντίστροφη στροφή', swKPause: 'Παύση και συνέχεια', swKNew: 'Νέο παιχνίδι',
+        swRules: 'Στο πηγάδι πέφτουν μπλοκ τεσσάρων κελιών σε δύο χρώματα. Μετακίνησέ τα και γύρνα τα. Όταν ένα μπλοκ κάθεται και κάτω από το ένα μισό δεν υπάρχει τίποτα, αυτό το μισό συνεχίζει να πέφτει. Τέσσερα κελιά ενός χρώματος σε τετράγωνο 2×2 ανάβουν, και τα τετράγωνα μπορούν να επικαλύπτονται σε μεγαλύτερα σχήματα. Μια γραμμή περνά ξανά και ξανά από αριστερά προς τα δεξιά και παίρνει τα αναμμένα τετράγωνα που προσπέρασε. Αν ένα τετράγωνο συμπληρωθεί ενώ η γραμμή είναι ήδη μέσα του, το μέρος μπροστά της σβήνει χωρίς πόντους. Τετράγωνα σε διαδοχικά περάσματα πολλαπλασιάζουν τους πόντους ως ×5. Ένα κελί με αστέρι μέσα σε τετράγωνο παίρνει μαζί του όλα τα κελιά του χρώματός του που το αγγίζουν. Αν αδειάσει το πηγάδι ή μείνει ένα χρώμα, υπάρχει μπόνους. Αν μείνει κελί πάνω από τη διακεκομμένη γραμμή, το παιχνίδι τελειώνει. Τα χρώματα διαφέρουν και στο σχήμα: δαχτυλίδι και ρόμβος.',
+        swTut1: 'Βάλε το μπλοκ', swTxt1: 'Μετακίνησέ το με τα κουμπιά ή σέρνοντας στο πηγάδι. Ένα άγγιγμα το γυρίζει.',
+        swTut2: 'Φτιάξε μονόχρωμα τετράγωνα', swTxt2: 'Τέσσερα κελιά ενός χρώματος, δύο επί δύο, ανάβουν.',
+        swTut3: 'Η γραμμή σκουπίζει', swTxt3: 'Όταν η γραμμή περνά ένα τετράγωνο, το παίρνει. Άσε πρώτα τα τετράγωνα να μεγαλώσουν.'
+      },
+      ca: {
+        swBoard: 'Pou de la Línia escombra', swBoardN: 'punts {s}, quadrats {q}', swDaily: 'Línia escombra diària', swEndless: 'Sense fi', swLevelN: 'Nivell: {n}',
+        swSquares: 'Quadrats', swLeftN: 'Blocs restants: {n}', swStageN: 'Velocitat: {n}', swNext: 'Següent', swMultN: 'Multiplicador ×{n}', swPtsN: '+{n}',
+        swStart: 'Començar', swResume: 'Continuar', swPause: 'Pausa', swPaused: 'En pausa', swLevels: 'Nivells', swLocked: 'Bloquejat',
+        swWinT: 'Nivell superat!', swOverT: 'El pou és ple', swDoneT: 'Ronda d’avui acabada', swRetry: 'Torna-ho a provar', swNextLv: 'Nivell següent', swBlocks: 'Blocs', swScoreN: 'Punts: {s}', swNewBest: 'Nou rècord!',
+        swEmptyN: 'Pou buit! +{n}', swOneN: 'Queda un sol color! +{n}', swGemN: 'Estrella! +{n}',
+        swLeftB: 'Esquerra', swRightB: 'Dreta', swRot: 'Girar', swSoft: 'Caure més de pressa', swDrop: 'Deixar caure',
+        swKMove: 'Moure', swKRot: 'Girar', swKRotB: 'Girar al revés', swKPause: 'Pausar i continuar', swKNew: 'Partida nova',
+        swRules: 'Al pou hi cauen blocs de quatre caselles en dos colors. Mou-los i gira’ls. Quan un bloc es posa i sota una meitat no hi ha res, aquella meitat continua caient. Quatre caselles d’un color en un quadrat de 2×2 s’il·luminen, i els quadrats es poden superposar en formes més grans. Una línia travessa el pou d’esquerra a dreta una vegada i una altra i s’endú els quadrats il·luminats que ha deixat enrere. Si un quadrat es completa quan la línia ja és a dins, la part de davant s’esborra sense punts. Recollir quadrats en passades seguides multiplica els punts fins a ×5. Una casella amb estrella dins d’un quadrat s’endú totes les caselles del seu color que la toquen. Buidar el pou o deixar-hi un sol color dona premi. Si una casella queda per sobre de la línia discontínua, la partida s’acaba. Els colors també es distingeixen per la forma: anella i rombe.',
+        swTut1: 'Col·loca el bloc', swTxt1: 'Mou-lo amb els botons o arrossegant sobre el pou. Un toc el gira.',
+        swTut2: 'Fes quadrats d’un color', swTxt2: 'Quatre caselles d’un color, dues per dues, s’il·luminen.',
+        swTut3: 'La línia escombra', swTxt3: 'Quan la línia passa per un quadrat, se l’endú. Primer deixa’ls créixer.'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  var FALL_ANIM = 160;
+
+  var S = null, ended = false, paused = true, started = false, soft = false, raf = 0, last = 0;
+  var anim = {}, ghosts = [], animT = 0, colors = null, colorAt = -1e9;
+
+  var canvas = el('canvas', { 'aria-hidden': 'true' });
+  var board = el('div', { class: 'sw-board', dir: 'ltr', role: 'application', 'aria-label': C.t('swBoard') }, [canvas]);
+  var coverT = el('div', { class: 'sw-cover__t' });
+  var coverB = el('button', { class: 'ch-btn ch-btn--primary', type: 'button', onclick: function () { resume(); } });
+  var cover = el('div', { class: 'sw-cover', hidden: 'hidden' }, [coverT, coverB]);
+  var box = el('div', { class: 'sw-box' }, [board, cover]);
+  function stat(label) {
+    var l = el('div', { class: 'sw-stat__l', text: label }), v = el('div', { class: 'sw-stat__v', text: '0' });
+    return { l: l, v: v, box: el('div', { class: 'sw-stat' }, [l, v]) };
+  }
+  var sScore = stat(C.t('score')), sSq = stat(C.t('swSquares'));
+  var nextCanvas = el('canvas', { 'aria-hidden': 'true' });
+  var sNext = el('div', { class: 'sw-stat sw-next' }, [el('div', { class: 'sw-stat__l', text: C.t('swNext') }), nextCanvas]);
+  var status = el('div', { class: 'sw-status', role: 'status', 'aria-live': 'polite' });
+  var mode = el('div', { class: 'sw-mode' }), note = el('div', { class: 'sw-note' });
+  status.appendChild(mode); status.appendChild(note);
+
+  var SVG = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; };
+  function key(label, d, down, repeat) {
+    var b = el('button', { class: 'ch-btn sw-key', type: 'button', 'aria-label': label, title: label, html: SVG(d) });
+    var t = 0;
+    function stop() { if (t) { clearTimeout(t); t = 0; } if (repeat === 'soft') soft = false; }
+    b.addEventListener('pointerdown', function (e) {
+      if (e.button > 0) return;
+      stop(); down();
+      if (repeat === 'move') { var again = function (ms) { t = setTimeout(function () { down(); again(70); }, ms); }; again(220); }
+      if (repeat === 'soft') soft = true;
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { b.addEventListener(n, stop); });
+    // a keyboard press on the focused button sends a click with no pointer
+    b.addEventListener('click', function (e) { if (e.detail === 0) down(); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    return b;
+  }
+  var pad = el('div', { class: 'sw-pad' }, [
+    key(C.t('swLeftB'), 'M15 5l-7 7 7 7', function () { shift(-1); }, 'move'),
+    key(C.t('swRightB'), 'M9 5l7 7-7 7', function () { shift(1); }, 'move'),
+    key(C.t('swRot'), 'M19 12a7 7 0 1 1-2.1-5M18 3v5h-5', function () { turn(1); }),
+    key(C.t('swSoft'), 'M5 9l7 7 7-7', function () { if (running()) E.softStep(S); }, 'soft'),
+    key(C.t('swDrop'), 'M5 4l7 7 7-7M5 19h14', function () { drop(); })
+  ]);
+
+  var wrap = el('div', { class: 'sw-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]),
+    el('div', { class: 'ch-side sw-side' }, [el('div', { class: 'sw-hud ch-above' }, [sScore.box, sSq.box, sNext]), status, pad])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'pause', label: C.t('swPause'), onClick: function () { if (paused) resume(); else pause(); } });
+  if (!dailyDate) ctx.button({ icon: 'flag', label: C.t('swLevels'), onClick: showLevels });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* --------------------------------------------------------------- state */
+
+  function progress() {
+    var p = ctx.store.get('prog'), out = [];
+    for (var i = 0; i < E.LEVELS.length; i++) out.push(p && Array.isArray(p.stars) ? Math.max(0, Math.min(3, p.stars[i] | 0)) : 0);
+    return out;
+  }
+  // the first level not yet cleared, or the last one
+  function frontier() {
+    var p = progress();
+    for (var i = 0; i < p.length; i++) if (!p[i]) return i + 1;
+    return p.length;
+  }
+  function seedFor() {
+    var r = dailyDate ? C.daily('sweepline', dailyDate).rng : Math.random;
+    return Math.floor(r() * 4294967296) | 0;
+  }
+  function inProgress() { return !!S && !ended && S.pieces > 0; }
+
+  function start(m, level, run) {
+    S = E.newGame({ seed: seedFor(), mode: m, level: level });
+    S.daily = dailyDate || null;
+    ended = false; soft = false; anim = {}; ghosts = []; note.textContent = '';
+    if (!dailyDate) ctx.store.set('prefs', { mode: m, level: S.level });
+    started = !!run;
+    render();
+    if (run) resume(); else pause();
+    ctx.save();
+  }
+  function ask(fn) {
+    if (inProgress()) C.ui.confirm({ title: C.t('newGame'), body: C.t('resetWarn'), onOk: fn });
+    else fn();
+  }
+
+  function pause() {
+    if (!S || ended) return;
+    paused = true; soft = false;
+    coverT.textContent = started ? C.t('swPaused') : modeName();
+    coverB.textContent = started ? C.t('swResume') : C.t('swStart');
+    cover.removeAttribute('hidden');
+    stopLoop();
+    draw();
+  }
+  function resume() {
+    if (!S || ended) return;
+    paused = false; started = true;
+    cover.setAttribute('hidden', 'hidden');
+    board.focus({ preventScroll: true });
+    loop();
+  }
+
+  function stopLoop() { if (raf) cancelAnimationFrame(raf); raf = 0; last = 0; }
+  function loop() {
+    stopLoop();
+    raf = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    raf = 0;
+    if (!S || ended || paused) return;
+    // a dialog over the board stops time without the player having to
+    if (!document.querySelector('.ch-scrim') && last) {
+      var dt = Math.min(100, now - last);
+      animT += dt;
+      handle(E.tick(S, dt, soft));
+    }
+    last = now;
+    if (!ended) { draw(); raf = requestAnimationFrame(frame); }
+  }
+
+  /* --------------------------------------------------------------- moves */
+
+  function running() { return !!S && !ended && !paused && !document.querySelector('.ch-scrim'); }
+  function shift(d) { if (running() && E.move(S, d)) { C.feedback('select'); draw(); } }
+  function turn(d) { if (running() && E.rotate(S, d)) { C.feedback('tap'); draw(); } }
+  function drop() { if (running()) { handle(E.hardDrop(S)); draw(); } }
+
+  function say(text) { note.textContent = text; }
+  function handle(ev) {
+    var landed = false, won = false, over = false, done = false;
+    ev.forEach(function (e) {
+      if (e.t === 'land') {
+        landed = true; C.feedback('place');
+        anim = {}; animT = 0;
+        e.cells.forEach(function (c) { var d = Math.floor(c.i / COLS) - c.from; if (d > 0) anim[c.i] = d; });
+      } else if (e.t === 'clear') {
+        C.feedback(e.sq ? 'good' : 'tap');
+        anim = {}; animT = 0; ghosts = C.ui.reduceMotion() ? [] : e.cells;
+        e.falls.forEach(function (f) { anim[f.i] = Math.floor(f.i / COLS) - f.from; });
+        if (e.sq) say(C.t('swPtsN', { n: C.num(e.pts) }) + (e.mult > 1 ? ' · ' + C.t('swMultN', { n: C.num(e.mult) }) : ''));
+        if (e.sq && e.mult >= 4) C.achievements.unlock('swl-chain');
+        if (e.gemmed) say(C.t('swGemN', { n: C.num(e.pts) }));
+        if (e.gemmed >= 8) C.achievements.unlock('swl-gem');
+      } else if (e.t === 'bonus') say(C.t(e.kind === 'empty' ? 'swEmptyN' : 'swOneN', { n: C.num(e.pts) }));
+      else if (e.t === 'win') won = true;
+      else if (e.t === 'over') over = true;
+      else if (e.t === 'done') done = true;
+    });
+    if (ev.length) render();
+    if (won || over || done) end(won || done);
+    else if (landed) ctx.save();
+  }
+
+  function modeName() {
+    if (S.mode === 'daily') return C.t('swDaily');
+    return S.mode === 'endless' ? C.t('swEndless') : C.t('swLevelN', { n: C.num(S.level) });
+  }
+  function render() {
+    sScore.v.textContent = C.num(S.score);
+    sSq.v.textContent = S.mode === 'level' ? C.num(Math.min(S.squares, E.goal(S))) + ' / ' + C.num(E.goal(S)) : C.num(S.squares);
+    sSq.v.dir = 'ltr';
+    mode.textContent = modeName() + (S.mode === 'daily' ? ' · ' + C.t('swLeftN', { n: C.num(E.DAILY_PIECES - S.pieces) })
+      : S.mode === 'endless' ? ' · ' + C.t('swStageN', { n: C.num(E.stage(S)) }) : '');
+    board.setAttribute('aria-label', C.t('swBoard') + ' — ' + C.t('swBoardN', { s: C.num(S.score), q: C.num(S.squares) }));
+    drawNext();
+  }
+
+  /* ----------------------------------------------------------------- end */
+
+  function end(won) {
+    ended = true; paused = true; soft = false;
+    stopLoop();
+    anim = {}; ghosts = [];
+    draw();
+    var st = 0, title, coins, points, isBest = false, again = C.t('swRetry'), onAgain;
+    var m = S.mode, lv = S.level;
+    if (m === 'level') {
+      title = C.t(won ? 'swWinT' : 'swOverT');
+      coins = won ? 2 + Math.floor(lv / 3) : 1;
+      points = won ? 10 + lv * 2 : 2;
+      if (won) {
+        st = E.stars(S);
+        var p = progress(); p[lv - 1] = Math.max(p[lv - 1], st);
+        ctx.store.set('prog', { stars: p });
+        C.achievements.unlock('swl-win');
+        if (p.every(Boolean)) C.achievements.unlock('swl-all');
+        if (lv < E.LEVELS.length) { again = C.t('swNextLv'); onAgain = function () { start('level', lv + 1, true); }; }
+        else { again = C.t('swLevels'); onAgain = showLevels; }
+      } else onAgain = function () { start('level', lv, true); };
+    } else {
+      title = C.t(won ? 'swDoneT' : 'swOverT');
+      coins = Math.max(1, Math.min(8, Math.floor(S.squares / 10)));
+      points = Math.max(1, Math.min(100, Math.floor(S.score / 100)));
+      if (m === 'endless') {
+        isBest = C.stats.best('sweepline', 'score', S.score) && S.score > 0;
+        onAgain = function () { start('endless', 1, true); };
+      } else if (!C.stats.daily('sweepline', S.daily, { label: C.t('swScoreN', { s: C.num(S.score) }), win: won })) {
+        coins = Math.round(coins * 0.2); points = Math.round(points * 0.2);
+      }
+    }
+    var lines = [];
+    if (S.daily) lines.push({ label: C.t('daily'), value: C.num(S.daily) });
+    else lines.push({ label: C.t('swLevels'), value: modeName() });
+    lines.push({ label: C.t('score'), value: C.num(S.score) });
+    lines.push({ label: C.t('swSquares'), value: C.num(S.squares) });
+    lines.push({ label: C.t('swBlocks'), value: C.num(S.pieces) });
+    ctx.clearSave();
+    C.feedback(won ? 'good' : 'bad');
+    ctx.finish({
+      won: won, title: title, note: isBest ? C.t('swNewBest') : null, stars: st || undefined, timeMs: S.time, coins: coins, points: points,
+      lines: lines, shareText: C.shareHead(S.daily) + '\n' + modeName() + ' · ' + S.score, wait: 700,
+      againLabel: onAgain ? again : null, onAgain: onAgain || null
+    });
+  }
+
+  /* ---------------------------------------------------------------- view */
+
+  function palette() {
+    var now = C.now();
+    if (colors && now - colorAt < 500) return colors;
+    var cs = getComputedStyle(board);
+    colors = {};
+    ['a', 'a-i', 'b', 'b-i', 'bg', 'grid', 'line', 'mark'].forEach(function (k) { colors[k] = cs.getPropertyValue('--sw-' + k).trim(); });
+    colorAt = now;
+    return colors;
+  }
+  function size(cv) {
+    var r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    var w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (!w || !h) return null;
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    return cv.getContext('2d');
+  }
+  // one cell: a pale one carries a ring, a deep one a diamond, a gem a star
+  function tile(g, P, x, y, u, v) {
+    var first = E.colour(v) === 1, k = first ? 'a' : 'b', m = x + u / 2, n = y + u / 2;
+    g.fillStyle = P[k];
+    C.rrect(g, x + u * 0.045, y + u * 0.045, u * 0.91, u * 0.91, u * 0.16); g.fill();
+    g.strokeStyle = P[k + '-i']; g.fillStyle = P[k + '-i'];
+    g.lineWidth = Math.max(1, u * 0.09);
+    if (v & E.GEM) {
+      g.beginPath();
+      for (var i = 0; i < 10; i++) {
+        var a = -Math.PI / 2 + i * Math.PI / 5, rr = u * (i % 2 ? 0.14 : 0.34);
+        g[i ? 'lineTo' : 'moveTo'](m + Math.cos(a) * rr, n + Math.sin(a) * rr);
+      }
+      g.closePath(); g.fill();
+    } else if (first) {
+      g.beginPath(); g.arc(m, n, u * 0.21, 0, Math.PI * 2); g.stroke();
+    } else {
+      g.beginPath(); g.moveTo(m, n - u * 0.25); g.lineTo(m + u * 0.25, n); g.lineTo(m, n + u * 0.25); g.lineTo(m - u * 0.25, n); g.closePath(); g.fill();
+    }
+  }
+  function draw() {
+    var g = size(canvas);
+    if (!g || !S) return;
+    var P = palette(), u = canvas.width / COLS, H0 = canvas.height - u * H;
+    var i, x, y, k;
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = P.bg; g.fillRect(0, 0, canvas.width, canvas.height);
+    g.strokeStyle = P.grid; g.lineWidth = Math.max(1, u * 0.04);
+    g.beginPath();
+    for (x = 1; x < COLS; x++) { g.moveTo(x * u, HIDE * u); g.lineTo(x * u, H * u); }
+    for (y = HIDE + 1; y <= H; y++) { g.moveTo(0, y * u); g.lineTo(COLS * u, y * u); }
+    g.stroke();
+    // the top of the well: nothing may stay above it
+    g.strokeStyle = P.line; g.lineWidth = Math.max(1, u * 0.07); g.setLineDash([u * 0.3, u * 0.25]);
+    g.beginPath(); g.moveTo(0, HIDE * u); g.lineTo(COLS * u, HIDE * u); g.stroke(); g.setLineDash([]);
+
+    var t = C.ui.reduceMotion() ? 1 : Math.min(1, animT / FALL_ANIM);
+    for (i = 0; i < E.N; i++) {
+      if (!S.g[i]) continue;
+      y = Math.floor(i / COLS);
+      tile(g, P, (i % COLS) * u, (y - (anim[i] || 0) * (1 - t * t)) * u, u, S.g[i]);
+    }
+    if (t < 1) {
+      g.globalAlpha = 1 - t;
+      ghosts.forEach(function (c) { var s = u * (1 + t * 0.6); tile(g, P, (c.i % COLS) * u - (s - u) / 2, Math.floor(c.i / COLS) * u - (s - u) / 2, s, c.v); });
+      g.globalAlpha = 1;
+    } else ghosts = [];
+
+    // lit squares: a frame round each 2×2, and the part the line has caught is washed out
+    var mk = E.marked(S.g);
+    g.strokeStyle = P.mark; g.lineWidth = Math.max(1.5, u * 0.09);
+    for (i = 0; i < E.N - COLS - 1; i++) {
+      if (i % COLS === COLS - 1 || !mk[i] || !mk[i + 1] || !mk[i + COLS] || !mk[i + COLS + 1]) continue;
+      k = E.colour(S.g[i]);
+      if (E.colour(S.g[i + 1]) !== k || E.colour(S.g[i + COLS]) !== k || E.colour(S.g[i + COLS + 1]) !== k) continue;
+      C.rrect(g, (i % COLS) * u + u * 0.12, Math.floor(i / COLS) * u + u * 0.12, u * 1.76, u * 1.76, u * 0.3); g.stroke();
+    }
+    g.fillStyle = 'rgba(255,255,255,.55)';
+    S.taken.forEach(function (j) { g.fillRect((j % COLS) * u, Math.floor(j / COLS) * u, u, u); });
+
+    var p = S.piece;
+    if (p && !ended) {
+      var ly = p.y;
+      while (E.fits(S, p.x, ly + 1)) ly++;
+      if (ly > p.y) {
+        g.strokeStyle = P.line; g.globalAlpha = 0.45; g.lineWidth = Math.max(1, u * 0.07);
+        C.rrect(g, p.x * u + 2, ly * u + 2, u * 2 - 4, u * 2 - 4, u * 0.2); g.stroke(); g.globalAlpha = 1;
+      }
+      tile(g, P, p.x * u, p.y * u, u, p.c[0]); tile(g, P, (p.x + 1) * u, p.y * u, u, p.c[1]);
+      tile(g, P, (p.x + 1) * u, (p.y + 1) * u, u, p.c[2]); tile(g, P, p.x * u, (p.y + 1) * u, u, p.c[3]);
+    }
+
+    // the line, with a handle under the well
+    var lx = Math.max(0, Math.min(COLS, S.sweep)) * u;
+    g.fillStyle = P.line;
+    g.fillRect(lx - Math.max(1, u * 0.08), HIDE * u - u * 0.3, Math.max(2, u * 0.16), E.ROWS * u + u * 0.3);
+    g.beginPath(); g.moveTo(lx, H * u); g.lineTo(lx + H0 * 0.9, H * u + H0); g.lineTo(lx - H0 * 0.9, H * u + H0); g.closePath(); g.fill();
+  }
+  function drawNext() {
+    var g = size(nextCanvas);
+    if (!g) return;
+    var P = palette(), u = nextCanvas.width / 2, c = S.next;
+    g.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+    tile(g, P, 0, 0, u, c[0]); tile(g, P, u, 0, u, c[1]); tile(g, P, u, u, u, c[2]); tile(g, P, 0, u, u, c[3]);
+  }
+  function repaint() { colorAt = -1e9; if (S) { draw(); drawNext(); } }
+  if (window.ResizeObserver) new ResizeObserver(repaint).observe(board); else window.addEventListener('resize', repaint);
+  if (window.MutationObserver) new MutationObserver(repaint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-colors'] });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', repaint);
+  }
+
+  /* --------------------------------------------------------------- input */
+
+  // on the well: drag sideways to move by columns, tap to turn (left half turns back),
+  // flick down to drop
+  var touch = null;
+  board.addEventListener('pointerdown', function (e) {
+    if (touch || !running()) return;
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: e.timeStamp, moved: false, piece: S.pieces };
+    try { board.setPointerCapture(e.pointerId); } catch (err) { /* already released */ }
+  });
+  board.addEventListener('pointermove', function (e) {
+    if (!touch || e.pointerId !== touch.id) return;
+    var cw = board.getBoundingClientRect().width / COLS;
+    // a drag that carried on after its block landed must not move the next one
+    if (touch.piece !== S.pieces) return;
+    while (Math.abs(e.clientX - touch.x) >= cw) {
+      var d = e.clientX > touch.x ? 1 : -1;
+      shift(d); touch.x += d * cw; touch.moved = true;
+    }
+    if (Math.abs(e.clientY - touch.y0) > cw) touch.moved = true;
+  });
+  board.addEventListener('pointerup', function (e) {
+    if (!touch || e.pointerId !== touch.id) return;
+    var t = touch, r = board.getBoundingClientRect(), dy = e.clientY - t.y0, dx = e.clientX - t.x0;
+    touch = null;
+    if (t.piece !== S.pieces) return;
+    if (dy > 2 * r.width / COLS && dy > Math.abs(dx) * 1.5 && e.timeStamp - t.at < 500) drop();
+    else if (!t.moved) turn(e.clientX < r.left + r.width / 2 ? -1 : 1);
+  });
+  board.addEventListener('pointercancel', function (e) { if (touch && e.pointerId === touch.id) touch = null; });
+
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || e.ctrlKey || e.metaKey || e.altKey || !S || ended) return;
+    var onButton = e.target && e.target.tagName === 'BUTTON';
+    if (paused) {
+      if (C.keyIs(e, 'p') || (!onButton && (e.key === ' ' || e.key === 'Enter'))) { e.preventDefault(); if (!e.repeat) resume(); }
+      return;
+    }
+    // Escape pauses first; a second press finds the game paused and goes back to the menu
+    if (C.keyIs(e, 'p') || e.key === 'Escape') { e.preventDefault(); if (!e.repeat) pause(); return; }
+    if (e.key === 'ArrowLeft' || C.keyIs(e, 'a')) { e.preventDefault(); shift(-1); }
+    else if (e.key === 'ArrowRight' || C.keyIs(e, 'd')) { e.preventDefault(); shift(1); }
+    else if (e.key === 'ArrowUp' || C.keyIs(e, 'x') || C.keyIs(e, 'w')) { e.preventDefault(); if (!e.repeat) turn(1); }
+    else if (C.keyIs(e, 'z')) { e.preventDefault(); if (!e.repeat) turn(-1); }
+    else if (e.key === 'ArrowDown' || C.keyIs(e, 's')) { e.preventDefault(); soft = true; }
+    else if (e.key === ' ' && !onButton) { e.preventDefault(); if (!e.repeat) drop(); }
+    else if (C.keyIs(e, 'n') && !dailyDate) { e.preventDefault(); ask(function () { start(S.mode, S.level, true); }); }
+  });
+  window.addEventListener('keyup', function (e) {
+    if (e.key === 'ArrowDown' || C.keyIs(e, 's')) soft = false;
+  });
+  C.onPause(function () { if (!paused) pause(); });
+
+  /* ------------------------------------------------------- levels, help */
+
+  function showLevels() {
+    var p = progress(), open = frontier(), m;
+    var grid = el('div', { class: 'sw-levels' }, E.LEVELS.map(function (_, i) {
+      var n = i + 1, locked = n > open && !p[i];
+      var b = el('button', { class: 'ch-btn sw-lv', type: 'button', 'aria-label': C.t('swLevelN', { n: C.num(n) }) + (locked ? ' — ' + C.t('swLocked') : ''),
+        'aria-current': S && S.mode === 'level' && S.level === n ? 'true' : 'false' },
+        [el('span', { text: C.num(n) }), el('span', { class: 'sw-lv__s', text: '★★★'.slice(0, p[i]) })]);
+      if (locked) b.disabled = true;
+      b.addEventListener('click', function () { m.close(); ask(function () { start('level', n, true); }); });
+      return b;
+    }));
+    var endless = el('button', { class: 'ch-btn ch-btn--block', type: 'button', style: { 'margin-top': 'var(--s-3)' }, text: C.t('swEndless') });
+    endless.addEventListener('click', function () { m.close(); ask(function () { start('endless', 1, true); }); });
+    m = C.ui.modal({ title: C.t('swLevels'), body: [grid, endless], actions: [{ label: C.t('done'), kind: 'primary' }] });
+  }
+
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', dir: 'ltr', text: k })]); }
+  function showHelp() {
+    var keys = [kb('← →', C.t('swKMove')), kb('↑ · X', C.t('swKRot')), kb('Z', C.t('swKRotB')), kb('↓', C.t('swSoft')),
+      kb('Space', C.t('swDrop')), kb('P · Esc', C.t('swKPause'))];
+    if (!dailyDate) keys.push(kb('N', C.t('swKNew')));
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('swRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, keys)
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // a small well for the tutorial: cells as [column, row from the bottom, colour]
+  function tArt(cells, lineAt, lit) {
+    var s = '<svg viewBox="0 0 200 110" width="100%" direction="ltr"><rect x="28" y="6" width="144" height="100" rx="8" fill="var(--sw-bg)"/>';
+    cells.forEach(function (c) {
+      var x = 32 + c[0] * 23, y = 79 - c[1] * 23, first = c[2] === 1, k = first ? 'a' : 'b';
+      s += '<rect x="' + x + '" y="' + y + '" width="21" height="21" rx="4" fill="var(--sw-' + k + ')"/>';
+      s += first ? '<circle cx="' + (x + 10.5) + '" cy="' + (y + 10.5) + '" r="4.5" fill="none" stroke="var(--sw-a-i)" stroke-width="2"/>'
+        : '<path d="M' + (x + 10.5) + ' ' + (y + 5) + 'l5.5 5.5-5.5 5.5-5.5-5.5z" fill="var(--sw-b-i)"/>';
+    });
+    if (lit) s += '<rect x="' + (34 + lit[0] * 23) + '" y="' + (81 - (lit[1] + 1) * 23) + '" width="40" height="40" rx="7" fill="none" stroke="var(--sw-mark)" stroke-width="2.5"/>';
+    if (lineAt != null) s += '<rect x="' + lineAt + '" y="10" width="4" height="92" fill="var(--sw-line)"/>';
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('swTut1'), text: C.t('swTxt1'), art: tArt([[2, 3, 1], [3, 3, 2], [2, 2, 2], [3, 2, 1], [0, 0, 2], [1, 0, 1], [4, 0, 1], [5, 0, 2]]) },
+    { title: C.t('swTut2'), text: C.t('swTxt2'), art: tArt([[1, 0, 2], [2, 0, 1], [3, 0, 1], [2, 1, 1], [3, 1, 1], [1, 1, 2], [4, 0, 2]], null, [2, 0]) },
+    { title: C.t('swTut3'), text: C.t('swTxt3'), art: tArt([[1, 0, 2], [2, 0, 1], [3, 0, 1], [2, 1, 1], [3, 1, 1], [1, 1, 2], [4, 0, 2]], 76, [2, 0]) }
+  ];
+
+  /* --------------------------------------------------------------- start */
+
+  // saved after every block and whenever the game is left; the daily run has its own slot
+  ctx.autosave(function () {
+    if (!S || ended || !S.pieces) return { inProgress: false };
+    var o = {};
+    Object.keys(S).forEach(function (k) { o[k] = S[k]; });
+    return o;
+  });
+
+  var saved = ctx.loadSave();
+  if (saved && E.valid(saved) && (saved.daily || null) === (dailyDate || null)) {
+    S = {};
+    Object.keys(saved).forEach(function (k) { if (k !== 'inProgress' && k !== 'at') S[k] = saved[k]; });
+    started = true;
+    render();
+    pause();
+  } else {
+    var prefs = ctx.store.get('prefs') || {};
+    if (dailyDate) start('daily', 1, false);
+    else if (prefs.mode === 'endless') start('endless', 1, false);
+    else start('level', Math.min(frontier(), prefs.level || frontier()), false);
+  }
+  if (dailyDate && C.stats.dailyDone('sweepline', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).sweepline;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>
