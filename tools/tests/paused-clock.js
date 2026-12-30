@@ -77,7 +77,7 @@ module.exports = function (T) {
       fourrow: 2, freecell: 4, go: 1, gomoku: 1, gorillas: 6, hillside: 2, honeycomb: 6, klondike: 1,
       lander: 2, ludo: 5, morris: 3, nonogram: 3, pachinko: 4, pachisi: 4, pegfall: 1, petals: 3, pushout: 3,
       reversi: 2, snooker: 3, spider: 1, spinner: 1, starraid: 3, storekeeper: 3, tanks: 6,
-      tiletunes: 3, 'tower-defence': 7, towerup: 4, wordfall: 1, wrigglers: 2, yut: 4
+      sandpour: 9, tiletunes: 3, 'tower-defence': 7, towerup: 4, wordfall: 1, wrigglers: 2, yut: 4
     };
     // A frame or timeout loop can show a clock too, so the places a time is formatted are counted
     // as well: a new one is either a result (add it here) or a clock (also run it below).
@@ -88,7 +88,9 @@ module.exports = function (T) {
       territories: 1, trio: 5, watersort: 1, wayout: 5, xiangqi: 1, pyramid: 1, wordsearch: 2, gemrows: 1,
       // sudoku: two of them are the history's best and average, past solves (#2016)
       // crossword: the finish card and its share text, no running clock
-      crossword: 2, lamplight: 4
+      crossword: 2, lamplight: 4,
+      // gardenbeds: the finish card share text and its daily label, no running clock
+      gardenbeds: 2
     };
     // games that write a running time into the game bar, whatever drives it
     const BAR = ['blockdrop', 'minesweeper', 'nonogram', 'sudoku', 'mathdoku'];

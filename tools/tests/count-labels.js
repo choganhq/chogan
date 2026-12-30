@@ -11,7 +11,7 @@ const KEYS = {
   peg: ['pegsLeftN', 'canMove'], petals: ['wpLeft'], piano: ['pnRecSaved'], pingpong: ['hitsN'],
   pushout: ['movesLeft'], pyramid: ['movesN'], quilt: ['fitsN', 'fitsTurnN', 'onlyTurnN'], shogi: ['movesN'],
   sliding: ['movesN'], snooker: ['redsLeft'], speed: ['dailyWon', 'dailyLost'], spider: ['movesN'],
-  suspects: ['suLeft', 'suMiss', 'suHints'],
+  suspects: ['suLeft', 'suMiss', 'suHints'], gardenbeds: ['gbSize', 'gbBare', 'gbHints'],
   sweepline: ['swLevelN', 'swLeftN', 'swStageN', 'swMultN', 'swPtsN', 'swEmptyN', 'swOneN', 'swGemN'],
   tanks: ['shotsLeft', 'hitN'], tilebox: ['tbHinted'], xiangqi: ['movesN']
 };

@@ -1,0 +1,1113 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/sandpour/">
+<meta name="theme-color" content="#FBF6EF">
+<title>شن‌ریز — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* dragging on the field moves the piece; without this it scrolls or zooms the page */
+  .ch-gamemain { touch-action: none; user-select: none; -webkit-user-select: none; }
+  /* the field and the next-piece column: FW / FH */
+  .sp-wrap > .ch-fit { --fit-ar: calc(112 / 144); }
+  .ch-fit > .sp-canvasbox { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+  .sp-top { display: flex; gap: var(--s-2); flex-wrap: wrap; justify-content: center; align-items: center; }
+  .sp-canvas { display: block; touch-action: none; }
+  .sp-pad { display: flex; gap: var(--s-2); justify-content: center; direction: ltr; flex-wrap: wrap; padding-bottom: var(--s-1); }
+  .sp-btn {
+    width: 56px; height: 48px; border: 0; border-radius: var(--r-md); background: var(--c-surface-2);
+    color: var(--c-text); display: flex; align-items: center; justify-content: center; cursor: pointer;
+    touch-action: none; box-shadow: var(--sh-1);
+  }
+  .sp-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
+  .sp-levels button { min-height: 48px; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function SandpourEngineFactory() {
+  'use strict';
+
+  // The field is counted in grains: ten blocks of eight grains wide, eighteen high
+  var K = 8, W = 80, H = 144;
+  var LINE = 24;                  // sand resting above this row ends the game
+  var STEP_X = 4;                 // one tap moves half a block
+  var SAND_HZ = 120, FLASH = 0.28, LAND = 0.15, SOFT = 8, LEVELS = 12;
+  var TARGETS = [1500, 2500, 3500, 4500, 5500, 6500, 7500, 8500, 9500, 11000, 12500, 14000];
+
+  // four squares each: I, O, T, S, Z, J, L
+  var BASE = [
+    [[0, 0], [1, 0], [2, 0], [3, 0]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[1, 0], [0, 1], [1, 1], [2, 1]],
+    [[1, 0], [2, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [1, 1], [2, 1]], [[0, 0], [0, 1], [1, 1], [2, 1]],
+    [[2, 0], [0, 1], [1, 1], [2, 1]]
+  ];
+  var SHAPES = BASE.map(function (cells) {
+    var states = [cells];
+    for (var r = 1; r < 4; r++) {
+      var prev = states[r - 1], h = 0;
+      prev.forEach(function (c) { h = Math.max(h, c[1] + 1); });
+      states.push(prev.map(function (c) { return [h - 1 - c[1], c[0]]; }));
+    }
+    return states;
+  });
+  function width(t, r) { var w = 0; SHAPES[t][r & 3].forEach(function (c) { w = Math.max(w, c[0] + 1); }); return w; }
+
+  // The state carries its own generator so a saved game goes on with the same pieces
+  function rand(S) {
+    var a = S.rs = (S.rs + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  function colours(S) { return S.mode === 'level' ? (S.level <= 4 ? 3 : 4) : (S.score < 6000 ? 3 : 4); }
+  function speed(S) {             // grains a second
+    var l = S.mode === 'level' ? S.level : 1 + Math.floor(S.score / 3000);
+    return 16 + Math.min(20, l) * 1.6;
+  }
+  function target(S) { return S.mode === 'level' ? TARGETS[S.level - 1] : 0; }
+
+  // Bags: each shape once in seven, and no colour keeps you waiting for long
+  function draw(S) {
+    var i, j, x;
+    if (!S.bag.length) {
+      S.bag = [0, 1, 2, 3, 4, 5, 6];
+      for (i = 6; i > 0; i--) { j = Math.floor(rand(S) * (i + 1)); x = S.bag[i]; S.bag[i] = S.bag[j]; S.bag[j] = x; }
+    }
+    var n = colours(S);
+    if (!S.cbag.length) {
+      for (i = 0; i < n * 2; i++) S.cbag.push(1 + i % n);
+      for (i = S.cbag.length - 1; i > 0; i--) { j = Math.floor(rand(S) * (i + 1)); x = S.cbag[i]; S.cbag[i] = S.cbag[j]; S.cbag[j] = x; }
+    }
+    return { t: S.bag.pop(), c: S.cbag.pop() };
+  }
+
+  function create(mode, level, seed) {
+    var S = {
+      mode: mode === 'endless' ? 'endless' : 'level', level: Math.max(1, Math.min(LEVELS, level | 0 || 1)),
+      grid: new Uint8Array(W * H), rs: seed | 0, bag: [], cbag: [], cur: null, next: null,
+      score: 0, clears: 0, pieces: 0, chain: 0, bestChain: 0, biggest: 0, time: 0,
+      fall: 0, landT: 0, acc: 0, steps: 0, settled: true, top: H,
+      clearing: null, flashT: 0, over: false, won: false
+    };
+    S.next = draw(S);
+    spawn(S);
+    return S;
+  }
+
+  function collides(S, t, r, x, y) {
+    var cs = SHAPES[t][r & 3], g = S.grid;
+    for (var i = 0; i < 4; i++) {
+      var x0 = x + cs[i][0] * K, y0 = y + cs[i][1] * K;
+      if (x0 < 0 || x0 + K > W || y0 + K > H) return true;
+      for (var yy = Math.max(0, y0); yy < y0 + K; yy++)
+        for (var xx = x0, o = yy * W; xx < x0 + K; xx++) if (g[o + xx]) return true;
+    }
+    return false;
+  }
+
+  function spawn(S) {
+    var p = S.next;
+    S.next = draw(S);
+    var x = Math.floor((W - width(p.t, 0) * K) / 2 / STEP_X) * STEP_X;
+    S.cur = { t: p.t, c: p.c, r: 0, x: x, y: 0 };
+    S.fall = 0; S.landT = 0;
+    if (collides(S, p.t, 0, x, 0)) { S.over = true; return false; }
+    return true;
+  }
+
+  function live(S) { return !S.over && !S.won && !!S.cur; }
+
+  // Sideways, grain by grain, so a piece can be pushed flush against the sand
+  function move(S, dx) {
+    if (!live(S)) return false;
+    var c = S.cur, d = dx < 0 ? -1 : 1, moved = false;
+    for (var i = 0; i < Math.abs(dx); i++) {
+      if (collides(S, c.t, c.r, c.x + d, c.y)) break;
+      c.x += d; moved = true;
+    }
+    return moved;
+  }
+
+  var KICKS = [0, -4, 4, -8, 8, -12, 12];
+  function rotate(S, dir) {
+    if (!live(S)) return false;
+    var c = S.cur, to = (c.r + (dir < 0 ? 3 : 1)) & 3;
+    if (c.t === 1) return true;
+    // turn about the middle, snapped to whole grains
+    var x = c.x + Math.floor((width(c.t, c.r) - width(c.t, to)) * K / 2);
+    for (var dy = 0; dy <= K; dy += K) {
+      for (var i = 0; i < KICKS.length && c.y >= dy; i++) {
+        if (!collides(S, c.t, to, x + KICKS[i], c.y - dy)) { c.x = x + KICKS[i]; c.y -= dy; c.r = to; return true; }
+      }
+    }
+    return false;
+  }
+
+  function dropY(S) {
+    var c = S.cur, y = c.y;
+    while (!collides(S, c.t, c.r, c.x, y + 1)) y++;
+    return y;
+  }
+
+  // A landed piece crumbles: its squares become grains, each with one of three shades
+  function land(S) {
+    var c = S.cur, cs = SHAPES[c.t][c.r];
+    for (var i = 0; i < 4; i++) {
+      var x0 = c.x + cs[i][0] * K, y0 = c.y + cs[i][1] * K;
+      for (var y = Math.max(0, y0); y < y0 + K; y++)
+        for (var x = x0; x < x0 + K; x++) S.grid[y * W + x] = c.c | (((x * 7 + y * 13 + S.pieces * 5 + ((x * y) >> 2)) % 3) << 3);
+    }
+    S.top = Math.min(S.top, Math.max(0, c.y));
+    S.pieces++;
+    S.settled = false;
+    S.chain = 0;
+    spawn(S);
+  }
+
+  // One tick of the sand: every grain falls one row, straight or to a side. Returns how many moved.
+  function step(S) {
+    var g = S.grid, moved = 0, bits = 0, have = 0, top = H;
+    S.steps++;
+    for (var y = H - 1; y >= S.top; y--) {
+      var o = y * W, ltr = (S.steps + y) & 1;
+      for (var k = 0; k < W; k++) {
+        var x = ltr ? k : W - 1 - k, i = o + x, v = g[i];
+        if (!v) continue;
+        var to = -1;
+        if (y < H - 1) {
+          if (!g[i + W]) to = i + W;
+          else {
+            var l = x > 0 && !g[i + W - 1], r = x < W - 1 && !g[i + W + 1];
+            if (l && r) {
+              if (!have) { bits = (rand(S) * 16777216) | 0; have = 24; }
+              to = i + W + ((bits & 1) ? 1 : -1); bits >>= 1; have--;
+            } else if (l) to = i + W - 1;
+            else if (r) to = i + W + 1;
+          }
+        }
+        if (to >= 0) { g[to] = v; g[i] = 0; moved++; if (y < top) top = y; }
+        else if (y < top) top = y;
+      }
+    }
+    S.top = top;
+    return moved;
+  }
+
+  var seen = new Uint8Array(W * H), queue = new Int32Array(W * H);
+  // Every patch of one colour (corners touch too) that reaches from the left wall to the right one
+  function spans(S) {
+    var g = S.grid, out = [];
+    seen.fill(0);
+    for (var y = 0; y < H; y++) {
+      var start = y * W, col = g[start] & 7;
+      if (!col || seen[start]) continue;
+      var head = 0, tail = 0, right = false;
+      queue[tail++] = start; seen[start] = 1;
+      while (head < tail) {
+        var i = queue[head++], x = i % W, cy = (i - x) / W;
+        if (x === W - 1) right = true;
+        for (var dy = -1; dy <= 1; dy++) {
+          var ny = cy + dy;
+          if (ny < 0 || ny >= H) continue;
+          for (var dx = -1; dx <= 1; dx++) {
+            var nx = x + dx, j = ny * W + nx;
+            if (nx < 0 || nx >= W || seen[j] || (g[j] & 7) !== col) continue;
+            seen[j] = 1; queue[tail++] = j;
+          }
+        }
+      }
+      if (right) for (var q = 0; q < tail; q++) out.push(queue[q]);
+    }
+    return out;
+  }
+
+  function tooHigh(S) {
+    for (var i = 0; i < LINE * W; i++) if (S.grid[i]) return true;
+    return false;
+  }
+
+  function remove(S, events) {
+    var cells = S.clearing;
+    for (var i = 0; i < cells.length; i++) S.grid[cells[i]] = 0;
+    S.clearing = null;
+    S.settled = false;
+    S.chain++;
+    S.clears++;
+    S.bestChain = Math.max(S.bestChain, S.chain);
+    S.biggest = Math.max(S.biggest, cells.length);
+    var pts = cells.length * S.chain;
+    S.score += pts;
+    events.push({ type: 'clear', grains: cells.length, chain: S.chain, points: pts });
+    if (target(S) && S.score >= target(S)) { S.won = true; events.push({ type: 'won' }); }
+  }
+
+  function sand(S, events) {
+    if (S.clearing) {
+      S.flashT += 1 / SAND_HZ;
+      if (S.flashT >= FLASH) remove(S, events);
+      return;
+    }
+    if (S.settled) return;
+    var moved = step(S);
+    // looking for a span costs a walk over the field, so not on every tick
+    if (moved && (S.steps & 3)) return;
+    var hit = spans(S);
+    if (hit.length) { S.clearing = hit; S.flashT = 0; events.push({ type: 'span', grains: hit.length }); return; }
+    if (!moved) {
+      S.settled = true;
+      if (tooHigh(S)) { S.over = true; events.push({ type: 'over' }); }
+    }
+  }
+
+  // Advance time. soft: the soft-drop key or button is down.
+  function tick(S, dt, soft) {
+    var events = [];
+    if (S.over || S.won) return events;
+    S.time += dt * 1000;
+    S.acc += dt;
+    for (var n = 0; S.acc >= 1 / SAND_HZ && n < 8 && !S.over && !S.won; n++) { S.acc -= 1 / SAND_HZ; sand(S, events); }
+    if (S.acc > 1 / SAND_HZ) S.acc = 0;   // a slow phone runs the sand slower, never in a burst
+    if (S.over || S.won) return events;
+    var c = S.cur;
+    if (collides(S, c.t, c.r, c.x, c.y + 1)) {
+      S.fall = 0;
+      S.landT += dt;
+      if (S.landT >= LAND) {
+        land(S);
+        events.push({ type: 'land' });
+        if (S.over) events.push({ type: 'over' });
+      }
+    } else {
+      S.landT = 0;
+      S.fall += dt * speed(S) * (soft ? SOFT : 1);
+      while (S.fall >= 1 && !collides(S, c.t, c.r, c.x, c.y + 1)) { c.y++; S.fall -= 1; }
+    }
+    return events;
+  }
+
+  function hardDrop(S) {
+    var events = [];
+    if (!live(S)) return events;
+    S.cur.y = dropY(S);
+    land(S);
+    events.push({ type: 'land', hard: true });
+    if (S.over) events.push({ type: 'over' });
+    return events;
+  }
+
+  function serialize(S) {
+    var o = {}, k;
+    for (k in S) if (k !== 'grid') o[k] = S[k];
+    o = JSON.parse(JSON.stringify(o));
+    var s = '';
+    for (var i = 0; i < S.grid.length; i++) s += String.fromCharCode(48 + S.grid[i]);
+    o.grid = s;
+    return o;
+  }
+  function restore(o) {
+    if (!o || typeof o.grid !== 'string' || o.grid.length !== W * H || !o.cur || !o.next || !SHAPES[o.cur.t] || !SHAPES[o.next.t] || !Array.isArray(o.bag) || !Array.isArray(o.cbag)) return null;
+    var S = JSON.parse(JSON.stringify(o));
+    S.grid = new Uint8Array(W * H);
+    for (var i = 0; i < W * H; i++) {
+      var v = o.grid.charCodeAt(i) - 48;
+      if (v < 0 || v > 20 || (v && ((v & 7) < 1 || (v & 7) > 4))) return null;
+      S.grid[i] = v;
+    }
+    return S;
+  }
+
+  var api = {
+    K: K, W: W, H: H, LINE: LINE, STEP_X: STEP_X, LEVELS: LEVELS, TARGETS: TARGETS, SHAPES: SHAPES, FLASH: FLASH,
+    create: create, width: width, collides: collides, move: move, rotate: rotate, dropY: dropY, hardDrop: hardDrop,
+    tick: tick, step: step, spans: spans, tooHigh: tooHigh, speed: speed, colours: colours, target: target,
+    serialize: serialize, restore: restore
+  };
+  if (typeof self !== 'undefined') self.SandpourEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = SandpourEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = SandpourEngineFactory();
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'sandpour',
+    name: { fa: 'شن‌ریز', en: 'Sandpour', zh: '流沙成桥', de: 'Sandrieseln', es: 'Lluvia de arena', pl: 'Sypki piasek', fr: 'Coulée de sable', ar: 'سكب الرمل', hi: 'रेत की धार', ru: 'Пескопад', pt: 'Chuva de Areia', it: 'Colata di sabbia', el: 'Αμμοχυσία', ca: 'Pluja de sorra' },
+    accent: '#6E4800',
+    mood: 'dots',
+    strings: {
+      fa: {
+        levels: 'مرحله‌ها', endless: 'بی‌پایان', levelN: 'مرحله‌ی {n}', goalLbl: 'هدف', nextLbl: 'بعدی', bestLbl: 'بهترین',
+        chain: 'زنجیره ×{n}', tapStart: 'برای شروع بزن', tapResume: 'مکث — برای ادامه بزن', levelWon: 'مرحله تمام شد',
+        allWon: 'هر ۱۲ مرحله تمام شد', overTitle: 'شن به خط رسید', pick: 'انتخاب مرحله', nextLevel: 'مرحله‌ی بعد',
+        newRound: 'دور تازه', left: 'چپ', right: 'راست', rotate: 'چرخش', rotateBack: 'چرخش برعکس', softDrop: 'پایین آرام',
+        hardDrop: 'انداختن', pauseKey: 'مکث', resumeKey: 'ادامه', tut1: 'از دیوار تا دیوار',
+        txt1: 'قطعه‌ها وقتی می‌نشینند شن می‌شوند. اگر شن یک رنگ از دیوار چپ تا دیوار راست به هم وصل شود (گوشه‌ها هم حساب‌اند)، همه‌اش پاک می‌شود.',
+        tut2: 'زنجیره',
+        txt2: 'وقتی شن پاک می‌شود، شن بالایی می‌ریزد. اگر دوباره دیوار به دیوار وصل شود، امتیازش دو برابر، سه برابر و بیشتر می‌شود. هر رنگ طرح خودش را هم دارد.',
+        tut3: 'خط را نگه دار',
+        txt3: 'اگر شنِ نشسته از خط‌چین بالا بماند، دور تمام است. در مرحله‌ها باید به امتیاز هدف برسی؛ در بی‌پایان تا جایی که می‌توانی پیش برو.',
+        tut4: 'کنترل‌ها',
+        txt4: 'بکش تا قطعه جابه‌جا شود، بزن تا بچرخد، تند به پایین بکش تا بیفتد. دکمه‌های زیر صفحه هم همین کارها را می‌کنند.'
+      },
+      en: {
+        levels: 'Levels', endless: 'Endless', levelN: 'Level {n}', goalLbl: 'Goal', nextLbl: 'Next', bestLbl: 'Best',
+        chain: 'Chain ×{n}', tapStart: 'Tap to start', tapResume: 'Paused — tap to continue', levelWon: 'Level complete',
+        allWon: 'All 12 levels done', overTitle: 'The sand reached the line', pick: 'Choose a level', nextLevel: 'Next level',
+        newRound: 'New round', left: 'Left', right: 'Right', rotate: 'Rotate', rotateBack: 'Rotate back', softDrop: 'Soft drop',
+        hardDrop: 'Drop', pauseKey: 'Pause', resumeKey: 'Resume', tut1: 'Wall to wall',
+        txt1: 'Each piece crumbles into sand where it lands. When sand of one colour connects the left wall to the right wall (corners count), all of it disappears.',
+        tut2: 'Chains',
+        txt2: 'When sand disappears, the sand above pours down. If that joins wall to wall again, it scores double, triple and more. Every colour also has its own pattern.',
+        tut3: 'Mind the line',
+        txt3: 'If sand comes to rest above the dashed line, the round is over. A level asks for a target score; in Endless, go as far as you can.',
+        tut4: 'Controls',
+        txt4: 'Drag to move the piece, tap to turn it, flick down to drop it. The buttons below the board do the same.'
+      },
+      zh: {
+        levels: '关卡', endless: '无尽', levelN: '第 {n} 关', goalLbl: '目标', nextLbl: '下一个', bestLbl: '最佳', chain: '连锁 ×{n}',
+        tapStart: '点击开始', tapResume: '已暂停——点击继续', levelWon: '过关', allWon: '12 关全部完成', overTitle: '沙子到线了', pick: '选择关卡',
+        nextLevel: '下一关', newRound: '新一局', left: '左移', right: '右移', rotate: '旋转', rotateBack: '反向旋转', softDrop: '慢降',
+        hardDrop: '直落', pauseKey: '暂停', resumeKey: '继续', tut1: '从墙到墙', txt1: '方块落下后会散成沙子。同一种颜色的沙子从左墙连到右墙（角相连也算），就会整片消失。',
+        tut2: '连锁', txt2: '沙子消失后，上面的沙会流下来。如果又从墙连到墙，得分翻两倍、三倍甚至更多。每种颜色还有自己的花纹。', tut3: '守住线',
+        txt3: '停下的沙子超过虚线，本局结束。关卡模式要达到目标分数；无尽模式尽量走得远。', tut4: '操作', txt4: '拖动移动方块，点一下旋转，快速下滑直落。下方按钮功能相同。'
+      },
+      de: {
+        levels: 'Level', endless: 'Endlos', levelN: 'Level {n}', goalLbl: 'Ziel', nextLbl: 'Nächstes', bestLbl: 'Rekord',
+        chain: 'Kette ×{n}', tapStart: 'Tippen zum Starten', tapResume: 'Pause — tippen zum Weiterspielen',
+        levelWon: 'Level geschafft', allWon: 'Alle 12 Level geschafft', overTitle: 'Der Sand hat die Linie erreicht',
+        pick: 'Level wählen', nextLevel: 'Nächstes Level', newRound: 'Neue Runde', left: 'Links', right: 'Rechts', rotate: 'Drehen',
+        rotateBack: 'Zurückdrehen', softDrop: 'Langsam fallen', hardDrop: 'Fallen lassen', pauseKey: 'Pause', resumeKey: 'Weiter',
+        tut1: 'Von Wand zu Wand',
+        txt1: 'Jeder Stein zerfällt beim Aufsetzen zu Sand. Verbindet Sand einer Farbe die linke mit der rechten Wand (Ecken zählen), verschwindet alles davon.',
+        tut2: 'Ketten',
+        txt2: 'Verschwindet Sand, rieselt der Rest nach. Entsteht dabei wieder eine Verbindung, zählt sie doppelt, dreifach und mehr. Jede Farbe hat auch ihr eigenes Muster.',
+        tut3: 'Achte auf die Linie',
+        txt3: 'Bleibt Sand über der gestrichelten Linie liegen, ist die Runde vorbei. Ein Level verlangt eine Punktzahl; im Endlosmodus kommst du so weit, wie du kannst.',
+        tut4: 'Steuerung',
+        txt4: 'Ziehen verschiebt den Stein, Tippen dreht ihn, schnell nach unten wischen lässt ihn fallen. Die Knöpfe unter dem Feld tun dasselbe.'
+      },
+      es: {
+        levels: 'Niveles', endless: 'Sin fin', levelN: 'Nivel {n}', goalLbl: 'Meta', nextLbl: 'Siguiente', bestLbl: 'Récord',
+        chain: 'Cadena ×{n}', tapStart: 'Toca para empezar', tapResume: 'Pausa — toca para seguir', levelWon: 'Nivel completado',
+        allWon: 'Los 12 niveles completados', overTitle: 'La arena llegó a la línea', pick: 'Elige un nivel',
+        nextLevel: 'Siguiente nivel', newRound: 'Nueva ronda', left: 'Izquierda', right: 'Derecha', rotate: 'Girar',
+        rotateBack: 'Girar al revés', softDrop: 'Bajar despacio', hardDrop: 'Soltar', pauseKey: 'Pausa', resumeKey: 'Seguir',
+        tut1: 'De pared a pared',
+        txt1: 'Cada pieza se deshace en arena al caer. Cuando la arena de un color une la pared izquierda con la derecha (las esquinas cuentan), desaparece toda.',
+        tut2: 'Cadenas',
+        txt2: 'Al desaparecer la arena, la de arriba cae. Si vuelve a unir las paredes, vale el doble, el triple o más. Cada color tiene además su propio dibujo.',
+        tut3: 'Cuida la línea',
+        txt3: 'Si la arena se queda por encima de la línea discontinua, la ronda termina. Un nivel pide una puntuación; en Sin fin, llega tan lejos como puedas.',
+        tut4: 'Controles',
+        txt4: 'Arrastra para mover la pieza, toca para girarla y desliza rápido hacia abajo para soltarla. Los botones de abajo hacen lo mismo.'
+      },
+      pl: {
+        levels: 'Poziomy', endless: 'Bez końca', levelN: 'Poziom {n}', goalLbl: 'Cel', nextLbl: 'Następny', bestLbl: 'Rekord',
+        chain: 'Seria ×{n}', tapStart: 'Dotknij, aby rozpocząć', tapResume: 'Pauza — dotknij, aby kontynuować',
+        levelWon: 'Poziom ukończony', allWon: 'Ukończono wszystkie 12 poziomów', overTitle: 'Piasek dotarł do linii',
+        pick: 'Wybierz poziom', nextLevel: 'Następny poziom', newRound: 'Nowa runda', left: 'W lewo', right: 'W prawo',
+        rotate: 'Obróć', rotateBack: 'Obróć w tył', softDrop: 'Miękkie opuszczenie', hardDrop: 'Upuść', pauseKey: 'Pauza',
+        resumeKey: 'Wznów', tut1: 'Od ściany do ściany',
+        txt1: 'Każdy klocek po upadku rozsypuje się w piasek. Gdy piasek jednego koloru połączy lewą ścianę z prawą (rogi też się liczą), znika cały.',
+        tut2: 'Serie',
+        txt2: 'Gdy piasek znika, ten z góry się zsypuje. Jeśli znów połączy ściany, liczy się podwójnie, potrójnie i więcej. Każdy kolor ma też własny wzór.',
+        tut3: 'Pilnuj linii',
+        txt3: 'Jeśli piasek zatrzyma się nad przerywaną linią, runda się kończy. Poziom wymaga zdobycia wyniku; w trybie bez końca idź jak najdalej.',
+        tut4: 'Sterowanie',
+        txt4: 'Przeciągnij, aby przesunąć klocek, dotknij, aby go obrócić, szybkim ruchem w dół upuść. Przyciski pod planszą działają tak samo.'
+      },
+      fr: {
+        levels: 'Niveaux', endless: 'Sans fin', levelN: 'Niveau {n}', goalLbl: 'Objectif', nextLbl: 'Suivante', bestLbl: 'Record',
+        chain: 'Chaîne ×{n}', tapStart: 'Touche pour commencer', tapResume: 'En pause — touche pour continuer',
+        levelWon: 'Niveau réussi', allWon: 'Les 12 niveaux sont réussis', overTitle: 'Le sable a atteint la ligne',
+        pick: 'Choisir un niveau', nextLevel: 'Niveau suivant', newRound: 'Nouvelle manche', left: 'Gauche', right: 'Droite',
+        rotate: 'Tourner', rotateBack: 'Tourner en arrière', softDrop: 'Descente douce', hardDrop: 'Lâcher', pauseKey: 'Pause',
+        resumeKey: 'Reprendre', tut1: 'D’un mur à l’autre',
+        txt1: 'Chaque pièce s’effrite en sable en se posant. Quand du sable d’une même couleur relie le mur gauche au mur droit (les coins comptent), tout disparaît.',
+        tut2: 'Chaînes',
+        txt2: 'Quand du sable disparaît, celui du dessus coule. S’il relie de nouveau les murs, il compte double, triple et plus. Chaque couleur a aussi son motif.',
+        tut3: 'Surveille la ligne',
+        txt3: 'Si du sable s’arrête au-dessus de la ligne en pointillés, la manche est finie. Un niveau demande un score ; en mode sans fin, va le plus loin possible.',
+        tut4: 'Commandes',
+        txt4: 'Glisse pour déplacer la pièce, touche pour la tourner, balaie vite vers le bas pour la lâcher. Les boutons sous le plateau font pareil.'
+      },
+      ar: {
+        levels: 'المراحل', endless: 'بلا نهاية', levelN: 'المرحلة {n}', goalLbl: 'الهدف', nextLbl: 'التالية', bestLbl: 'الأفضل',
+        chain: 'سلسلة ×{n}', tapStart: 'انقر للبدء', tapResume: 'متوقف مؤقتًا — انقر للمتابعة', levelWon: 'اكتملت المرحلة',
+        allWon: 'اكتملت المراحل الاثنتا عشرة', overTitle: 'بلغ الرمل الخط', pick: 'اختر مرحلة', nextLevel: 'المرحلة التالية',
+        newRound: 'جولة جديدة', left: 'يسار', right: 'يمين', rotate: 'تدوير', rotateBack: 'تدوير عكسي', softDrop: 'نزول بطيء',
+        hardDrop: 'إسقاط', pauseKey: 'إيقاف مؤقت', resumeKey: 'تابع', tut1: 'من جدار إلى جدار',
+        txt1: 'تتفتت كل قطعة إلى رمل حيث تستقر. عندما يصل رمل من لون واحد بين الجدار الأيسر والأيمن (الزوايا تُحسب) يختفي كله.',
+        tut2: 'السلاسل',
+        txt2: 'حين يختفي الرمل ينهال ما فوقه. فإن وصل بين الجدارين من جديد تضاعفت نقاطه مرتين وثلاثًا وأكثر. ولكل لون نقشه الخاص أيضًا.',
+        tut3: 'انتبه للخط',
+        txt3: 'إذا استقر الرمل فوق الخط المتقطع انتهت الجولة. تطلب المرحلة نقاطًا محددة، وفي وضع بلا نهاية امضِ إلى أبعد ما تستطيع.',
+        tut4: 'التحكم',
+        txt4: 'اسحب لتحريك القطعة، وانقر لتدويرها، واسحب بسرعة إلى الأسفل لإسقاطها. الأزرار أسفل اللوحة تفعل الشيء نفسه.'
+      },
+      hi: {
+        levels: 'स्तर', endless: 'अंतहीन', levelN: 'स्तर {n}', goalLbl: 'लक्ष्य', nextLbl: 'अगला', bestLbl: 'सर्वश्रेष्ठ',
+        chain: 'कड़ी ×{n}', tapStart: 'शुरू करने के लिए छुएँ', tapResume: 'रुका है — जारी रखने के लिए छुएँ', levelWon: 'स्तर पूरा',
+        allWon: 'सभी 12 स्तर पूरे', overTitle: 'रेत रेखा तक पहुँच गई', pick: 'स्तर चुनें', nextLevel: 'अगला स्तर',
+        newRound: 'नया दौर', left: 'बाएँ', right: 'दाएँ', rotate: 'घुमाएँ', rotateBack: 'उलटा घुमाएँ', softDrop: 'धीरे गिराएँ',
+        hardDrop: 'गिराएँ', pauseKey: 'रोकें', resumeKey: 'जारी रखें', tut1: 'दीवार से दीवार',
+        txt1: 'हर टुकड़ा जहाँ गिरता है वहाँ रेत बन जाता है। जब एक रंग की रेत बाईं दीवार से दाईं दीवार तक जुड़ जाए (कोने भी गिने जाते हैं), तो वह सारी ग़ायब हो जाती है।',
+        tut2: 'कड़ियाँ',
+        txt2: 'रेत ग़ायब होने पर ऊपर की रेत नीचे बहती है। अगर वह फिर दीवारों को जोड़ दे, तो अंक दोगुने, तिगुने या ज़्यादा होते हैं। हर रंग का अपना नमूना भी है।',
+        tut3: 'रेखा का ध्यान रखें',
+        txt3: 'अगर रेत टूटी रेखा के ऊपर ठहर जाए, तो दौर ख़त्म। हर स्तर में एक लक्ष्य अंक है; अंतहीन में जितना हो सके आगे बढ़ें।',
+        tut4: 'नियंत्रण',
+        txt4: 'टुकड़ा हिलाने के लिए खींचें, घुमाने के लिए छुएँ, गिराने के लिए तेज़ी से नीचे झटकें। बोर्ड के नीचे के बटन भी यही करते हैं।'
+      },
+      ru: {
+        levels: 'Уровни', endless: 'Бесконечный', levelN: 'Уровень {n}', goalLbl: 'Цель', nextLbl: 'Далее', bestLbl: 'Рекорд',
+        chain: 'Цепь ×{n}', tapStart: 'Нажми, чтобы начать', tapResume: 'Пауза — нажми, чтобы продолжить',
+        levelWon: 'Уровень пройден', allWon: 'Пройдены все 12 уровней', overTitle: 'Песок дошёл до черты', pick: 'Выбери уровень',
+        nextLevel: 'Следующий уровень', newRound: 'Новый раунд', left: 'Влево', right: 'Вправо', rotate: 'Повернуть',
+        rotateBack: 'Повернуть назад', softDrop: 'Вниз', hardDrop: 'Сбросить', pauseKey: 'Пауза', resumeKey: 'Продолжить',
+        tut1: 'От стены до стены',
+        txt1: 'Приземлившись, фигура рассыпается в песок. Когда песок одного цвета соединяет левую стену с правой (углы считаются), он весь исчезает.',
+        tut2: 'Цепи',
+        txt2: 'Когда песок исчезает, верхний осыпается. Если он снова соединит стены, очки удваиваются, утраиваются и растут дальше. У каждого цвета есть и свой узор.',
+        tut3: 'Следи за чертой',
+        txt3: 'Если песок останется выше пунктирной черты, раунд окончен. На уровне нужно набрать очки, а в бесконечном режиме — продержаться как можно дольше.',
+        tut4: 'Управление',
+        txt4: 'Тяни, чтобы сдвинуть фигуру, нажми, чтобы повернуть, смахни вниз, чтобы сбросить. Кнопки под полем делают то же самое.'
+      },
+      pt: {
+        levels: 'Níveis', endless: 'Sem fim', levelN: 'Nível {n}', goalLbl: 'Meta', nextLbl: 'Próxima', bestLbl: 'Recorde',
+        chain: 'Sequência ×{n}', tapStart: 'Toque para começar', tapResume: 'Pausado — toque para continuar',
+        levelWon: 'Nível concluído', allWon: 'Os 12 níveis concluídos', overTitle: 'A areia chegou à linha',
+        pick: 'Escolha um nível', nextLevel: 'Próximo nível', newRound: 'Nova rodada', left: 'Esquerda', right: 'Direita',
+        rotate: 'Girar', rotateBack: 'Girar ao contrário', softDrop: 'Descer', hardDrop: 'Soltar', pauseKey: 'Pausar',
+        resumeKey: 'Continuar', tut1: 'De parede a parede',
+        txt1: 'Cada peça se desfaz em areia onde cai. Quando a areia de uma cor liga a parede esquerda à direita (os cantos contam), ela toda some.',
+        tut2: 'Sequências',
+        txt2: 'Quando a areia some, a de cima escorre. Se ligar as paredes de novo, vale o dobro, o triplo ou mais. Cada cor também tem o seu desenho.',
+        tut3: 'Olho na linha',
+        txt3: 'Se a areia parar acima da linha tracejada, a rodada acaba. Cada nível pede uma pontuação; no modo sem fim, vá o mais longe que puder.',
+        tut4: 'Controles',
+        txt4: 'Arraste para mover a peça, toque para girar e deslize rápido para baixo para soltar. Os botões abaixo do tabuleiro fazem o mesmo.'
+      },
+      it: {
+        levels: 'Livelli', endless: 'Infinito', levelN: 'Livello {n}', goalLbl: 'Obiettivo', nextLbl: 'Prossimo', bestLbl: 'Record',
+        chain: 'Catena ×{n}', tapStart: 'Tocca per iniziare', tapResume: 'In pausa — tocca per continuare',
+        levelWon: 'Livello completato', allWon: 'Tutti i 12 livelli completati', overTitle: 'La sabbia ha toccato la linea',
+        pick: 'Scegli un livello', nextLevel: 'Livello successivo', newRound: 'Nuova manche', left: 'Sinistra', right: 'Destra',
+        rotate: 'Ruota', rotateBack: 'Ruota indietro', softDrop: 'Scendi', hardDrop: 'Lascia cadere', pauseKey: 'Pausa',
+        resumeKey: 'Riprendi', tut1: 'Da parete a parete',
+        txt1: 'Ogni pezzo si sbriciola in sabbia dove si posa. Quando la sabbia di un colore unisce la parete sinistra alla destra (gli angoli contano), sparisce tutta.',
+        tut2: 'Catene',
+        txt2: 'Quando la sabbia sparisce, quella sopra scivola giù. Se unisce di nuovo le pareti, vale il doppio, il triplo e oltre. Ogni colore ha anche il suo motivo.',
+        tut3: 'Occhio alla linea',
+        txt3: 'Se la sabbia si ferma sopra la linea tratteggiata, la manche è finita. Ogni livello chiede un punteggio; in modalità infinita vai più lontano che puoi.',
+        tut4: 'Comandi',
+        txt4: 'Trascina per muovere il pezzo, tocca per ruotarlo, scorri veloce in giù per farlo cadere. I pulsanti sotto la griglia fanno lo stesso.'
+      },
+      el: {
+        levels: 'Επίπεδα', endless: 'Ατελείωτο', levelN: 'Επίπεδο {n}', goalLbl: 'Στόχος', nextLbl: 'Επόμενο', bestLbl: 'Ρεκόρ',
+        chain: 'Αλυσίδα ×{n}', tapStart: 'Πάτα για να ξεκινήσεις', tapResume: 'Παύση — πάτα για να συνεχίσεις',
+        levelWon: 'Το επίπεδο ολοκληρώθηκε', allWon: 'Και τα 12 επίπεδα ολοκληρώθηκαν', overTitle: 'Η άμμος έφτασε στη γραμμή',
+        pick: 'Διάλεξε επίπεδο', nextLevel: 'Επόμενο επίπεδο', newRound: 'Νέος γύρος', left: 'Αριστερά', right: 'Δεξιά',
+        rotate: 'Περιστροφή', rotateBack: 'Περιστροφή πίσω', softDrop: 'Αργή πτώση', hardDrop: 'Πτώση', pauseKey: 'Παύση',
+        resumeKey: 'Συνέχεια', tut1: 'Από τοίχο σε τοίχο',
+        txt1: 'Κάθε κομμάτι θρυμματίζεται σε άμμο εκεί που πέφτει. Όταν άμμος ενός χρώματος ενώσει τον αριστερό με τον δεξιό τοίχο (μετρούν και οι γωνίες), εξαφανίζεται όλη.',
+        tut2: 'Αλυσίδες',
+        txt2: 'Όταν εξαφανίζεται άμμος, η από πάνω κυλάει κάτω. Αν ξαναενώσει τους τοίχους, μετράει διπλά, τριπλά και παραπάνω. Κάθε χρώμα έχει και το δικό του σχέδιο.',
+        tut3: 'Πρόσεχε τη γραμμή',
+        txt3: 'Αν η άμμος μείνει πάνω από τη διακεκομμένη γραμμή, ο γύρος τελειώνει. Κάθε επίπεδο ζητά μια βαθμολογία· στο ατελείωτο, πήγαινε όσο πιο μακριά μπορείς.',
+        tut4: 'Χειρισμός',
+        txt4: 'Σύρε για να μετακινήσεις το κομμάτι, πάτα για να το γυρίσεις, σύρε γρήγορα προς τα κάτω για να πέσει. Τα κουμπιά κάτω από το ταμπλό κάνουν τα ίδια.'
+      },
+      ca: {
+        levels: 'Nivells', endless: 'Sense fi', levelN: 'Nivell {n}', goalLbl: 'Objectiu', nextLbl: 'Següent', bestLbl: 'Rècord',
+        chain: 'Cadena ×{n}', tapStart: 'Toca per començar', tapResume: 'En pausa — toca per continuar',
+        levelWon: 'Nivell completat', allWon: 'Els 12 nivells completats', overTitle: 'La sorra ha arribat a la línia',
+        pick: 'Tria un nivell', nextLevel: 'Nivell següent', newRound: 'Nova ronda', left: 'Esquerra', right: 'Dreta',
+        rotate: 'Gira', rotateBack: 'Gira enrere', softDrop: 'Baixada suau', hardDrop: 'Deixa caure', pauseKey: 'Pausa',
+        resumeKey: 'Continua', tut1: 'De paret a paret',
+        txt1: 'Cada peça es desfà en sorra allà on cau. Quan la sorra d’un color uneix la paret esquerra amb la dreta (les cantonades compten), desapareix tota.',
+        tut2: 'Cadenes',
+        txt2: 'Quan la sorra desapareix, la de sobre s’escola avall. Si torna a unir les parets, val el doble, el triple o més. Cada color també té el seu dibuix.',
+        tut3: 'Vigila la línia',
+        txt3: 'Si la sorra s’atura per sobre de la línia discontínua, la ronda s’acaba. Cada nivell demana una puntuació; al mode sense fi, arriba tan lluny com puguis.',
+        tut4: 'Controls',
+        txt4: 'Arrossega per moure la peça, toca per girar-la i llisca avall de pressa per deixar-la caure. Els botons de sota el tauler fan el mateix.'
+      }
+    }
+  });
+
+  var prefs = ctx.store.get('prefs', { mode: 'level', level: 1 });
+  var open = Math.max(1, Math.min(E.LEVELS, ctx.store.get('open', 1)));   // highest level unlocked
+  var S = null, raf = null, lastT = 0, over = false, paused = false, dirty = true;
+  var held = { dir: 0, since: 0, last: 0, soft: false };
+  var DAS = 0.17, ARR = 0.06;     // seconds before a held move repeats, and between repeats
+  var chainText = null;
+
+  // Drawn in grains: the field, a gap, then the column with the next piece
+  var BW = E.W, BH = E.H, GAP = 3, SIDE = 29, FW = BW + GAP + SIDE, FH = BH;
+  var TEX = 2;                    // buffer pixels per grain, so a pattern tile is one block wide
+
+  var canvas = el('canvas', { class: 'sp-canvas', role: 'img' });
+  var cbox = el('div', { class: 'sp-canvasbox' }, [canvas]);
+  var topRow = el('div', { class: 'sp-top ch-above' });
+  var pad = el('div', { class: 'sp-pad' });
+  var wrap = el('div', { class: 'sp-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [cbox]), el('div', { class: 'ch-side' }, [topRow, pad])]);
+
+  ctx.stat('score', C.t('score'));
+  var goalLbl = ctx.stat('goal', C.t('goalLbl')).querySelector('span');
+  var pauseBtn = ctx.button({ icon: 'pause', label: C.t('pauseKey'), onClick: function () { togglePause(); } });
+  ctx.button({ icon: 'refresh', label: C.t('newRound'), onClick: function () { ask(function () { start(S.mode, S.level); }); } });
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------ colours and patterns */
+  // Four sands, each with its own shape, so the colour is never the only sign:
+  // a dot, slanted stripes, flat bars, a cross
+  var SAND = ['#D2544A', '#3E78C9', '#3F9E5B', '#E3B23C'];
+  var TILE = 8 * TEX;
+  function mark(i, x, y, eink) {
+    // on e-ink the dots are packed closer: wide-spaced ones read as empty field between them
+    if (i === 0 && eink) return (x % 8 - 3.5) * (x % 8 - 3.5) + (y % 8 - 3.5) * (y % 8 - 3.5) < 7;
+    if (i === 0) return (x - 7.5) * (x - 7.5) + (y - 7.5) * (y - 7.5) < 17;
+    if (i === 1) return ((x + y) % 8) < 3;
+    if (i === 2) return (y % 8) >= 3 && (y % 8) < 6;
+    return (x >= 6 && x < 10 && y >= 2 && y < 14) || (y >= 6 && y < 10 && x >= 2 && x < 14);
+  }
+  // a pixel as the canvas stores it on every phone we ship to: little-endian ABGR
+  function abgr(r, g, b) { return (0xFF000000 | (b << 16) | (g << 8) | r) >>> 0; }
+  var LUT = [];
+  function buildLut(eink) {
+    LUT = SAND.map(function (hex, i) {
+      var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+      return [0, 1, 2].map(function (shade) {
+        var t = new Uint32Array(TILE * TILE);
+        for (var y = 0; y < TILE; y++) for (var x = 0; x < TILE; x++) {
+          var on = mark(i, x, y, eink);
+          if (eink) { t[y * TILE + x] = on ? abgr(0, 0, 0) : abgr(255, 255, 255); continue; }
+          var k = (shade - 1) * 14 + (on ? 62 : 0);
+          function c(v) { return Math.max(0, Math.min(255, v + k)); }
+          t[y * TILE + x] = abgr(c(r), c(g), c(b));
+        }
+        return t;
+      });
+    });
+  }
+
+  var CO = {}, EK = false;
+  function readColors() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n, f) { return (cs.getPropertyValue(n) || f).trim() || f; }
+    CO = { field: v('--c-surface-2', '#F3ECE2'), line: v('--c-line', '#E7DACA'), text: v('--c-text', '#2C2620'), dim: v('--c-text-dim', '#7C7063') };
+    EK = !!(C.eink && C.eink());
+    buildLut(EK);
+    dirty = true;
+  }
+  readColors();
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(function () { readColors(); draw(); }, 60); });
+  }
+
+  /* ------------------------------------------------------------ the sand picture */
+  var buf = document.createElement('canvas');
+  buf.width = BW * TEX; buf.height = BH * TEX;
+  var bg = buf.getContext('2d');
+  var img = bg.createImageData(buf.width, buf.height);
+  var px = new Uint32Array(img.data.buffer);
+
+  // px, py pick the spot in the tile; without them the pattern is pinned to the field
+  function grain(gx, gy, t, ax, ay) {
+    var bx = gx * TEX, by = gy * TEX, o = by * BW * TEX + bx;
+    var tx = ((ax === undefined ? gx : ax) * TEX) & (TILE - 1), ty = ((ay === undefined ? gy : ay) * TEX) & (TILE - 1);
+    var r0 = ty * TILE, r1 = (ty + 1) * TILE;
+    px[o] = t[r0 + tx]; px[o + 1] = t[r0 + tx + 1];
+    o += BW * TEX;
+    px[o] = t[r1 + tx]; px[o + 1] = t[r1 + tx + 1];
+  }
+  function paintSand(st, piece) {
+    px.fill(0);
+    var g = st.grid, W = E.W;
+    for (var i = 0; i < g.length; i++) {
+      var v = g[i];
+      if (!v) continue;
+      var x = i % W, y = (i - x) / W;
+      grain(x, y, LUT[(v & 7) - 1][v >> 3]);
+      // without colour, a black seam shows where a sand stops: at another colour or at the air
+      if (EK && ((x < W - 1 && (g[i + 1] & 7) !== (v & 7)) || (x > 0 && !g[i - 1]) || (y > 0 && !g[i - W]) || (y < E.H - 1 && (g[i + W] & 7) !== (v & 7)))) grain(x, y, BLACK);
+    }
+    if (st.clearing) {
+      var light = C.ui.reduceMotion() || ((st.flashT * 14) | 0) % 2 === 0;
+      if (light) for (var k = 0; k < st.clearing.length; k++) { var j = st.clearing[k]; grain(j % W, (j / W) | 0, FLASHT); }
+    }
+    if (piece && st.cur) {
+      var c = st.cur, cs = E.SHAPES[c.t][c.r], lut = LUT[c.c - 1][1], edge = EK ? BLACK : INK;
+      for (var n = 0; n < 4; n++) {
+        var x0 = c.x + cs[n][0] * E.K, y0 = c.y + cs[n][1] * E.K;
+        for (var yy = Math.max(0, y0); yy < y0 + E.K; yy++) for (var xx = x0; xx < x0 + E.K; xx++) {
+          var rim = xx === x0 || yy === y0 || xx === x0 + E.K - 1 || yy === y0 + E.K - 1;
+          // the pattern is pinned to the square: pinned to the field, a dot could sit wholly under the rim
+          grain(xx, yy, rim ? edge : lut, xx - x0, yy - y0);
+        }
+      }
+    }
+    bg.putImageData(img, 0, 0);
+  }
+  function solid(c) { return new Uint32Array(TILE * TILE).fill(c); }
+  var BLACK = solid(abgr(0, 0, 0)), INK = solid(abgr(52, 40, 30)), FLASHT = solid(abgr(255, 250, 235));
+
+  /* ------------------------------------------------------------ size */
+  var scale = 1, dpr = 1;
+  function resize() {
+    var boxW = cbox.clientWidth || window.innerWidth;
+    var boxH = cbox.clientHeight || (window.innerHeight - 220);
+    scale = Math.max(1, Math.min(boxW / FW, boxH / FH));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.floor(FW * scale), h = Math.floor(FH * scale);
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    dirty = true;
+    draw();
+  }
+  window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(function () { resize(); }).observe(cbox);
+
+  /* ------------------------------------------------------------ drawing */
+  function mini(g, p, cx, cy, s) {
+    var cs = E.SHAPES[p.t][0], w = E.width(p.t, 0), h = 1;
+    cs.forEach(function (c) { h = Math.max(h, c[1] + 1); });
+    var ox = cx - w * s / 2, oy = cy - h * s / 2, t = LUT[p.c - 1][1];
+    // one tile of the same pattern per square, rebuilt only when it changes: this runs every frame
+    if (miniOf !== t) {
+      miniOf = t;
+      var tile = bg.createImageData(TILE, TILE);
+      new Uint32Array(tile.data.buffer).set(t);
+      miniBuf.getContext('2d').putImageData(tile, 0, 0);
+    }
+    cs.forEach(function (c) {
+      g.drawImage(miniBuf, ox + c[0] * s, oy + c[1] * s, s, s);
+      g.strokeStyle = EK ? '#000' : 'rgba(0,0,0,.45)';
+      g.lineWidth = 0.4;
+      g.strokeRect(ox + c[0] * s, oy + c[1] * s, s, s);
+    });
+  }
+  var miniBuf = document.createElement('canvas'), miniOf = null;
+  miniBuf.width = miniBuf.height = TILE;
+
+  function paintField(g, st, withUi) {
+    g.fillStyle = EK ? '#FFF' : CO.field;
+    g.fillRect(0, 0, BW, BH);
+    paintSand(st, withUi && !st.over && !st.won);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(buf, 0, 0, BW, BH);
+    // the line the sand must stay under
+    g.strokeStyle = EK ? '#000' : '#D9534F';
+    g.lineWidth = 0.8;
+    g.setLineDash([3, 2]);
+    g.beginPath(); g.moveTo(0, E.LINE); g.lineTo(BW, E.LINE); g.stroke();
+    g.setLineDash([]);
+    g.strokeStyle = EK ? '#000' : CO.line;
+    g.lineWidth = 0.6;
+    g.strokeRect(0.3, 0.3, BW - 0.6, BH - 0.6);
+    if (withUi && st.cur && !st.over && !st.won) {
+      var c = st.cur, gy = E.dropY(st);
+      if (gy > c.y + 2) {
+        g.strokeStyle = EK ? '#000' : CO.text;
+        g.globalAlpha = EK ? 1 : 0.55;
+        g.lineWidth = 0.6;
+        E.SHAPES[c.t][c.r].forEach(function (p) { g.strokeRect(c.x + p[0] * E.K + 0.5, gy + p[1] * E.K + 0.5, E.K - 1, E.K - 1); });
+        g.globalAlpha = 1;
+      }
+    }
+    var sx = BW + GAP;
+    g.fillStyle = EK ? '#FFF' : CO.field;
+    C.rrect(g, sx, 0, SIDE, 40, 3); g.fill();
+    g.fillStyle = EK ? '#000' : CO.dim;
+    g.textAlign = 'center';
+    g.textBaseline = 'top';
+    g.font = '700 5px Vazirmatn, system-ui, sans-serif';
+    g.fillText(C.t('nextLbl'), sx + SIDE / 2, 3, SIDE - 2);
+    if (st.next) mini(g, st.next, sx + SIDE / 2, 24, 6);
+    if (withUi && chainText && performance.now() - chainText.at < 1100) {
+      g.fillStyle = EK ? '#000' : CO.text;
+      g.font = '700 6px Vazirmatn, system-ui, sans-serif';
+      g.fillText(chainText.text, sx + SIDE / 2, 48, SIDE);
+    }
+    if (withUi && !over && (!st.started || paused)) {
+      g.fillStyle = EK ? '#000' : 'rgba(0,0,0,.6)';
+      g.fillRect(0, BH / 2 - 9, BW, 18);
+      g.fillStyle = '#FFF';
+      g.textBaseline = 'middle';
+      g.font = '700 5px Vazirmatn, system-ui, sans-serif';
+      g.fillText(st.started ? C.t('tapResume') : C.t('tapStart'), BW / 2, BH / 2, BW - 4);
+    }
+  }
+
+  function draw() {
+    if (!S || !canvas.width) return;
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+    g.clearRect(0, 0, FW, FH);
+    paintField(g, S, true);
+    dirty = false;
+  }
+
+  /* ------------------------------------------------------------ rounds */
+  function hud() {
+    ctx.setStat('score', C.num(S.score));
+    if (S.mode === 'level') { goalLbl.textContent = C.t('goalLbl'); ctx.setStat('goal', C.num(E.target(S))); }
+    else { goalLbl.textContent = C.t('bestLbl'); ctx.setStat('goal', C.num(Math.max(S.score, ctx.store.get('best', 0)))); }
+  }
+
+  function topBar() {
+    topRow.innerHTML = '';
+    topRow.appendChild(C.ui.segmented([
+      { value: 'level', label: C.t('levels') }, { value: 'endless', label: C.t('endless') }
+    ], S.mode, function (v) {
+      if (v === S.mode) return;
+      ask(function () { start(v, v === 'level' ? Math.min(open, prefs.level || 1) : 1); }, topBar);
+      topBar();
+    }));
+    if (S.mode === 'level') {
+      topRow.appendChild(el('button', { class: 'ch-btn ch-btn--soft', type: 'button', text: C.t('levelN', { n: C.num(S.level) }), onclick: chooseLevel }));
+    }
+  }
+
+  function chooseLevel() {
+    hold();
+    var grid = el('div', { class: 'sp-levels' }), m;
+    for (var i = 1; i <= E.LEVELS; i++) {
+      (function (n) {
+        var b = el('button', { class: 'ch-btn ' + (n === S.level ? 'ch-btn--primary' : 'ch-btn--soft'), type: 'button', text: C.num(n), 'aria-label': C.t('levelN', { n: C.num(n) }) });
+        if (n > open) b.disabled = true;
+        b.addEventListener('click', function () { m.close(); ask(function () { start('level', n); }); });
+        grid.appendChild(b);
+      })(i);
+    }
+    m = C.ui.modal({ title: C.t('pick'), body: [grid], actions: [{ label: C.t('cancel') }] });
+  }
+
+  // nothing on the field yet is nothing to lose
+  function ask(go, cancel) {
+    if (!S.started || over || !S.pieces) { go(); return; }
+    hold();
+    C.ui.confirm({ title: C.t('newRound'), body: C.t('resetWarn'), onOk: go, onCancel: cancel });
+  }
+
+  function start(mode, level) {
+    S = E.create(mode, level, (Math.random() * 4294967296) | 0);
+    S.started = false;
+    over = false; paused = false; chainText = null;
+    prefs.mode = S.mode;
+    if (S.mode === 'level') prefs.level = S.level;
+    ctx.store.set('prefs', prefs);
+    topBar(); hud(); pauseIcon(); draw(); save();
+  }
+
+  function resume(restored) {
+    S = restored;
+    S.started = true;
+    over = false; chainText = null;
+    paused = true;                 // a resumed round waits for the player's tap
+    topBar(); hud(); pauseIcon(); draw();
+  }
+
+  /* ------------------------------------------------------------ actions */
+  function pauseIcon() {
+    var on = !!(S && S.started && paused);
+    pauseBtn.innerHTML = '';
+    pauseBtn.appendChild(C.icon(on ? 'play' : 'pause', 20));
+    pauseBtn.setAttribute('aria-label', on ? C.t('resumeKey') : C.t('pauseKey'));
+    pauseBtn.title = on ? C.t('resumeKey') : C.t('pauseKey');
+  }
+  function hold() {
+    held.dir = 0; held.soft = false;
+    if (S && S.started && !over && !paused) { paused = true; pauseIcon(); save(); draw(); }
+  }
+  function togglePause() {
+    if (!S || over || !S.started) return;
+    if (paused) wake(); else hold();
+  }
+  // the first tap starts the round, and a tap on a paused field goes on with it
+  function wake() {
+    if (!S || over) return false;
+    if (!S.started) { S.started = true; lastT = performance.now(); draw(); return false; }
+    if (paused) { paused = false; lastT = performance.now(); pauseIcon(); draw(); return false; }
+    return true;
+  }
+  function act(kind) {
+    if (!wake()) return;
+    var ok = false;
+    if (kind === 'left') ok = E.move(S, -E.STEP_X);
+    else if (kind === 'right') ok = E.move(S, E.STEP_X);
+    else if (kind === 'cw') ok = E.rotate(S, 1);
+    else if (kind === 'ccw') ok = E.rotate(S, -1);
+    else if (kind === 'drop') { onEvents(E.hardDrop(S)); draw(); return; }
+    if (ok) { C.audio.sfx('tick'); dirty = true; }
+  }
+
+  function onEvents(evs) {
+    for (var i = 0; i < evs.length; i++) {
+      var e = evs[i];
+      if (e.type === 'land') { C.audio.sfx('tap'); save(); }
+      else if (e.type === 'span') { C.feedback('good'); C.achievements.unlock('sa-first'); }
+      else if (e.type === 'clear') {
+        if (e.chain > 1) { chainText = { text: C.t('chain', { n: C.num(e.chain) }), at: performance.now() }; C.achievements.unlock('sa-chain'); }
+        if (e.grains >= 1200) C.achievements.unlock('sa-big');
+        hud(); save();
+      }
+    }
+    if (S.over || S.won) finish();
+  }
+
+  /* ------------------------------------------------------------ loop */
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    var dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000));
+    lastT = now;
+    if (!S || over) { if (dirty) draw(); return; }
+    // any window that opens (help, a confirm, the levels) holds the round
+    if (S.started && !paused && document.querySelector('.ch-scrim')) hold();
+    if (S.started && !paused) {
+      if (held.dir) {
+        held.since += dt;
+        if (held.since >= DAS) {
+          held.last += dt;
+          while (held.last >= ARR) { held.last -= ARR; E.move(S, held.dir * E.STEP_X); }
+        }
+      }
+      onEvents(E.tick(S, dt, held.soft));
+      if (!over) draw();
+    } else if (dirty) draw();
+  }
+
+  /* ------------------------------------------------------------ touch on the field */
+  var tp = null;
+  canvas.addEventListener('pointerdown', function (ev) {
+    if (!S || over) return;
+    ev.preventDefault();
+    var now = performance.now();
+    tp = { id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, x: ev.clientX, t0: now, moved: false, woke: !(S.started && !paused),
+      hist: [{ y: ev.clientY, t: now }] };
+    if (tp.woke) wake();
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* older WebView */ }
+  });
+  canvas.addEventListener('pointermove', function (ev) {
+    if (!tp || ev.pointerId !== tp.id || tp.woke || !S || over || paused) return;
+    track(ev);
+    var dx = Math.trunc((ev.clientX - tp.x) / scale);       // grains dragged
+    if (dx) { tp.x += dx * scale; if (E.move(S, dx)) dirty = true; }
+    if (Math.abs(ev.clientX - tp.x0) + Math.abs(ev.clientY - tp.y0) > 10) tp.moved = true;
+  });
+  // speed is read over the last moments of the gesture, so a flick after a pause still counts
+  function track(ev) {
+    var now = performance.now();
+    tp.hist.push({ y: ev.clientY, t: now });
+    while (tp.hist.length > 2 && now - tp.hist[0].t > 120) tp.hist.shift();
+  }
+  function endTouch(ev) {
+    if (!tp || ev.pointerId !== tp.id) return;
+    if (ev.type === 'pointerup' && !tp.woke && S && !over && !paused) {
+      track(ev);
+      var h0 = tp.hist[0], now = performance.now();
+      var vy = (ev.clientY - h0.y) / Math.max(1, now - h0.t);
+      var dy = ev.clientY - tp.y0, dx = ev.clientX - tp.x0;
+      if (vy > 0.6 && dy > 50 && dy > Math.abs(dx) * 1.5) act('drop');
+      else if (!tp.moved && now - tp.t0 < 350) {
+        // the left third turns the other way, for players who want both
+        act(ev.clientX - canvas.getBoundingClientRect().left < BW * scale / 3 ? 'ccw' : 'cw');
+      }
+    }
+    tp = null;
+  }
+  canvas.addEventListener('pointerup', endTouch);
+  canvas.addEventListener('pointercancel', endTouch);
+
+  /* ------------------------------------------------------------ buttons */
+  var GLYPHS = {
+    left: '<path d="M15 5l-7 7 7 7"/>',
+    right: '<path d="M9 5l7 7-7 7"/>',
+    soft: '<path d="M12 5v13M6 12l6 6 6-6"/>',
+    drop: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    cw: '<path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4"/>'
+  };
+  [['left', 'left'], ['cw', 'rotate'], ['right', 'right'], ['soft', 'softDrop'], ['drop', 'hardDrop']].forEach(function (d) {
+    var kind = d[0], label = C.t(d[1]), side = kind === 'left' || kind === 'right';
+    var b = el('button', { class: 'sp-btn', type: 'button', 'aria-label': label, title: label,
+      html: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + GLYPHS[kind] + '</svg>' });
+    b.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      if (kind === 'soft') { if (wake()) held.soft = true; return; }
+      act(kind);
+      if (side) { held.dir = kind === 'left' ? -1 : 1; held.since = 0; held.last = 0; }
+    });
+    var up = function () { if (kind === 'soft') held.soft = false; if (side) held.dir = 0; };
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+    b.addEventListener('pointerleave', up);
+    // Enter and Space on a focused button give one step
+    b.addEventListener('click', function (ev) { if (ev.detail === 0) act(kind === 'soft' ? 'drop' : kind); });
+    pad.appendChild(b);
+  });
+
+  /* ------------------------------------------------------------ keyboard */
+  var heldKeys = {};
+  window.addEventListener('keydown', function (e) {
+    if (!S || over || document.querySelector('.ch-scrim')) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key;
+    // the field is never mirrored, so arrows keep their direction in right-to-left too
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      e.preventDefault();
+      if (e.repeat) return;
+      heldKeys[k] = true;
+      act(k === 'ArrowLeft' ? 'left' : 'right');
+      held.dir = k === 'ArrowLeft' ? -1 : 1; held.since = 0; held.last = 0;
+      return;
+    }
+    if (k === 'ArrowDown') { e.preventDefault(); if (!e.repeat && wake()) held.soft = true; return; }
+    if (e.repeat) return;
+    if (k === 'ArrowUp' || C.keyIs(e, 'x')) { e.preventDefault(); act('cw'); }
+    else if (C.keyIs(e, 'z')) { e.preventDefault(); act('ccw'); }
+    else if (k === ' ') { e.preventDefault(); act('drop'); }
+    else if (C.keyIs(e, 'p') || k === 'Escape') { if (S.started) { e.preventDefault(); togglePause(); } }
+  });
+  window.addEventListener('keyup', function (e) {
+    var k = e.key;
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      heldKeys[k] = false;
+      var other = k === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+      held.dir = heldKeys[other] ? (other === 'ArrowLeft' ? -1 : 1) : 0;
+    }
+    if (k === 'ArrowDown') held.soft = false;
+  });
+  window.addEventListener('blur', function () { held.dir = 0; held.soft = false; heldKeys = {}; });
+
+  /* ------------------------------------------------------------ end */
+  function finish() {
+    if (over) return;
+    over = true;
+    held.dir = 0; held.soft = false;
+    var won = S.won, mode = S.mode, level = S.level, score = S.score;
+    var snap = E.restore(E.serialize(S));
+    snap.started = true;
+    var all = won && level === E.LEVELS;
+    if (won) {
+      open = Math.max(open, Math.min(E.LEVELS, level + 1));
+      ctx.store.set('open', open);
+      if (all) C.achievements.unlock('sa-all');
+    }
+    if (mode === 'endless') {
+      ctx.store.set('best', Math.max(score, ctx.store.get('best', 0)));
+      C.stats.best('sandpour', 'endless', score, false);
+    }
+    hud(); draw(); save();
+    var lines = [{ label: C.t('score'), value: C.num(score) }];
+    if (mode === 'level') lines.unshift({ label: C.t('levelN', { n: C.num(level) }), value: C.num(E.target(snap)) });
+    else lines.push({ label: C.t('bestLbl'), value: C.num(ctx.store.get('best', 0)) });
+    ctx.finish({
+      won: won,
+      title: all ? C.t('allWon') : won ? C.t('levelWon') : C.t('overTitle'),
+      timeMs: Math.round(snap.time),
+      coins: won ? 3 + Math.floor(level / 3) : 1 + Math.min(8, Math.floor(score / 3000)),
+      points: won ? 10 + level * 2 : 3 + Math.min(40, Math.floor(score / 1000)),
+      lines: lines,
+      shareText: C.shareHead() + '\n' + (mode === 'level' ? C.t('levelN', { n: C.num(level) }) : C.t('endless')) + ' · ' + C.t('score') + ' ' + C.num(score),
+      paint: function (g, w, h) {
+        var k = Math.min(w / FW, h / FH);
+        g.save();
+        g.translate((w - FW * k) / 2, (h - FH * k) / 2);
+        g.scale(k, k);
+        paintField(g, snap, false);
+        g.restore();
+      },
+      againLabel: won && !all ? C.t('nextLevel') : undefined,
+      onAgain: function () { start(mode, won && !all ? level + 1 : level); }
+    });
+  }
+
+  /* ------------------------------------------------------------ save */
+  ctx.autosave(function () {
+    // a round with nothing placed yet is not worth a "continue" badge
+    if (!S || over || S.over || S.won || !S.pieces) return { inProgress: false };
+    return { s: E.serialize(S) };
+  });
+  function save() { ctx.save(); }
+
+  /* ------------------------------------------------------------ help */
+  function showHelp() {
+    hold();
+    function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+    C.ui.modal({
+      title: C.t('help'),
+      body: [1, 2, 3, 4].map(function (i) { return el('p', { class: 'ch-dim', text: C.t('txt' + i) }); }).concat([
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kb('← →', C.t('left') + ' / ' + C.t('right')), kb('↑ / X', C.t('rotate')), kb('Z', C.t('rotateBack')),
+          kb('↓', C.t('softDrop')), kb('Space', C.t('hardDrop')), kb('P / Esc', C.t('pauseKey'))
+        ])
+      ]),
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // small pictures for the tutorial: rows of squares, [x, y, colour]
+  function art(list, line) {
+    var shapes = ['<circle cx="9" cy="9" r="4"/>', '<path d="M3 11l8-8M7 15l8-8"/>', '<path d="M3 6h12M3 12h12"/>', '<path d="M9 3v12M3 9h12"/>'];
+    return '<svg viewBox="0 0 200 110" width="100%">' + list.map(function (b) {
+      return '<g transform="translate(' + b[0] + ' ' + b[1] + ')"><rect width="18" height="18" rx="3" fill="' + SAND[b[2]] + '"/><g fill="#fff" stroke="#fff" stroke-width="2.4" opacity=".75">' + shapes[b[2]] + '</g></g>';
+    }).join('') + (line ? '<path d="M10 ' + line + 'h180" stroke="#D9534F" stroke-width="3" stroke-dasharray="8 6"/>' : '') + '</svg>';
+  }
+  function row(y, c, from, to) { var a = []; for (var i = from; i < to; i++) a.push([10 + i * 18, y, c]); return a; }
+  var TUT = [
+    { title: C.t('tut1'), text: C.t('txt1'), art: art(row(76, 0, 0, 10).concat(row(58, 1, 1, 4), row(58, 2, 6, 9))) },
+    { title: C.t('tut2'), text: C.t('txt2'), art: art(row(88, 1, 0, 10).concat(row(52, 3, 2, 4), row(34, 3, 6, 8))) },
+    { title: C.t('tut3'), text: C.t('txt3'), art: art(row(88, 2, 0, 10).concat(row(70, 0, 2, 8), row(52, 3, 4, 6), row(34, 1, 4, 5)), 28) },
+    { title: C.t('tut4'), text: C.t('txt4'), art: art([[82, 30, 2], [100, 30, 2], [118, 30, 2], [100, 12, 2]].concat(row(88, 0, 0, 10))) }
+  ];
+
+  /* ------------------------------------------------------------ lifecycle */
+  C.onPause(function () {
+    hold();
+    save();
+    if (raf) { cancelAnimationFrame(raf); raf = null; }
+  });
+  C.onResume(function () {
+    if (!raf) { lastT = performance.now(); dirty = true; raf = requestAnimationFrame(loop); }
+  });
+
+  var saved = ctx.loadSave();
+  var restored = saved && saved.s ? E.restore(saved.s) : null;
+  if (restored) resume(restored);
+  else start(prefs.mode === 'endless' ? 'endless' : 'level', prefs.mode === 'endless' ? 1 : Math.min(open, prefs.level || 1));
+  ctx.tutorialIfNew(TUT);
+
+  resize();
+  setTimeout(resize, 30);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { dirty = true; });
+  lastT = performance.now();
+  raf = requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
