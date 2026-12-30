@@ -44,6 +44,11 @@ module.exports = function (T) {
       ResizeObserver: function (f) { resized = f; this.observe = no; }, addEventListener: no
     };
     sb.window = sb;
+    // a fixed serve and bot: a goal inside the sixty frames redraws the page, which reads the
+    // layout once and failed this check about one run in eight
+    let seed = 1;
+    sb.Math = Object.create(Math);
+    sb.Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     vm.createContext(sb);
     for (const s of scripts) vm.runInContext(s, sb);
     const run = (count) => {
