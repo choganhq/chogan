@@ -51,6 +51,7 @@ Chogan.originsLoaded('ca', {
   "fourgates": ["Fet per a Chogan, de la família dels trencaclosques arcade dels anys noranta en què elimines peces abans que t’atrapin.", "https://ca.wikipedia.org/wiki/Videojoc_de_trencaclosques"],
   "fourrow": ["Pertany a la família dels jocs de «k en ratlla», com el tres en ratlla i el gomoku: guanya qui primer alinea les fitxes.", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["Paul Alfille, estudiant de medicina a la Universitat d'Illinois, va crear el FreeCell el 1978 al sistema informàtic PLATO modificant un solitari més antic, el Baker's Game.", "https://en.wikipedia.org/wiki/FreeCell"],
+  "gardenbeds": ["Aquest trencaclosques ve del Shikaku, popularitzat al Japó per l’editorial de passatemps Nikoli. Els horts i el disseny són de Chogan.", "https://en.wikipedia.org/wiki/Shikaku"],
   "gemcave": ["Creat per a Chogan: un videojoc de trencaclosques, gènere que té l'origen en els enigmes de tota la història humana.", "https://ca.wikipedia.org/wiki/Videojoc_de_trencaclosques"],
   "gemrows": ["Un trencaclosques de fer línies de tres, de la família dels videojocs d'aparellar peces, amb arrels en els jocs dels anys vuitanta i popular a internet als anys 2000.", "https://en.wikipedia.org/wiki/Tile-matching_video_game"],
   "ginrummy": ["El gin rummy el van crear el 1909 Elwood T. Baker i el seu fill. Va ser local de Nova York fins al 1941, quan una moda de Hollywood el va popularitzar arreu dels Estats Units.", "https://en.wikipedia.org/wiki/Gin_rummy"],

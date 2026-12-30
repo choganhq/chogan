@@ -51,6 +51,7 @@ Chogan.originsLoaded('pl', {
   "fourgates": ["Gra stworzona dla Chogan, z rodziny zręcznościowych łamigłówek z lat 90., w których usuwa się klocki, zanim cię dosięgną.", "https://pl.wikipedia.org/wiki/Komputerowa_gra_logiczna"],
   "fourrow": ["To gra z rodziny „k w rzędzie”, jak kółko i krzyżyk czy gomoku: wygrywa ten, kto pierwszy ułoży rząd.", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["Paul Alfille, student medycyny na Uniwersytecie Illinois, stworzył FreeCell w 1978 roku w systemie komputerowym PLATO, zmieniając starszy pasjans Baker's Game.", "https://pl.wikipedia.org/wiki/FreeCell"],
+  "gardenbeds": ["Ta łamigłówka wywodzi się z Shikaku, spopularyzowanej w Japonii przez wydawnictwo Nikoli. Ogrody i wygląd są autorstwa Chogan.", "https://en.wikipedia.org/wiki/Shikaku"],
   "gemcave": ["Stworzona dla Chogan komputerowa gra logiczna; ten gatunek wywodzi się z łamigłówek znanych w całych dziejach ludzkości.", "https://pl.wikipedia.org/wiki/Komputerowa_gra_logiczna"],
   "gemrows": ["Łamigłówka „dopasuj trzy” z rodziny gier polegających na dopasowywaniu elementów. Jej korzenie sięgają gier logicznych z lat 80., a popularność w sieci przyszła po 2000 roku.", "https://en.wikipedia.org/wiki/Tile-matching_video_game"],
   "ginrummy": ["Gin rummy stworzyli w 1909 roku Elwood T. Baker i jego syn. Grano w nie tylko w Nowym Jorku aż do 1941 roku, gdy moda z Hollywood rozsławiła je w całych USA.", "https://en.wikipedia.org/wiki/Gin_rummy"],
