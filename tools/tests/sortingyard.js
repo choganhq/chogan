@@ -46,15 +46,18 @@ module.exports = function (T) {
 
   function testTracks() {
     head('Sorting Yard: tracks');
-    const kinds = {}, wrong = []; let recent = [], seed = 1, twice = 0, alike = 0; const seen = [];
+    const kinds = {}, wrong = [], blind = []; let recent = [], seed = 1, twice = 0, alike = 0; const seen = [];
     for (let i = 0; i < 60; i++) {
       const c = E.freshTrack({ id: 'puzzle', seed: i, docks: 4 + i % 9, stacks: [] }, recent, () => (seed = (seed * 48271) % 2147483647)), T = E.trackOf(c), o = E.outline(T), kind = T.shape || 'loop';
       kinds[kind] = (kinds[kind] || 0) + 1; if (T.docks.length < c.docks) wrong.push(i);
       if (seen.slice(-11).some((q) => q[0] === o)) twice++; if (seen.slice(-2).some((q) => q[1] === kind)) alike++; seen.push([o, kind]);
       if (T.pt.some((p, k) => { const q = T.pt[(k + 1) % T.n]; return Math.hypot(p.x - q.x, p.z - q.z) > .5; })) wrong.push('gap ' + i);
       if (T.open && !T.tunnels.length) wrong.push('no tunnel ' + i);
+      if (T.shape === 'eight' && !(T.cross && T.pt.some((p) => p.y > 1) && T.pt.every((p) => !p.hid))) blind.push('eight ' + i);
+      if (T.shape === 'split' && T.tunnels.some(([a, l]) => Math.min(Math.abs(T.pt[a].x - T.pt[(a + l - 1) % T.n].x), Math.abs(T.pt[a].z - T.pt[(a + l - 1) % T.n].z)) > .3)) blind.push('split ' + i);
     }
     ok(!wrong.length, 'every track is one closed way with a bay for each container' + (wrong.length ? ' (' + wrong.slice(0, 5).join(', ') + ')' : ''));
+    ok(!blind.length, 'a track only ever crosses itself on an open bridge, never inside a hill or a building' + (blind.length ? ' (' + blind.slice(0, 5).join(', ') + ')' : ''));
     ok(['S', 'U', 'L', 'eight', 'split', 'loop'].every((k) => kinds[k] > 2), 'S, U and L tunnels, figure-eights, split tracks and plain loops all turn up (' + JSON.stringify(kinds) + ')');
     let roads = 0, lost = 0, paved = 0; for (let i = 1; i < 80; i++) {
       const t = E.trackOf(Object.assign(E.puzzle(2, i), { track: i })); if (t.ramp || t.sites.some((q) => q.style === 2)) paved++;
@@ -134,7 +137,7 @@ module.exports = function (T) {
     ok(!!back && back.S.clicks === S.clicks && eq(back.S.docks, JSON.parse(JSON.stringify(S.docks))) && eq(back.S.objs, JSON.parse(JSON.stringify(S.objs))), 'a puzzle comes back as it was left');
     ok(!!back && back.S.cfg.track === 77 && E.outline(back.T) === E.outline(E.trackOf(c)), 'on the same track');
     const e = open(E, E.endless(9), 20).S; ok(!!E.restore(JSON.parse(JSON.stringify(E.snapshot(e)))), 'so does an endless game');
-    const spoil = [(o) => { o.v = 2; }, (o) => { o.grade = 9; }, (o) => { o.seed = '__proto__'; }, (o) => { o.run = null; }, (o) => { o.track = 'x'; }, (o) => { o.run.docks.pop(); }, (o) => { o.run.docks[0] = null; }, (o) => { o.run.docks[0].slots = 3; },
+    const spoil = [(o) => { o.v = 1; }, (o) => { o.grade = 9; }, (o) => { o.seed = '__proto__'; }, (o) => { o.run = null; }, (o) => { o.track = 'x'; }, (o) => { o.run.docks.pop(); }, (o) => { o.run.docks[0] = null; }, (o) => { o.run.docks[0].slots = 3; },
       (o) => { o.run.objs.push({}); }, (o) => { o.run.objs[0].i = 1e9; }, (o) => { o.run.objs.pop(); }, (o) => { o.run.t = 'x'; }, (o) => { o.run.over = 'win'; }, (o) => { o.run.done = 3; }, (o) => { o.daily = 'x'; }, (o) => { o.run.docks.find((q) => q.slots.length).slots[0].k = 99; }];
     const passed = spoil.map((f, i) => { const o = JSON.parse(JSON.stringify(snap)); f(o); let r = null; try { r = E.restore(o); } catch (x) { return i; } return r === null ? -1 : i; }).filter((i) => i >= 0);
     ok(S.objs.length > 0 && !passed.length, 'a damaged save is refused, never played and never thrown on' + (passed.length ? ' (' + passed.join(', ') + ')' : ''));
