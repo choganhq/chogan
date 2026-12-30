@@ -51,6 +51,7 @@ Chogan.originsLoaded('fr', {
   "fourgates": ["Créé pour Chogan, dans la famille des jeux de réflexion d’arcade des années 1990 où l’on élimine les pièces avant qu’elles ne vous atteignent.", "https://fr.wikipedia.org/wiki/Jeu_vid%C3%A9o_de_r%C3%A9flexion"],
   "fourrow": ["Un jeu de la famille des « k alignés », comme le morpion et le gomoku : le premier à aligner ses pions gagne.", "https://fr.wikipedia.org/wiki/Morpion_(jeu)"],
   "freecell": ["Paul Alfille, étudiant en médecine à l'université de l'Illinois, a créé FreeCell en 1978 sur le système informatique PLATO en modifiant un solitaire plus ancien, Baker's Game.", "https://fr.wikipedia.org/wiki/FreeCell"],
+  "gardenbeds": ["Ce casse-tête vient du Shikaku, popularisé au Japon par l’éditeur de jeux Nikoli. Les jardins et l’habillage sont ceux de Chogan.", "https://fr.wikipedia.org/wiki/Shikaku"],
   "gemcave": ["Créé pour Chogan : un jeu vidéo de réflexion, genre issu des casse-tête qui jalonnent l'histoire humaine.", "https://fr.wikipedia.org/wiki/Jeu_vid%C3%A9o_de_r%C3%A9flexion"],
   "gemrows": ["Un jeu d'alignement de trois, de la famille des jeux vidéo d'association de tuiles, née des jeux de réflexion des années 1980 et devenue populaire en ligne dans les années 2000.", "https://fr.wikipedia.org/wiki/Jeu_de_tile-matching"],
   "ginrummy": ["Le gin rami a été créé en 1909 par Elwood T. Baker et son fils. Il resta local à New York jusqu'en 1941, quand une mode hollywoodienne le répandit dans tous les États-Unis.", "https://fr.wikipedia.org/wiki/Gin_rami"],

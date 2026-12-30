@@ -51,6 +51,7 @@ Chogan.originsLoaded('it', {
   "fourgates": ["Creato per Chogan, dalla famiglia dei rompicapi arcade degli anni Novanta in cui si eliminano i pezzi prima che ti raggiungano.", "https://it.wikipedia.org/wiki/Videogioco_rompicapo"],
   "fourrow": ["Appartiene alla famiglia dei giochi “k in fila”, come il tris e il gomoku: vince chi allinea per primo.", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["Paul Alfille, studente di medicina all'Università dell'Illinois, creò FreeCell nel 1978 sul sistema informatico PLATO modificando un solitario più antico, il Baker's Game.", "https://it.wikipedia.org/wiki/Freecell"],
+  "gardenbeds": ["Il rompicapo nasce dallo Shikaku, reso popolare in Giappone dall’editore di giochi Nikoli. I giardini e la grafica sono di Chogan.", "https://en.wikipedia.org/wiki/Shikaku"],
   "gemcave": ["Creato per Chogan: un videogioco rompicapo, genere che affonda le radici nei rompicapi di tutta la storia umana.", "https://it.wikipedia.org/wiki/Videogioco_rompicapo"],
   "gemrows": ["Un rompicapo «abbina tre», della famiglia dei videogiochi di abbinamento di tessere, nata dai puzzle degli anni Ottanta e diffusa online negli anni Duemila.", "https://en.wikipedia.org/wiki/Tile-matching_video_game"],
   "ginrummy": ["Il gin rummy fu creato nel 1909 da Elwood T. Baker e suo figlio. Restò locale a New York fino al 1941, quando una moda di Hollywood lo diffuse in tutti gli Stati Uniti.", "https://it.wikipedia.org/wiki/Gin_rummy"],

@@ -51,6 +51,7 @@ Chogan.originsLoaded('es', {
   "fourgates": ["Hecho para Chogan, de la familia de los rompecabezas arcade de los años noventa en los que eliminas piezas antes de que te alcancen.", "https://es.wikipedia.org/wiki/Videojuego_de_l%C3%B3gica"],
   "fourrow": ["Pertenece a la familia de juegos de «k en línea», como el tres en raya y el gomoku: gana quien alinee primero sus fichas.", "https://es.wikipedia.org/wiki/Juego_m,n,k"],
   "freecell": ["Paul Alfille, estudiante de medicina de la Universidad de Illinois, creó FreeCell en 1978 en el sistema informático PLATO modificando un solitario más antiguo, Baker's Game.", "https://es.wikipedia.org/wiki/Carta_blanca_(juego_de_naipes)"],
+  "gardenbeds": ["Este juego viene del Shikaku, popularizado en Japón por la editorial de pasatiempos Nikoli. Los huertos y el diseño son de Chogan.", "https://en.wikipedia.org/wiki/Shikaku"],
   "gemcave": ["Creado para Chogan: un videojuego de puzles, género que tiene su origen en los acertijos de toda la historia humana.", "https://es.wikipedia.org/wiki/Videojuego_de_l%C3%B3gica"],
   "gemrows": ["Un rompecabezas de combinar tres, de la familia de videojuegos de emparejar fichas, con raíces en los juegos de los años ochenta y popular en internet en los 2000.", "https://es.wikipedia.org/wiki/Videojuego_de_combinaci%C3%B3n_de_fichas"],
   "ginrummy": ["El gin rummy lo crearon en 1909 Elwood T. Baker y su hijo. Fue local de Nueva York hasta 1941, cuando una moda de Hollywood lo popularizó en todo Estados Unidos.", "https://es.wikipedia.org/wiki/Gin_Rummy"],

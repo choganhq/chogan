@@ -51,6 +51,7 @@ Chogan.originsLoaded('en', {
   "fourgates": ["Made for Chogan, in the family of 1990s arcade puzzle games where you clear pieces before they close in on you.", "https://en.wikipedia.org/wiki/Puzzle_video_game"],
   "fourrow": ["This belongs to the k-in-a-row family of board games, like tic-tac-toe and gomoku, where the first to line up enough pieces wins.", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["Paul Alfille, a medical student at the University of Illinois, created FreeCell on the PLATO computer system in 1978 by changing an older solitaire called Baker's Game.", "https://en.wikipedia.org/wiki/FreeCell"],
+  "gardenbeds": ["This puzzle comes from Shikaku, popularised in Japan by the puzzle publisher Nikoli. The gardens and the look are Chogan’s own.", "https://en.wikipedia.org/wiki/Shikaku"],
   "gemcave": ["Made for Chogan as a puzzle video game, a genre that owes its origins to brain teasers and puzzles throughout human history.", "https://en.wikipedia.org/wiki/Puzzle_video_game"],
   "gemrows": ["A match-three puzzle, from the tile-matching family of video games. The family has its roots in 1980s puzzle games and became popular online in the 2000s.", "https://en.wikipedia.org/wiki/Tile-matching_video_game"],
   "ginrummy": ["Gin Rummy was created in 1909 by Elwood T. Baker and his son. It stayed local to New York until 1941, when a Hollywood fad made it popular across the United States.", "https://en.wikipedia.org/wiki/Gin_rummy"],

@@ -51,6 +51,7 @@ Chogan.originsLoaded('de', {
   "fourgates": ["Für Chogan gemacht: aus der Familie der Arcade-Puzzlespiele der 1990er, bei denen man Steine abräumt, bevor sie einen erreichen.", "https://en.wikipedia.org/wiki/Puzzle_video_game"],
   "fourrow": ["Es gehört zur Familie der „k in einer Reihe“-Spiele wie Tic-Tac-Toe und Gomoku: Wer zuerst eine Reihe bildet, gewinnt.", "https://en.wikipedia.org/wiki/M,n,k-game"],
   "freecell": ["Paul Alfille, Medizinstudent an der University of Illinois, schuf FreeCell 1978 auf dem Computersystem PLATO, indem er die ältere Patience Baker's Game abwandelte.", "https://en.wikipedia.org/wiki/FreeCell"],
+  "gardenbeds": ["Das Rätsel stammt von Shikaku, das der japanische Rätselverlag Nikoli bekannt gemacht hat. Gärten und Aussehen sind von Chogan.", "https://de.wikipedia.org/wiki/Sikaku"],
   "gemcave": ["Für Chogan entworfen: ein Puzzle-Videospiel, ein Genre, das auf Denksportaufgaben der gesamten Menschheitsgeschichte zurückgeht.", "https://en.wikipedia.org/wiki/Puzzle_video_game"],
   "gemrows": ["Ein Drei-gewinnt-Puzzle aus der Familie der Zuordnungs-Videospiele. Ihre Wurzeln liegen in Puzzlespielen der 1980er-Jahre; online beliebt wurde sie in den 2000ern.", "https://en.wikipedia.org/wiki/Tile-matching_video_game"],
   "ginrummy": ["Gin Rummy wurde 1909 von Elwood T. Baker und seinem Sohn erfunden. Es blieb auf New York beschränkt, bis es 1941 durch eine Mode in Hollywood in den ganzen USA bekannt wurde.", "https://de.wikipedia.org/wiki/Gin_Rummy"],
