@@ -48,7 +48,7 @@ module.exports = function (T) {
     const last = (c) => { const g = cells[c].kids.filter((k) => k.cls === 'sd-notes').pop(); return g.kids.map((k, i) => (k.cls ? i + 1 : 0)).filter(Boolean).join(); };
     box.fillDigit = v; box.selected = grid.indexOf(other); box.boardLast = true;
     vm.runInContext('paint();', box);
-    ok(last(40) === String(other), 'fill run marks the digit tapped last on the board (' + last(40) + ')');
+    ok(last(40) === [v, other].sort().join(), 'fill run marks the digit tapped on the board beside the held one (#2027) (' + last(40) + ')');
     box.boardLast = false;
     vm.runInContext('paint();', box);
     ok(last(40) === String(v), 'and only the held digit once the pad was the latest choice (' + last(40) + ')');

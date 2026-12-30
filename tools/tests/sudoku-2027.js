@@ -175,11 +175,31 @@ location.replace('/games/sudoku/index.html');
           pad(8).click(); await tick(); out.moved = marked();
           pad(8).click(); await tick(); out.off = marked();
           cell(${s.grid.indexOf(8)}).click(); await tick(); pad(3).click(); await tick(); out.given = marked();
+          cell(${s.grid.indexOf(8)}).click(); await tick(); out.both = marked() + '/' + lit();
+          pad(8).click(); await tick(); out.swap = marked() + '/' + lit();
           out.grid = saved().s.grid.join('');`);
         ok(o.none === '3/3', 'with no cell chosen, 3 lights the 3s and their notes (' + o.none + ')');
         ok(o.moved === '8' && o.off === '', 'another digit moves the light and the same one puts it out (' + o.moved + ', ' + o.off + ')');
         ok(o.given === '3', 'on a given 8, the pad 3 moves the light to the 3s (' + o.given + ')');
         ok(o.grid === s.grid.join(''), 'and nothing was written');
+        ok(o.both === '38/38', 'a given tapped after the pad 3 lights both digits (' + o.both + ')');
+        ok(o.swap === '8/8', 'and the next pad choice leaves only its own (' + o.swap + ')');
+      });
+    },
+
+    async testSudoku2027TwoDigits() {
+      head('Sudoku: fill run holds one digit and a tapped given adds its own (#2027)');
+      await withPage(async (play) => {
+        const notes = lists(); notes[40] = [3, 8];
+        const s = game([40, solution.lastIndexOf(3), solution.lastIndexOf(8)], { notes });
+        const at8 = s.grid.indexOf(8), at3 = s.grid.indexOf(3);
+        const o = await play({ s, prefs: { fillRun: true } }, `
+          pad(3).click(); await tick(); cell(${at8}).click(); await tick(); out.both = marked() + '/' + lit();
+          cell(${at3}).click(); await tick(); out.same = marked();
+          cell(${at8}).click(); await tick(); pad(8).click(); await tick(); out.swap = marked() + '/' + lit();`);
+        ok(o.both === '38/38', 'holding 3, a tapped 8 lights the 3s, the 8s and both notes (' + o.both + ')');
+        ok(o.same === '3', 'the next board digit replaces the 8, the held 3 stays (' + o.same + ')');
+        ok(o.swap === '8/8', 'switching the held digit drops the old ones (' + o.swap + ')');
       });
     },
 
