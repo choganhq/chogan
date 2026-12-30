@@ -75,6 +75,10 @@ Chogan is published on F-Droid as a [reproducible build](https://f-droid.org/doc
 
 So both sources carry the identical, identically-signed APK. You can install from either one and switch later without uninstalling, and your progress survives.
 
+### Support
+
+Chogan is free, with no ads and no in-app purchases, and stays that way. If you would like to support it: [sponsor on GitHub](https://github.com/sponsors/margani).
+
 ### License
 
 MIT, see [LICENSE](LICENSE). The Vazirmatn font, the Latin and Cyrillic subsets of Nunito and the Devanagari subset of Noto Sans Devanagari and the Greek subset of Noto Sans are under the OFL; their licence texts ship beside the fonts in `www/fonts/OFL.txt`, `www/fonts/OFL-Nunito.txt`, `www/fonts/OFL-NotoSansDevanagari.txt` and `www/fonts/OFL-NotoSans.txt`.
@@ -180,6 +184,10 @@ git tag v0.2.0 && git push origin v0.2.0
 چوگان روی اف‌دروید به شکل [بیلد تکرارپذیر](https://f-droid.org/docs/Reproducible_Builds) منتشر می‌شود. اف‌دروید از روی سورس دوباره بیلد می‌گیرد، نتیجه را با APK پیوست‌شده به انتشار گیت‌هاب مقایسه می‌کند، و چون یکی درمی‌آیند همان فایل امضاشده‌ی **ما** را منتشر می‌کند نه نسخه‌ای با کلید خودش.
 
 پس هر دو منبع دقیقاً یک فایل با یک امضا می‌دهند. از هرکدام خواستی نصب کن و هر وقت خواستی منبعت را عوض کن؛ لازم نیست اپ را حذف کنی و پیشرفتت هم می‌ماند.
+
+### حمایت
+
+چوگان رایگان است، بدون تبلیغ و بدون خرید درون‌برنامه‌ای، و همین‌طور می‌ماند. اگر دوست داشتی حمایتش کنی: [حمایت در گیت‌هاب](https://github.com/sponsors/margani).
 
 ### مجوز
 
