@@ -124,6 +124,7 @@ Chogan.originsLoaded('it', {
   "quilt": ["Creato per Chogan, si ispira ai rompicapo ad accostamento dei bordi. I primi furono brevettati negli Stati Uniti da E. L. Thurston nel 1892.", "https://en.wikipedia.org/wiki/Edge-matching_puzzle"],
   "rebound": ["Creato per Chogan: si ispira ai platform, guidando una palla che rimbalza tra dislivelli e ostacoli.", "https://it.wikipedia.org/wiki/Videogioco_a_piattaforme"],
   "reversi": ["Il reversi risale al 1883. Due inglesi, Lewis Waterman e John W. Mollett, ne rivendicarono ciascuno l'invenzione, e il gioco divenne popolare in Inghilterra a fine Ottocento.", "https://it.wikipedia.org/wiki/Othello_(gioco)"],
+  "sandpour": ["Creato per Chogan dall’idea di un giocatore: unisce i giochi di sabbia che cade, che imitano come i granelli si ammucchiano, ai rompicapi a pezzi che cadono.", "https://en.wikipedia.org/wiki/Falling-sand_game"],
   "senet": ["Gioco da tavolo dell'antico Egitto, raffigurato intorno al 2620 a.C. Cadde in disuso in epoca romana e le sue regole originali sono incerte.", "https://it.wikipedia.org/wiki/Senet"],
   "shelem": ["Lo shelem è un gioco di carte iraniano. Il nome viene dal francese chelem («slam»). Forse è legato al gioco americano Rook, ma non è chiaro da quale gioco derivi.", "https://en.wikipedia.org/wiki/Shelem"],
   "shogi": ["Lo shogi, gli scacchi giapponesi, deriva dal chaturanga indiano. La più antica menzione generalmente accettata è in un testo giapponese del 1058-1064.", "https://it.wikipedia.org/wiki/Sh%C5%8Dgi"],

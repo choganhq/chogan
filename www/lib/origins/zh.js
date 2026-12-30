@@ -124,6 +124,7 @@ Chogan.originsLoaded('zh', {
   "quilt": ["本作为 Chogan 制作，取材于边缘匹配拼图。最早的此类拼图由 E. L. 瑟斯顿于1892年在美国取得专利。", "https://en.wikipedia.org/wiki/Edge-matching_puzzle"],
   "rebound": ["为Chogan制作：借鉴平台游戏，引导弹跳的小球越过起伏的地形和障碍。", "https://zh.wikipedia.org/wiki/%E5%B9%B3%E5%8F%B0%E6%B8%B8%E6%88%8F"],
   "reversi": ["黑白棋出现于1883年。两位英国人刘易斯·沃特曼和约翰·莫利特都声称是自己发明的，19世纪末它在英格兰流行起来。", "https://zh.wikipedia.org/wiki/%E9%BB%91%E7%99%BD%E6%A3%8B"],
+  "sandpour": ["根据一位玩家的建议为 Chogan 制作：把模拟沙粒堆积与滑落的“落沙游戏”和经典的下落方块益智玩法结合在一起。", "https://en.wikipedia.org/wiki/Falling-sand_game"],
   "senet": ["古埃及的棋盘游戏，最早的图像约在公元前2620年。它在罗马时期不再流行，原始规则已无法确知。", "https://zh.wikipedia.org/wiki/%E5%A1%9E%E5%B0%BC%E7%89%B9"],
   "shelem": ["Shelem是一种伊朗纸牌游戏，名称来自法语chelem（大满贯）。它可能与美国游戏Rook有关联，但究竟源自哪种游戏尚不清楚。", "https://en.wikipedia.org/wiki/Shelem"],
   "shogi": ["将棋即日本象棋，源自印度的恰图兰卡。普遍认可的最早记载见于1058至1064年间的一部日本文献。", "https://zh.wikipedia.org/wiki/%E6%97%A5%E6%9C%AC%E5%B0%86%E6%A3%8B"],

@@ -124,6 +124,7 @@ Chogan.originsLoaded('fr', {
   "quilt": ["Créé pour Chogan, il s'inspire des puzzles à bords assortis, dont les premiers furent brevetés aux États-Unis par E. L. Thurston en 1892.", "https://en.wikipedia.org/wiki/Edge-matching_puzzle"],
   "rebound": ["Créé pour Chogan : inspiré des jeux de plateforme, on y guide une balle rebondissante à travers reliefs et obstacles.", "https://fr.wikipedia.org/wiki/Jeu_de_plateforme"],
   "reversi": ["Le reversi date de 1883. Deux Anglais, Lewis Waterman et John W. Mollett, en ont chacun revendiqué l'invention, et il est devenu populaire en Angleterre à la fin du XIXe siècle.", "https://fr.wikipedia.org/wiki/Othello_(jeu)"],
+  "sandpour": ["Créé pour Chogan à partir de l’idée d’un joueur : il marie les jeux de sable qui tombe, qui imitent l’écoulement des grains, et les casse-tête à pièces tombantes.", "https://en.wikipedia.org/wiki/Falling-sand_game"],
   "senet": ["Jeu de plateau de l'Égypte antique, représenté vers 2620 av. J.-C. Abandonné à l'époque romaine, il a des règles d'origine incertaines.", "https://fr.wikipedia.org/wiki/Senet"],
   "shelem": ["Le shelem est un jeu de cartes iranien. Son nom vient du français « chelem ». Il est peut-être lié au jeu américain Rook, mais on ignore de quel jeu il dérive.", "https://en.wikipedia.org/wiki/Shelem"],
   "shogi": ["Le shogi, ou échecs japonais, dérive du chaturanga indien. La plus ancienne mention généralement admise figure dans un texte japonais de 1058-1064.", "https://fr.wikipedia.org/wiki/Sh%C5%8Dgi"],
