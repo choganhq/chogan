@@ -93,6 +93,8 @@
   /* a big hand wraps into overlapping rows, so every card keeps a strip wide enough for a finger */
   .dz-hand { direction: ltr; width: 100%; display: flex; flex-direction: column; align-items: center; padding-top: 12px; }
   .dz-hand .dz-row + .dz-row { margin-top: calc(var(--cw) * -0.45); }
+  /* #2015: a finger that starts on a card sweeps the cards; the browser must not take it for a scroll */
+  .dz-hand .ch-pcard { touch-action: none; }
   .dz-hand .ch-pcard { flex: 0 0 auto; transition: transform var(--t-fast) var(--ease); }
   .dz-hand .dz-up { transform: translateY(-10px); box-shadow: var(--sh-2), 0 0 0 2px var(--game); }
   .dz-hand .dz-kf { outline: 3px solid var(--game); outline-offset: 2px; }
@@ -918,7 +920,8 @@ if (typeof module !== 'undefined') module.exports = DouDizhuEngineFactory;
       var b = cardEl(c, (up ? 'dz-up' : '') + (fresh.indexOf(c) >= 0 ? ' dz-new' : '') + (kf === idx ? ' dz-kf' : ''));
       b._c = c;
       b.setAttribute('aria-pressed', up ? 'true' : 'false');
-      b.addEventListener('click', function () { toggle(c); });
+      // the click that ends a sweep would turn its first card back; a keyboard click has no detail
+      b.addEventListener('click', function (e) { if (!(e.detail && sweep.swept())) toggle(c); });
       handNodes.push(b);
       return b;
     });
@@ -1009,6 +1012,52 @@ if (typeof module !== 'undefined') module.exports = DouDizhuEngineFactory;
     msg = '';
     afterPick();
   }
+  /* ==== SWIPE START ==== */
+  // #2015: a sweep gives every card it passes the state its first card turns into, so starting
+  // on a raised card puts cards back. A tap (no other card reached) stays the card's click.
+  // The path is sampled, so a fast finger does not skip the narrow strips between two events.
+  function swipeSelect(box, win, o) {
+    var at = null, swept = false, STEP = 6, SLOP = 8;
+    function move(e) {
+      if (!at || e.pointerId !== at.id) return;
+      var dx = e.clientX - at.x, dy = e.clientY - at.y, len = Math.sqrt(dx * dx + dy * dy);
+      var n = Math.max(1, Math.ceil(len / STEP));
+      for (var i = 1; i <= n; i++) {
+        var c = o.cardAt(at.x + dx * i / n, at.y + dy * i / n);
+        if (c === null) continue;
+        if (!swept) {
+          if (c === at.card || Math.abs(e.clientX - at.x0) + Math.abs(e.clientY - at.y0) < SLOP) continue;
+          swept = true;
+          o.set(at.card, at.on);
+        }
+        o.set(c, at.on);
+      }
+      at.x = e.clientX; at.y = e.clientY;
+    }
+    function end(e) { if (at && e.pointerId === at.id) at = null; }
+    box.addEventListener('pointerdown', function (e) {
+      if (e.isPrimary === false || e.button > 0) return;
+      swept = false;
+      var c = o.cardAt(e.clientX, e.clientY);
+      at = c === null || !o.can() ? null : { id: e.pointerId, card: c, on: !o.isOn(c), x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+    });
+    // without this a quick sweep counts as a fling, and Chrome eats the next tap to stop it
+    box.addEventListener('touchmove', function (e) { if (at) e.preventDefault(); }, { passive: false });
+    win.addEventListener('pointermove', move);
+    win.addEventListener('pointerup', end);
+    win.addEventListener('pointercancel', end);
+    return { swept: function () { return swept; } };
+  }
+  /* ==== SWIPE END ==== */
+  var sweep = swipeSelect(hand, window, {
+    cardAt: function (x, y) {
+      var n = document.elementFromPoint(x, y);
+      return n && hand.contains(n) && typeof n._c === 'number' ? n._c : null;
+    },
+    isOn: function (c) { return picked.indexOf(c) >= 0; },
+    set: function (c, on) { if ((picked.indexOf(c) >= 0) !== on) toggle(c); },
+    can: function () { return !!M && M.G.phase === 'play' && !blocked(); }
+  });
   function afterPick() {
     paintPicked();
     if (human()) renderActions();
