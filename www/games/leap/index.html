@@ -24,6 +24,7 @@
   .lp-pill { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 4px 8px; border-radius: var(--r-md); background: var(--c-surface-2); min-width: 0; }
   .lp-pill__label { font-size: var(--fs-xs); color: var(--c-text-dim); white-space: nowrap; }
   .lp-pill__value { font-size: var(--fs-md); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.4; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+  .lp-mode { display: flex; justify-content: center; }
   .lp-bar { width: 100%; max-width: 440px; height: 10px; margin: 7px 0 6px; border-radius: 5px; background: var(--lp-bar); overflow: hidden; direction: ltr; }
   .lp-bar__fill { height: 100%; width: 0; border-radius: 5px; background: var(--game); }
   .lp-bar--full .lp-bar__fill { background: #D98A12; }
@@ -59,7 +60,8 @@ function LeapEngineFactory() {
   // right, from stone to stone; the longer the button is held, the farther the jump (and the longer it
   // stays in the air). Fixed steps of 1/60 s, so a frame rate never changes the game, and there is no
   // chance in it: a level is built from its number alone, and the builder proves every jump can be made
-  // by running the real jump on it before it keeps a stone.
+  // by running the real jump on it before it keeps a stone. The endless river (level 0, #2014) is built
+  // the same way from a seed, a few stones ahead of the figure, and its first fall ends the run.
 
   var W = 480, H = 300, DT = 1 / 60, LEVELS = 15;
   var GRAV = 1400, CHARGE_T = 0.9;           // gravity; seconds of holding for a full charge
@@ -67,6 +69,7 @@ function LeapEngineFactory() {
   var R = 7, TOL = 3, TH = 26;               // figure half-width, landing slack at a stone's edge, a stone's thickness
   var CRUMBLE = 2.2, IDLE = 99, FALL_Y = 292; // a sandy stone's life after the first landing, its idle mark, where the water ends
   var RUN_NEEDED = 5;                        // powers in a row (of 51) that must land, so a jump is never a pixel-perfect one
+  var AHEAD = 8, FAR = 5000;                 // endless: stones kept past the figure; the farthest stone a save may name
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function isInt(x, a, b) { return typeof x === 'number' && Math.floor(x) === x && x >= a && x <= b; }
@@ -90,7 +93,7 @@ function LeapEngineFactory() {
     for (i = 0; i < L.p.length; i++) cr.push(IDLE);
     var P = L.p[0];
     return { v: 1, level: n, tick: 0, time: 0, x: P.x0 + P.w / 2, y: P.y, vx: 0, vy: 0, air: false, on: 0, off: P.w / 2, from: 0,
-      charge: 0, charging: false, lock: true, falls: 0, jumps: 0, perfect: 0, run: 0, bestRun: 0, best: 0, won: false, cr: cr };
+      charge: 0, charging: false, lock: true, falls: 0, jumps: 0, perfect: 0, run: 0, bestRun: 0, best: 0, won: false, over: false, cr: cr };
   }
   function clone(S) {
     var o = {}, k;
@@ -122,6 +125,7 @@ function LeapEngineFactory() {
   function respawn(S, L, ev) {
     var i, P = L.p[S.on];
     S.falls++; S.run = 0;
+    if (S.level === 0) S.over = true;
     for (i = 0; i < S.cr.length; i++) S.cr[i] = IDLE;
     S.air = false; S.vx = 0; S.vy = 0; S.charge = 0; S.charging = false; S.lock = true;
     S.off = P.w / 2; S.x = platX(P, S.time) + S.off; S.y = P.y;
@@ -131,7 +135,7 @@ function LeapEngineFactory() {
   // One fixed step. hold: is the button down. Returns what happened, for sound and sparks.
   function stepL(S, L, hold) {
     var ev = [], i, P, px, py, j, xl;
-    if (S.won) return ev;
+    if (S.won || S.over) return ev;
     S.tick++; S.time = S.tick * DT;
     for (i = 0; i < S.cr.length; i++) {
       if (S.cr[i] >= 0 && S.cr[i] < IDLE) { S.cr[i] -= DT; if (S.cr[i] <= 0) { S.cr[i] = -1; ev.push({ e: 'crumble', i: i }); } }
@@ -196,51 +200,73 @@ function LeapEngineFactory() {
     return true;
   }
 
-  function buildLevel(n) {
-    var r = rng(n * 7919 + 13), total = 6 + ((n + 1) >> 1), P = [], i, att, cand, prev, kind, w, amp, per, ph, gap0, y, gap, left, right;
+  // Adds one stone, as hard as level n, after the last stone of P; fits() proves it can be reached.
+  function addStone(P, r, n, goal, fits) {
+    var i = P.length, att, cand, prev = P[i - 1], kind, w, amp, per, ph, gap0, y, gap, right, wantKind = 0, placed = false;
     var wBase = clamp(104 - n * 4.4, 40, 104), gapLo = 24 + n * 2, gapHi = Math.min(150, 56 + n * 7), hv = n >= 3 ? Math.min(8 + 3 * n, 46) : 0;
-    P.push({ x0: 24, w: 110, y: 200, k: 0, amp: 0, per: 1, ph: 0 });
-    for (i = 1; i < total; i++) {
-      prev = P[i - 1];
-      var goal = i === total - 1, wantKind = 0, placed = false;
-      if (!goal) {
-        var kr = r();
-        if (n >= 9 && kr < 0.3) wantKind = 2;
-        else if (n >= 6 && kr < 0.6 && prev.k !== 2) wantKind = 1;
-      }
-      w = goal ? 120 : clamp(Math.round(wBase + (r() - 0.5) * 14), 38, 110);
-      amp = 14 + Math.floor(r() * 17); per = 2.6 + r(); ph = r() * 6.2831853;
-      gap0 = gapLo + r() * (gapHi - gapLo);
-      y = clamp(prev.y + (hv ? Math.round((r() * 2 - 1) * hv) : 0), 165, 240);
-      for (kind = wantKind; !placed; kind = 0) {
-        var ww = kind === 1 ? Math.max(w, 52) : w;
-        for (att = 0; att < 40 && !placed; att++) {
-          gap = Math.max(8, gap0 - att * 6);
-          cand = { x0: 0, w: ww, y: att >= 20 ? prev.y : y, k: kind, amp: kind === 1 ? amp : 0, per: per, ph: ph };
-          right = prev.x0 + prev.w + (prev.k === 1 ? prev.amp : 0);
-          cand.x0 = Math.round(right + gap + cand.amp);
-          P.push(cand);
-          if (feasible({ p: P }, i - 1)) placed = true; else P.pop();
-        }
-        if (kind === 0 && !placed) {   // never reached in practice (every level is audited); a plain flat stone close by
-          cand = { x0: Math.round(prev.x0 + prev.w + (prev.k === 1 ? prev.amp : 0) + 30), w: ww, y: prev.y, k: 0, amp: 0, per: 1, ph: 0 };
-          P.push(cand); placed = true;
-        }
-        if (kind === 0) break;
-      }
+    if (!goal) {
+      var kr = r();
+      if (n >= 9 && kr < 0.3) wantKind = 2;
+      else if (n >= 6 && kr < 0.6 && prev.k !== 2) wantKind = 1;
     }
-    var last = P[P.length - 1];
-    return { n: n, p: P, w: last.x0 + last.w, total: P.length };
+    w = goal ? 120 : clamp(Math.round(wBase + (r() - 0.5) * 14), 38, 110);
+    amp = 14 + Math.floor(r() * 17); per = 2.6 + r(); ph = r() * 6.2831853;
+    gap0 = gapLo + r() * (gapHi - gapLo);
+    y = clamp(prev.y + (hv ? Math.round((r() * 2 - 1) * hv) : 0), 165, 240);
+    for (kind = wantKind; !placed; kind = 0) {
+      var ww = kind === 1 ? Math.max(w, 52) : w;
+      for (att = 0; att < 40 && !placed; att++) {
+        gap = Math.max(8, gap0 - att * 6);
+        cand = { x0: 0, w: ww, y: att >= 20 ? prev.y : y, k: kind, amp: kind === 1 ? amp : 0, per: per, ph: ph };
+        right = prev.x0 + prev.w + (prev.k === 1 ? prev.amp : 0);
+        cand.x0 = Math.round(right + gap + cand.amp);
+        P.push(cand);
+        if (fits()) placed = true; else P.pop();
+      }
+      if (kind === 0 && !placed) {   // never reached in practice (every level is audited); a plain flat stone close by
+        cand = { x0: Math.round(prev.x0 + prev.w + (prev.k === 1 ? prev.amp : 0) + 30), w: ww, y: prev.y, k: 0, amp: 0, per: 1, ph: 0 };
+        P.push(cand); placed = true;
+      }
+      if (kind === 0) break;
+    }
+  }
+  function firstStone() { return { x0: 24, w: 110, y: 200, k: 0, amp: 0, per: 1, ph: 0 }; }
+  function rightEnd(P) { var q = P[P.length - 1]; return q.x0 + q.w; }
+
+  function buildLevel(n) {
+    var r = rng(n * 7919 + 13), total = 6 + ((n + 1) >> 1), P = [firstStone()], i;
+    var fits = function () { return feasible({ p: P }, P.length - 2); };
+    for (i = 1; i < total; i++) addStone(P, r, n, i === total - 1, fits);
+    return { n: n, p: P, w: rightEnd(P), total: P.length };
   }
   function level(n) { return CACHE[n] || (CACHE[n] = buildLevel(n)); }
 
+  // The endless river of one seed, at least count stones long. It gets one level harder every four
+  // stones. Only the two stones of a jump are tried, so a long run does not build ever more slowly.
+  var river = null;
+  function endless(seed, count) {
+    if (!river || river.seed !== seed) river = { seed: seed, r: rng(seed), L: { n: 0, p: [firstStone()], w: 0, total: 0 } };
+    var P = river.L.p, fits = function () { return feasible({ p: [P[P.length - 2], P[P.length - 1]] }, 0); };
+    while (P.length < count) addStone(P, river.r, Math.min(LEVELS, 1 + ((P.length - 1) >> 2)), false, fits);
+    river.L.w = rightEnd(P); river.L.total = P.length;
+    return river.L;
+  }
+  // the stones under a state, with a crumble mark for each
+  function stones(S) {
+    if (S.level) return level(S.level);
+    var L = endless(S.seed, S.on + AHEAD);
+    while (S.cr.length < L.p.length) S.cr.push(IDLE);
+    return L;
+  }
+
   function newLevel(n) { return newState(level(n), n); }
-  function step(S, hold) { return stepL(S, level(S.level), hold); }
+  function newRun(seed) { var S = newState(endless(seed, AHEAD), 0); S.seed = seed; return S; }
+  function step(S, hold) { return stepL(S, stones(S), hold); }
 
   // Where would a jump land if the button were let go now? Plays the real jump on a copy.
   function aim(S) {
-    var L = level(S.level), c = clone(S), pts = [], k, f0 = S.falls;
-    if (S.air || S.won) return { pts: pts, to: -1 };
+    var L = stones(S), c = clone(S), pts = [], k, f0 = S.falls;
+    if (S.air || S.won || S.over) return { pts: pts, to: -1 };
     launch(c, S.charge); c.charging = false;
     pts.push([c.x, c.y]);
     for (k = 0; k < 240 && c.air && c.falls === f0; k++) {
@@ -256,7 +282,7 @@ function LeapEngineFactory() {
 
   // A saved level is saved standing: a figure in the air is put back on the stone it left.
   function snapshot(S) {
-    var c = clone(S), L = level(S.level), P = L.p[c.on];
+    var c = clone(S), L = stones(S), P = L.p[c.on];
     if (c.air) { c.air = false; c.off = P.w / 2; c.from = c.on; }
     c.charge = 0; c.charging = false; c.vx = 0; c.vy = 0;
     c.x = platX(P, c.time) + c.off; c.y = P.y;
@@ -265,9 +291,15 @@ function LeapEngineFactory() {
   // A save comes from storage, so nothing in it is trusted: every field is checked against this
   // level before it is used, and a bad one gives null (a fresh level) rather than a half-state.
   function restore(o) {
-    if (!o || typeof o !== 'object' || o.v !== 1 || !isInt(o.level, 1, LEVELS)) return null;
-    var L = level(o.level), i, P;
-    if (!Array.isArray(o.cr) || o.cr.length !== L.p.length) return null;
+    if (!o || typeof o !== 'object' || o.v !== 1 || !isInt(o.level, 0, LEVELS)) return null;
+    var L, i, P;
+    if (o.level) L = level(o.level);
+    else {
+      if (!isInt(o.seed, 0, 2147483647) || !isInt(o.on, 0, FAR) || o.over !== false || o.falls !== 0) return null;
+      L = endless(o.seed, o.on + AHEAD);
+    }
+    // the river may have been built farther than when it was saved
+    if (!Array.isArray(o.cr) || (o.level ? o.cr.length !== L.p.length : o.cr.length <= o.on || o.cr.length > L.p.length)) return null;
     for (i = 0; i < o.cr.length; i++) if (!(o.cr[i] === -1 || o.cr[i] === IDLE || isNum(o.cr[i], 0, CRUMBLE))) return null;
     if (!isInt(o.tick, 0, 600000) || !isInt(o.on, 0, L.p.length - 2) || !isInt(o.best, o.on, L.p.length - 2)) return null;
     P = L.p[o.on];
@@ -275,7 +307,9 @@ function LeapEngineFactory() {
     if (!isInt(o.run, 0, 100000) || !isInt(o.bestRun, 0, 100000) || o.run > o.bestRun) return null;
     if (o.air !== false || o.won !== false || o.cr[o.on] === -1) return null;
     var S = newState(L, o.level);
+    if (!o.level) S.seed = o.seed;
     S.tick = o.tick; S.time = o.tick * DT; S.on = o.on; S.from = o.on; S.off = o.off; S.cr = o.cr.slice();
+    while (S.cr.length < L.p.length) S.cr.push(IDLE);
     S.falls = o.falls; S.jumps = o.jumps; S.perfect = o.perfect; S.run = o.run; S.bestRun = o.bestRun; S.best = o.best;
     S.x = platX(P, S.time) + S.off; S.y = P.y;
     return S;
@@ -291,7 +325,7 @@ function LeapEngineFactory() {
   function nextLevel(n) { return n >= LEVELS ? LEVELS : n + 1; }
 
   return { W: W, H: H, DT: DT, LEVELS: LEVELS, R: R, TH: TH, GRAV: GRAV, CHARGE_T: CHARGE_T, CRUMBLE: CRUMBLE, FALL_Y: FALL_Y, TOL: TOL,
-    level: level, newLevel: newLevel, step: step, clone: clone, aim: aim, jumpDist: jumpDist, platX: platX, stars: stars, score: score,
+    level: level, newLevel: newLevel, endless: endless, newRun: newRun, stones: stones, step: step, clone: clone, aim: aim, jumpDist: jumpDist, platX: platX, stars: stars, score: score,
     snapshot: snapshot, restore: restore, cleanProgress: cleanProgress, openLevels: openLevels, recordWin: recordWin, nextLevel: nextLevel };
 }
 /* ==== ENGINE END ==== */
@@ -332,6 +366,11 @@ function LeapEngineFactory() {
         lpT2: 'روی سنگ بعدی فرود بیا تا جلو بروی. فرود نزدیک وسط سنگ «فرود وسط» حساب می‌شود. اگر خطا کنی توی آب می‌افتی و از آخرین سنگ دوباره شروع می‌کنی.',
         lpT3T: 'سنگ‌های لغزان و فروریزنده',
         lpT3: 'سنگ‌های چوبی می‌لغزند، پس لحظه‌ی درست را صبر کن. سنگ‌های شنی کمی بعد از فرود فرو می‌ریزند، نمان. به پرچم برس تا مرحله تمام شود. هرچه کمتر بیفتی، ستاره‌ی بیشتر.',
+        lpLevels: 'مرحله‌ها',
+        lpEndless: 'بی‌پایان',
+        lpOver: 'پایان راه',
+        lpNewBest: 'رکورد تازه!',
+        lpT4: 'بی‌پایان: سنگ‌ها تمامی ندارند و کم‌کم سخت‌تر می‌شوند. با اولین افتادن در آب دور تمام می‌شود و بیشترین تعداد سنگت ثبت می‌ماند.',
         lpKJump: 'نگه دار و بپر',
         lpKPause: 'مکث'
       },
@@ -356,6 +395,11 @@ function LeapEngineFactory() {
         lpT2: 'Land on the next stone to go on. Landing near its middle counts as a centred landing. Missing it drops you into the water, and you start again from the last stone.',
         lpT3T: 'Moving and crumbling stones',
         lpT3: 'Wooden stones slide to and fro, so wait for the right moment. Sandy stones crumble soon after you land, so do not stay. Reach the flag to finish. Fewer falls, more stars.',
+        lpLevels: 'Levels',
+        lpEndless: 'Endless',
+        lpOver: 'Run over',
+        lpNewBest: 'New best!',
+        lpT4: 'Endless: the stones never stop and slowly get harder. The first fall into the water ends the run, and your most stones is kept.',
         lpKJump: 'Hold to jump',
         lpKPause: 'Pause'
       },
@@ -380,6 +424,11 @@ function LeapEngineFactory() {
         lpT2: '落在下一块石头上才能继续。落在靠近中间的位置算“正中落点”。没跳到就会掉进水里，从上一块石头重新开始。',
         lpT3T: '滑动和碎裂的石头',
         lpT3: '木板石会来回滑动，等合适的时机再跳。沙石落脚后很快碎裂，别久留。到达旗子就过关。落水越少，星星越多。',
+        lpLevels: '关卡',
+        lpEndless: '无尽',
+        lpOver: '本局结束',
+        lpNewBest: '新纪录！',
+        lpT4: '无尽模式：石头没有尽头，并慢慢变难。第一次落水本局就结束，最多跨过的石头数会保存下来。',
         lpKJump: '按住起跳',
         lpKPause: '暂停'
       },
@@ -404,6 +453,11 @@ function LeapEngineFactory() {
         lpT2: 'Lande auf dem nächsten Stein, um weiterzukommen. Eine Landung nahe der Mitte zählt als Mittetreffer. Wer danebenspringt, fällt ins Wasser und beginnt wieder am letzten Stein.',
         lpT3T: 'Gleitende und bröckelnde Steine',
         lpT3: 'Hölzerne Steine gleiten hin und her, warte den richtigen Moment ab. Sandsteine bröckeln kurz nach der Landung, bleib nicht stehen. Erreiche die Fahne, um das Level zu beenden. Weniger Stürze, mehr Sterne.',
+        lpLevels: 'Level',
+        lpEndless: 'Endlos',
+        lpOver: 'Lauf vorbei',
+        lpNewBest: 'Neuer Rekord!',
+        lpT4: 'Endlos: Die Steine hören nicht auf und werden langsam schwerer. Der erste Sturz ins Wasser beendet den Lauf, die meisten Steine werden gespeichert.',
         lpKJump: 'Halten zum Springen',
         lpKPause: 'Pause'
       },
@@ -428,6 +482,11 @@ function LeapEngineFactory() {
         lpT2: 'Aterriza en la siguiente piedra para avanzar. Caer cerca del centro cuenta como aterrizaje centrado. Si fallas, caes al agua y vuelves a empezar desde la última piedra.',
         lpT3T: 'Piedras que se mueven y se desmoronan',
         lpT3: 'Las piedras de madera se deslizan de un lado a otro, espera el momento justo. Las de arena se desmoronan poco después de pisarlas, no te quedes. Llega a la bandera para terminar. Menos caídas, más estrellas.',
+        lpLevels: 'Niveles',
+        lpEndless: 'Sin fin',
+        lpOver: 'Fin del recorrido',
+        lpNewBest: '¡Nuevo récord!',
+        lpT4: 'Sin fin: las piedras no se acaban y se vuelven poco a poco más difíciles. La primera caída al agua termina el recorrido y se guarda tu máximo de piedras.',
         lpKJump: 'Mantén para saltar',
         lpKPause: 'Pausa'
       },
@@ -452,6 +511,11 @@ function LeapEngineFactory() {
         lpT2: 'Wyląduj na następnym kamieniu, by iść dalej. Lądowanie blisko środka liczy się jako trafienie w środek. Jeśli chybisz, wpadniesz do wody i zaczniesz od ostatniego kamienia.',
         lpT3T: 'Ruchome i kruszące się kamienie',
         lpT3: 'Drewniane kamienie przesuwają się na boki, więc poczekaj na dobry moment. Piaskowe kruszą się wkrótce po lądowaniu, nie zostawaj. Dotrzyj do flagi, by ukończyć poziom. Mniej upadków, więcej gwiazdek.',
+        lpLevels: 'Poziomy',
+        lpEndless: 'Bez końca',
+        lpOver: 'Koniec przeprawy',
+        lpNewBest: 'Nowy rekord!',
+        lpT4: 'Bez końca: kamienie się nie kończą i powoli robi się trudniej. Pierwszy upadek do wody kończy przeprawę, a największa liczba kamieni zostaje zapisana.',
         lpKJump: 'Przytrzymaj, by skoczyć',
         lpKPause: 'Pauza'
       },
@@ -476,6 +540,11 @@ function LeapEngineFactory() {
         lpT2: 'Atterris sur la pierre suivante pour avancer. Un atterrissage près du milieu compte comme centré. Si tu rates, tu tombes à l’eau et repars de la dernière pierre.',
         lpT3T: 'Pierres mobiles et friables',
         lpT3: 'Les pierres en bois glissent d’un côté à l’autre, attends le bon moment. Celles de sable s’effritent peu après ton atterrissage, ne t’attarde pas. Atteins le drapeau pour finir. Moins de chutes, plus d’étoiles.',
+        lpLevels: 'Niveaux',
+        lpEndless: 'Sans fin',
+        lpOver: 'Course terminée',
+        lpNewBest: 'Nouveau record !',
+        lpT4: 'Sans fin : les pierres ne s’arrêtent pas et deviennent peu à peu plus difficiles. La première chute à l’eau termine la course, et ton maximum de pierres est conservé.',
         lpKJump: 'Maintiens pour sauter',
         lpKPause: 'Pause'
       },
@@ -500,6 +569,11 @@ function LeapEngineFactory() {
         lpT2: 'اهبط على الحجر التالي لتتابع. الهبوط قرب المنتصف يُحسب هبوطًا في المنتصف. إن أخطأت تسقط في الماء وتبدأ من آخر حجر.',
         lpT3T: 'حجارة متحركة وهشّة',
         lpT3: 'الحجارة الخشبية تنزلق ذهابًا وإيابًا، فانتظر اللحظة المناسبة. الحجارة الرملية تتفتت بعد الهبوط بقليل فلا تبقَ عليها. اصل إلى العلم لتنهي المرحلة. سقطات أقل تعني نجومًا أكثر.',
+        lpLevels: 'المراحل',
+        lpEndless: 'بلا نهاية',
+        lpOver: 'انتهت الجولة',
+        lpNewBest: 'رقم قياسي جديد!',
+        lpT4: 'بلا نهاية: الحجارة لا تنتهي وتزداد صعوبة شيئًا فشيئًا. أول سقوط في الماء ينهي الجولة، ويُحفظ أكبر عدد حجارة بلغته.',
         lpKJump: 'اضغط مطولًا للقفز',
         lpKPause: 'إيقاف مؤقت'
       },
@@ -524,6 +598,11 @@ function LeapEngineFactory() {
         lpT2: 'आगे बढ़ने के लिए अगले पत्थर पर उतरो। बीच के पास उतरना “ठीक बीच में” गिना जाता है। चूके तो पानी में गिरोगे और आख़िरी पत्थर से फिर शुरू करोगे।',
         lpT3T: 'खिसकते और टूटते पत्थर',
         lpT3: 'लकड़ी के पत्थर इधर-उधर खिसकते हैं, सही पल का इंतज़ार करो। रेत के पत्थर उतरने के कुछ देर बाद टूट जाते हैं, रुको मत। झंडे तक पहुँचो तो स्तर पूरा। कम बार गिरो, ज़्यादा सितारे पाओ।',
+        lpLevels: 'स्तर',
+        lpEndless: 'अंतहीन',
+        lpOver: 'दौर ख़त्म',
+        lpNewBest: 'नया रिकॉर्ड!',
+        lpT4: 'अंतहीन: पत्थर कभी ख़त्म नहीं होते और धीरे-धीरे कठिन होते जाते हैं। पानी में पहली बार गिरते ही दौर ख़त्म होता है, और सबसे ज़्यादा पत्थरों की गिनती सहेजी जाती है।',
         lpKJump: 'दबाए रखकर कूदो',
         lpKPause: 'रुकें'
       },
@@ -548,6 +627,11 @@ function LeapEngineFactory() {
         lpT2: 'Приземлись на следующий камень, чтобы идти дальше. Посадка около середины считается точной. Промахнёшься — упадёшь в воду и начнёшь с последнего камня.',
         lpT3T: 'Скользящие и крошащиеся камни',
         lpT3: 'Деревянные камни скользят туда-сюда, дождись нужного момента. Песчаные крошатся вскоре после посадки, не задерживайся. Дойди до флажка, чтобы пройти уровень. Меньше падений — больше звёзд.',
+        lpLevels: 'Уровни',
+        lpEndless: 'Бесконечно',
+        lpOver: 'Забег окончен',
+        lpNewBest: 'Новый рекорд!',
+        lpT4: 'Бесконечно: камни не кончаются и понемногу становятся сложнее. Первое падение в воду заканчивает забег, а наибольшее число камней сохраняется.',
         lpKJump: 'Удерживай для прыжка',
         lpKPause: 'Пауза'
       },
@@ -572,6 +656,11 @@ function LeapEngineFactory() {
         lpT2: 'Caia na próxima pedra para seguir. Cair perto do meio conta como pouso no centro. Se errar, você cai na água e recomeça da última pedra.',
         lpT3T: 'Pedras que deslizam e desmoronam',
         lpT3: 'As pedras de madeira deslizam de um lado para o outro, espere a hora certa. As de areia desmoronam logo depois do pouso, não fique parado. Chegue à bandeira para concluir. Menos quedas, mais estrelas.',
+        lpLevels: 'Níveis',
+        lpEndless: 'Sem fim',
+        lpOver: 'Fim da travessia',
+        lpNewBest: 'Novo recorde!',
+        lpT4: 'Sem fim: as pedras não acabam e vão ficando mais difíceis. A primeira queda na água encerra a travessia, e o seu máximo de pedras fica guardado.',
         lpKJump: 'Segure para pular',
         lpKPause: 'Pausa'
       },
@@ -596,6 +685,11 @@ function LeapEngineFactory() {
         lpT2: 'Atterra sul sasso successivo per proseguire. Atterrare vicino al centro conta come atterraggio centrato. Se sbagli, cadi in acqua e riparti dall’ultimo sasso.',
         lpT3T: 'Sassi che scorrono e si sgretolano',
         lpT3: 'I sassi di legno scorrono avanti e indietro, aspetta il momento giusto. Quelli di sabbia si sgretolano poco dopo l’atterraggio, non fermarti. Raggiungi la bandiera per finire. Meno cadute, più stelle.',
+        lpLevels: 'Livelli',
+        lpEndless: 'Senza fine',
+        lpOver: 'Corsa finita',
+        lpNewBest: 'Nuovo record!',
+        lpT4: 'Senza fine: i sassi non finiscono e diventano via via più difficili. La prima caduta in acqua chiude la corsa, e il tuo massimo di sassi viene salvato.',
         lpKJump: 'Tieni premuto per saltare',
         lpKPause: 'Pausa'
       },
@@ -620,6 +714,11 @@ function LeapEngineFactory() {
         lpT2: 'Προσγειώσου στην επόμενη πέτρα για να προχωρήσεις. Προσγείωση κοντά στη μέση μετράει ως κεντραρισμένη. Αν αστοχήσεις, πέφτεις στο νερό και ξεκινάς από την τελευταία πέτρα.',
         lpT3T: 'Κινούμενες και θρυμματιζόμενες πέτρες',
         lpT3: 'Οι ξύλινες πέτρες γλιστρούν πέρα-δώθε, περίμενε τη σωστή στιγμή. Οι αμμώδεις θρυμματίζονται λίγο μετά την προσγείωση, μην μένεις. Φτάσε στη σημαία για να τελειώσεις. Λιγότερες πτώσεις, περισσότερα αστέρια.',
+        lpLevels: 'Επίπεδα',
+        lpEndless: 'Ατελείωτο',
+        lpOver: 'Τέλος διαδρομής',
+        lpNewBest: 'Νέο ρεκόρ!',
+        lpT4: 'Ατελείωτο: οι πέτρες δεν τελειώνουν και σιγά σιγά δυσκολεύουν. Η πρώτη πτώση στο νερό τελειώνει τη διαδρομή και κρατιέται το μεγαλύτερο πλήθος πετρών σου.',
         lpKJump: 'Κράτα για να πηδήξεις',
         lpKPause: 'Παύση'
       },
@@ -644,6 +743,11 @@ function LeapEngineFactory() {
         lpT2: 'Aterra a la pedra següent per avançar. Aterrar a prop del mig compta com a aterratge centrat. Si falles, caus a l’aigua i tornes a començar des de l’última pedra.',
         lpT3T: 'Pedres que es mouen i s’esmicolen',
         lpT3: 'Les pedres de fusta llisquen d’un costat a l’altre, espera el moment just. Les de sorra s’esmicolen poc després d’aterrar, no t’hi quedis. Arriba a la bandera per acabar. Menys caigudes, més estrelles.',
+        lpLevels: 'Nivells',
+        lpEndless: 'Sense fi',
+        lpOver: 'Fi del recorregut',
+        lpNewBest: 'Nou rècord!',
+        lpT4: 'Sense fi: les pedres no s’acaben i es van fent més difícils. La primera caiguda a l’aigua acaba el recorregut, i es desa el teu màxim de pedres.',
         lpKJump: 'Mantén per saltar',
         lpKPause: 'Pausa'
       }
@@ -653,7 +757,8 @@ function LeapEngineFactory() {
   // S: the level being played. held: stopped until a tap or a key, after a pause or a restored save,
   // so nobody is dropped back into a jump they did not start
   var S = null, raf = 0, last = 0, acc = 0, held = false, ended = false, endWait = 0, startedAt = 0;
-  var fx = [], sfxAt = {}, cam = 0, camSnap = true;
+  var fx = [], sfxAt = {}, cam = 0, camSnap = true, bestAtStart = 0;
+  var mode = ctx.store.get('mode', null) === 'endless' ? 'endless' : 'levels';
   var ptrs = {}, keyHold = false, lastCharge = 0;
   var cache = { level: -1, best: -1, falls: -1, ch: -1, hint: '' };
   var prog = E.cleanProgress(ctx.store.get('progress', null));
@@ -667,32 +772,55 @@ function LeapEngineFactory() {
   var canvas = el('canvas', { class: 'lp-canvas', role: 'img', 'aria-label': C.t('lpField') });
   var box = el('div', { class: 'lp-box' }, [canvas]);
   function pill(label) {
-    var v = el('div', { class: 'lp-pill__value' });
-    return { box: el('div', { class: 'lp-pill' }, [el('div', { class: 'lp-pill__label', text: label }), v]), val: v };
+    var v = el('div', { class: 'lp-pill__value' }), l = el('div', { class: 'lp-pill__label', text: label });
+    return { box: el('div', { class: 'lp-pill' }, [l, v]), val: v, lab: l };
   }
   var pLevel = pill(C.t('lpLevel')), pStones = pill(C.t('lpStones')), pFalls = pill(C.t('lpFalls'));
   pLevel.box.style.cursor = 'pointer';
   var barFill = el('div', { class: 'lp-bar__fill' }), bar = el('div', { class: 'lp-bar', role: 'img', 'aria-label': C.t('lpHold') }, [barFill]);
   var status = el('div', { class: 'lp-status', role: 'status' });
   var holdBtn = el('button', { class: 'lp-hold', type: 'button' }, [C.icon('bolt', 36), el('span', { text: C.t('lpHold') })]);
+  var modeSeg = C.ui.segmented([{ value: 'levels', label: C.t('lpLevels') }, { value: 'endless', label: C.t('lpEndless') }], mode, chooseMode);
   var wrap = el('div', { class: 'lp-wrap ch-split' }, [
     el('div', { class: 'ch-fit' }, [box]),
-    el('div', { class: 'ch-side' }, [el('div', { class: 'lp-hud' }, [pLevel.box, pStones.box, pFalls.box]), bar, status, holdBtn])]);
+    el('div', { class: 'ch-side' }, [el('div', { class: 'lp-mode' }, [modeSeg]),
+      el('div', { class: 'lp-hud' }, [pLevel.box, pStones.box, pFalls.box]), bar, status, holdBtn])]);
 
   ctx.stat('score', C.t('score'));
   ctx.button({ icon: 'pause', label: C.t('pause'), onClick: function () { if (S && !ended) { held = !held; if (!held) last = 0; paintHint(true); } } });
   ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
   ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () {
-    if (S && !ended && S.tick > 600) C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: function () { startLevel(S.level); } });
-    else startLevel(S ? S.level : 1);
+    if (S && !ended && S.tick > 600) C.ui.confirm({ title: C.t('restart'), body: C.t('resetWarn'), onOk: restart });
+    else restart();
   } });
   ctx.main.appendChild(wrap);
   ctx.mount();
 
   /* ---------------------------------------------------------- level control */
 
-  function startLevel(n) {
-    S = E.newLevel(n);
+  function nextUp() { return Math.min(E.LEVELS, prog.done + 1); }
+  function restart() { if (mode === 'endless') startRun(); else startLevel(S && S.level ? S.level : nextUp()); }
+  function record() { return C.stats.getBest('leap', 'endless') || 0; }
+
+  // the segmented control shows the mode being played, also when a change is not confirmed
+  function paintMode() {
+    var b = modeSeg.querySelectorAll('button'), i;
+    for (i = 0; i < b.length; i++) b[i].setAttribute('aria-selected', (i === 1) === (mode === 'endless') ? 'true' : 'false');
+    // an endless run has no level, and its one fall ends it, so the best run takes the falls' place
+    pLevel.box.hidden = mode === 'endless';
+    pFalls.lab.textContent = C.t(mode === 'endless' ? 'best' : 'lpFalls');
+  }
+  function setMode(m) { mode = m; ctx.store.set('mode', m); paintMode(); }
+  function chooseMode(m) {
+    if (m === mode) return;
+    var go = function () { ctx.clearSave(); if (m === 'endless') startRun(); else startLevel(nextUp()); };
+    if (S && !ended && S.tick > 600) { paintMode(); C.ui.confirm({ title: C.t(m === 'endless' ? 'lpEndless' : 'lpLevels'), body: C.t('resetWarn'), onOk: go }); }
+    else go();
+  }
+
+  function startLevel(n) { S = E.newLevel(n); setMode('levels'); begin(); }
+  function startRun() { S = E.newRun(Math.floor(Math.random() * 2147483647)); bestAtStart = record(); setMode('endless'); begin(); }
+  function begin() {
     ended = false; held = false; acc = 0; last = 0; fx = []; endWait = 0; startedAt = C.now(); camSnap = true;
     cache = { level: -1, best: -1, falls: -1, ch: -1, hint: '' };
     hud(); say(C.t('lpHow'));
@@ -717,10 +845,10 @@ function LeapEngineFactory() {
     if (!ended && !blocked()) {
       acc += dt;
       var n = 0;
-      while (acc >= E.DT && n < 6 && !S.won) { events(E.step(S, holdNow())); acc -= E.DT; n++; }
+      while (acc >= E.DT && n < 6 && !S.won && !S.over) { events(E.step(S, holdNow())); acc -= E.DT; n++; }
       if (n >= 6) acc = 0;
       stepFx(dt);
-      if (S.won) { ended = true; endWait = 0.7; }
+      if (S.won || S.over) { ended = true; endWait = 0.7; }
     } else if (ended) {
       stepFx(dt);
       endWait -= dt;
@@ -759,6 +887,7 @@ function LeapEngineFactory() {
       else if (e.e === 'land') {
         if (e.perfect) { sfx('good', 0.12); C.feedback('good'); burst(S.x, S.y, '#FFD84A', 12); } else { sfx('tap', 0.1); burst(S.x, S.y, '#FFFFFF', 5); }
         if (e.perfect && S.run >= 5) C.achievements.unlock('lp-perfect');
+        if (!S.level) C.stats.best('leap', 'endless', S.best, false);
       }
       else if (e.e === 'crumble') sfx('select', 0.15);
       else if (e.e === 'bump') sfx('tap', 0.2);
@@ -769,7 +898,38 @@ function LeapEngineFactory() {
 
   /* ---------------------------------------------------------- the end */
 
+  function paintResult(snap) {
+    return function (g, w, h) {
+      var k = Math.min(w / E.W, h / E.H);
+      g.save(); g.translate((w - E.W * k) / 2, (h - E.H * k) / 2); g.scale(k, k);
+      g.beginPath(); g.rect(0, 0, E.W, E.H); g.clip();
+      paintField(g, snap, camFor(snap), false);
+      g.restore();
+    };
+  }
+
+  function finishRun() {
+    var snap = E.clone(S), n = snap.best;
+    ctx.clearSave();
+    ctx.finish({
+      won: false,
+      title: C.t('lpOver'),
+      note: n > bestAtStart ? C.t('lpNewBest') : null,
+      timeMs: C.now() - startedAt, coins: Math.floor(n / 5), points: Math.min(50, n),
+      lines: [
+        { label: C.t('lpStones'), value: C.num(n) },
+        { label: C.t('best'), value: C.num(record()) },
+        { label: C.t('lpPerfect'), value: C.num(snap.perfect) }
+      ],
+      shareText: C.shareHead() + '\n' + C.t('lpEndless') + ' · ' + C.t('lpStones') + ' ' + C.num(n),
+      paint: paintResult(snap),
+      againLabel: C.t('lpRetry'),
+      onAgain: startRun
+    });
+  }
+
   function finish() {
+    if (!S.level) return finishRun();
     var snap = E.clone(S), n = snap.level, L = E.level(n), st = E.stars(snap);
     var elapsed = C.now() - startedAt, next = E.nextLevel(n), lastLv = n >= E.LEVELS;
     ctx.clearSave();
@@ -791,13 +951,7 @@ function LeapEngineFactory() {
         { label: C.t('lpPerfect'), value: C.num(snap.perfect) + '/' + C.num(L.total - 1) }
       ],
       shareText: C.shareHead() + '\n' + C.t('lpLevelN', { n: C.num(n) }) + ' · ' + C.t('lpFalls') + ' ' + C.num(snap.falls),
-      paint: function (g, w, h) {
-        var k = Math.min(w / E.W, h / E.H);
-        g.save(); g.translate((w - E.W * k) / 2, (h - E.H * k) / 2); g.scale(k, k);
-        g.beginPath(); g.rect(0, 0, E.W, E.H); g.clip();
-        paintField(g, snap, camFor(snap), false);
-        g.restore();
-      },
+      paint: paintResult(snap),
       againLabel: lastLv ? C.t('lpRetry') : C.t('lpNext'),
       onAgain: function () { startLevel(lastLv ? 1 : next); }
     });
@@ -807,7 +961,7 @@ function LeapEngineFactory() {
 
   // a level is saved when the app goes away or is paused, and comes back held, waiting for a tap
   ctx.autosave(function () {
-    if (!S || S.won || ended || S.jumps < 1) return { inProgress: false };
+    if (!S || S.won || S.over || ended || S.jumps < 1) return { inProgress: false };
     return { s: E.snapshot(S), elapsed: C.now() - startedAt };
   });
 
@@ -815,10 +969,14 @@ function LeapEngineFactory() {
 
   function hud() {
     if (!S) return;
-    var L = E.level(S.level);
+    var L = E.stones(S);
     if (cache.level !== S.level) { cache.level = S.level; pLevel.val.textContent = C.num(S.level) + '/' + C.num(E.LEVELS); }
-    if (cache.best !== S.best) { cache.best = S.best; pStones.val.textContent = C.num(S.best) + '/' + C.num(L.total - 1); ctx.setStat('score', E.score(S)); }
-    if (cache.falls !== S.falls) { cache.falls = S.falls; pFalls.val.textContent = C.num(S.falls); ctx.setStat('score', E.score(S)); }
+    if (cache.best !== S.best) {
+      cache.best = S.best; pStones.val.textContent = S.level ? C.num(S.best) + '/' + C.num(L.total - 1) : C.num(S.best);
+      if (!S.level) pFalls.val.textContent = C.num(Math.max(record(), S.best));
+      ctx.setStat('score', E.score(S));
+    }
+    if (S.level && cache.falls !== S.falls) { cache.falls = S.falls; pFalls.val.textContent = C.num(S.falls); ctx.setStat('score', E.score(S)); }
     var ch = Math.round(S.charge * 100);
     if (cache.ch !== ch) {
       cache.ch = ch; barFill.style.width = ch + '%'; bar.classList.toggle('lp-bar--full', ch >= 100);
@@ -834,7 +992,7 @@ function LeapEngineFactory() {
     return { w: Math.round(h * E.W / E.H), h: h };
   }
   function camFor(s) {
-    var L = E.level(s.level);
+    var L = E.stones(s);
     return Math.max(0, Math.min(s.x - 150, L.w + 40 - E.W));
   }
   function draw() {
@@ -867,7 +1025,7 @@ function LeapEngineFactory() {
   }
 
   function paintField(g, s, cx, withAim) {
-    var L = E.level(s.level), i, P, xl, sk = g.createLinearGradient(0, 0, 0, E.H);
+    var L = E.stones(s), i, P, xl, sk = g.createLinearGradient(0, 0, 0, E.H);
     sk.addColorStop(0, '#BDE6F6'); sk.addColorStop(1, '#F6F1D7');
     g.fillStyle = ink(sk, '#FFF'); g.fillRect(0, 0, E.W, E.H);
     hills(g, cx, 0.25, 215, 38, '#A9D4B8');
@@ -917,7 +1075,7 @@ function LeapEngineFactory() {
         }
       }
       g.globalAlpha = 1;
-      if (i === L.p.length - 1) {
+      if (s.level && i === L.p.length - 1) {
         g.strokeStyle = ink('#4B3A22', '#000'); g.lineWidth = 2.5; g.beginPath(); g.moveTo(px + P.w - 26, top); g.lineTo(px + P.w - 26, top - 46); g.stroke();
         g.fillStyle = ink('#E3452F', '#000'); g.beginPath(); g.moveTo(px + P.w - 26, top - 46); g.lineTo(px + P.w - 4, top - 38); g.lineTo(px + P.w - 26, top - 28); g.closePath(); g.fill();
       }
@@ -1040,6 +1198,7 @@ function LeapEngineFactory() {
         el('p', { class: 'ch-dim', text: C.t('lpT1') }),
         el('p', { class: 'ch-dim', text: C.t('lpT2') }),
         el('p', { class: 'ch-dim', text: C.t('lpT3') }),
+        el('p', { class: 'ch-dim', text: C.t('lpT4') }),
         el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
         el('div', { class: 'ch-list' }, [
           kbRow('Space · ↑', C.t('lpKJump')),
@@ -1074,12 +1233,13 @@ function LeapEngineFactory() {
     var s = sv && sv.s ? E.restore(sv.s) : null;
     if (!s) return false;
     S = s; ended = false; held = true; acc = 0; last = 0; fx = []; camSnap = true;
+    bestAtStart = record(); setMode(s.level ? 'levels' : 'endless');
     startedAt = C.now() - (typeof sv.elapsed === 'number' && sv.elapsed > 0 ? sv.elapsed : 0);
     hud();
     return true;
   }
   var saved = ctx.loadSave();
-  if (!restore(saved)) startLevel(Math.min(E.LEVELS, prog.done + 1)); else kick();
+  if (!restore(saved)) { if (mode === 'endless') startRun(); else startLevel(nextUp()); } else kick();
   ctx.tutorialIfNew(TUT);
 
   if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
