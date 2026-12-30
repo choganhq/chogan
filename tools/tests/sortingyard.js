@@ -199,7 +199,7 @@ module.exports = function (T) {
     ok(used.length > 25 && used.every((k) => keys.indexOf(k) >= 0 || new RegExp('\\b' + k + ': ').test(core)), 'every C.t key the page uses exists');
     const texts = (k) => [...html.matchAll(new RegExp('\\n {8}' + k + ": '([^\\n]*)',?\\n", 'g'))].map((m) => m[1]);
     ok(['syPar', 'syRow', 'syFaster'].every((k) => texts(k).every((s) => s.indexOf('{n}') >= 0)), 'the strings with numbers keep their placeholders');
-    const ctxStats = ['track', 'picks', 'score'].every((k) => html.indexOf("stat('" + k + "'") > 0) && /rail: true/.test(html);
+    const ctxStats = ['track', 'picks', 'filled'].every((k) => html.indexOf("stat('" + k + "'") > 0) && !/S\.score/.test(html) && /rail: true/.test(html);
     const awards = fs.readFileSync(path.join(ROOT, 'www/lib/awards.js'), 'utf8'), ids = ['sy-first', 'sy-hard', 'sy-fifty'], row = (id) => awards.split('\n').find((l) => l.indexOf("id: '" + id + "'") > 0) || '';
     ok(ids.every((id) => core.indexOf("id: '" + id + "'") > 0 && html.indexOf("unlock('" + id + "')") > 0 && ['', 'd'].every((q) => LOCALE_CODES.every((l) => new RegExp('[ {]' + q + l + ": '[^']+'").test(row(id))))), 'the three awards are listed, unlocked and named in all 14 languages');
     ok(!/data-awards/.test(html) && ctxStats && /c\.grade >= 2 && !S\.helps\) C\.achievements\.unlock\('sy-hard'\)/.test(html), 'the numbers and the awards button are the core bar’s own, and help for coins rules out the hard one');
