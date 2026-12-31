@@ -24,7 +24,12 @@ module.exports = function (T) {
     ok(/\.lu-table \{ direction: ltr;/.test(s), 'ludo: corners stay where they are in right-to-left languages');
     ok(/C\.faceToFace\.row\(ctx\.store/.test(s) && /C\.faceToFace\.apply\(box, ctx\.store, G\.mode === 'people' && place < 2\)/.test(s), 'ludo: Face to face turns the far side, only with people');
     if (a > 0 && b > a) {
-      const V = vm.runInNewContext(s.slice(a, b) + ';({ turnsFor: turnsFor, placeOf: placeOf, toScreen: toScreen, toBoard: toBoard })', {});
+      const V = vm.runInNewContext(s.slice(a, b) + ';({ turnsFor: turnsFor, placeOf: placeOf, toScreen: toScreen, toBoard: toBoard, stackBadges: typeof stackBadges === \'function\' ? stackBadges : null })', {});
+      const at = (key, x) => ({ key: key, x: x, y: 1 });
+      const badges = V.stackBadges ? V.stackBadges([at('a', 1), at('a', 1), at('a', 1), at('a', 1), at('b', 2), at('b', 2), at('', 3), at('', 3), at('', 3)]) : [];
+      ok(badges.length === 1 && badges[0].n === 4 && badges[0].x === 1, 'ludo: a cell with three or more tokens says how many, two need no number (#2068)');
+      ok(!!V.stackBadges && V.stackBadges([at('a', 1), at('a', 1), { key: 'a', x: 1, y: 1, walking: true }]).length === 0, 'ludo: a token walking past does not make a stack (#2068)');
+      ok(/var badges = stackBadges\(list\);[^]*badges\.forEach[^]*fillText\(C\.num\(b\.n\)/.test(s), 'ludo: the number is drawn on the board, in the language\'s digits');
       const corner = (mode, colour) => V.placeOf(colour, V.turnsFor(mode));
       // 0 top left, then clockwise; BASE puts the colours in this order on the board
       ok([0, 1, 2, 3].map((c) => corner('people', c)).join() === '0,1,2,3', 'ludo: with people each colour keeps its own corner');
