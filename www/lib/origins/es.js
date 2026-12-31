@@ -77,6 +77,7 @@ Chogan.originsLoaded('es', {
   "janggi": ["El janggi, o ajedrez coreano, es popular en la península de Corea. Deriva del xiangqi, el ajedrez chino, y se le parece mucho.", "https://es.wikipedia.org/wiki/Janggi"],
   "jigsaw": ["Se cree que el cartógrafo londinense John Spilsbury hizo hacia 1760 el primer rompecabezas comercial: un mapa sobre madera cortado por las fronteras de los países.", "https://es.wikipedia.org/wiki/Rompecabezas"],
   "junglechess": ["La jungla, o dou shou qi, es un juego de tablero chino moderno de historia incierta.", "https://es.wikipedia.org/wiki/Dou_Shou_Qi"],
+  "kajchin": ["Creado para Chogan a partir de la idea de un jugador: la vieja familia de puzles de piezas que caen, con piezas que giran, se inclinan y se apoyan como objetos sólidos."],
   "kakuro": ["Un crucigrama de números. El canadiense Jacob E. Funk le dio en 1966 el nombre inglés Cross Sums; hoy se usa sobre todo el nombre japonés Kakuro.", "https://es.wikipedia.org/wiki/Kakuro"],
   "klondike": ["El solitario de cartas más conocido. Sus reglas más antiguas aparecen en la edición de 1907 de Hoyle's Games; el origen del nombre Klondike se desconoce.", "https://es.wikipedia.org/wiki/Solitario_(paciencia)"],
   "koikoi": ["Un popular juego japonés con cartas hanafuda. «Koi-koi» significa «vamos», y se dice cuando se quiere seguir la ronda.", "https://es.wikipedia.org/wiki/Koi_koi"],

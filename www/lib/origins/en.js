@@ -77,6 +77,7 @@ Chogan.originsLoaded('en', {
   "janggi": ["Janggi, or Korean chess, is popular on the Korean Peninsula. It was derived from xiangqi, Chinese chess, and is very similar to it.", "https://en.wikipedia.org/wiki/Janggi"],
   "jigsaw": ["London mapmaker John Spilsbury is believed to have made the first commercial jigsaw puzzle around 1760: a map on wood, cut apart along national borders.", "https://en.wikipedia.org/wiki/Jigsaw_puzzle"],
   "junglechess": ["Jungle, or dou shou qi (\"fighting animal game\"), is a modern Chinese board game whose history is obscure.", "https://en.wikipedia.org/wiki/Jungle_(board_game)"],
+  "kajchin": ["Made for Chogan from a player’s suggestion: the old family of falling-piece puzzles, with pieces that turn, tip and lean on each other like solid objects."],
   "kakuro": ["A number crossword. Canadian Jacob E. Funk gave it the English name Cross Sums in 1966; today the Japanese name Kakuro is the usual one.", "https://en.wikipedia.org/wiki/Kakuro"],
   "klondike": ["The best-known solitaire card game. Its earliest rules appear in the 1907 edition of Hoyle's Games; the origin of the name Klondike is unknown.", "https://en.wikipedia.org/wiki/Klondike_(solitaire)"],
   "koikoi": ["A popular Japanese game played with hanafuda cards. “Koi-koi” means “come on”, said when a player wants to continue the round.", "https://en.wikipedia.org/wiki/Koi-Koi"],

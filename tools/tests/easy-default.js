@@ -25,6 +25,7 @@ module.exports = function (T) {
     lasttile: 'puzzle difficulty, no opponent',
     suspects: 'puzzle difficulty, no opponent; newcomers start on Easy through firstLevel',
     gardenbeds: 'puzzle difficulty, no opponent; newcomers start on Easy through firstLevel',
+    kajchin: 'no opponent; level 1 is the start, with the fewest rows, the slowest fall and the lowest fill needed',
     sandpour: 'no opponent; level 1 is the start and has three colours and the slowest fall',
     wordorbit: 'wheel size, no opponent; newcomers start on Easy through firstLevel',
     mastermind: 'puzzle size, no opponent',
