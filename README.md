@@ -30,6 +30,10 @@ Every game, with a line about each: [GAMES.md](GAMES.md#english).
 
 Around the games: search by name, pinned and recently played games and a row of new ones at the top of the menu, long-press shortcuts to games on the app icon, a daily challenge that is identical on every device with no server at all, a weekly offline league with five tiers, over 150 awards, a shared coin that is only ever spent on hints and cosmetics, stats and a profile, and a Persian, English, Simplified Chinese, German, Spanish, Polish, French, Arabic, Hindi, Russian, Brazilian Portuguese, Italian, Greek and Catalan interface with light and dark themes.
 
+### How Chogan is made
+
+Chogan is designed and maintained by one person, with a lot of help from AI tools for the code, translations and artwork. I choose the games and decide how they work. The code is open, so you can check everything yourself. No ads, no trackers, no accounts.
+
 ### Why Chogan
 
 Chogan (چوگان) is the Persian name of the game known today as polo: a team game on horseback, where the ball is struck towards the goal with a crooked stick, itself called a chogan. It is one of the oldest team games and was played in Iran for centuries; the stone goalposts still stand in Naqsh-e Jahan Square in Isfahan. We chose the name because it is an Iranian name, and because chogan, for all its simplicity, just a stick and a ball, can be a real challenge. That is what the games in this app want to be.
@@ -109,6 +113,10 @@ MIT, see [LICENSE](LICENSE). The Vazirmatn font, the Latin and Cyrillic subsets 
 همه‌ی بازی‌ها، هر کدام با یک خط توضیح: [GAMES.md](GAMES.md#فارسی).
 
 بیرون از بازی‌ها: جست‌وجوی بازی با نام، بازی‌های سنجاق‌شده، اخیراً بازی‌شده و ردیف بازی‌های تازه بالای منو، میان‌بر بازی‌ها با نگه داشتن آیکون اپ، چالش روزانه‌ی مشترک برای همه‌ی دستگاه‌ها بدون هیچ سروری، لیگ هفتگی آفلاین با پنج رده، بیش از ۱۵۰ دستاورد، سکه‌ی مشترک که فقط خرج راهنمایی و تزئینات می‌شود، آمار و پروفایل، و رابط فارسی، انگلیسی، چینی ساده‌شده، آلمانی، اسپانیایی، لهستانی، فرانسوی، عربی، هندی، روسی، پرتغالی برزیل، ایتالیایی، یونانی و کاتالان با تم روشن و تاریک.
+
+### چوگان چطور ساخته می‌شود
+
+چوگان را یک نفر طراحی و نگهداری می‌کند و در کد، ترجمه‌ها و نقاشی‌ها از ابزارهای هوش مصنوعی کمک زیادی می‌گیرد. انتخاب بازی‌ها و تصمیم درباره‌ی شیوه‌ی کارشان با من است. کد متن‌باز است و خودتان می‌توانید همه‌چیز را بررسی کنید. نه تبلیغی در کار است، نه ردیابی و نه حساب کاربری.
 
 ### چرا چوگان
 
