@@ -102,7 +102,7 @@ location.replace('/games/sudoku/index.html');
     var restoreBtns = restores();
     out.listRows = restoreBtns.length;
     var undoAtSave = save().s.snaps[0].undo;
-    undoAtSave = undoAtSave ? Math.min(undoAtSave.length, 20) : -1;
+    undoAtSave = undoAtSave ? Math.min(undoAtSave.length, 10) : -1;
     restoreBtns[restoreBtns.length - 1].click(); await new Promise(function (r) { setTimeout(r, 300); });
     out.restored = cells().map(txt).join('|') === before;
     out.dialogsClosed = document.querySelectorAll('.ch-scrim').length === 0;
@@ -131,6 +131,12 @@ location.replace('/games/sudoku/index.html');
     undoBtn.click(); await tick();
     document.querySelector('.sd-tool:nth-child(2)').click(); await tick();
     out.emptyEraseKeepsRedo = (save().s.redo || []).length === 1;
+    // two restores with no move between: the board left before the first one is still there
+    empties()[empties().length - 1].click(); await tick();   // a move of its own, so the board to keep is no snapshot
+    var kept = cells().map(txt).join('|');
+    for (var k = 0; k < 2; k++) { await openSnaps(); restores()[restores().length - 1].click(); await tick(); }
+    for (k = 0; k < 2; k++) { redoBtn.click(); await tick(); }
+    out.twoRestores = same(kept) && kept !== before;
     // delete one from the list
     await openSnaps();
     var dels = [].slice.call(document.querySelectorAll('.ch-scrim button[aria-label=Delete]'));
@@ -224,6 +230,7 @@ location.replace('/games/sudoku/index.html');
         ok(o.redoBrings === true && o.redoReachesLater === true, 'redo returns to the snapshot, then to the board left behind');
         ok(o.redoKey === true, 'Ctrl+Z and Ctrl+Y do the same');
         ok(o.newMoveDropsRedo === true, 'a new move drops what could be redone');
+        ok(o.twoRestores === true, 'two restores in a row keep the board left before the first (#2067)');
         ok(o.emptyEraseKeepsRedo === true, 'erasing an empty cell is not a move, so redo is kept');
         ok(o.afterDelete === 3, 'deleting a snapshot removes it from the save (' + o.afterDelete + ')');
       } finally {
