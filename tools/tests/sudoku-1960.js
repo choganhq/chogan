@@ -157,16 +157,16 @@ location.replace('/games/sudoku/index.html');
       });
     },
     async testSudoku1960Fit() {
-      head('Sudoku: six tool buttons fit at 360px (#1960)');
+      head('Sudoku: seven tool buttons fit at 360px (#1960)');
       await withServer(async (play) => {
         for (const lang of ['de', 'el', 'fr', 'ru']) {
           const r = await play(lang, 360, FIT);
           const o = r.out || {};
-          ok(o.n === 6 && Array.isArray(o.bad) && !o.bad.length, lang + ': six buttons, none clipped or overlapping (' + (r.error || JSON.stringify(o)) + ')');
+          ok(o.n === 7 && Array.isArray(o.bad) && !o.bad.length, lang + ': seven buttons, none clipped or overlapping (' + (r.error || JSON.stringify(o)) + ')');
           // a phone held sideways: the second row must not push the number pad off the screen
           const l = await play(lang, 640, FIT, 360);
           const w = l.out || {};
-          ok(w.n === 6 && Array.isArray(w.bad) && !w.bad.length && w.padIn === true, lang + ' 640x360: buttons fit and 9 stays on screen (' + (l.error || JSON.stringify(w)) + ')');
+          ok(w.n === 7 && Array.isArray(w.bad) && !w.bad.length && w.padIn === true, lang + ' 640x360: buttons fit and 9 stays on screen (' + (l.error || JSON.stringify(w)) + ')');
         }
       });
     }

@@ -111,6 +111,17 @@ location.replace('/games/sudoku/index.html');
     // restoring is one undo step: undo brings the later board back
     document.querySelector('.sd-tool:nth-child(3)').click(); await tick();
     out.undoBrings = cells().map(txt).join('|') === mid;
+    // #2067: redo puts the undone step back, and a new move drops the redo
+    var redoBtn = document.querySelector('.sd-redo');
+    out.hasRedo = !!redoBtn;
+    if (redoBtn) { redoBtn.click(); await tick(); }
+    out.redoBrings = cells().map(txt).join('|') === before;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true })); await tick();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', code: 'KeyY', ctrlKey: true })); await tick();
+    out.redoKey = cells().map(txt).join('|') === before;
+    document.querySelector('.sd-tool:nth-child(3)').click(); await tick();
+    empties()[0].click(); await tick(); pads()[0].click(); await tick();
+    out.newMoveDropsRedo = (save().s.redo || []).length === 0;
     // delete one from the list
     await openSnaps();
     var dels = [].slice.call(document.querySelectorAll('.ch-scrim button[aria-label=Delete]'));
@@ -201,6 +212,9 @@ location.replace('/games/sudoku/index.html');
         ok(o.mistakesBack === true && o.hintsKept === true, 'the mistake count comes back as with undo, and hints stay as they were');
         ok(o.snapsKept === true, 'the other snapshots are kept after a restore');
         ok(o.undoBrings === true, 'undo after a restore brings the later board back');
+        ok(o.hasRedo === true && o.redoBrings === true, 'redo puts the undone step back (#2067)');
+        ok(o.redoKey === true, 'Ctrl+Z then Ctrl+Y ends on the same board');
+        ok(o.newMoveDropsRedo === true, 'a new move drops what could be redone');
         ok(o.afterDelete === 3, 'deleting a snapshot removes it from the save (' + o.afterDelete + ')');
       } finally {
         srv.close();
