@@ -77,6 +77,7 @@ Chogan.originsLoaded('de', {
   "janggi": ["Janggi, das koreanische Schach, ist auf der Koreanischen Halbinsel beliebt. Es wurde vom chinesischen Schach Xiangqi abgeleitet und ähnelt ihm sehr.", "https://de.wikipedia.org/wiki/Janggi"],
   "jigsaw": ["Der Londoner Kartograf John Spilsbury soll um 1760 das erste käufliche Puzzle hergestellt haben: eine Landkarte auf Holz, entlang der Ländergrenzen zersägt.", "https://de.wikipedia.org/wiki/Puzzle"],
   "junglechess": ["Dschungelschach oder Dou Shou Qi ist ein modernes chinesisches Brettspiel, dessen Geschichte im Dunkeln liegt.", "https://en.wikipedia.org/wiki/Jungle_(board_game)"],
+  "kajchin": ["Für Chogan nach dem Vorschlag eines Spielers gemacht: die alte Familie der Puzzles mit fallenden Steinen, deren Steine sich wie feste Körper drehen, kippen und aneinander lehnen."],
   "kakuro": ["Ein Zahlen-Kreuzworträtsel. Der Kanadier Jacob E. Funk gab ihm 1966 den englischen Namen Cross Sums; heute ist der japanische Name Kakuro üblich.", "https://de.wikipedia.org/wiki/Kakuro"],
   "klondike": ["Die bekannteste Patience. Ihre ältesten Regeln stehen in der Ausgabe von Hoyle's Games von 1907; woher der Name Klondike stammt, ist unbekannt.", "https://de.wikipedia.org/wiki/Klondike_(Patience)"],
   "koikoi": ["Ein beliebtes japanisches Spiel mit Hanafuda-Karten. „Koi-koi“ heißt „komm schon“ und wird gesagt, wenn man die Runde fortsetzen will.", "https://en.wikipedia.org/wiki/Koi-Koi"],
