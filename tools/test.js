@@ -8709,7 +8709,7 @@ function testSudokuAutoNotes() {
   ok(/\} else if \(notesOf\(c\)\.length\) \{/.test(page), 'the board draws notes through notesOf');
   const help = page.slice(page.indexOf('  function showHelp() {'), page.indexOf('  function showSettings() {'));
   const sets = page.slice(page.indexOf('  function showSettings() {'), page.indexOf('  function kbRow('));
-  ok(/class: 'ch-iconbtn sd-gear', type: 'button', 'aria-label': C\.t\('settings'\)/.test(page) && !/tool\('gear'/.test(page) && /\.sd-tools \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(page) && !/icon: 'gear'/.test(page) && help.length > 0 && !/settingRow|hlSeg/.test(help) &&
+  ok(/class: 'ch-iconbtn sd-gear', type: 'button', 'aria-label': C\.t\('settings'\)/.test(page) && !/tool\('gear'/.test(page) && /\.sd-tools \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/.test(page) && !/icon: 'gear'/.test(page) && help.length > 0 && !/settingRow|hlSeg/.test(help) &&
     ['showErrors', 'autoNotes'].every((k) => sets.indexOf("settingRow('" + k + "', '" + k + "')") > 0) && /hlSeg\(\)/.test(sets),
     'the options have their own gear at the end of the top row (#1558), out of the help sheet and the crowded game bar (#413)');
 }
@@ -9772,7 +9772,7 @@ function testSudokuClearNotes() {
   // only be erased one cell at a time.
   const src = fs.readFileSync(path.join(ROOT, 'www/games/sudoku/index.html'), 'utf8');
   const grab = (name) => { const a = src.indexOf('  function ' + name + '('); return a < 0 ? '' : src.slice(a, src.indexOf('\n  }\n', a) + 4); };
-  const code = ['pushUndo', 'undo', 'hasNotes', 'clearNotes'].map(grab);
+  const code = ['stateNow', 'keep', 'pushUndo', 'apply', 'undo', 'hasNotes', 'clearNotes'].map(grab);
   ok(code.every((x) => x.length > 0), 'clearNotes found in Sudoku');
   if (!code.every((x) => x.length > 0)) return;
   const S = { done: false, grid: new Array(81).fill(0), hinted: [], mistakes: 0, undo: [], notes: [], struck: [] };
