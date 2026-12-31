@@ -13,7 +13,7 @@ module.exports = function (T) {
       return m ? m[0] : '';
     };
     // liveMask is new with #1258; it is optional here so the old page fails on behaviour
-    const names = ['enter', 'notesOf', 'pushUndo', 'undo', 'hasNotes', 'clearNotes', 'restore', 'dropPeerNotes'];
+    const names = ['enter', 'notesOf', 'stateNow', 'keep', 'pushUndo', 'apply', 'undo', 'hasNotes', 'clearNotes', 'restore', 'dropPeerNotes'];
     const missing = names.filter((n) => !fn(n));
     ok(missing.length === 0, 'the page functions are found (' + (missing.join(', ') || 'all') + ')');
     if (missing.length) return;
