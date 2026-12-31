@@ -165,7 +165,7 @@ module.exports = function (T) {
       ok(all[7] === all[6] && all[6] === all[5] && all[5] > all[4] && all[4] === all[3] && all[3] === all[2] && all[2] > all[1] && all[1] === all[0],
         'shogi: pieces come in three sizes, as in a real set (#2075)');
       ok([[9, 1], [10, 2], [11, 3], [12, 4], [13, 6], [14, 7]].every(([p, b]) => k(p, false) === k(b, false)), 'shogi: a promoted piece keeps its size');
-      ok(k(1, true) === k(1, false) && /rotate\(180 50 50\) translate/.test(V.face(1, true, { faces: 'k' })), 'shogi: the other side is the same size, still turned round');
+      ok(k(1, true) === k(1, false) && /transform="rotate\(180 50 50\)"><g transform="translate/.test(V.face(1, true, { faces: 'k' })), 'shogi: the other side is the same size, still turned round');
     }
     const icon = fs.readFileSync(path.join(ROOT, 'www/games/shogi/icon.svg'), 'utf8');
     ok(!!gm && icon.indexOf('<rect width="96" height="96" rx="22" fill="' + gm.soft + '"/>') >= 0, 'the icon sits on the game\'s soft tint');
