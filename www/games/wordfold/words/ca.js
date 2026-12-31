@@ -6,16 +6,16 @@
   levels: `
 ## easy
 llavi peu una | lluna | sleepy moon | La ___ m'ha mirat tota la nit. Potser vol el meu coixí.
-port fum nena | porta | surprised door | Han trucat a la ___. Si és la dieta, no hi soc.
+port fum nena | porta | surprised door | Han trucat a la ___. Si és l'hora del bany, no hi soc.
 llima torre mat | llit | sleepy sofa | Del sofà al ___: avui he fet un llarg viatge.
 tauró plaça sala | taula | proud cake | He parat la ___ per a dos: el pastís i jo.
-mitja colom mico | mitjó | worried socks | Un ___ sol busca parella. No cal que sigui del mateix color.
+picar taló tomata | pilota | worried none | M'he fet una bola i algú m'ha pres per una ___.
 som llamp urpa | sopa | grumpy pan | La ___ crema tant que li he hagut de demanar perdó.
 gas buit alt | gat | surprised phone | El ___ del veí m'ha trucat. Només ronca.
 corb fusta onada | corda | happy boat | Lligo la barca amb una ___ i tres nusos inventats.
 gel terra costat | gelat | happy snow | Faci fred o calor, un ___ no es discuteix.
 galet port nena | galeta | worried cup | La ___ ha caigut dins la llet. Envieu un submarí.
-pom manta carta | poma | proud plant | He menjat una ___. Ara soc oficialment esportista.
+prim arma goma | poma | proud plant | He menjat una ___. Ara soc oficialment esportista.
 barba forn laca | barca | surprised boat | La ___ fa aigua. El capità fa cara de dissimular.
 ## medium
 sal acabat llima | sabata | grumpy ladder | Tinc una ___ amb un forat. Els dits volen veure món.
@@ -23,11 +23,11 @@ pare mar canta | manta | happy sofa | Sota la ___ no hi ha dilluns. Ho he compro
 coca nou severa | nevera | surprised fridge | La ___ fa sorolls de nit. Crec que parla de mi.
 gros cadira nota | granota | proud umbrella | La ___ diu que plou. Ella ho celebra; jo, no tant.
 sopa cofre ala | sofà | sleepy sofa | El ___ i jo tenim una relació molt seriosa.
-cart nan capa | carta | happy letter | M'ha arribat una ___! És meva. Me la vaig enviar jo.
+casca ocell escorta | carta | happy letter | M'ha arribat una ___! És meva. Me la vaig enviar jo.
 paper ala ella | paella | proud pan | Diumenge faig ___. El cargol ja ha reservat lloc.
 mico mural fill | mirall | surprised mirror | Al ___ hi ha algú amb les mateixes punxes que jo.
 nua cérvol coll | núvol | worried balloon | Aquell ___ té forma de regadora. Corre, la roba!
-gorro cap oca | gorra | happy none | Amb aquesta ___ ningú no em reconeix. Excepte tothom.
+gel marc sorra | gorra | happy none | Amb aquesta ___ ningú no em reconeix. Excepte tothom.
 mona pera oix | peix | worried boat | El ___ m'ha fet una ganyota. No li he fet res!
 poma verd parc | porc | surprised gift | Un ___ m'ha regalat fang. És el detall que compta.
 ## hard
@@ -40,827 +40,819 @@ corc avió toca mona | corona | proud trophy | M'he fet una ___ de paper. Ja pod
 lloar rosa ven cap | llop | worried book | Al conte surt un ___. Passo la pàgina amb els ulls tancats.
 escala pas pop fulla | espasa | proud broom | La meva ___ és una escombra. La pols tremola.
 tres plat pèl primor | tresor | happy gift | He trobat un ___: tres avellanes dins d'una bota vella.
-ala xoc ovella pista | xocolata | surprised cake | No m'he menjat la ___. Aquests bigotis són disfressa.
+ala xoc ovella pista | xocolata | surprised cake | No m'he menjat la ___. Aquests bigotis són una disfressa.
 gent dona nen sent | dent | proud mirror | Em raspallo cada ___ amb molta cura. Totes, fins al fons.
 tort ràdio piu galta | tortuga | grumpy clock | La ___ arriba tard. Diu que el rellotge va massa de pressa.
 `,
   words: `
-abans abat abella abelles abet abets abim abisme abonament abraçada abraçar abraça abrandat abric abrics abril
-absent absurd abundant acabar acaba acaben acabat acadèmia acampar acció accions accent accepta acceptar accés
-accident acer acers àcid aclarir acollir acollidor acompanyar aconseguir acord acords acostar acte actes actiu
-activitat actor actors actriu actuar actual acudir acudit acudits acusar adéu adaptar adequat adient admetre
+abans abat abella abelles abisme abonament abraça abraçada abraçar abrandat abric abrics abril absent absurd
+abundant acaba acabar acabat acaben acadèmia acampar accent accepta acceptar accés accident acció accions
+acer acers àcid aclarir acollidor acollir acompanyar aconseguir acord acords acostar acte actes actiu
+activitat actor actors actriu actual actuar acudir acudit acudits acusar adaptar adequat adéu adient admetre
 admirar adob adobar adonar adorm adormit adreça adreçar adult adults aeri afable afaitar afany afanys afecte
-afegir aferrar afició afinar afirma afirmar aflora afora afores agafar agafa agafen agafem agafeu agafo agafes
-agafat agent agents àgil agitar agost agraït agrair agre agredolç agrada agradar agraden agut aguda aguts
-agulla agulles ahir aigua aigües aïllar aïllat aire aires airós aixa aixada aixecar aixeta aixetes això
-aixopluc ajaçat ajau ajuda ajudar ajuden ajudes ajudem ajut ajuts ajupir ala alamb alarma alarmes alba albada
-albercoc albercocs albergínia albirar alça alçada alçar alcalde alcaldessa alcova aldea alè aleta aletes
-alfabet alga algues algú alguna algun alguns algunes alhora aliè aliança aliment aliments alimentar alineat
-allà allau allí allunyar alosa alt alta alts altes altar altars altell alterat altiu altra altre altres
-altrament alumne alumnes alzina alzines amable amables amagar amaga amagat amagada amagatall amainar amanida
-amanides amanir amanyac amanyagar amarar amarg amarga amargor amarrar amatent amb ambaixada ambient ambició
-ambdós amanit ametlla ametlles amic amics amiga amigues amistat amistats amor amors amorós amorrar ample
-amples ampolla ampolles amunt anàlisi anar anava anem aneu aniran anirem anaven anca ancians anciana àncora
-ànec ànecs anella anelles anell anells àngel àngels angle angoixa anguila animal animals ànim ànima animar
-animat anís aniversari anomenar anorac anterior anticipar antic antiga antics antigues antena antenes antull
-anual anuari anunci anuncis anunciar any anys aorta apagar apaga apagat apagada aparador aparadors aparell
-aparells aparença aparèixer apart apartar apartat apassionat apegalós apel·lar apilar aplanar aplaudir aplec
-aplegar apoderar aportar apostar aposta aprendre aprenent apressar aprimar aprofitar aprop apropar aproximat
-apte aptes aptitud apujar apunt apunts apuntar aquell aquella aquells aquelles aquest aquesta aquests aquestes
-aquí ara arada aranja aranya aranyes arbre arbres arbust arc arcs arca arcada arços ardent ardor àrea àrees
-arena arengada argent argila argolla argot àrid aritmètica arma armes armari armaris armat armonia arna aroma
-aromes arpa arpes arpó arquer arquet arrabassar arracada arracades arran arrancar arraulit arrebossat
-arrecerar arreglar arreglat arreglo arrel arrels arremangar arreplegar arrere arri arribada arribar arriba
-arriben arribem arribeu arribes arribat arriscar arrodonir arrogant arronsar arrop arropar arròs arrossegar
-arruga arrugar arrugat arrupit art arts artell article articles artista artistes artesà arxiu arxius asa
-ascens ascensor ase ases asfalt asil asma aspecte aspirar aspre aspres assaig assajar assalt assaltar assecar
+afegir aferrar afició afinar afirma afirmar aflora afora afores agafa agafar agafat agafem agafen agafes
+agafeu agafo agent agents àgil agitar agost agrada agradar agraden agrair agraït agre agredolç aguda agulla
+agulles agut aguts ahir aigua aigües aïllar aïllat aire aires airós aixa aixada aixecar aixeta aixetes això
+aixopluc ajaçat ajau ajuda ajudar ajudem ajuden ajudes ajupir ajut ajuts ala alarma alarmes alba albada
+albercoc albercocs albergínia albirar alça alçada alcalde alcaldessa alçar alcova aldea alè aleta aletes
+alfabet alga algú algues algun alguna algunes alguns alhora aliança aliè aliment alimentar aliments alineat
+allà allau allí allunyar alosa alt alta altar altars altell alterat altes altiu altra altrament altre altres
+alts alumne alumnes alzina alzines amable amables amaga amagada amagar amagat amagatall amainar amanida
+amanides amanir amanit amanyac amanyagar amarar amarg amarga amargor amarrar amatent amb ambaixada ambdós
+ambició ambient ametlla ametlles amic amics amiga amigues amistat amistats amor amorós amorrar amors ample
+amples ampolla ampolles amunt anàlisi anar anava anaven anca anciana ancians àncora ànec ànecs anell anella
+anelles anells anem aneu àngel àngels angle angoixa anguila ànim ànima animal animals animar animat aniran
+anirem anís aniversari anomenar anorac antena antenes anterior antic anticipar antics antiga antigues antull
+anual anuari anunci anunciar anuncis any anys aorta apaga apagada apagar apagat aparador aparadors aparèixer
+aparell aparells aparença apart apartar apartat apassionat apegalós apel·lar apilar aplanar aplaudir aplec
+aplegar apoderar aportar aposta apostar aprendre aprenent apressar aprimar aprofitar aprop apropar aproximat
+apte aptes aptitud apujar apunt apuntar apunts aquell aquella aquelles aquells aquest aquesta aquestes
+aquests aquí ara arada aranja aranya aranyes arbre arbres arbust arc arca arcada arços arcs ardent ardor
+àrea àrees arena arengada argent argila argolla argot àrid aritmètica arma armari armaris armat armes arna
+aroma aromes arpa arpes arpó arquer arquet arrabassar arracada arracades arran arrancar arraulit arrebossat
+arrecerar arreglar arreglat arreglo arrel arrels arremangar arreplegar arrere arri arriba arribada arribar
+arribat arribem arriben arribes arribeu arriscar arrodonir arrogant arronsar arrop arropar arròs arrossegar
+arruga arrugar arrugat arrupit art artell artesà article articles artista artistes arts arxiu arxius ascens
+ascensor ase ases asfalt asil asma aspecte aspirar aspre aspres assaig assajar assalt assaltar assecar
 assegurar assentar assentir assenyalar assenyat assetjar assistir associar assolir assortit assumpte astre
-astres astut atac atacar atapeït atemorit atenció atendre atent atenta atents atiar atlas atleta atletes àtom
-àtoms atorgar atracar atractiu atrapar atrapat atreure atrevit atrotinat atur aturada aturar aturat atzar
-atzavara atzucac auca audaç audició auditori augment augmentar aula aules aulet aura aurora auster autèntic
-autobús autor autora autors autoritat auxili auxiliar avall avaluar avança avançar avançat avant avantatge
-avar avara avaria avenc aventura aventures avenir aversió avés avet avets avi avis àvia àvies aviat avió
-avions avís avisos avisar avorrit avorrir axial aznar baba babau babaus baca bacallà bacó bada badada badall
-badallar badar badia badoc baf baga bagatge bagul bahía baia baies baioneta baixa baixar baix baixos baixes
-baixada bala balada baladre balanç balança balances balancí balancins balandra balbucejar balcó balcons balda
-baldar baldat baldraga balena balenes ball balls ballar balla ballen ballem balleu ballo balles ballat ballada
-ballarí ballarina balneari bàlsam baluard bambolina bambú banana banc banca bancal bancs banda bandada bandes
-bandera banderes bandit bandits bandoler banquet banquets banya banyar banyat banyada banyera banyes banys
-bany banyador baptisme bar bars barana baranes barat barata barats barates barba barbes barber barbeta barca
-barques barcassa barem barnilla barnús baró barons barquer barra barres barral barranc barrar barraca
-barraques barreja barrejar barrejat barrera barreres barret barrets barretina barri barris barriada barril
-barrils barroc barrot barruf barrut basa base bases bàsic bàsquet bassa basses bassal bast basta bastant
-bastida bastir bastó bastons bat bata batalla batalles batec batecs batedor batedora bategar batejar bateig
-batent bateria batlle batre batut batuda batussa batxiller baula bava bavosa beat beata bebè bec becs beca
-beguda begudes begut bei beix bel bella bells belles bellesa bellugar belluga bena bendir beneir benefici
-benestar benvingut benvinguda ber berbena berenar berenars bergant berruga bes besar bescanvi bescuit besó
-bessó bessons bessona bèstia bèsties bestiar bestiola bestioles bet beta betum beuratge beure beus beuen bevem
-beveu bevia bibliòfil biblioteca bicicleta bidó bidons biga bigues bigoti bigotis bikini bilis billar bimba
-bina biografia biombo biquini birra birreta bis bisbe bisbes bisó bisons bistec bitlla bitlles bitllet
-bitllets bitxo bitxos blanc blanca blancs blanques blancor blat blats blatdemoro blau blava blaus blaves
-blavor ble blindat bloc blocs blonda blondes bloqueig bloquejar blues brusa boa boal bobina bobines boc boca
-boques bocada bocamoll bocí bocins boda bodega boig boja bojos boges boia boires boira boirós bol bols bola
-boles bolcar bolero boleta boletaire bolet bolets bòlit bolígraf bolla bolquer bolquers bolset bomba bombes
-bombar bomber bombers bombeta bombetes bombó bombons bon bona bons bones bonança bondat bonic bonica bonics
-boniques bonsai boom bord borda bordar bordada bordó borni borratxo borrasca borrego borrissol borrós borsa
-borses bosc boscos bosquet boscà bosses bossa bossals bot bots bóta botes botar botella botifarra botifarres
-botiga botigues botiguer botó botons botonar botxí bou bous boví boxa boxejar boxador braç braços braçada
-braçalet bragues brama bramar bramul branca branques brancada brandar brasa brases braser brau brava bravo
-brega bregar brètol breu breus breva brevetat bri brida brides brigada brillant brillar brilla brillen brindar
-brindis brioix brisa brises britànic brivall broc brocs brodar brodat brogit broll brollar brollador brom
-broma bromes bromera bronze bronzejat bronquis brossa brosses brostar brot brots brotar brou brous bruixa
-bruixes bruixot bruixeria brunyir brunzir brusc brusca brusquedat brut bruta bruts brutes brutalitat brutícia
-buf bufa bufar bufada bufanda bufandes bufarada bufet bufó bufons bufetada bugada buidar buidat buit buida
-buits buides buidor bullir bulliment bullit bulló bulto bunyol bunyols burd burgès burla burlar burlet burleta
-burro burros burra burxar busca buscar busquem busques busquen busto butà butaca butaques butlla butlletí
-butxaca butxaques cabal cabals cabana cabanes cabàs cabassos cabell cabells cabellera cabina cabines cabirol
-cabirols cable cables cabra cabres cabrit cabriola cabreta cacau cacauet cacauets caça caçar caçador caçadors
-cactus cada cadascú cadàver cadell cadells cadena cadenes cadenat cadernera cadira cadires cafè cafès cafetera
-cafeteria caiguda caigudes caigut caixa caixes caixó caixer caixera cala calaix calaixos calaixera calamar
-calamars calamitat calar calat calavera calb calba calbs calç calçada calçar calçat calces calcetí calcetins
-calçot calçots calcular càlcul calculadora calda caldera calderada caldre caler caliu calitja calma calmar
-calmat calmós calor calorós calze calzes cama cames camada camaleó camarada cambra cambrer cambrera camell
-camells camelot càmera càmeres camí camins caminar camina caminen caminem caminada caminant camió camions
-camisa camises camiseta camisó camp camps campana campanes campanar campanars campament campanya camperol
-campió campions campiona can canal canals canalla canari canaris canastra cancel cancell cançó cançons candau
-candela candeles candi candidat canell canella canelons canet cangur cangurs caní canós canoa canoes canó
-canons cansar cansat cansada cansats cansades cant cants cantar canta canten cantem canteu canto cantes cantat
-cantada cantant cantants cantó cantons cantonada canya canyes canyella canyar canyís caos cap caps capa capes
-capaç capaços capacitat capçada capçal capçalera capell capella capelles capet capgros capgirar capgirat
-capital capitals capità capitans capítol capítols capó capolls capot capricis caprici capritx captaire captar
-captiu captura capturar capturat capvespre caqui caràcter caradura caragol caragols caramel caramels carat
-caravana caravanes carbó carbons carbasser carbassa carbasses carboner carburant card cards carda cardenal
-cardina càrrec càrrega carregar carregat carregada carrer carrers carreró carretó carretons carretera
-carreteres carril carrils carro carros carrossa carrossell cart carta cartes cartell cartells cartera carteres
-carter carters cartró cartrons cartutx carxofa carxofes cas casos casa cases casal casals casament casaments
-casar casat casada casc cascs casca cascada cascadura casella caselles caserna caseta casetes casino caspa
-casquet casset casta castanya castanyes castanyer castell castells castellà castor castors càstig castigar
-castigat cat català catalans catalana catàleg catàstrofe catedral categoria catifa catifes catre catòlic caure
-caurà cauen caus cau causa causar causes cavall cavalls cavaller cavallers cavalleria cavallet cavallets cavar
-cavat cavitat ceba cebes cebar cec cega cecs cegues cedir cedre cedres cel cels cela cella celles cel·la
-celobert celta cement cementiri cendra cendres cendrer cenyir cenyit cep ceps cera ceràmica cerca cercar
-cercle cercles cereal cereals cerimònia cert certa certs certes certament cervell cervells cervesa cérvol
-cérvols cerra cessar cessat cetaci ciclista ciclistes cicle cicles ciclisme ciència ciències científic cigala
-cigales cigarreta cigne cignes cigonya cigonyes cigró cigrons cim cims cimera ciment cimejar cinc cinema
-cinemes cinta cintes cintura cinturó circ circs circuit circuits cireres cirera cirerer ciri ciris cirurgià
-cisalla cisell cisne cistella cistelles cistell cistells cisterna cita cites citar cítric ciutat ciutats
-ciutadà ciutadella civil clac clam clamar clamor clan clans clap clapa clapes clapat clar clara clars clares
-claredat clariana claror classe classes clàssic clau claus claudàtor claustre clàusula clavar clavat clavell
+astres astut atac atacar atapeït atemorit atenció atendre atent atenta atents atiar atlas atleta atletes
+àtom àtoms atorgar atracar atractiu atrapar atrapat atreure atrevit atrotinat atur aturada aturar aturat
+atzar atzavara atzucac auca audaç audició auditori augment augmentar aula aules aulet aura aurora auster
+autèntic autobús autor autora autoritat autors auxili auxiliar avall avaluar avança avançar avançat avant
+avantatge avar avara avaria avenc avenir aventura aventures aversió avés avet avets avi àvia aviat àvies
+avió avions avis avís avisar avisos avorrir avorrit axial baba babau babaus baca bacallà bacó bada badada
+badall badallar badar badia badoc baf baga bagatge bagul baia baies baioneta baix baixa baixada baixar
+baixes baixos bala balada baladre balanç balança balances balancí balancins balandra balbucejar balcó
+balcons balda baldar baldat baldraga balena balenes ball balla ballada ballar ballarí ballarina ballat
+ballem ballen balles balleu ballo balls balneari bàlsam baluard bambolina bambú banana banc banca bancal
+bancs banda bandada bandera banderes bandes bandit bandits bandoler banquet banquets bany banya banyada
+banyador banyar banyat banyera banyes banys baptisme bar barana baranes barat barata barates barats barba
+barber barbes barbeta barca barcassa barem barnilla barnús baró barons barquer barques barra barraca barral
+barranc barraques barrar barreja barrejar barrejat barrera barreres barres barret barretina barrets barri
+barriada barril barrils barris barroc barrot barruf barrut bars basa base bases bàsic bàsquet bassa bassal
+basses bast basta bastant bastida bastir bastó bastons bat bata batalla batalles batec batecs batedor
+batedora bategar bateig batejar batent bateria batlle batre batuda batussa batut batxiller baula bava bavosa
+beat beata bebè bec beca becs beguda begudes begut bei beix bel bella belles bellesa bells belluga bellugar
+bena bendir benefici beneir benestar benvinguda benvingut ber berbena berenar berenars bergant berruga bes
+besar bescanvi bescuit bessó bessona bessons bèstia bestiar bèsties bestiola bestioles beta betum beuen
+beuratge beure beus bevem beveu bevia bibliòfil biblioteca bicicleta bidó bidons biga bigoti bigotis bigues
+bikini bilis billar bimba biografia biombo biquini birra birreta bis bisbe bisbes bisó bisons bistec bitlla
+bitlles bitllet bitllets bitxo bitxos blanc blanca blancor blancs blanques blat blats blau blaus blava
+blaves blavor ble blindat bloc blocs blonda blondes bloqueig bloquejar blues boa boal bobina bobines boc
+boca bocada bocamoll bocí bocins boda bodega boges boia boig boira boires boirós boja bojos bol bola bolcar
+bolero boles bolet boleta boletaire bolets bolígraf bòlit bolla bolquer bolquers bols bomba bombar bomber
+bombers bombes bombeta bombetes bombó bombons bon bona bonança bondat bones bonic bonica bonics boniques
+bons bonsai boom boques bord borda bordada bordar bordó borni borrasca borratxo borrego borrissol borrós
+borsa borses bosc boscà boscos bosquet bossa bosses bot bóta botar botella botes botifarra botifarres botiga
+botiguer botigues botó botonar botons bots botxí bou bous boví boxa boxador boxejar braç braçada braçalet
+braços bragues brama bramar bramul branca brancada brandar branques brasa braser brases brau brava bravo
+brega bregar brètol breu breus breva brevetat bri brida brides brigada brilla brillant brillar brillen
+brindar brindis brioix brisa brises britànic brivall broc brocs brodar brodat brogit broll brollador brollar
+brom broma bromera bromes bronquis bronze bronzejat brossa brosses brostar brot brotar brots brou brous
+bruixa bruixeria bruixes bruixot brunyir brunzir brusa brusc brusca brusquedat brut bruta brutalitat brutes
+brutícia bruts buf bufa bufada bufanda bufandes bufar bufet bufetada bufó bufons bugada buida buidar buidat
+buides buidor buit buits bulliment bullir bullit bunyol bunyols burgès burla burlar burleta burra burro
+burros burxar busca buscar busquem busquen busques butà butaca butaques butlla butlletí butxaca butxaques
+cabal cabals cabana cabanes cabàs cabassos cabell cabellera cabells cabina cabines cabirol cabirols cable
+cables cabra cabres cabreta cabriola cabrit caça caçador caçadors caçar cacau cacauet cacauets cactus cada
+cadascú cadell cadells cadena cadenat cadenes cadernera cadira cadires cafè cafès cafetera cafeteria caiguda
+caigudes caigut caixa caixer caixera caixes caixó cala calaix calaixera calaixos calamar calamars calamitat
+calar calat calavera calb calba calbs calç calçada calçar calçat calces calcetí calcetins calçot calçots
+càlcul calculadora calcular calda caldera calderada caldre caler calitja caliu calma calmar calmat calmós
+calor calorós calze calzes cama camada camaleó camarada cambra cambrer cambrera camell camells camelot
+càmera càmeres cames camí camina caminada caminant caminar caminem caminen camins camió camions camisa
+camises camiseta camisó camp campament campana campanar campanars campanes campanya camperol campió campiona
+campions camps can canal canalla canals canari canaris canastra cancel cancell cançó cançons candela
+candeles candi candidat canell canella canelons canet cangur cangurs caní canó canoa canoes canons canós
+cansada cansades cansar cansat cansats cant canta cantada cantant cantants cantar cantat cantem canten
+cantes canteu canto cantó cantonada cantons cants canya canyar canyella canyes canyís caos cap capa capaç
+capacitat capaços capçada capçal capçalera capell capella capelles capes capet capgirar capgirat capgros
+capità capital capitals capitans capítol capítols capó capolls capot caprici capricis capritx caps captaire
+captar captiu captura capturar capturat capvespre caqui caràcter caragol caragols caramel caramels carat
+caravana caravanes carbassa carbasser carbasses carbó carboner carbons carburant card cardenal cardina cards
+càrrec càrrega carregada carregar carregat carrer carreró carrers carretera carreteres carretó carretons
+carril carrils carro carros carrossa carta cartell cartells carter cartera carteres carters cartes cartró
+cartrons cartutx carxofa carxofes cas casa casada casal casals casament casaments casar casat casc casca
+cascada cascadura cascs casella caselles caserna cases caseta casetes casino casos caspa casquet casset
+casta castanya castanyer castanyes castell castellà castells càstig castigar castigat castor castors cat
+català catalana catalans catàleg catàstrofe catedral categoria catifa catifes catòlic catre cau cauen caurà
+caure caus causa causar causes cavall cavaller cavalleria cavallers cavallet cavallets cavalls cavar cavat
+cavitat ceba cebar cebes cec cecs cedir cedre cedres cega cegues cel cela cella cel·la celles celobert cels
+celta cement cementiri cendra cendrer cendres cenyir cenyit cep ceps cera ceràmica cerca cercar cercle
+cercles cereal cereals cerimònia cerra cert certa certament certes certs cervell cervells cervesa cérvol
+cérvols cessar cessat cetaci cicle cicles ciclisme ciclista ciclistes ciència ciències científic cigala
+cigales cigarreta cigne cignes cigonya cigonyes cigró cigrons cim cimejar ciment cimera cims cinc cinema
+cinemes cinta cintes cintura cinturó circ circs circuit circuits cirera cirerer cireres ciri ciris cirurgià
+cisalla cisell cistell cistella cistelles cistells cisterna cita citar cites cítric ciutadà ciutadella
+ciutat ciutats civil clac clam clamar clamor clan clans clap clapa clapat clapes clar clara claredat clares
+clariana claror clars classe classes clàssic clau claudàtor claus claustre clàusula clavar clavat clavell
 clavells clavicèmbal clavilla clavó cleda clemència clenxa clergue client clients clima climes clínica clip
-clips clivella cloc clofolla cloquer cloquejar cloure clot clots clova cloves club clubs coa coagular cobai
-cobejar cobejós cobert coberta coberts cobertor cobertes cobla coblar cobra cobrar cobrador coc coca coques
-cocció cocodril cocodrils coco cocos coet coets cofre cofres cofa cofat cogombre cogombres cogotada cogot
-coherent coix coixa coixos coixes coixí coixins coixejar col cols cola colada colador colar colat colaren
-colgar colgat colls coll collir collit collita collites collaret colom coloms colomar colomí colònia colònies
-color colors coloraines colorit colorar colossal colp colps colpejar colrar coltell columna columnes colze
-colzes com coma comes comanda comandes comandant combat combatre combinar comboi combois combustió comèdia
-començar comença comencen comencem començat començament comentar comentari comerç comerços comerciant cometa
-cometes cometre comí comiat comiats cómic comissió comissari comit comitè comitiva comoditat còmode còmoda
-còmodes compacte compadir company companys companya companyes companyia compàs comparar comparació compartir
-compartit compensar competir competició complaure complet completa complicat complir complot compondre
-comportar composar compost comprar compra compres compren comprem comprador comprendre comprensió comprimit
-comprovar comptar compte comptes comptat comú comuna comuns comunes comunicar concedir concentrar concepte
-concert concerts concessió concessionari conclusió concret concurs concursos condemna condemnar condició
-condicions conducta conductor conduir conferència confés confessar confiança confiar confit confits confitura
-conflicte conformar confondre confús confusió congelar congelat congelador conill conills coniller conjunt
-conjunts conjurar connectar conquerir conquesta conreu conreus conreadors conscient consell consells
-consellera consentir conserva conservar conserves considerar consigna consistir consol consolar consomé
-constant constipat construir consulta consultar consum consumir contacte contagi contar contant contemplar
-contenir content contenta contents contentes contesta contestar context contingut continu contínua continuar
-contorn contra contrabaix contracte contrari contrastar contribuir control controlar convenir convent conversa
-conversar convertir convidar convidat convidats convincent convit cooperar copa copes copar còpia còpies
-copiar copinya cor cors coral corals corall coralls coratge corb corbs corba corbes corbata corbates corc
-corcar corcat cordar corda cordes cordill cordills cordó cordons cordial cordovà cordura coreografia coret
-corfa corneta cornisa cornut corol·la corona corones coronar corpulent corral corrals corre córrer corren
-correm correu correus correcte correcció corredor corredors corregir corrent corrents correspondre corretja
-corriol corriols corró corrompre corruptor cort corts cortesia cortina cortines corxera cos cossos cosa coses
-cosí cosins cosina cosines cosir cosit cosidora cossiol cost costs costa costes costar costaner costat costats
-costella costelles costum costums costura cotilla cotitzar cotna cotnes cotó cotons cotorra cotxe cotxes
-cotxera cotxeria cova coves covar covard covat covada coveta cove cranc crancs crani crater creació crear
-creat creador creadors creïble creu creus creuar creuat creuada creuers creuer creixement créixer creixen
-creix cremada cremar crema cremallera cremat cremen cremes cremor crep creps cresta crestes creta cretí creure
-creuen crida crides cridar cridat cridaner crim crims crin crins crinera cripta crisi crisis cristall
-cristalls cristal·lí criteri crítica criticar críticament criar criat criada criatura criatures croc crocs
-croissant croix crom croma cromo cromos crònica crono cronòmetre croqueta croquetes cros cruïlla crucificar
-crucial cru crua crus crues cruel crueltat cruiximent cruixent cruixir cuba cubell cubells cubeta cubicle cuc
-cucs cuca cuques cucanya cucurell cucurutxo cucut cuir cuirassa cuirassat cuit cuita cuits cuites cuiner
-cuinera cuiners cuinar cuina cuines cuinat cuinen cuino cuinem cua cues cuetejar cuguç cuinada cuixa cuixes
-culata culer cullera culleres culleret cullerot culpa culpar culpable culpables cultivar cultiu cultius
-cultura cultures cultural cuidar cuidat cuida cuidem cura cures curar curat curació curiós curiosa curiositat
-curs cursos cursa curses cursi curt curta curts curtes curtmetratge curull curulla curvar cuscús cuscurró
-cusidor cuspidera custòdia custodiar cutis cutre dacsa dada dades dàlia dalla dallar dalt daltabaix dama dames
-damunt dan dança dansa danses dansar dansaire dany danys danyar dar dard dards darrer darrera darrers darreres
-darrere dàtil dàtils data dates datar dau daus daurat daurada daurar davant davantal davanter davall deambular
-debat debatre dèbil debilitat debut debutar dècada decaure decebre deçà decència decidir decidit decisió
-decisions dècim decimal declarar declinar decorar decorat decorador decret dedal dedals dedicar dedicat
-dedicatòria deduir defecte defectes defendre defensa defensar defensor dèficit definir definit deformar
-defugir degà degotar degoteig degradar degustar deixa deixar deixes deixen deixem deixat deixada deixalla
-deixalles deixatar deixeble dejú dejuni del dels delectar delegat delegar delfí delicadesa delicat delicada
-delictes delicte delinear delinqüent deliri delit delits delitós delmar delta deltes demà demanar demana
-demanen demanem demanat demandar demesiat demés demèrit democràcia demolir demora demorar demostrar denúncia
-denunciar denotar dens densa densitat dent dents dentada dentadura dentat dentista dentetes depèn dependent
-dependre deplorar deport deporte depositar depredar depressió depurar deriva derivar derrota derrotar derruir
-desabrigat desacord desafiar desafiament desafinar desagraït desagrada desagradable desaire desajust
-desallotjar desanimar desaparèixer desapercebut desar desat desarmar desatendre desbaratar desbordar
-desbrossar descabdellar descalç descalçar descansar descans descarat descàrrega descarregar descart descartar
-descendir descendent descens descobrir descobert descoberta descol·locar descompte desconegut desconfiar
-desconfiat desconcert descontent descordar descordat descortès descosir descripció descriure descuidar descuit
-desdejunar desdir desè desembarcar desembocar desembolicar desempat desempatar desencadenar desencaixar
-desencant desendreçat desenfadat desengany desenganxar desenvolupar desert deserta desesperar desfer desfet
-desfeta desfigurar desfilar desfilada desfogar desgana desgastar desgavell desglaç desglaçar desgràcia
-desgraciat desgreuge deshora desig desitjos desitjar desitja desitjat desinflar desinflat desistir deslliurar
-deslluir desmai desmaiar desmantellar desmarcar desmentir desmesura desmuntar desnivell desnonar desocupar
-desorde desordre desorientat despatx despatxos despatxar despenjar despentinar despentinat despertar despert
-desperta despertador desplaçar desplegar desplomar despintar despistar despistat despit desplom despoblat
-despondre despossar després desprendre despreocupat desprevingut desproveït destacar destapar destape
-destemprat destí destins destinar destinació destral destrals destre destresa destrossar destrucció destruir
-desvetllar desvia desviar detall detalls detectar detectiu detenir detenció deteriorar determinar detestar
-detingut deu deus deure deures deute deutes devia devem devessall devoció devorar dia dies diables diable
-diadema diafragma diagnosi diagonal diàleg diàlegs dialecte diamant diamants diametre diana dianes diapositiva
-diari diaris diàriament dibuix dibuixos dibuixar dibuixant diccionari dicta dictar dictat dictador didal dieta
-dietes dietari difamar diferència diferent diferents diferir difícil difícils dificultat difondre difunt
-difusió digerir digestió digne digna dignitat dijous dilluns dimarts dimecres diumenge dissabte dilació
-diligent diligència diluir diluvi diluviar dimensió diminut diminuta dimissió dimitir dinamita dinamisme dinar
-dinars diners dinosaure dinosaures dins dintre diploma diplomes diputat diputada dir dit dits dita dites
-direcció directe directa directes director directora dirigir discret discreta discriminar disculpa disculpar
-discurs discutir discussió disfressa disfresses disfressar disgust disgustar disjunt disminuir disparar
-dispers dispersar disposar disposat disputa disputar dissenyar disseny dissoldre distància distant distingir
-distinció distintiu distreure distret distreta distribuir districte disturbi diu diuen diumenges divan
-diversió divers diverses diversitat divertir divertit divertida diví divina dividir divisió divorci divulgar
-doblar doble dobles doblat doblec dòcil docte doctor doctora doctors doctrina document documents dofí dofins
-dogma dogmes dol dols dolça dolç dolços dolces dolçor dolent dolenta dolents dolentes doler dolor dolors
-dolorós domador domar domèstic domicili dominar domini dòmino don dona dones donar donen donem doneu donant
-donat donada dons doncs donzella dorm dormir dormen dormim dormo dorms dormit dormida dormitori dors dorsal
-dosis dosi dot dotze dotzena dos dues drac dracs drama dramàtic drap draps drapet drapaire dret drets dreta
-dretes dreturer droga drogueria dromedari duaner dubtar dubte dubtes dubtós duc ducat duel duna dunes duo dur
-dura durs dures durada durant durar duresa duros duquessa dutxa dutxes dutxar ebenista ecològic ecologia
-economia economitzar ecosistema edat edats edició edifici edificis edificar editar editor editorial educar
-educació efecte efectes efectiu eficaç eficàcia efígie efluvi egua egoista eina eines eix eixam eixams
-eixarreït eixerit eixerida eixida eixir eixos eixugar eixut eixugamans elaborar elàstic elefant elefants
-elegant elegir element elements elevar elevat eliminar elit ell ella ells elles elm elogi elogiar eloqüent
-eludir email emancipar embadalit embadalir embafar embaixada embalar embalatge embalbit embaràs embarcar
-embarcada embarcació embarg embarrancar embarassar embassament embassar embat embeinar embellir embenar
-embenat embeurar embicar emblanquinar emblema embocadura emboçar embogir emboirat embolcall embolcallar
-embolic embolics embolicar emborratxar emboscada embotit embotits embotir embotellar embragatge embrancar
-embranzida embriagar embrió embrollar embruix embruixar embrutar embrut embús embuts embut emergència emetre
-emigrar eminent emir emissari emissió emmagatzemar emmalaltir emmarcar emmascarar emmetzinar emmirallar
-emmudir emoció emocions emocionant emocionar empadronar empaitar empaquetar emparar empassar empastifar empat
-empatar empatx empedrar empeltar empenta empentar empentes empènyer empenyer empenyorar emperador empernar
-empetitir empipar empipat empiulat emplaçar emplenar emplomallar emplomar empobrir empolsar empolvorar
-emportar emprenyar emprar empremta empresa empreses empresari empresonar empunyadura empunyar emulsió enamorar
-enamorat enamorada enaiguar enarborar encadenar encaix encaixar encaixos encalçar encalmat encaminar encanonar
-encant encants encantar encantat encantada encanyat encaparrar encapçalar encapsular encara encarar encarcarar
-encariciar encarnat encàrrec encàrrecs encarregar encarrilar encartar encasellar encastar encavalcar encendre
-encén encès encesa encesos encerar encert encertar encertat encetar encetat encinglat enclaustrar enclavar
-encloure encobrir encofrar encoixinar encoixinat encolar encomanar encontre encorbar encordar encortinar
-encotillar encreuament encreuar encridar encruïllada encuny encunyar endarrere endarrerit endarrerir endavant
-endebades endemà enderroc enderrocar endevinar endevinalla endins endinsar endolcir endormiscat endreça
-endreçar endreçat endurir energia enèrgic enfadar enfadat enfadada enfadats enfaixar enfangar enfangat
-enfarfegar enfaristolar enfarinar enfeinat enfellonir enferrar enfigassar enfila enfilar enfilat enfocar
-enfonsar enfonsat enforcar enfosquir enfredorir enfront enfurismar enfurismat engabiar engalanar engan engany
-enganys enganyar enganyifa enganxar enganxat enganxós engegar engelosir engendrar enginy enginyer enginyera
-enginyós englobar engolir engomar engorronir engraellat engranatge engrandir engrescar engrescador enguany
-enjogassat enlairar enllà enllaç enllaçar enllestir enllestit enllistonar enllosar enllumenar enlluernar enmig
-enmidonar enmudir ennegrir ennoblir ennuegar ennuegat ennuvolar ennuvolat enorme enormes enquadernar enquadrar
-enrabiar enraonar enraonat enrajolar enravenar enredar enrederar enreixar enrere enretirar enriolar enriquir
-enrogir enrolar enrotllar enrotllat enroscar ensabonar ensalada ensalmorrar ensenya ensenyar ensenyament
-ensopegar ensopegada ensopit ensorrar ensucrar ensucrat ensurt ensurts entabanar entaular entatxonar entelar
-entendre entenc entén entenen entesa enteresa enter entera enters enteres enterbolir enterrar enterament
-entitat entomòleg entonar entorn entorpir entortolligar entossudir entrada entrades entrant entrar entrat
-entre entrecot entrega entregar entrellaçar entremaliat entremès entrenar entrenador entresolat entretant
-entretenir entrevista entrevistar entristir entristit entroncar entronitzar entumit entusiasmar entusiasme
-enuig enuigs enumerar enutjar enutjat envair envasar envelat envellir envelliment enverinar envers envermellir
-envernissar envestida envestir enviament enviar enviat enveja envejar envejós envinagrar envit envoltar envol
-envolar enxampar enxarxar eol eòlic epopeia època èpoques equador equatorial equí equilibri equip equips
-equipar equipatge equitat equival era eres erari erecte erigir eriçó eriçons erm erma ermita ermites ermità
-erosió errar errada errades erroni error errors erudit erupció esbarjo esbart esbarts esbatanar esbaiar
-esberlar esbocinar esbojarrat esborrar esborrat esborrona esbós esbossar esbrinar escabellar escabetx escac
-escacs escafandre escalar escala escales escalada escalador escaló escalons escalfar escalfat escalfador
-escalfor escalopa escamot escampar escampat escamarlà escandalós escàndol escanyar escapada escapar escapçar
-escar escarabat escarabats escarlata escarlatina escarmentar escarment escarola escarpat escàs escassa
-escassos escassedat escata escates escatir escena escenes escenari escèptic esclat esclatar esclau esclaus
-esclofolla escloure escó escocès escoda escofir escola escoles escolar escollir escolta escoltar escombra
-escombres escombrar escombreta escondir escopeta escopinada escopir escorça escorcoll escorcollar escorpí
-escorpins escorre escórrer escorta escot escota escotilla escriptor escriptora escriptori escriptura escriure
-escrit escrits escrostonar escrúpol escudella escudelles escudar escultor escultura escuma escumadora escurçar
-escurar escut escuts esfera esferes esfereir esfereïdor esforç esforços esforçar esfumar esgarip esgarrapada
-esgarrapar esgarriar esgarrifança esglai esglaiar esglaó esglaons església esglésies esgotar esgotat esgrima
-eslàlom eslip esmalt esmaltar esmena esmenar esment esmentar esmerçar esmicolar esmolar esmolet esmolat
-esmorzar esmorteir esnifar espaordir espadat espai espais espaiós espaiar espaiat espalmar espantar espantat
-espanta espanten espant espants espantall esparadrap esparracar esparracat espàrrec espàrrecs esparver espasa
-espases espasme espatlla espatlles espatllar espatllat espècie espècies especial especialment específic
-espectacle espectador espectadors espelma espelmes espera esperar esperes esperen esperem esperat esperança
-esperit esperits espès espessa espessor espessir espia espies espiar espiga espigues espigat espigó espina
-espines espinac espinacs espinada espinós espiral espitllera esplai esplanada esplèndid espolsar esponja
-esponges esponjós espontani esporàdic esport esports esportista esportiu esposa esposes esposar espòs espuma
-espurna espurnes espurnejar esquadra esquarterar esqueix esquela esquelet esquella esquelles esquema esquena
-esquenes esquer esquerda esquerdar esquerre esquerra esquerres esquí esquís esquiar esquiador esquif esquitx
-esquitxar esquirol esquirols esquivar esquiu esquius essència essencial ésser éssers est establir establert
-estable estables estaca estaques estacar estació estacions estada estadi estadística estafa estafar estafador
-estalactita estaló estalviar estalvi estalvis estalviador estam estampa estampar estampat estança estanc
-estanca estancs estanques estany estanys estanyar estar està estàs estic estem esteu estan estat estats
-estàtua estàtues estatura estatut estavellar estel estels estela esteles estendard estendre estès estesa
-estenc estèril esteta estètica estiba estil estils estiu estius estiuejar estiueig estilitzat estimar estima
-estimen estimem estimat estimada estímul estimular estintolar estipular estirar estirat estirada estirp
-estisores estiuenc estiva estofar estofat estoig estoigs estol estols estómac estómacs estora estores estorb
-estorbar estornell estornudar estossegar estovalles estovar estrada estrafer estranger estranya estranyar
-estrany estranys estratègia estrats estrella estrelles estrellat estrena estrenar estrenes estrenyer estrènyer
-estreny estret estreta estrets estretes estretament estri estris estribar estrident estripar estripat estrofa
-estrofes estruç estruços estructura estudi estudis estudiar estudia estudien estudiem estudiant estudiants
-estufa estufes estupefacte estupend estúpid etapa etapes etcètera etern eterna eternitat ètica ètic etiqueta
-etiquetes europa europeu evacuar evadir evaluar evasió eventual evident evidència evitar evocar evolució
-exacte exactament exagerar exaltar examen exàmens examinar excavar excedir excel·lent excepció excepte excés
-excessiu excitar exclamar excloure exclusiu excursió excusa excusar exemple exemples exemplar exercici
-exercicis exercir exèrcit exhalar exhibir exigir exiliar exili èxit èxits existir existència expandir expansió
-expedició expedient expèrit experiència experiment expert experts expiar explicar explica explicat explicació
-explorar explosió explotar exportar exposar exposició exprés expressar expressió exprimir expulsar extàtic
-extens extensió exterior externa extingir extintor extra extraordinari extrem extrema extrems faba fàbrica
-fàbriques fabricar fabulós faç faci faccions façana façanes factor factura factures facturar facultat fada
-fades faedor faena fagot faig faja faisà faixa faixes faixar falaguer falç falciot falcó falcons falca faldar
-falda faldes faldilla faldilles falguera falgueres falla falles fallada fallar fallit falsia fals falsa falsos
-falses falsificar falta faltes faltar fam famèlic família famílies familiar famós famosa famosos fan fanal
-fanals fanàtic faneca fang fangar fangós fanguet fantasia fantasma fantasmes fantàstic faraó farar fardell
-fardells farigola farina farinada faringe farmàcia farmacèutic fars far farsa farses fart farta farts fartes
-fartera fartet fase fases fassin fastigós fàstic fastuós fat fatal fatiga fatigar fatigat fatxa fauna faves
-fava favor favorit favorita fax fecunditat federació feina feines feiner feineta feix feixos feixuc fel fèlix
-feliç feliços felicitat felicitar felí feltre femar femella femenina femení femta fenomen fenòmens fer feresa
-fera feres ferida ferides ferir ferit ferma ferm ferms fermança fermar ferment fermentar ferotge ferotges
-ferrada ferradura ferrament ferrar ferrat ferreny ferrer ferreria ferrets ferro ferros ferroviari ferrocarril
-fèrtil fertilitzar fervor fesols fesol festa festes festiu festival festivitat festejar fet fets feta fetes
-fetge feto fetor feu feudal fins fiar fiador fiançar fibra fibres fica ficar ficat ficció fidel fidelitat
-fideu fideus fiera figa figues figuera figueres figura figures figurar fil fils fila files filar filat filador
-filadora filera fileres filferro filigrana filiació fill fills filla filles fillol fillola film films filtre
-filtres filtrar filtració filó filòsof filosofia final finals finalment finalitat finalista finalitzar
-finances finançar finca finques fineses finesa finestra finestres finestral finit fingir fira fires firar
-firaire firma firmar físic física fisonomia fissura fitar fitxa fitxes fitxar fitxer fix fixa fixar fixat
-fixament flabiol flac flaca flacs flaques flagell flairar flaire flama flames flamant flamejar flamenc
-flamencs flanc flanquejar flaó flaons flascó flassada flassades flat flauta flautes flautista fleca fleques
-flecar flectar fletxa fletxes flexible flexionar flirtejar floc flocs floret flor flors floral florar floreta
-florit florida florir florista flota flotes flotar flotador fluix fluixa fluixos fluixes fluïdesa fluir
-fluixejar fluvial flux foc focs foca foques focal focus fofo fogó fogons foguera fogueres fogar fogonada foix
-fol folklore folrar folre follet follets fonament fonda fondal fondre fondària fonedís fonema fonocaptor fons
-font fonts fontana fontada for fora foragitar forastera forat forats foradar forca forques forçar força forces
-forçat forçada forçosament forçós forest forestal forfet forja forjar forma formes formar format formació
-formatge formatges formidable formiga formigues formigó formiguer formós formular formulari forn forns fornal
-fornar forner fornera fornir forqueta forquilla forquilles fort forta forts fortes fortament fortalesa fortí
-fortuna fortor fosc fosca foscos fosques foscor fosfat fossa fosses fossar fòssil fòssils fossat foto fotos
-fotografia fotografiar fotògraf fracàs fracassos fracassar fracció fractura fracturar fragància fragant
-fragata fràgil fragilitat fragment fraguar franc franca francs franques francès francesa franel·la franja
-franges franqueig franquejar franquesa frase frases fraternitat frau fre frens frec fred freda freds fredes
-fredor fredorada fregar frega fregat fregada fregadís fregall fregir fregit freqüent freqüència fres fresa
-fresc fresca frescos fresques frescor freses fressa fressar freturós frissar frisança front fronts frontera
-fronteres frontis fronda fruir fruit fruita fruites fruits fruiter fruiteria frustrar fuet fuets fuetada
-fuetejar fuga fugaç fugida fugir fuig fugen fugim fugit fugitiu fulard fulgor fulla fulles fullaraca fullat
-fullet full fulls fullejar fum fums fumar fumat fumera fumerol fumigar funció funcions funcionar funcionari
-fundar fundació fúnebre funest funicular furga furgar furgó furgoneta fúria furiós furor furt furtar furtiu
-fus fusta fustes fuster fustam fusell fusells fusió fusionar fussa futbol futur futura gabia gàbia gàbies
-gabardina gabinet gafet gafets gai gaia gaire gairebé gaita gala gales galant galanteria galàpet galàxia
-galena galera galeria galeries galet galets galeta galetes galga galifardeu galimaties galindaina gall galls
-galleda galledes gallard gallejar gallet gallina gallines galliner galó galons galop galopar galta galtes
-galtada galvana gamada gamba gambes gambada gambetes gamma gamm gana ganes ganar gandul ganduls ganga gangli
-gangrena gansada gansoner ganivet ganivets ganxet ganxo ganxos ganyota ganyotes gara garant garantia garantir
-garatge garatges garbell garbellar garbuix garfi garga gargamella gàrgol gàrgola gargot gargots gargotejar
-garlaire garlar garlanda garlandes garnatxa garnir garrafa garrafes garrell garrepa garreta garrí garrins
-garriga garrofa garrofes garrofer garrot garrotada garsa garses garseta gas gasos gasa gases gasela gasiu
-gasolina gasolinera gastar gasta gasten gastat gastador gastronomia gat gats gata gates gatamoixa gatet gatets
-gatera gatosa gatzara gaudir gaudi gaudeix gavadal gavany gavardina gavarra gaveta gavia gavina gavines gavot
-gaze gazetta gebre gec gecs gegant gegants geganta gel gels gelada gelades gelar gelat gelats gelateria
-gelatina gelatinós gelós gelosa gelosia gema gemec gemecs gemegar gemegor gemma gemmes gendre gendres
-generació general generals generalitat generar gènere generós generosa genet genial genets geni genis genís
-genoll genolls gens gent gentada gentil gentussa geografia geòleg geologia geometria gep geper geperut geranis
-gerani gerra gerres gerro gerros germà germans germana germanes germinar gest gests gestos gesta gestes
-gestionar gestió get ghetto gibrell gibrells gibet giga gegantó gimnàs gimnasta gimnàstica ginebra ginesta
-ginebre gingival gira girada giragonsa girafa girafes girar girasol girasols gitar gitat gitano gla glaç
-glaçar glaçat glaçó glaçons glacera gladiador glàndula glassa glaucoma gleva global globus glòria glòries
-gloriós glorificar glossa glossar glossari glot glotis glotó glotons gnom gnoms gobelet gobelets godalla goig
-goigs gol gols gola goles golafre golejar golf golfs golfa golfes golós golosa golosina golosines gom goma
-gomes gorg gorga gorges gorja gorra gorres gorrí gorrins gorro gorros got gots gota gotes gotada gotera gotet
-goteta govern governs governar governador gra grans graó graons graciós graciosa gràcia gràcies grada grades
-grader graduar gràfic gràfics grall gralla gralles gram grams gramàtica gran grana granada granar granat
-grandària grandesa granger granja granges granell granera graner graners granís granissada granissar granit
-granissat granota granotes grapa grapes grapejar grapat gras grassa grassos grasses grassó grat grata gratar
-gratat gratinat gratitud gratuït grau graus graveta gravar gravat gravetat grec grecs gregues greda grei
-grella grenya gres gresca gresol greu greus greuge greix greixos greixar grifó grill grills grilló grillons
-grimpar grimpada grinyol grinyolar grip gris grisa grisos grises grisor groc groga grocs grogues grogor grop
-grops gropada gros grossa grossos grosses grossesa grosser grotesc grua grues grum grums grumet grumeig grup
-grups gruta grutes gruix gruixut gruixuda gruny grunys grunyir grunyit guacamole guaita guaitar guant guants
-guanyar guanya guanyen guanyem guanyat guanyador guany guanys guaraní guard guàrdia guarda guardar guarden
-guardem guardat guardià guardians guardabarros guardiola guardioles guariment guarir guarnir guarniment
-guarnició gubernatiu gueto guerxo guerra guerres guerrer guerrers guerrilla gueta guia guies guiar guiat
-guilla guilles guillotina guineu guineus guinda guinyar guinyol guió guions guiri guisar guisat guitarra
-guitarres gust gusts gustos gustar gustosament gustós gutural hàbil habilitat habitar habitació habitacions
-habitant habitants hàbit hàbits habitual habitatge habitatges hac haca haguer hala haló ham hams hamaca
-hamaques hamburguesa hangar harem harmonia harpa harpes haver hauria hectàrea hegemonia hèlix helicòpter
-helicòpters heli helicó hem hemisferi henil herald herba herbes herbari herbei herbicida herbivor herència
-heretar hereu hereus hereva herir herma hermètic hèroe heroi herois heroica hesitar heu hexàgon hiat hibern
-hibernar hidratar hidrogen hiena hienes higiene himne himnes hipoteca hipòtesi hipopòtam hipopòtams hissar
-història històries historiador histriònic hivern hiverns hivernacle hivernar hobby holandès home homes
-homenatge homicidi honest honesta honor honors honorable honra honrar honrat honrada hora hores horari horaris
-horda horitzó horitzons hormona horrible horror horrors hort horts horta hortes hortalissa hortensia hortolà
-hospedar hospital hospitals hostal hostals hostaler hoste hostes hostessa hostil hotel hotels huracà huracans
-humà humana humans humanes humanitat humil humils humiliar humilitat humit humida humits humides humitat humor
-humors humorista ibèric idea idees ideal ideals idear idèntic identitat identificar idil·li idioma idiomes
-idòlatra ídol ídols ignorar ignorant igual iguals igualar igualtat il·lusió il·lusions il·lustrar il·luminar
-illa illes illot imaginar imatge imatges imaginació imant imants imbatible immediat immens immensa immigrant
-imminent immòbil immortal immunitat impacient impacte impar imparcial impartir impàs impàvid impecable
-impediment impedir impel·lir imperar imperatiu imperdible imperfecte imperi imperis imperial impermeable
-implacable implantar implicar implorar imposar impost impostor impremta impressió impressionar imprimir
-improvisar imprudent impuls impulsar impune impur inactiu inadequat inaugurar incapaç incendi incendis
-incendiar incert incertesa incessant incident incidència inclinar incloure inclòs incòmode incomplet
-inconscient incorporar incorrecte increïble increment incrementar inculcar inculte indagar indecís indefens
-indefinit indemne independent indesitjable indicar indici indicis indiferent indígena indigest indignar
-indirecte indispensable individu individus indole indret indrets indubtable induir indult indultar indústria
-indústries industrial ineficaç inepte inèrcia inesperat inestable inevitable infal·lible infame infància
-infant infants infantesa infantil infartar infeliç inferior infern inferns infidel infim infinit infinitat
-inflamar inflar inflat influència influir informar informe informes informació infracció infructuós infusió
-ingenu ingerir ingrat ingredient ingressar ingrés inhabitat inhalar inhibir inici inicis inicial iniciar
-iniciativa injecció injectar injúria injuriar injust injustícia innat innocent innocència innòcu innovar
-inodor inquiet inquietud inquisitiu inquilí insà insatisfet inscriure insecte insectes insegur insensat
-insensible inseparable inserir insidiós insigne insípid insistir insolent insolació insomni inspector inspirar
-instal·lar instància instant instants instint institució institut instruir instrument instruments insuficient
-insular insult insults insultar insuperable intacte integrar íntegre intel·ligent intel·ligència intempestiu
-intenció intendent intens intensa intentar intent intents interceptar intercanvi interès interessos interessar
-interessant interfície interferir interí interior interiors intermedi intern interna internat interpretar
-intèrpret interrogar interrompre interruptor interval intervenir íntim íntima intimidar intocable intolerable
-intranquil intrèpid intrigar introduir intrús intrusió intuir intuïció inundar inundació inusual inútil
-invadir invàlid invariable invasió invencible inventar invent invents inventor inventari invers inversió
-invertir investigar invisible invitar invocar involucrar iode iogurt iogurts ira irada iradament irat irlandès
-ironia irònic irreal irregular irritar irrompre isolar istme italià itinerari ivori jac jaça jacent jacint
-jaciment jacobí jaguar jaguars jaient jalap jamai japonès japonesa jaqueta jaquetes jardí jardins jardiner
-jardinera jaspi jaspejat jou joves jove joventut jovial joia joies joier joieria jolis jonc joncs jornada
-jornades jornal jornaler jota jubilar jubilació jubilat jubileu judici judicis judicar jugar juga juguen
-juguem jugat jugada jugadors jugador jugadora joguina joguines joguet juliol julivert jull juliana juny junts
-juntar junta juntes juntura junyir jura jurar jurament jurat jurats justa just justos justes justícia
-justificar jutge jutges jutjar jutjat juvenil karate karts koala koales làbil labor laboratori labors laborar
-labrar lacai laca lacar lacra lacrar làctic lacti lactar làctea laci laic laica lament lamentar lamentable
-làmina làmines làmpada làmpades llana llanes llança llances llançar llançament llangardaix llangardaixos
-llagosta llagostes llagrimejar llàgrima llàgrimes llagut llama llambregada llaminer llaminadura llampada llamp
-llamps llampec llampecs llampeguejar llanda llangor llanguir llanguit llanterna llanternes llapis llapissera
-llar llars llard llarg llarga llargs llargues llargada llarguesa llas llassar llast llastimar llaurar llaurat
-llaurador llauna llaunes llavar llavi llavis llavor llavors llaç llaços llaçada llaçar llebre llebres llebrer
-llec llecor llefiscós lleganya llegar llegenda llegendes llegir llegeix llegeixen llegim llegit llegible
-legítim llegum llegums llei lleis lleial lleialtat lleig lletja lletges llenç llençar llenceria llencol
-llençols llengot llengua llengües llenguatge llenguado llenga llentia llenties llenya llenyes llenyataire
-llenyataires llenyer lleó lleons lleona lleopard lleopards llepar llepada llepolia llesamí llesca llesques
-llescar llest llesta llestos llestes llet llets lleter lleteria lleterola lletjor lletra lletres lletrada
-lletraferit llettuga lleugera lleuger lleugeresa lleure lleus lleu llevar llevat llevant llevantada llibant
-llibertat llibre llibres llibreria llibreta llibretes llibertí llibertar lliçó lliçons llicència llicenciat
-lligar lligat lligada lligam lligams llim llimar llima llimes llimona llimones llimoner llimonada llinar
-llinatge llindar llindars llir llirs llis llisa llisos llises lliscar lliscós llista llistes llistó llistons
-llit llits llitera llitet lliurar lliure lliures lliurament lloable lloar lloança lloba lloc llocs llogar
-llogat llogater lloguer lloguers llogaret llom lloms llombardet llonganissa llonganisses llop llops lloro
-lloros llorer llosa lloses llot llotja llotges lluc llucet lluent lluentor lluir llum llums llumí llumins
-llumener llunar llunàtic lluna llunes llunyà llunyana llunyania llunyedat lluny llustre llustrar llut lluita
-lluites lluitar lluitador lluitadors lluït lluïssor lluïment lluç lluços maca maques mac macs maco macos
-macarró macarrons macedònia macip maçana macerar maceració màcula madeixa madeixes madrastra madrina maduixa
-maduixes maduixot madur madura madurs madurar maduresa mag mags màgia màgic màgica magatzem magatzems
-magdalena magdalenes magí magistrat magma magnànim magnat magnet magnètic magnífic magnitud magnòlia magra
-magre magres magrana magranes magraner maig mainada mainadera maire mais maixant majestat majestuós major
-majors majoral majordom majoria mal mals mala males malament maldat maldar maledicció malalt malalta malalts
-malaltes malaltia malalties malaltís malavingut malbaratar malbé maldecap maleït maleïda malentès malesa
-malestar malfactor malfiat malgastar malgrat malhumor malhumorat malícia maliciós malifeta malla malles
-mallerenga mallerengues malson malsons malva malves malvat malversar mama mamà mamada mamar mamífer mamífers
-mamut mamuts manar manat manada manament manant manc manca mancar mandat mandarina mandarines mandíbula mandra
-mandrós mandrosa manejar manera maneres manetes maneta manga mangues mangonejar mania manies manifest
-manifestar manilla maniobra maniquí maniquís manjar manoll manxa manxes manso mansa manta mantes mantega
-mantenir mantó mantons manual manubri manxiula manyà mapa mapes maqueta maquillar màquina màquines maquinar
-mar mars marina marines mariner mariners maragda maragdes marató maratons maraca marassa marc marcs marca
-marques marcar marcat marcada marçó marcial març mare mares marea marees mareig marejar marejat marfil
-margalló margarida margarides marge marges marginar marguerita marit marits marioneta mariscada marisc marítim
-marmita marmotes marmota marquesina marqués marquesa marqueteria marrà marrada marrar marró marrons marroquí
-martell martells martellejar martinet màrtir marvit mas masos massa masses massapà massatge massís masover
-masovera màscara màscares mascota mascotes mascle mascles masculí masmorra mastegar mastodont mat mats mata
-mates matar matada matalàs matalassos matança matèria matèries material materials matern maternitat matí
-matins matinada matinades matinal matinar matiner matís matisar matoll matolls matrícula matricular matrimoni
-matriu matrona maturitat maulet mausoleu màxim màxima mazurca mecànic mecànica mecanisme meco medalla medalles
-mèdic medicina medieval meditar medi medis mèdul·la megàfon mel melassa melera meler melic melics melindro
-meló melons meloda melodia melodies melós melsa melva membre membres membrana memòria memòries memorable menar
-menaça menjar menja mengen mengem menjat menjada menjador menjadors menjadora menester menestra menor menors
-menut menuda menuts menudes menyspreu menyspreable menysprear menys mentida mentides mentir mentider mentre
-mentrestant menta mentes mentó mentons mercat mercats mercader mercaderia mercè merceria mereixer mèrit mèrits
-merla merles merengue meridià meridional merlet mermelada mes mesos mesa mesada mesclar mescla mesó meson
-mestral mestre mestres mestressa mesura mesures mesurar meta metes metafora metall metalls metàl·lic metre
-metres metro metròpoli metge metges metgessa metzina meu meus meva meves mica miques mico micos micròfon
-micròfons microbi microbis microones microscopi mida mides mig mitja mitjans mitjana mitjó mitjons migdia
-migdiada migrar migranya milió milions milionari milícia milla milles mil mils milers militar mim mimar mimat
-mimós mina mines minador mineral minerals miniatura mínim mínima ministre ministres minor minoria minut minuts
-minuciós minvar minyó minyona miop mira miri mirada mirades miraculós miracle miracles mirall miralls mirar
-mirat mirant mirador miraments mirra mis missa misses missatge missatges missió missions misteri misteris
-misteriós mitat mite mites mitigar míting mitra mixt mixta mobiliari moble mobles mobilitat moc mocar mocador
-mocadors mocós moda modes modal model models modelar moderar moderat modern moderna moderns modest modesta
-modèstia modificar modista moll molls molla molles mollar mollet molsa molses molt molta molts moltes moltó
-moltons mòlt molí molins moliner molinet mollesa mollerussa mòmia mòmies moment moments mona mones monarca
-monarquia monàstic monestir monestirs moneda monedes moneder monja monjo monjos mono monos monopoli monòton
-monstre monstres monstruós montar montanya muntanya muntanyes muntanyenc muntar muntat muntatge muntó muntons
-muntura monument monuments monyó moqueta mora mores morada moral moralitat morat morats morbós mordaç mordassa
-morè morena morenet morera morir mort morta morts mortes mortal mortalitat morro morros morrió morrut morsa
-mos mossos mossa mossegar mossegada mosso mosques mosca mosquit mosquits mosquetó mosquiter mostassa mostatxo
-mostrar mostra mostres mostrari mot mots motí motius motiu motivar moto motos motor motors motocicleta
-motxilla motxilles motllo motlle motlles moure mou mouen movem moviment moviments mòbil mòbils moix moixa
-moixaina moixó moixons moixama mudança mudar mudada mudat mudesa mut muda muts mudes mugir mugó mugre mugrós
-mula mules mulat mullar mullat mullada muller mullers multa multes multar multicolor múltiple multiplicar
-multitud mundial mundà municipi municipal munició munir munyir mur murs mural muralla muralles murmur murmuri
-murmurar musa museu museus músic música músics músiques musical múscul músculs musculós musol musols musclo
-musclos musca mussol mussols mussitar mussolina mústic mustiar mútua mutació mutilar mutu nabiu nabius
-nacional nació nacions nadala nadal nadar nadó nadons naixement néixer neix neixen naixem nap naps napoleó
-narcís narcisos narrar narrador narració nas nasos nassos nasal nata natació natal natiu natura natures
-natural naturalesa nau naus nàufrag naufragi naufragar nàusea nàutic nàutica nan nana nans nanes naveta
-navegar navegant navegació navili nebot nebots neboda nebodes nebulosa nebulós necessari necessària necessitar
-necessitat neci nèctar neda nedar neden nedem nedador nedadora nedat negació negar negat negatiu negligent
-negoci negocis negociar negre negra negres negror neguit neguitejar neguitós nen nens nena nenes nervi nervis
-nerviós nerviosa net neta nets netes netedat netejar netegem netegen nevar nevada nevades nevera neveres neu
-neus neulers neula neules nevat nial niar nicolau nidada niu nius nitrat nit nits nitidesa nítid nivell
-nivells nobla noble nobles noblesa noció nocions nociu nocturn node nòdul noi nois noia noies nogensmenys
-nogueres noguera nol nòmada nom noms nombre nombres nomenar nomenat nomenclatura nomès només nòmina nominar
-nombrós non nora nores nord norma normes normal normals normalitat norueg nos nosaltres nostàlgia nostre
-nostra nostres nota notes notar notable notari noticiari notícia notícies notificar notori nou nous nova noves
-novel·la novel·les novel·lista novembre novena novetat novetats novici nòvio nòvia nuar nuca nucli nuclis nude
-nua nus nues nudesa nuesa núm número números numerar nuvi nuvis núvia núvies núvol núvols nuvolada nuvolós
-nyam nyac nyap nyaps nyonya oasi obac obagues obaga obcecat obediència obeir obeïm obeeix obelisc obertura
-obert oberta oberts obertes obès obesitat objecte objectes objectiu objecció oblidar oblida oblidat oblit
-oblits obligar obligat obligació obliqu oblong obra obres obrar obrer obrers obrir obren obrim obro obrint
-obsequi obsequiar observar observador obsessió obsessionar obstacle obstacles obstant obstinat obstruir
-obtenir obturar obtús obús obusos obvi oca oques ocasió ocasions ocasional occident occidental oceà oceans oci
-ocellaire ocell ocells ocellet ociós octubre ocult ocultar ocupar ocupat ocupada ocupació ocurrència ocórrer
-ocurrent odi odis odiar odiós odissea oest ofec ofegar ofegat ofendre ofensa ofensiu ofert oferir oferta
-ofertes ofici oficis oficina oficines oficial oficials oficiar ofrena ofrenar ogra ogre ogres oïda oïdes oir
-oïm oient oients oix oixque oliva olives olivera oliveres olivar oli olis oliós olimpíada olimpic olor olors
-olorar olorós olorosa olla olles oms ombra ombres ombrel·la ombrívol ombrós ombrejar omelet ometre omissió
-omnipotent omplir omple omplen omplim omplert ona ones onada onades onatge onze onzena oncle oncles onclet
-onejar onomàstica opac opaca òpera òperes operar operació operari opi opinar opinió opinions oponent oposar
-oposició opositor oportú oportunitat opressió oprimir optar òptic òptica optimisme optimista òptim opulència
-opulent opuscle oració oracions oracle oral orador orar oratge orella orelles oreig orejar orenes oreneta
-orenetes orfe orfes orfeó orgue orgues orgull orgullós orgullosa orient oriental orientar orientació orifici
-origen orígens original originals originar ori orins orina orinar oriol oriols oripell orgia orla orlar ornar
-ornament ornamentar oruga orugues ossos ossa ossera ossada osques osca ostra ostres ostentar otitis ous ouada
-ouer oval ovalat ovari ovella ovelles oví oxidar òxid oxigen ozó pans pac pacient pacients paciència pacífic
-pacificar pactar pacte pactes pàdel padrastre padrí padrins padrina padrines paella paelles paeller paga pagar
-paguem paguen pagat pagament pagès pagesos pagesa pàgina pàgines pagoda país països paisatge paisatges paisà
-pal pals pala pales palada paladar palau palaus paleta paletes palet palets palla palles pallassada pallasso
-pallassos paller pàl·lid pàl·lida pallissa palma palmes palmell palmells palmera palmeres palmó palpa palpar
-palpitar palplantar paltor paluda pam pams pàmpol pàmpols pana panada panacea panet panets panera paneres
-pànic panís panotxa panotxes panorama pantà pantans pantalla pantalles pantaló pantalons pantera panteres
-panxa panxes panxeta panxó panxut panxada pany panys panyet papa papà papes paper papers papera paperada
-paperera papereres paperet paperets papillon paprica paquet paquets par pars paràbola paracaigudes parada
-parades paradís paràgraf paraigua paraigües paraigüer paraiso paral·lel paral·lela paralitzar paràsit paraula
-paraules parc parcs parcial pardal pardals pare pares parella parelles parent parents parentela parèntesi
-paret parets parer parers pàrquing pari parir parisenc parla parlar parlem parlen parlat parlador parlament
-parlotejar parpella parpelles parpelleig parpellejar parra parres parrafada parrella parricida parròquia
-parrup parrupar part parts partida partides partit partits partitura particular partir parxís pas passos passa
-passes passada passades passadís passadissos passant passaport passar passat passatge passeig passeigs
-passejar passejada passió passions passiu pasta pastes pastanaga pastanagues pastar pastat pastera pastís
-pastissos pastisser pastisseria pastilla pastilles pastor pastora pastors pastorets pastós pastura pasturar
-pat pata patada patata patates patena patent patentar pati patis patíbul patinar patinatge patinet patir patim
-patit pàtria patriarca patrimoni patriota patró patrons patrocinar patrulla patrullar patufet patxoca pau paus
-pausa pauses pausat paüra pavelló pavellons paviment pavorós pavor peatge peatges pebre pebres pebrot pebrots
-peça peces pecat pecats pecar pecador pèl pèls pela pelar pelat pelada pelatge pelegrí pelegrins pelegrinatge
-pelfa pelfut pelicà pelicans pell pells pella pel·lícula pel·lícules pelleringa pelleter pelleteria pellissar
-pellofa pelleroles peluix peluixos penal penar penalitat penca pencar pendent pendents pendís pendó penetrar
-penjar penja penjat penjada penjador penjadors penjament penó penós penosa pensar pensa pensen pensem pensat
-pensament pensaments pensant pensatiu pensió pensions pensionat pentagrama pentatló pentinar pentinat pinta
-pentinada penúltim penyal penyora penya penyes peó peons peónada pepida pepita peral pera peres percaç
-percaçar perceber percebre percepció percussió perdiu perdius perdó perdons perdonar perdre perd perden perdem
-perdut perduda perduts pèrdua pèrdues perdurar pere peregrí perejil perenne perera peresa peresós peresosos
-perfecció perfecte perfecta perfeccionar pèrfid perfil perfils perforar perfum perfums perfumar perfumat
-pergamí pericó perill perills perillar perillós perillosa perímetre període periòdic periodista periscopi
-perit peritatge perjudicar perjudici perla perles permanent permetre permet permeten permetem permís permisos
-permutar pernil pernils però perol perols perola peroné perpendicular perpetu perplex perquè perrera perruca
-perruques perruquer perruquera perruqueria persecució perseguir persiana persianes persistir persona persones
-personal personatge personatges personalitat perspectiva perspicaç persuadir pertànyer pertinent pertorbar
-pervers perversió pervertir pes pesos pesa pesar pesat pesada pesades pesadesa pesant pesca pesquem pescar
-pescat pescada pescador pescadors pèsol pèsols pessebre pessebres pesseta pessigolles pessigar pessic pessics
-pessim pessimisme pesta pestanya pestanyes pestell pestil·lència pet pets petar petard petards petita petit
-petits petites petitesa petició peticions petjada petjades petjar petó petons petonejar petri petricó petroli
-peu peus peuada peuc peücs pia pianista piano pianos pic pics pica piques picada picades picadura picant picar
-picat picarol picarols picor picossada picot picotejar picota pidolar pietat pifre pigall piga pigues pigot
-pigment pijama pijames pila piles pilar pilars pilot pilots pilota pilotes pilotar pins pinacle pinar pinça
-pinces pinçar pinçat pinctura pinet pingüí pingüins pintes pintar pintat pintada pintor pintors pintora
-pintura pintures pinya pinyes pinyó pinyons pinyol pinyols pioner pipa pipes pipí pipiu piragua piragües
-piràmide piràmides pirata pirates pirineu pirueta pis pisos pisa pisar pissarra pissarres pista pistes pistola
-pistoles pistó pistons pit pits pita pitam pitet pitets pitjor pitjors pitrera pitxer pitxers piu piular
-piulet piulada piulets pizza pizzes plaça places placa plaques plàcid plàcida plaer plaers plafó plafons plaga
-plagues plagi pla plans plana planes planell planeta planetes planxa planxes planxar planxat plantar planta
-plantes plantada plantat planter plantilla plànol plànols plantejar planura planyer planyo plasmar plàstic
-plàstics plata plates plàtan plàtans platea platejar platejat plateret platerets platet platets platina platja
-platges plat plats plausible ple plena plens plenes plenari plenitud plec plecs plega plegar plegat plegats
-plegada plèiade pleit pleits plet plets plomada plom ploma plomes plomall plomalls plomer plomissol plor plors
-plorar plora ploren plorem plorat ploraner ploraire ploure plou plovia plogut pluja pluges plujós plujosa
-plural pluralitat plus plusquam pneumàtic poal poble pobles població poblat poblet poblets poblar pobre pobra
-pobres pobresa poca pocs poques poc poció pocions poda podar podat poder poders poderós poderosa podi podis
-podrir podrit poesia poesies poema poemes poeta poetes pol pols polar polèmic polèmica polemitzar policia
-policies policíac polidesa polida polit polits polides poliesportiu polidor polígon polígons poliment polimorf
-pòliça polir polític política pollar polla polleguera pollastre pollastres pollastret pollet pollets pollí
-pollins pollancre pollancres polo polos polpa polpós polseguera polsera polseres polsim polsós polsosa polsar
-pólvora poltre poltres poltrona pom poms poma pomes pomada pomera pomeres pompa pompes pompós pompeia ponent
-pondre ponderar ponència pont ponts pontet pontifical pontó poncella poncelles ponx pop pops popa popes
-popular populars popularitat populatxo porc porcs porca porcada porcellana porcell porcells porquet porquets
-porqueria porositat porós porosa porra porres porro porros porró porrons port ports porta portes portada
-portades portador portadora portaavions portal portals portalada portar porten portem portat portàtil portaveu
-portella porter portera porters porteria portfoli portuari porxo porxos porxada posat posar posa posen posem
-posada posades posador posició positiu posseïdor posseir posseeix possessió possible possibilitat posterior
-postergar postil·la postís posta postal postals pot pots pota potes potada potassi pote potència potent
-potents potentat potet potets potinejar potipoti potrós pou pous pouar pràctic pràctica pràctiques practicar
-prada prat prats preceptor precedir precepte preciós preciosa preciosos preciosament preciar preci preu preus
-precipici precipitar precisar precís precisa precisió precoç predecessor predicar predicció predir predisposar
-predominar preeminent preescolar prefaci prefecte preferir prefereix preferit preferida preferència prefix
-prefixar pregar pregària pregàries prega preguem pregon pregona pregonament pregunta preguntes preguntar
-preguntem preguen prehistòria prejudici preliminar prematur premi premis premiar premsa premsar premsat
-prendre pren prenen prenem pres presa preses preocupar preocupat preocupació prepotent preparar preparat
-preparació presagi prescindir prescriure presència presents present presentar presentació presentador
-preservar president presidenta presidir presidi presó presons presoner presoners pressa presses préssec
-préssecs presseguer pressentir pressentiment pressió pressionar pressupost prestar préstec prestigi presumir
-presumpte presumptuós pretendre pretensió pretext prevaler prevaldre prevenir previsió previsor previ prèvia
-prim prima prims primes primer primera primers primeres primitiu primor primorós primavera primaveral
-principal principals príncep prínceps princesa princeses principi principis prior prioritat prisa prisma
-prismàtics priva privar privat privada privilegi privilegis pro proa proes probable probabilitat problema
-problemes problemàtic procacitat procedència procediment procedir procés processos processar processó
-processons proclama proclamar procrear procurar pròdig prodigar prodigi prodigis producte productes productiu
-producció produir proesa proeses profà profanar professar professió professions professional professor
-professora professors profeta profetes profetitzar profit profits profitós profund profunda profunds profundes
-profunditat profusió programa programes progrés progressos progressar prohibir prohibit prohibició projectar
-projecte projectes projectil prole proletari prolífic prologue pròleg pròlegs prolongar promesa promeses
-prometre promet prometen promès prominent promoure promoció prompte promptament pronom pronoms pronòstic
-pronosticar pronunciar pronunciació propaganda propagar propens proper propera propers properes propi pròpia
-propis pròpies propietat propietari propina propines proporció proporcions proporcionar propòsit proposar
-proposta propostes propulsar prosa prosaic proscrit prosperar pròsper pròspera prosperitat prosseguir
-protagonista protecció protector protegir protegeix protegim protegit proteïna protesta protestar protocol
-protó prova proves provar provat provisió provisions provincial provocar provocació pròxim pròxima proximitat
-prudent prudents prudència pruna prunes prunera psicòleg psicologia pua pues púber públic pública públics
-públiques publicar publicació publicitat pudent pudir pudor pueril puça puces pugnar puig puigs puja pujar
-pujada pujades pujat pujol pujols pulcre pulmó pulmons pulsar pulsera pum punt punts punta puntes puntada
-puntades puntal puntals puntejar punteria puntet puntets puntiagut puntós puny punys punyada punyades punyal
-punyals punxa punxes punxada punxar punxegut punxó pupa pupes pupil·la pupitre pupitres purè pur pura purs
-pures puresa purga purgar purificar purità púrpura purpurina pus putrefacte putxinel·li quadern quaderns
-quadra quadrat quadrats quadrada quadrícula quadrilàter quadre quadres quadrilla quadrúpede quall quallar qual
-quals qualcú qualificar qualificació qualitat qualitats qualsevol quan quant quanta quants quantes quantitat
-quantitats quaranta quarantena quart quarts quarta quarteta quartet quarter quarterons quars quasi quatre que
-quec quequejar queda quedar quedem queden quedat quedada queixa queixes queixar queixal queixals queixalada
-queixalar queixós quelcom quedament quer quera queralt querella qüestió qüestions qüestionar qui quiet quieta
-quiets quietes quietud quilla quilo quilos quilograms quilòmetre quilòmetres quimera químic química quina
-quines quin quins quinze quinzena quinta quintar quiosc quioscs quirat quirats quirúrgic quisso quissos quitar
-quitrà quix quixot quixots quota quotes quotidià rabassa rabe rabejar rabent raça races ració racions rac
-racons racó rada radar radiació radiador radiant radical radiants radiar ràdio ràdios radiofònic radiografia
-radiotelefonia radiòleg radi radis raier rail rails raig raigs raïm raïms raïl raïls raima rajar rajola
-rajoles rajada rajant rajolí rajolins ral rals ralet ralentir ram rams rama rames ramada ramat ramats ramell
-ramells ramificar ramificació ramisc rampa rampes rampant rampell rampí rampoina ranc ranci rància rancor
-rancúnia randa randes rang rangs rangle ranura ranures rapaç rapar rapat rapidesa ràpid ràpida ràpids ràpides
-rapinyar raptar rapte raptor raqueta raquetes raquis rar rara rars rares raresa rarament ras rasa rasos rases
-rascada rascar rascle rasclet raspall raspalls raspallar raspar raspós rasset rastre rastres rastrejar rata
-rates ratapinyada ratificar ratlla ratlles ratllar ratllat ratolí ratolins ratot ratet rauxa raval ravals rave
-raves ravera ravell raó raons raonable raonar raonament reacció reaccionar reactor real reals realitat
-realitzar realment reafirmar rebel rebels rebel·lar rebel·lió reblada reble rebombori rebost rebosts rebot
-rebotir rebotar rebre rep reben rebem rebut rebuda rebuts rebuig rebuigs rebutjar recàmera recança recanvi
-recanvis recapitular recaptar recaptació recar recarregar recaure recel recels recelar recent recents recepció
-recepcionista recepta receptes receptor recer recers recerca recerques receta recinte recintes recipient
-recipients recíproc recital recitar recitador reclam reclams reclamar reclamació reclinar recloure reclús
-recluta recobrar recol·lectar recol·locar recomanar recomanació recomanat recomençar recompensa recompensar
-recompondre reconciliar reconeixement reconèixer reconstruir record records recordar recorda recorden recordem
-recorregut recorreguts recórrer recorre recrear recreació recta rectes rectangle rectangles rector rectora
-rectoria recte rectificar recull reculls recular recuperar recuperació recurs recursos recusar redactar
-redacció redemptor redimir rèdit redoblar redolins redó rodó redons rodona rodones redundant reduir reducció
-reeixir reeixida reelegir reembossar refent referència referir refermar reflectir reflex reflexos reflexió
-reflexionar reforçar reforma reformar refredar refredat refredats refresc refrescs refrescar refrigerar
-refrigeri refugi refugis refugiar refusar refutar regal regals regalar regalat regalada regalèssia regar regat
-regata regates regateig regatejar regatar regència regenerar regent regi regió regions regional regir registre
-registres registrar regla regles reglament regne regnes regnar regressar regularment regular regulat
-rehabilitar rehusar reig rei reis reina reines reialme reialesa reiterar reixa reixes reixat rejovenir relació
-relacions relacionar relats relat relatiu relegar rellegir rellevant rellevar relleu relligar relliscada
-relliscar relliscós rellogar rellotge rellotges rellotger religió religiós relíquia rem rems remar remada
-remei remeis remeiar remembrança rememorar remenar remenament rementa remetre reminiscència remoció remolc
-remolcar remor remors remorejar remordiment remot remota remots remoure remugar remullar remull remunerar
-renaixença renaixement renéixer rencor rencorós rendició rendir rendiment rèndit renegar renegat rengle
-rengles renglera renillar renovar renovació renovat rentar renta renten rentem rentat rentada rentadora
-rentadores rentaplats rentamans renúncia renunciar renyar reny renys renyir renyó reparar reparació repartir
-repartiment repartidor repassar repàs repel·lir repel·lent repeló repenjar repensar repeteix repetir repetim
-repetició repicar repicó replà replans replantar replantejar replegar rèplica replicar repòs reposar reposat
-repoblar reportatge report reprendre represa represàlia representar representació representant repressió
-reprimir reproduir reproducció reptar repte reptes rèptil rèptils república repugnant repugnar repulsió
-reputació requerir requisit requisar res resar resclosa rescat rescats rescatar rescindir rèsec resecar
-resecada reserva reservar reservat reservats resguard resguardar residència resident residir residu residus
-resignar resina resinós resistent resistència resistir resoldre resol resolució ressaca ressalt ressaltar
-ressec ressentiment ressentir ressentit ressonar ressò ressons ressorgir ressort ressorts respatller respectar
-respecte respectiu respectuós respirar respiració respir respondre respon responen responem resposta respostes
-responsable responsabilitat ressagar rest resta restes restar restant restaurant restaurants restaurar
-restaurador restituir restrenyiment restrenyir restringir resultar resultat resultats resum resums resumir
-resurrecció ret retaule retaules retard retards retardar retenir retindre reticent retina retirar retirada
-retirat retorçar retorçut retorn retorns retornar retraçar retractar retratar retrat retrats retre retret
-retrets retribuir retroactiu retrocedir retrocés retronar rètol rètols retolar retoladors retolador retorica
-retrobar retruny retrunyir reunió reunions reunir reünir reüll revaloritzar revelar revelació revenda revendre
-reverberar reverència reverenciar revés revers reversos revestir revestiment revetlla revetlles revisar
-revisió revisor revista revistes reviure revocar revolada revolt revoltar revolta revoltes revoltós revolució
-revólver rialla rialles riallada riallera rialler riba ribes ribera ribet ric rics rica riques ricament
-ridícul ridiculitzar rifar rifa rifes rifle rifles rígid rígida rigor rigorós rima rimes rimar rinc rinoceront
-rinoceronts riu rius riera rieres riure riuen riem rient rigueu riuada risc riscos rissar rissat ris rissos
-rissoleta rital ritme ritmes rítmic rit rits ritual ritu rival rivals rivalitat roba robes robí robins robar
-robat robador robatori robatoris robust robusta roc rocs roca roques rocalla rocós roda rodes rodada rodament
-rodamón rodamons rodanxa rodanxes rodanxó rodar rodat rodatge rode rodejar rodolar rodolí rodolins rogenc roig
-roja rojos roges rogle rogles rogall rogallós rol rols romà romana romaní romanços romanç romàntic rombe
-romandre romeria romiatge rompre romput ronc ronca roncar roncador ronda rondes rondar rondalla rondalles
-rondinar rondinaire ronyó ronyons ronsejar ronsenc rosa roses rosada rosades rosat rosats rosari roser rosers
-rosassa rosca rosques rosegador rosegar rosegó rosegons rosset rossa ros rossos rosses rossinyol rossinyols
-rosta rostit rostir rostre rostres rot rots rota rotes rotar rotació rotllana rotllanes rotllo rotllos rotlle
-rotllet rotor rovell rovells rovellat rovellar roure roures rubí rubor ruborós ruc rucs ruca rucada rudes rude
-rudimentari rudimentaris rufa rufaga rufes rugir rugit rugits rugós rugosa ruïna ruïnes ruïnós ruïx ruixar
-ruixat ruixats ruixada rumiar rumor rumors rupestre ruptura rural rus russos rusc ruscs rústec ruta rutes
-rutina rutinari sabata sabates sabater sabatilla sabatilles sabedor saber sap saben sabem sabia sabi sàvia
-savi savis sabó sabons sabonar sabor sabors saborós saborosa sabre sabres sac sacs saca sacada sacar saciar
-sacsejar sacsejada sacerdot sacrificar sacrifici sacrificis sacre sacra sacristà sacristia sadoll sadollar
-safanòria safareig safarejos safari safata safates safir safirs safrà saga sagaç sagacitat sagal sageta
-sagetes sagí sagitari sagnar sagnant sagnia sagrat sagrada sagrari saig saia sal sals sala sales saladar
-salador salamandra salat salada salats salaris salari salconduit salda saldar saldo saler salets salí salina
-salines saliva salivera salm salmó salmons salmorra saló salons salpar salsa salses salsitxa salsitxes salsera
-salt salts saltar saltem salten saltat salta saltador saltiró saltirons saltironejar salubre salut saluts
-salutació saludar saludem saluden salvació salvador salvaguarda salvar salvatge salvatges salvat salvatjada
-salvavides salve sam samarra samarreta samarretes samba sana sans sanes sanar sanat sanció sancionar sandàlia
-sandàlies sang sangs sangonera sangonós sangria sanguinari sanitari sanitat sant sants santa santes santament
-santedat santuari santuaris sanglot sanglots sanglotar saquejar saqueig sarau saraus sarbatana sardana
-sardanes sardina sardines sardó sargir sarment sarró sarrons sarsuela sastre sastres satèl·lit satèl·lits satí
-sàtira satíric satisfer satisfet satisfeta satisfacció saturar saturat sau sauló sauna saurí saviesa saxofon
-saxofonista saò seca secs seques secada secar secat secà secular secundari secundar secretari secretària
-secret secrets secreta secretes secta sectari sector sectors seda sedes sedació sedant sedàs sedentari
-sediment sedimentar seductor seduir sega segador segadors segar segat segell segells segellar segle segles
-segment segments segó segons segona segones segrest segrestar segrestador seguici seguidor seguidora seguidors
-seguir segueix segueixen seguim seguit seguida segur segura segurs segures segurament seguretat seient seients
-seixanta seixantena seitó seitons sel selecció seleccionar selecte sella selles sellar selva selves selvàtic
-semàfor semàfors setmana setmanes setmanal semblar sembla semblen semblem semblant semblança sement sembrar
-sembra sembrat sembrador semental semestre semi semidéu seminari sempre senalla senalles senar senat senador
-sencer sencera sencers senceres sencill senda sendes sender senderi sendera sendós seng senglar senglars senil
-sens sensació sensacions sensible sensibles sensibilitat sense sensual sentència sentenciar sentir sent senten
-sentim sentit sentits sentida sentiment sentiments sentinella senya senyal senyals senyalar senyalat senyor
-senyora senyors senyores senyoret senyoreta senyoria senyorial senyorejar sèpia septentrional septembre
-sequera sequetat ser sóc ets som sou són sera serà seran serem sereu seré seràs serè serena serens serenor
-serenitat serenata serp serps serpent serpentejar serpentina serra serres serrar serrat serradura serrador
-serrell serrells serralada serralades serreta serrallaveu serrana serví servidor servidora servidors servir
-serveix serveixen servim servit servei serveis servent servents servil servitud sessió sessions sestejar set
-sets seta setes setanta setantena setembre seti setge setges setí setre seu seus seva seves sever severa
-severitat sextet sèxtuple sibil·la sibarita sic sicari sidra sidral sigil sigla sigles significar significat
-signar signatura signe signes sil·laba sil·labes silbar silenci silencis silenciar silenciós silenciosa
-silueta siluetes silvestre sima simbol símbol símbols simbòlic simetria simètric simfonia simfonies simi simis
-similar similitud simpàtic simpàtica simpàtics simpàtiques simpatia simpatitzar simple simples simplicitat
-simplificar simultani sinagoga sinceritat sincer sincera sincerament sincronitzar sindicat sinergia sínia
-sinia sinistre sino sinó sinònim sintètic sintonia sinuós sirena sirenes sis siset siseta sisè sisena sistema
-sistemes sistemàtic sitja sitges situar situat situació situacions siulada siular siulet siulets sivella
-sivelles sons sobirà sobirana sobiranes sobra sobrar sobrat sobrades sobre sobres sobrecàrrega sobrecollir
-sobrepassar sobreposar sobresalt sobresaltar sobresortir sobretaula sobretot sobrevenir sobreviure sobri
-sobrietat sobta sobtar sobtat sobtada soc soca soques socarrat socarrar socarrel soci socis sociable social
-societat soda sofà sofàs sofisticat sofisma sofraja sofrir sofregir sofregit sogra sogres soguer soguera sola
-soles solà solana solanes solament soldar soldada soldadura soldat soldats soler solera solfa solfeig soli
-sòlid sòlida solidaritat solitari soletat solitud solixent solo sols sòl soltar solt solta solters solter
-soltera solució solucions solucionar solvent somiar somni somnis somia somien somiem somiat somiatruites
-somiador somriure somriu somriuen somriem somrient somort son sona sonar sonen sonem sonat sonata sonda
-sondejar sonet sonets sonora sonor sonoritat sopa sopes sopar sopen sopem sopat soperada soperars soport
-suport sopluig sor sorbet sorbets sord sorda sords sordes sordesa sorgir sorgiment sorn sorna sorollar soroll
-sorolls sorollós sorollosa sorpresa sorpreses sorprendre sorprèn sorprenen sorprès sorra sorres sorral sorrals
-sorrut sort sorts sortida sortides sortilegi sortint sortints sortir surt surten sortim sortit sortós sos
-sosos soses sossegar sossegat sospir sospirs sospirar sospita sospites sospitar sospitós sostenir sosté
-sostenen sostre sostres sot sots sota sotabarbut sotana sotanes soterrani soterrar sotjar sotragada sotrac
-sous sovint tabac tabacs taula taules taulell taulells taulada teulada teulades tabaquera tabalet tabal tabals
-taca taques tacar tacat taça tasses tassa tasca tasques tàctica tàctil tacte tàcit taciturn tacó tacons
-tafaner tafanejar tafanet tafaners tafanera tafetà tagarnina tal tals tala talar talaia talent talents talismà
-talla talles tallar tallat tallada tallador tallant tallarina tallarines taller tallers taló talons talonari
-talús tamany tambe també tambor tambors tamborí tamís tampoc tampó tan tant tanta tants tantes tanca tanques
-tancar tancat tancada tancament tancs tanc tangent tangible tango tanmateix tanda tandes tanoca tap taps tapa
-tapes tapar tapat tapet tapets tapís tapissos tapissar tàpia tàpies tapiar taquilla taquilles taquígraf tara
-tarannà tarar tard tarda tardes tardà tardor tardors tardana targeta targetes tarifa tarifes tarima tarimes
-taronja taronges taronger tarongers tarongina tarot tarpa tarpes tartana tartanes tarumba tassó tassons tastar
-tasta tasten tastem tast tasts tastet tauleta tauletes tauró taurons taüt tauler taulers tavella tavelles
-taverna tavernes taxa taxes taxar taxi taxis taxista tatuar tatuatge tatxa tatxes tatxar teatre teatres
-teatral teia teix teixir teixeix teixim teixit teixits teixidor teixó teixons tel tela teles telefonar telèfon
-telèfons telefònic telegrama telègraf telescopi televisió televisor televisors teló telons telles tema temes
-temàtica temença témer tem temen temut temible temor temors temorós tempesta tempestes tempestuós temple
-temples templat tempteig temptar temptació temptacions temps temporada temporades temporal temporals tenalla
-tenalles tenaç tenacitat tenda tendes tendència tendències tendre tendra tendres tendró tendresa tenebra
-tenebres tenebrós tenedor tenidor tenir tenen tenim teniu tinc tens tenia tingut tènnia tennis tenor tenors
-tensió tensar tensa tentacle tentacles tènue tenyir teoria teories teòric teorema terapèutic terça terç tercer
-tercera tercers terme termes terminar termòmetre termòmetres terna ternet terra terres terrat terrats terrassa
-terrasses terrari terratinent terraplè terratrèmol terrejar terrenal terreny terrenys terrestre terri terrible
-terribles territori territoris terror terrors terrorífic terrorista tesi tesis tesor tresor tresors tessel·la
-test tests testa testes testament testar testarrut testimoni testimonis tetera teteres tetraedre tèxtil text
-texts textos textual textura teu teus teva teves teula teules teular tia tibant tibar tibat tibia tíbia tic
-tics tiet tiets tieta tietes tifa tifes tigre tigres tija tiges tildar til·la til·ler timbal timbals timbaler
-timbrar timbre timbres tímid tímida tímids tímides timidesa timó timons timoner tina tines tinent tinença tint
-tints tintar tinter tinters tinta tintes tintorer tintoreria tió tions tip tipa tips tipes típic típica tipus
-tira tires tirada tirant tirants tirar tirat tirador tiradors tirallonga tiratge tirania tirà tirans tiro
-tirós tiroteig tisana tisanes tisora tisores titella titelles titllar titllat títol títols titular titulat toc
-tocs toca tocar tocat tocadís tocadiscos tocador tocant toquen toquem tocó toia toies toix toixos toixa toll
-tolls tolerant tolerància tolerar tollina tom toma tomata tomates tomàquet tomàquets tomàtiga tomb tombs tomba
-tombes tombar tombat tombarella tombarelles tombejar tomàs tonada tonades tonalitat tonant tonatge tonell
-tonells tonelada tonedor tònic tònica tonificant tonsura tont tonta tonteria tonteries topa topar topada
-topades topall topalls tòpic topografia topograf toque torba torbar torbat torbació torça torçada torcer
-tòrcer torçut torn torns torna torne tornar tornem tornen tornat tornada tornavís torneig tornejar torneria
-torner tornaveu toro toros torpede torrada torrades torradora torraire torrar torrat torre torres torrent
-torrents tòrrid tòrrida torró torrons torsió tort torta tortes tortell tortells tòrtora tòrtores tortuga
-tortugues tortura torturar tos tossir tossut tossuda tossuts tossar tot tota tots totes total totals totalitat
-totalment totxo totxos totxana tou tova tous toves tovalla tovalles tovalló tovallons tovor tòxic tòxica
-trabuc trabucar traça traçar traçat tractar tractat tracte tractes tractor tractors tradició tradicions
-tradicional traducció traductor traduir tragèdia tragèdies tràgic traginar traginer trago traïció traïdor
-traïdors trair tràfec tràfic tràfics tragar tràgica trajecte trajectòria trajo trampa trampes tràmit tràmits
-tram trams trama trames tramada tramar tramet trametre trameten tramvia tramvies tranquil tranquil·la
-tranquil·litat transatlàntic transbord transcendència transcórrer transcriure transferir transformar transició
-transit trànsit transitar transparència transparent transparents transpirar transplantar transport transports
-transportar transvasar trapella trapelles traspàs traspassar traspuar trasplantar trastet trastets trasto
-trastos trastorn trastorns trava travada travar travat través travessa travesses travessar travesser
-travessera travessia treball treballs treballar treballa treballen treballem treballat treballador
-treballadora trebol trèbol trèmol tremolar tremola tremolen tremolor tremolós trencar trenca trenquen trenquem
-trencat trencada trencaclosques trencadís tren trens trena trenes trenar trenada trenta trentena trepitjar
-trepitja trepitjat tres tresena tret trets treta treure treu treuen traiem tragut trèvol trèvols tri tria
-tries triar triat triangle triangles tribu tribus tribuna tribunal tribunals tribut tributs tricicle tricicles
-trifurcar trigar triga triguen triguem trilogia trimestre trimestral trinar trinat trinxa trinxar trinxera
-trinxeres tripa tripes triple triples triplicar tripulació tripulant trist trista trists tristes tristesa
-tristor tritllejar triturar triomf triomfs triomfar trivial troba trobar trobem troben trobat trobada trobades
-trobador troç trofeu trofeus trola trompa trompes trompada trompeta trompetes tron trons tronar tronat tronada
-tronc troncs tronxo tronxos trontoll trontollar tropa tropes tropell tropical trossejar tros trossos trosset
-trossets trotada trotar trot troter trova truc trucs truca trucar trucat trucada trucades trufa trufes truita
-truites tub tubs tuba tubes tubercle tubèrcul tubercles tudar tuf tufarada tul tulipa tulipes tumbar tumor
-tumors tumult tumulte tumultuós túnel túnels túnica túniques tupé tupí turbant turbina turbinat tèrbol tèrbola
-turbulència turc turca turcs turment turments turmentar turmell turmells turó turons turisme turista turistes
-turístic torniquet tusta tustar tutor tutela tutoria úlcera ull ulls ullada ullades ullal ullals ulleres ulla
-ultimat últim última últims últimes ultra ultratge ultratjar ultramar ulular umbral una uns unes unànim unça
-ungla ungles unglada ungüent unió unions unir uneix uneixen unim unit unida units unides unitat unitats
-univers universal universitat untar untat urani urbà urbana urbanitat urgent urgència urna urnes urpa urpes
-urpada usar usa usat usen usem usos usual usuari usura usurpar utensili utensilis útil útils utilitat
-utilitzar utopia utòpic vaca vaques vacada vacant vacances vacil·lar vacuna vacunar vadell vagó vagons vagar
-vagament vaga vagues vagabund vagabunds vagant vagoneta vaig vaina vainilla vaivé vaixell vaixells vaixella
-vaixelles val vals vala vales valdre valer valent valenta valents valentes valentia valia valida vàlid vàlida
-validar validesa vall valls vallar vallat valor valors valorar valoració valuós valuosa valsar vàlvula
-vàlvules vampir vampirs vanagloriar vanaglòria vandàlic vanitat vanitós vanitosa van vàndal vapor vapors
-vaporós vaquer vaquers vara vares vareta varetes variable variar variat variació varietat varó varons vas
-vasos vast vasta vastitud vaticinar vaticini vàter veia veig veu veus veuen veure veiem vec veí veïns veïna
-veïnes veïnat veïnatge vedar vedat vedell vedella vedells vedet vegada vegades vegetal vegetals vegetar
-vegetació vehement vehemència vehicle vehicles vel vels vela veles velar vetllar veleta veler velers vell
-vella vells velles vellesa vellut velló velocitat velòdrom veloç vena venes venable vençut vèncer venç vencen
-vencem vencedor vencedors venda vendes vendre ven venen venem venut venedor venedora venedors venerar
-veneració veneno venidor venir vinc vens venim veniu vingut venjança venjar venjatiu venta vent vents ventada
-ventades ventar ventall ventalls ventilar ventilador ventiladors ventosa ventós ventre ventres ventrell
-ventura venturós ver vera verament veracitat veranda veranejar verb verbs verbal verbena verd verda verds
-verdes verdor verdós verdura verdures verema veremar veremadors verer veres vergassada vergonya vergonyós
-verídic verificar verí verins veritat veritats veritable vermell vermella vermells vermelles vermellor vermut
-vern vernís vernissar verra verro vers versos versió versions versicle vèrtebra vertader vertical verticals
-vèrtex vertigen vertiginós vertent verticalment vesc vesícula vespa vespes vesper vespre vespres vessant
-vessar vessat vesta vestíbul vestit vestits vestimenta vestir vesteix vesteixen vestuari veta vetes vetada
-vetar vetllada veterà veterinari veuda vins via vies viada viable vianant vianants viatge viatges viatjar
-viatja viatgen viatger viatgers vibrar vibrant vibració vici vicis viciar viciós vicissitud víctima víctimes
-victòria victòries vida vides vidal vídua vidre vidres vidrier vidrieres vidriós vienesos viga vigent vigència
-vigesim vigia vigies vigilar vigilant vigilants vigilància vigilia vigor vigorós vil vila viles vilà vilatà
-vilatans vilania viler vilesa vinya vinyes vinyeta vinagre vinagrera vincle vincles vinclar vindicar vine
-violència violent violenta violeta violetes violí violins violinista violoncel vira virada virar virat virant
-virginitat viril virtual virtut virtuts virtuós virulent virus visar visat visatge viscera víscera viscós
-viscosa visera viseres visible visibles visiblement visió visions visionar visita visites visitar visitat
-visitant visitants vist vista vistes vistós vistositat visual vital vitalitat vitamina vitamines vitell
-vitrina vitrines vitri vitualla vituperar viu viva vius vives viure viuen vivim viscut vivaç vivenda vivència
-vivent vivents viver vívid vivificar vivor viuda viudetat vivesa vocable vocables vocabulari vocal vocals
-vocació vociferar voga vogar vol vols volada volar vola volen volem volat volant volants volador voladuria
-volcà volcans volcànic voler vull voleu volgut volguda volteig voltar volt volta voltes voltant voltants
-voltor voltors volum volums voluminós voluntat voluntari voluptuós vòmit vomitar vora vores vorada voraç
-voravia vorera voreres voreta vosaltres vostè vostès vostre vostra vostres vot vots vota votar votacions
-votació vuit vuitada vuitanta vuitantena vuitena vulgar vulnerable vulnerar xacal xacals xacra xacres xafar
-xafat xafada xàfec xàfecs xafardejar xafarder xafarderes xafogor xafogós xai xais xalar xalet xalets xaloc
-xamfrà xamfrans xampinyó xampinyons xampú xamfaina xamós xamosa xapa xapes xapar xapat xaparró xaparrons
-xapotejar xarada xaragall xarampió xaranga xarrac xarradissa xarxa xarxes xarrup xarrupar xarop xarops xato
-xaval xavals xaveta xec xecs xef xefs xeixa xemeneia xemeneies xerinola xeringa xerraire xerrar xerra xerren
-xerrem xerrada xerrameca xerricar xerrotejar xicot xicota xicots xiclet xiclets xifra xifres xifrar xil
-xíndria xíndries xinel·la xinxeta xinxetes xinès xinesa xiprer xiprers xiringuito xiroi xiscle xiscles xisclar
-xiular xiulet xiulets xiuxiuejar xiuxiueig xoc xocs xoca xocar xocant xocolata xocolates xocolatina xop xopa
-xops xopar xoriço xoriços xot xots xòfer xòfers xuclar xuclada xufa xufes xumet xumets xurro xurros xusma
+clips clivella cloc clofolla cloquejar cloquer clot clots cloure clova cloves club clubs coa coagular cobai
+cobejar cobejós cobert coberta cobertes cobertor coberts cobla cobra cobrador cobrar coc coca cocció coco
+cocodril cocodrils cocos coet coets cofa cofat cofre cofres cogombre cogombres coherent coix coixa coixejar
+coixes coixí coixins coixos col cola colada colador colar colaren colat colgar colgat coll collaret collir
+collit collita collites colls colom colomar colomí coloms colònia colònies color coloraines colorar colorit
+colors colossal colp colpejar colps colrar cols coltell columna columnes colze colzes com coma comanda
+comandant comandes combat combatre combinar comboi combois combustió comèdia comença començament començar
+començat comencem comencen comentar comentari comerç comerciant comerços comes cometa cometes cometre comí
+comiat comiats comissari comissió comitè comitiva còmoda còmode còmodes comoditat compacte compadir company
+companya companyes companyia companys comparació comparar compartir compartit compàs compensar competició
+competir complaure complet completa complicat complir complot compondre comportar compost compra comprador
+comprar comprem compren comprendre comprensió compres comprimit comprovar comptar comptat compte comptes
+comú comuna comunes comunicar comuns concedir concentrar concepte concert concerts concessió concessionari
+conclusió concret concurs concursos condemna condemnar condició condicions conducta conductor conduir
+conferència confés confessar confiança confiar confit confits confitura conflicte confondre conformar confús
+confusió congelador congelar congelat conill coniller conills conjunt conjunts conjurar connectar conquerir
+conquesta conreadors conreu conreus conscient consell consellera consells consentir conserva conservar
+conserves considerar consigna consistir consol consolar consomé constant constipat construir consulta
+consultar consum consumir contacte contagi contant contar contemplar contenir content contenta contentes
+contents contesta contestar context contingut continu contínua continuar contorn contra contrabaix contracte
+contrari contrastar contribuir control controlar convenir convent conversa conversar convertir convidar
+convidat convidats convincent convit cooperar copa copar copes còpia copiar còpies copinya coques cor coral
+corall coralls corals coratge corb corba corbata corbates corbes corbs corc corcar corcat corda cordar
+cordes cordial cordill cordills cordó cordons cordovà cordura coreografia corfa corneta cornisa cornut
+corol·la corona coronar corones corpulent corral corrals corre correcció correcte corredor corredors
+corregir correm corren corrent corrents córrer correspondre corretja correu correus corriol corriols corró
+corrompre corruptor cors cort cortesia cortina cortines corts corxera cos cosa coses cosí cosidora cosina
+cosines cosins cosir cosit cossiol cossos cost costa costaner costar costat costats costella costelles
+costes costs costum costums costura cotilla cotitzar cotna cotnes cotó cotons cotorra cotxe cotxera cotxeria
+cotxes cova covada covar covard covat cove coves coveta cranc crancs crani crater creació creador creadors
+crear creat creïble creix creixement creixen créixer crema cremada cremallera cremar cremat cremen cremes
+cremor crep creps cresta crestes creta creu creuada creuar creuat creuen creuer creuers creure creus criada
+criar criat criatura criatures crida cridaner cridar cridat crides crim crims crin crinera crins cripta
+crisi crisis cristall cristal·lí cristalls criteri crítica críticament criticar croc crocs croissant crom
+croma cromo cromos crònica crono cronòmetre croqueta croquetes cros cru crua crucial cruel crueltat crues
+cruïlla cruixent cruiximent cruixir crus cua cuba cubell cubells cubeta cubicle cuc cuca cucanya cucs
+cucurell cucurutxo cucut cues cuetejar cuguç cuida cuidar cuidat cuidem cuina cuinada cuinar cuinat cuinem
+cuinen cuiner cuinera cuiners cuines cuino cuir cuirassa cuirassat cuit cuita cuites cuits cuixa cuixes
+culata culer cullera culleres cullerot culpa culpable culpables culpar cultiu cultius cultivar cultura
+cultural cultures cuques cura curació curar curat cures curiós curiosa curiositat curs cursa curses cursi
+cursos curt curta curtes curtmetratge curts curull curulla cuscús custòdia custodiar cutis dacsa dada dades
+dàlia dalla dallar dalt daltabaix dama dames damunt dan dança dansa dansaire dansar danses dany danyar danys
+dar dard dards darrer darrera darrere darreres darrers data datar dates dàtil dàtils dau daurada daurar
+daurat daus davall davant davantal davanter deambular debat debatre dèbil debilitat debut debutar deçà
+dècada decaure decebre decència decidir decidit dècim decimal decisió decisions declarar declinar decorador
+decorar decorat decret dedicar dedicat dedicatòria deduir defecte defectes defendre defensa defensar
+defensor dèficit definir definit deformar defugir degà degotar degoteig degradar degustar deixa deixada
+deixalla deixalles deixar deixat deixatar deixeble deixem deixen deixes dejú dejuni del delectar delegar
+delegat delfí delicada delicadesa delicat delicte delictes delinear delinqüent deliri delit delitós delits
+delmar dels delta deltes demà demana demanar demanat demandar demanem demanen demèrit demesiat democràcia
+demolir demora demorar demostrar denotar dens densa densitat dent dentada dentadura dentat dentetes dentista
+dents denúncia denunciar depèn dependent dependre deplorar deport deporte depositar depredar depressió
+depurar deriva derivar derrota derrotar derruir desabrigat desacord desafiament desafiar desafinar desagrada
+desagradable desagraït desaire desajust desallotjar desanimar desaparèixer desapercebut desar desarmar desat
+desatendre desbaratar desbordar desbrossar descabdellar descalç descalçar descans descansar descarat
+descàrrega descarregar descart descartar descendent descendir descens descobert descoberta descobrir
+descol·locar descompte desconcert desconegut desconfiar desconfiat descontent descordar descordat descortès
+descosir descripció descriure descuidar descuit desdejunar desdir desè desembarcar desembocar desembolicar
+desempat desempatar desencadenar desencaixar desencant desendreçat desenfadat desenganxar desengany
+desenvolupar desert deserta desesperar desfer desfet desfeta desfigurar desfilada desfilar desfogar desgana
+desgastar desgavell desglaç desglaçar desgràcia desgraciat desgreuge deshora desig desinflar desinflat
+desistir desitja desitjar desitjat desitjos deslliurar deslluir desmai desmaiar desmantellar desmarcar
+desmentir desmesura desmuntar desnivell desnonar desocupar desorde desordre desorientat despatx despatxar
+despatxos despenjar despentinar despentinat despert desperta despertador despertar despintar despistar
+despistat despit desplaçar desplegar desplom desplomar despoblat despondre desprendre despreocupat després
+desprevingut desproveït destacar destapar destape destemprat destí destinació destinar destins destral
+destrals destre destresa destrossar destrucció destruir desvetllar desvia desviar detall detalls detectar
+detectiu detenció detenir deteriorar determinar detestar detingut deu deure deures deus deute deutes devem
+devessall devia devoció devorar dia diable diables diadema diafragma diagnosi diagonal dialecte diàleg
+diàlegs diamant diamants diametre diana dianes diapositiva diari diàriament diaris dibuix dibuixant dibuixar
+dibuixos diccionari dicta dictador dictar dictat didal dies dieta dietari dietes difamar diferència diferent
+diferents diferir difícil difícils dificultat difondre difunt difusió digerir digestió digna digne dignitat
+dijous dilació diligència diligent dilluns diluir diluvi diluviar dimarts dimecres dimensió diminut diminuta
+dimissió dimitir dinamisme dinamita dinar dinars diners dinosaure dinosaures dins dintre diploma diplomes
+diputada diputat dir direcció directa directe directes director directora dirigir discret discreta
+discriminar disculpa disculpar discurs discussió discutir disfressa disfressar disfresses disgust disgustar
+disjunt disminuir disparar dispers dispersar disposar disposat disputa disputar dissabte disseny dissenyar
+dissoldre distància distant distinció distingir distintiu distret distreta distreure distribuir districte
+disturbi dit dita dites dits diu diuen diumenge diumenges divan divers diverses diversió diversitat
+divertida divertir divertit diví dividir divina divisió divorci divulgar doblar doblat doble doblec dobles
+dòcil docte doctor doctora doctors doctrina document documents dofí dofins dogma dogmes dol dolç dolça
+dolces dolçor dolços dolent dolenta dolentes dolents doler dolor dolorós dolors dols domador domar domèstic
+domicili dominar domini dòmino don dona donada donant donar donat doncs donem donen dones doneu dons
+donzella dorm dormen dormida dormim dormir dormit dormitori dormo dorms dors dorsal dos dosi dosis dot dotze
+dotzena drac dracs drama dramàtic drap drapaire drapet draps dret dreta dretes drets dreturer drogueria
+dromedari duaner dubtar dubte dubtes dubtós duc ducat duel dues duna dunes duo duquessa dur dura durada
+durant durar dures duresa duros durs dutxa dutxar dutxes ebenista ecologia ecològic economia economitzar
+ecosistema edat edats edició edificar edifici edificis editar editor editorial educació educar efecte
+efectes efectiu eficaç eficàcia efígie efluvi egoista egua eina eines eix eixam eixams eixarreït eixerida
+eixerit eixida eixir eixos eixugamans eixugar eixut elaborar elàstic elefant elefants elegant elegir element
+elements elevar elevat eliminar elit ell ella elles ells elm elogi elogiar eloqüent eludir email emancipar
+embadalir embadalit embafar embalar embalatge embalbit embaràs embarassar embarcació embarcada embarcar
+embarg embarrancar embassament embassar embat embeinar embellir embenar embenat emblanquinar emblema
+embocadura emboçar embogir emboirat embolcall embolcallar embolic embolicar embolics emborratxar emboscada
+embotellar embotir embotit embotits embragatge embrancar embranzida embriagar embrió embrollar embruix
+embruixar embrut embrutar embús embut embuts emergència emetre emigrar eminent emir emissari emissió
+emmagatzemar emmalaltir emmarcar emmascarar emmetzinar emmirallar emmudir emoció emocionant emocionar
+emocions empadronar empaitar empaquetar emparar empassar empastifar empat empatar empatx empedrar empeltar
+empenta empentar empentes empènyer empenyorar emperador empernar empetitir empipar empipat empiulat emplaçar
+emplenar emplomallar emplomar empobrir empolsar empolvorar emportar emprar empremta empresa empresari
+empreses empresonar empunyadura empunyar emulsió enaiguar enamorada enamorar enamorat enarborar encadenar
+encaix encaixar encaixos encalçar encalmat encaminar encanonar encant encantada encantar encantat encants
+encanyat encaparrar encapçalar encapsular encara encarar encarcarar encarnat encàrrec encàrrecs encarregar
+encarrilar encartar encasellar encastar encavalcar encén encendre encerar encert encertar encertat encès
+encesa encesos encetar encetat encinglat enclaustrar enclavar encloure encobrir encofrar encoixinar
+encoixinat encolar encomanar encontre encorbar encordar encortinar encotillar encreuament encreuar encuny
+encunyar endarrere endarrerir endarrerit endavant endebades endemà enderroc enderrocar endevinalla endevinar
+endins endinsar endolcir endormiscat endreça endreçar endreçat endurir energia enèrgic enfadada enfadar
+enfadat enfadats enfaixar enfangar enfangat enfarfegar enfarinar enfaristolar enfeinat enfellonir enferrar
+enfigassar enfila enfilar enfilat enfocar enfonsar enfonsat enforcar enfosquir enfredorir enfront enfurismar
+enfurismat engabiar engalanar engan enganxar enganxat enganxós engany enganyar enganyifa enganys engegar
+engelosir engendrar enginy enginyer enginyera enginyós englobar engolir engomar engorronir engraellat
+engranatge engrandir engrescador engrescar enguany enjogassat enlairar enllà enllaç enllaçar enllestir
+enllestit enllistonar enllosar enlluernar enllumenar enmig ennegrir ennoblir ennuegar ennuegat ennuvolar
+ennuvolat enorme enormes enquadernar enquadrar enrabiar enrajolar enraonar enraonat enravenar enredar
+enrederar enreixar enrere enretirar enriolar enriquir enrogir enrolar enroscar enrotllar enrotllat ensabonar
+ensalada ensenya ensenyament ensenyar ensopegada ensopegar ensopit ensorrar ensucrar ensucrat ensurt ensurts
+entabanar entatxonar entaular entelar entén entenc entendre entenen enter entera enterament enterbolir
+enteres enteresa enterrar enters entesa entitat entomòleg entonar entorn entorpir entortolligar entossudir
+entrada entrades entrant entrar entrat entre entrecot entrega entregar entrellaçar entremaliat entremès
+entrenador entrenar entresolat entretant entretenir entrevista entrevistar entristir entristit entroncar
+entronitzar entumit entusiasmar entusiasme enuig enuigs enumerar enutjar enutjat envair envasar enveja
+envejar envejós envelat envelliment envellir enverinar envermellir envernissar envers envestida envestir
+enviament enviar enviat envinagrar envit envol envolar envoltar enxampar enxarxar eòlic època epopeia
+èpoques equador equatorial equí equilibri equip equipar equipatge equips equitat equival era erari eres
+eriçó eriçons erigir erm erma ermita ermità ermites erosió errada errades errar erroni error errors erudit
+erupció esbarjo esbart esbarts esbatanar esberlar esbocinar esbojarrat esborrar esborrat esborrona esbós
+esbossar esbrinar escabellar escabetx escac escacs escafandre escala escalada escalador escalar escales
+escalfador escalfar escalfat escalfor escaló escalons escalopa escamarlà escamot escampar escampat
+escandalós escàndol escanyar escapada escapar escapçar escar escarabat escarabats escarlata escarlatina
+escarment escarmentar escarola escarpat escàs escassa escassedat escassos escata escates escatir escena
+escenari escenes escèptic esclat esclatar esclau esclaus esclofolla escó escocès escoda escola escolar
+escoles escollir escolta escoltar escombra escombrar escombres escombreta escopeta escopinada escopir
+escorça escorcoll escorcollar escorpí escorpins escorre escórrer escorta escot escota escotilla escriptor
+escriptora escriptori escriptura escrit escrits escriure escrostonar escrúpol escudar escudella escudelles
+escultor escultura escuma escumadora escurar escurçar escut escuts esfera esfereïdor esfereir esferes esforç
+esforçar esforços esfumar esgarip esgarrapada esgarrapar esgarriar esgarrifança esglai esglaiar esglaó
+esglaons església esglésies esgotar esgotat esgrima eslàlom eslip esmalt esmaltar esmena esmenar esment
+esmentar esmerçar esmicolar esmolar esmolat esmolet esmorteir esmorzar espadat espai espaiar espaiat espaiós
+espais espalmar espant espanta espantall espantar espantat espanten espants espaordir esparadrap esparracar
+esparracat espàrrec espàrrecs esparver espasa espases espasme espatlla espatllar espatllat espatlles
+especial especialment espècie espècies específic espectacle espectador espectadors espelma espelmes espera
+esperança esperar esperat esperem esperen esperes esperit esperits espès espessa espessir espessor espia
+espiar espies espiga espigat espigó espigues espina espinac espinacs espinada espines espinós espiral
+espitllera esplai esplanada esplèndid espolsar esponges esponja esponjós espontani esporàdic esport
+esportista esportiu esports espòs esposa esposar esposes espuma espurna espurnejar espurnes esquadra
+esquarterar esqueix esquela esquelet esquella esquelles esquema esquena esquenes esquer esquerda esquerdar
+esquerra esquerre esquerres esquí esquiador esquiar esquif esquirol esquirols esquís esquitx esquitxar
+esquiu esquius esquivar essència essencial ésser éssers est està estable establert estables establir estaca
+estacar estació estacions estada estadi estadística estafa estafador estafar estalactita estaló estalvi
+estalviador estalviar estalvis estam estampa estampar estampat estan estanc estanca estança estancs
+estanques estany estanyar estanys estaques estar estàs estat estats estàtua estàtues estatura estatut
+estavellar estel estela esteles estels estem estenc estendard estendre estèril estès estesa esteta estètica
+esteu estiba estic estil estilitzat estils estima estimada estimar estimat estimem estimen estímul estimular
+estintolar estipular estirada estirar estirat estirp estisores estiu estiueig estiuejar estiuenc estius
+estiva estofar estofat estoig estoigs estol estols estómac estómacs estora estores estornell estossegar
+estovalles estovar estrada estrafer estranger estrany estranya estranyar estranys estratègia estrats
+estrella estrellat estrelles estrena estrenar estrenes estreny estrènyer estret estreta estretament estretes
+estrets estri estrident estripar estripat estris estrofa estrofes estruç estruços estructura estudi estudia
+estudiant estudiants estudiar estudiem estudien estudis estufa estufes estupefacte estupend etapa etapes
+etcètera etern eterna eternitat ètic ètica etiqueta etiquetes ets europa europeu evacuar evadir evasió
+eventual evidència evident evitar evocar evolució exactament exacte exagerar exaltar examen exàmens examinar
+excavar excedir excel·lent excepció excepte excés excessiu excitar exclamar excloure exclusiu excursió
+excusa excusar exemplar exemple exemples exercici exercicis exercir exèrcit exhalar exhibir exigir exili
+exiliar existència existir èxit èxits expandir expansió expedició expedient experiència experiment expert
+experts expiar explica explicació explicar explicat explorar explosió explotar exportar exposar exposició
+exprés expressar expressió exprimir expulsar extàtic extens extensió exterior externa extingir extintor
+extra extraordinari extrem extrema extrems faba fàbrica fabricar fàbriques fabulós faç façana façanes
+faccions faci factor factura facturar factures facultat fada fades faedor faena fagot faig faisà faixa
+faixar faixes faja falaguer falç falca falciot falcó falcons falda faldar faldes faldilla faldilles falguera
+falgueres falla fallada fallar falles fallit fals falsa falses falsia falsificar falsos falta faltar faltes
+fam famèlic família familiar famílies famós famosa famosos fan fanal fanals fanàtic faneca fang fangar
+fangós fanguet fantasia fantasma fantasmes fantàstic far faraó fardell fardells farigola farina farinada
+faringe farmacèutic farmàcia fars farsa farses fart farta fartera fartes fartet farts fase fases fàstic
+fastigós fastuós fat fatal fatiga fatigar fatigat fatxa fauna fava faves favor favorit favorita fax
+fecunditat federació feina feiner feines feineta feix feixos feixuc fel felí feliç felicitar felicitat
+feliços fèlix feltre femar femella femení femenina fenomen fenòmens fer fera feres feresa ferida ferides
+ferir ferit ferm ferma fermança fermar ferment fermentar ferms ferotge ferotges ferrada ferradura ferrament
+ferrar ferrat ferreny ferrer ferreria ferrets ferro ferrocarril ferros ferroviari fèrtil fertilitzar fervor
+fesol fesols festa festejar festes festiu festival festivitat fet feta fetes fetge fetor fets feu feudal
+fiador fiançar fiar fibra fibres fica ficar ficat ficció fidel fidelitat fideu fideus figa figuera figueres
+figues figura figurar figures fil fila filador filadora filar filat filera fileres files filferro filiació
+filigrana fill filla filles fillol fillola fills film films filó filòsof filosofia fils filtració filtrar
+filtre filtres final finalista finalitat finalitzar finalment finals finançar finances finca finesa fineses
+finestra finestral finestres fingir finit finques fins fira firaire firar fires firma firmar físic física
+fisonomia fissura fitar fitxa fitxar fitxer fitxes fix fixa fixament fixar fixat flabiol flac flaca flacs
+flagell flairar flaire flama flamant flamejar flamenc flamencs flames flanc flanquejar flaó flaons flaques
+flascó flassada flassades flat flauta flautes flautista fleca flectar fleques fletxa fletxes flexible
+flexionar flirtejar floc flocs flor floral floret floreta florida florir florista florit flors flota
+flotador flotar flotes fluïdesa fluir fluix fluixa fluixejar fluixes fluixos fluvial flux foc foca focal
+focs focus fofo fogar fogó fogonada fogons foguera fogueres foix folklore follet follets folrar folre
+fonament fonda fondal fondària fondre fonedís fonema fonocaptor fons font fontada fontana fonts foques fora
+foradar foragitar forastera forat forats forca força forçada forçar forçat forces forçós forçosament forest
+forestal forfet forja forjar forma formació formar format formatge formatges formes formidable formiga
+formigó formiguer formigues formós formular formulari forn fornal forner fornera fornir forns forques
+forqueta forquilla forquilles fort forta fortalesa fortament fortes fortí fortor forts fortuna fosc fosca
+foscor foscos fosfat fosques fossa fossar fossat fosses fòssil fòssils foto fotògraf fotografia fotografiar
+fotos fracàs fracassar fracassos fracció fractura fracturar fragància fragant fragata fràgil fragilitat
+fragment franc franca francès francesa francs franel·la franges franja franqueig franquejar franques
+franquesa frase frases fraternitat frau fre frec fred freda fredes fredor fredorada freds frega fregada
+fregadís fregall fregar fregat fregir fregit frens freqüència freqüent fres fresa fresc fresca frescor
+frescos freses fresques fressa fressar freturós frisança frissar fronda front frontera fronteres frontis
+fronts fruir fruit fruita fruiter fruiteria fruites fruits frustrar fuet fuetada fuetejar fuets fuga fugaç
+fugen fugida fugim fugir fugit fugitiu fuig fulard fulgor full fulla fullaraca fullat fullejar fulles fullet
+fulls fum fumar fumat fumera fumerol fumigar fums funció funcionar funcionari funcions fundació fundar
+fúnebre funest funicular furga furgar furgó furgoneta fúria furiós furor furt furtar furtiu fus fusell
+fusells fusió fusionar fusta fustam fuster fustes futbol futur futura gabardina gàbia gàbies gabinet gafet
+gafets gai gaia gaire gairebé gaita gala galant galanteria galàpet galàxia galena galera galeria galeries
+gales galet galeta galetes galets galga galifardeu galimaties galindaina gall gallard galleda galledes
+gallejar gallet gallina galliner gallines galls galó galons galop galopar galta galtada galtes galvana
+gamada gamba gambada gambes gambetes gamma gana gandul ganduls ganes ganga gangli gangrena ganivet ganivets
+gansoner ganxet ganxo ganxos ganyota ganyotes garant garantia garantir garatge garatges garbell garbellar
+garbuix garfi gargamella gàrgol gàrgola gargot gargotejar gargots garlaire garlanda garlandes garlar
+garnatxa garnir garrafa garrafes garrell garrepa garreta garrí garriga garrins garrofa garrofer garrofes
+garrot garrotada garsa garses garseta gas gasa gasela gases gasiu gasolina gasolinera gasos gasta gastador
+gastar gastat gasten gastronomia gat gata gatamoixa gatera gates gatet gatets gatosa gats gatzara gaudeix
+gaudi gaudir gavadal gavany gavardina gavarra gaveta gavina gavines gavot gebre gec gecs gegant geganta
+gegantó gegants gel gelada gelades gelar gelat gelateria gelatina gelatinós gelats gelós gelosa gelosia gels
+gema gemec gemecs gemegar gemegor gemma gemmes gendre gendres generació general generalitat generals generar
+gènere generós generosa genet genets geni genial genis genís genoll genolls gens gent gentada gentil
+gentussa geografia geòleg geologia geometria gep geperut gerani geranis germà germana germanes germans
+germinar gerra gerres gerro gerros gest gesta gestes gestió gestionar gestos gests gibrell gibrells giga
+gimnàs gimnasta gimnàstica ginebra ginebre ginesta gingival gira girada girafa girafes giragonsa girar gitar
+gitat gla glaç glaçar glaçat glacera glaçó glaçons gladiador glàndula glassa glaucoma gleva global globus
+glòria glòries glorificar gloriós glossa glossar glossari glot glotis glotó glotons gnom gnoms gobelet
+gobelets godalla goig goigs gol gola golafre golejar goles golf golfa golfes golfs golós golosa gols gom
+goma gomes gorg gorga gorges gorja gorra gorres gorrí gorrins gorro got gota gotada gotera gotes gotet
+goteta gots govern governador governar governs gra gràcia gràcies graciós graciosa grada grades graduar
+gràfic gràfics grall gralla gralles gram gramàtica grams gran grana granada granar granat grandària grandesa
+granell graner granera graners granger granges granís granissada granissar granissat granit granja granota
+granotes grans graó graons grapa grapat grapejar grapes gras grassa grasses grassó grassos grat grata gratar
+gratat gratinat gratitud gratuït grau graus gravar gravat graveta gravetat grec grecs greda gregues greix
+greixar greixos grella grenya gres gresca gresol greu greuge greus grifó grill grilló grillons grills
+grimpada grimpar grinyol grinyolar grip gris grisa grises grisor grisos groc grocs groga grogor grogues grop
+gropada grops gros grossa grosser grosses grossesa grossos grotesc grua grues gruix gruixuda gruixut grum
+grumeig grumet grums gruny grunyir grunyit grunys grup grups gruta grutes guacamole guaita guaitar guant
+guants guany guanya guanyador guanyar guanyat guanyem guanyen guanys guaraní guard guarda guardar guardat
+guardem guarden guardià guàrdia guardians guardiola guardioles guariment guarir guarnició guarniment guarnir
+guerra guerrer guerrers guerres guerrilla guerxo gueta gueto guia guiar guiat guies guilla guilles
+guillotina guinda guineu guineus guinyar guinyol guió guions guisar guisat guitarra guitarres gust gustar
+gustos gustós gustosament gusts gutural hàbil habilitat hàbit habitació habitacions habitant habitants
+habitar habitatge habitatges hàbits habitual hac haca hala haló ham hamaca hamaques hamburguesa hams hangar
+harem harmonia hauria haver hectàrea hegemonia heli helicó helicòpter helicòpters hèlix hem hemisferi herald
+herba herbari herbei herbes herbicida herència heretar hereu hereus hereva hermètic heroi heroica herois
+hesitar heu hexàgon hiat hibern hibernar hidratar hidrogen hiena hienes higiene himne himnes hipopòtam
+hipopòtams hipoteca hipòtesi hissar història historiador històries histriònic hivern hivernacle hivernar
+hiverns hobby holandès home homenatge homes honest honesta honor honorable honors honra honrada honrar
+honrat hora horari horaris horda hores horitzó horitzons hormona horrible horror horrors hort horta
+hortalissa hortensia hortes hortolà horts hospital hospitals hostal hostaler hostals hoste hostes hostessa
+hostil hotel hotels humà humana humanes humanitat humans humida humides humil humiliar humilitat humils
+humit humitat humits humor humorista humors huracà huracans ibèric idea ideal ideals idear idees idèntic
+identificar identitat idil·li idioma idiomes ídol idòlatra ídols ignorant ignorar igual igualar iguals
+igualtat illa illes illot il·luminar il·lusió il·lusions il·lustrar imaginació imaginar imant imants imatge
+imatges imbatible immediat immens immensa immigrant imminent immòbil immortal immunitat impacient impacte
+imparcial impartir impàs impàvid impecable impediment impedir impel·lir imperar imperatiu imperdible
+imperfecte imperi imperial imperis impermeable implacable implantar implicar implorar imposar impost
+impostor impremta impressió impressionar imprimir improvisar imprudent impuls impulsar impune impur inactiu
+inadequat inaugurar incapaç incendi incendiar incendis incert incertesa incessant incidència incident
+inclinar inclòs incloure incòmode incomplet inconscient incorporar incorrecte increïble increment
+incrementar inculcar inculte indagar indecís indefens indefinit indemne independent indesitjable indicar
+indici indicis indiferent indígena indigest indignar indirecte indispensable individu individus indret
+indrets indubtable induir indult indultar indústria industrial indústries ineficaç inepte inèrcia inesperat
+inestable inevitable infal·lible infame infància infant infantesa infantil infants infeliç inferior infern
+inferns infidel infinit infinitat inflamar inflar inflat influència influir informació informar informe
+informes infracció infructuós infusió ingenu ingerir ingrat ingredient ingrés ingressar inhabitat inhalar
+inhibir inici inicial iniciar iniciativa inicis injecció injectar injúria injuriar injust injustícia innat
+innocència innocent innovar inodor inquiet inquietud inquilí inquisitiu insà insatisfet inscriure insecte
+insectes insegur insensat insensible inseparable inserir insidiós insigne insípid insistir insolació
+insolent insomni inspector inspirar instal·lar instància instant instants instint institució institut
+instruir instrument instruments insuficient insular insult insultar insults insuperable intacte integrar
+íntegre intel·ligència intel·ligent intempestiu intenció intendent intens intensa intent intentar intents
+intercanvi interceptar interès interessant interessar interessos interferir interfície interí interior
+interiors intermedi intern interna internat intèrpret interpretar interrogar interrompre interruptor
+interval intervenir íntim íntima intimidar intocable intolerable intranquil intrèpid intrigar introduir
+intrús intrusió intuïció intuir inundació inundar inusual inútil invadir invàlid invariable invasió
+invencible invent inventar inventari inventor invents invers inversió invertir investigar invisible invitar
+invocar involucrar iode iogurt iogurts ira irada iradament irat irlandès ironia irònic irreal irregular
+irritar irrompre isolar istme italià itinerari ivori jac jaça jacent jaciment jacint jacobí jaguar jaguars
+jaient jamai japonès japonesa jaqueta jaquetes jardí jardiner jardinera jardins jaspi joguet joguina
+joguines joia joier joieria joies jonc joncs jornada jornades jornal jornaler jota jou jove joventut joves
+jovial jubilació jubilar jubilat jubileu judicar judici judicis juga jugada jugador jugadora jugadors jugar
+jugat juguem juguen juliana juliol julivert jull junta juntes junts juntura juny junyir jura jurament jurar
+jurat jurats just justa justes justícia justificar justos jutge jutges jutjar jutjat juvenil karate karts
+koala koales làbil labor laborar laboratori labors laca lacai lacar laci lacra lacrar lactar lacti làctic
+laic laica lament lamentable lamentar làmina làmines làmpada làmpades legítim llaç llaçada llaçar llaços
+llagosta llagostes llàgrima llagrimejar llàgrimes llagut llama llambregada llaminadura llaminer llamp
+llampada llampec llampecs llampeguejar llamps llana llança llançament llançar llances llanda llanes
+llangardaix llangardaixos llangor llanguir llanguit llanterna llanternes llapis llapissera llar llard llarg
+llarga llargada llargs llargues llarguesa llars llas llassar llast llastimar llauna llaunes llaurador
+llaurar llaurat llavar llavi llavis llavor llavors llebre llebrer llebres llec llefiscós lleganya llegar
+llegeix llegeixen llegenda llegendes llegible llegim llegir llegit llegum llegums llei lleial lleialtat
+lleig lleis llenç llençar llenceria llençols llengot llengua llenguado llenguatge llengües llentia llenties
+llenya llenyataire llenyataires llenyer llenyes lleó lleona lleons lleopard lleopards llepada llepar
+llepolia llesca llescar llesques llest llesta llestes llestos llet lleter lleteria lleterola lletges lletja
+lletjor lletra lletrada lletraferit lletres llets lleu lleuger lleugera lleugeresa lleure lleus llevant
+llevantada llevar llevat llibant llibertar llibertat llibertí llibre llibreria llibres llibreta llibretes
+llicència llicenciat lliçó lliçons lligada lligam lligams lligar lligat llim llima llimar llimes llimona
+llimonada llimoner llimones llinar llinatge llindar llindars llir llirs llis llisa lliscar lliscós llises
+llisos llista llistes llistó llistons llit llitera llitet llits lliurament lliurar lliure lliures lloable
+lloança lloar lloba lloc llocs llogar llogaret llogat llogater lloguer lloguers llom lloms llonganissa
+llonganisses llop llops llorer lloro lloros llosa lloses llot llotges llotja lluc lluç llucet lluços lluent
+lluentor lluïment lluir lluïssor lluït lluita lluitador lluitadors lluitar lluites llum llumener llumí
+llumins llums lluna llunàtic llunes lluny llunyà llunyana llunyania llunyedat llustrar llustre mac maca
+maçana macarró macarrons macedònia maceració macerar macip maco macos macs màcula madeixa madeixes madrastra
+maduixa maduixes maduixot madur madura madurar maduresa madurs mag magatzem magatzems magdalena magdalenes
+magí màgia màgic màgica magistrat magma magnànim magnat magnet magnètic magnífic magnitud magnòlia magra
+magrana magraner magranes magre magres mags maig mainada mainadera maire maixant majestat majestuós major
+majoral majordom majoria majors mal mala malalt malalta malaltes malaltia malalties malaltís malalts
+malament malavingut malbaratar malbé maldar maldat maldecap maledicció maleïda maleït malentès males malesa
+malestar malfactor malfiat malgastar malgrat malhumor malhumorat malícia maliciós malifeta malla mallerenga
+mallerengues malles mals malson malsons malva malvat malversar malves mama mamà mamar mamífer mamífers mamut
+mamuts manada manament manant manar manat manc manca mancar mandarina mandarines mandat mandíbula mandra
+mandrós mandrosa manejar manera maneres maneta manetes manga mangues mania manies manifest manifestar
+manilla maniobra maniquí maniquís manoll mansa manso manta mantega mantenir mantes mantó mantons manual
+manubri manxa manxes manxiula manyà mapa mapes maques maqueta maquillar màquina maquinar màquines mar maraca
+maragda maragdes marassa marató maratons marc març marca marcada marcar marcat marcial marcs mare marea
+marees mareig marejar marejat mares marfil margalló margarida margarides marge marges marginar marina
+mariner mariners marines marioneta marisc mariscada marit marítim marits marmita marmota marmotes marques
+marqués marquesa marquesina marqueteria marrà marrada marrar marró marrons marroquí mars martell martellejar
+martells martinet màrtir mas màscara màscares mascle mascles mascota mascotes masculí masmorra masos masover
+masovera massa massapà massatge masses massís mastegar mastodont mat mata matalàs matalassos matèria
+material materials matèries matern maternitat mates matí matinada matinades matinal matinar matiner matins
+matís matisar matoll matolls matrícula matricular matrimoni matriu matrona mats maturitat maulet mausoleu
+màxim màxima mecànic mecànica mecanisme meco medalla medalles medi mèdic medicina medieval medis meditar
+mèdul·la megàfon mel melassa meler melera melic melics melindro meló melodia melodies melons melós melsa
+melva membrana membre membres memorable memòria memòries menar menester mengem mengen menja menjada menjador
+menjadora menjadors menjar menjat menor menors menta mentes mentida mentider mentides mentir mentó mentons
+mentre mentrestant menuda menudes menut menuts menys menyspreable menysprear menyspreu mercader mercaderia
+mercat mercats mercè merceria merengue meridià meridional mèrit mèrits merla merles merlet mes mesa mesada
+mescla mesclar mesó mesos mestral mestre mestres mestressa mesura mesurar mesures meta metafora metall
+metàl·lic metalls metes metge metges metgessa metre metres metro metròpoli metzina meu meus meva meves mica
+mico micos microbi microbis micròfon micròfons microones microscopi mida mides mig migdia migdiada migranya
+migrar mil milers milícia milió milionari milions militar milla milles mils mim mimar mimat mimós mina
+minador mineral minerals mines miniatura mínim mínima ministre ministres minor minoria minuciós minut minuts
+minvar minyó minyona miop miques mira miracle miracles miraculós mirada mirades mirador mirall miralls
+miraments mirant mirar mirat miri mirra mis missa missatge missatges misses missió missions misteri
+misteriós misteris mitat mite mites mitigar míting mitja mitjana mitjans mitjó mitjons mitra mixt mixta
+mòbil mobiliari mobilitat mòbils moble mobles moc mocador mocadors mocar mocós moda modal model modelar
+models moderar moderat modern moderna moderns modes modest modesta modèstia modificar modista moix moixa
+moixaina moixama moixó moixons molí moliner molinet molins moll molla mollar mollerussa molles mollesa
+mollet molls molsa molses molt mòlt molta moltes moltó moltons molts moment moments mòmia mòmies mona
+monarca monarquia monàstic moneda moneder monedes mones monestir monestirs monja monjo monjos mono monopoli
+monos monòton monstre monstres monstruós monument monuments monyó moqueta mora morada moral moralitat morat
+morats morbós mordaç mordassa morè morena morenet morera mores morir morrió morro morros morrut morsa mort
+morta mortal mortalitat mortes morts mos mosca mosques mosquetó mosquit mosquiter mosquits mossa mossegada
+mossegar mosso mossos mostassa mostatxo mostra mostrar mostrari mostres mot motí motiu motius motivar motlle
+motlles motllo moto motocicleta motor motors motos mots motxilla motxilles mou mouen moure movem moviment
+moviments muda mudada mudança mudar mudat mudes mudesa mugir mula mulat mules mullada mullar mullat muller
+mullers multa multar multes multicolor múltiple multiplicar multitud mundà mundial munició municipal
+municipi munir muntanya muntanyenc muntanyes muntar muntat muntatge muntó muntons muntura munyir mur mural
+muralla muralles murmur murmurar murmuri murs musa musca musclo musclos múscul musculós músculs museu museus
+músic música musical músics músiques mussitar mussol mussolina mussols mustiar mústic mut mutació mutilar
+muts mutu mútua nabiu nabius nació nacional nacions nadal nadala nadar nadó nadons naixem naixement nan nana
+nanes nans nap napoleó naps narcís narcisos narració narrador narrar nas nasal nassos nata natació natal
+natiu natura natural naturalesa natures nau nàufrag naufragar naufragi naus nàusea nàutic nàutica navegació
+navegant navegar naveta navili neboda nebodes nebot nebots nebulós nebulosa necessari necessària necessitar
+necessitat neci nèctar neda nedador nedadora nedar nedat nedem neden negació negar negat negatiu negligent
+negoci negociar negocis negra negre negres negror neguit neguitejar neguitós neix neixen néixer nen nena
+nenes nens nervi nerviós nerviosa nervis net neta netedat netegem netegen netejar netes nets neu neula
+neulers neules neus nevada nevades nevar nevat nevera neveres nial niar nicolau nit nítid nitidesa nitrat
+nits niu nius nivell nivells noble nobles noblesa noció nocions nociu nocturn node nòdul nogensmenys noguera
+nogueres noi noia noies nois nom nòmada nombre nombres nombrós nomenar nomenat nomenclatura només nomès
+nòmina nominar noms non nora nord nores norma normal normalitat normals normes nos nosaltres nostàlgia
+nostra nostre nostres nota notable notar notari notes notícia noticiari notícies notificar notori nou nous
+nova novel·la novel·les novel·lista novembre novena noves novetat novetats nòvia novici nòvio nua nuar nuca
+nucli nuclis nues nuesa núm numerar número números nus nuvi núvia núvies nuvis núvol nuvolada nuvolós núvols
+nyac nyam nyap nyaps nyonya oasi obac obaga obagues obcecat obediència obeeix obeïm obeir obelisc obert
+oberta obertes oberts obertura obès obesitat objecció objecte objectes objectiu oblida oblidar oblidat
+obligació obligar obligat oblit oblits oblong obra obrar obren obrer obrers obres obrim obrint obrir obro
+obsequi obsequiar observador observar obsessió obsessionar obstacle obstacles obstant obstinat obstruir
+obtenir obturar obtús obús obusos obvi oca ocasió ocasional ocasions occident occidental oceà oceans ocell
+ocellaire ocellet ocells oci ociós ocórrer octubre ocult ocultar ocupació ocupada ocupar ocupat ocurrència
+ocurrent odi odiar odiós odis odissea oest ofec ofegar ofegat ofendre ofensa ofensiu oferir ofert oferta
+ofertes ofici oficial oficials oficiar oficina oficines oficis ofrena ofrenar ogre ogres oïda oïdes oient
+oients oïm oir oix oixque oli olimpíada olimpic oliós olis oliva olivar olivera oliveres olives olla olles
+olor olorar olorós olorosa olors ombra ombrejar ombrel·la ombres ombrívol ombrós ometre omissió omnipotent
+omple omplen omplert omplim omplir oms ona onada onades onatge oncle oncles onejar ones onomàstica onze
+onzena opac opaca òpera operació operar operari òperes opi opinar opinió opinions oponent oportú oportunitat
+oposar oposició opositor opressió oprimir optar òptic òptica òptim optimisme optimista opulència opulent
+opuscle oques oració oracions oracle orador oral orar oratge oreig orejar orella orelles oreneta orenetes
+orfe orfeó orfes orgue orgues orgull orgullós orgullosa ori orient orientació oriental orientar orifici
+origen orígens original originals originar orina orinar orins oriol oriols oripell orla orlar ornament
+ornamentar ornar osca osques ossa ossada ossera ossos ostentar ostra ostres otitis ouada ous oval ovalat
+ovari ovella ovelles oví òxid oxidar oxigen ozó pac paciència pacient pacients pacífic pacificar pactar
+pacte pactes pàdel padrastre padrí padrina padrines padrins paella paeller paelles paga pagament pagar pagat
+pagès pagesa pagesos pàgina pàgines pagoda paguem paguen país paisà paisatge paisatges països pal pala
+palada paladar palau palaus pales palet paleta paletes palets palla pallassada pallasso pallassos paller
+palles pàl·lid pàl·lida pallissa palma palmell palmells palmera palmeres palmes palmó palpa palpar palpitar
+palplantar pals pam pàmpol pàmpols pams pana panacea panada panera paneres panet panets pànic panís panorama
+panotxa panotxes pans pantà pantalla pantalles pantaló pantalons pantans pantera panteres panxa panxada
+panxes panxó panxut pany panys papa papà paper paperada paperera papereres paperet paperets papers papes
+paquet paquets par paràbola paracaigudes parada parades paradís paràgraf paraigua paraigüer paraigües
+paralitzar paral·lel paral·lela paràsit paraula paraules parc parcial parcs pardal pardals pare parella
+parelles parent parentela parèntesi parents parer parers pares paret parets pari parir parisenc parla
+parlador parlament parlar parlat parlem parlen parlotejar parpella parpelleig parpellejar parpelles pàrquing
+parra parrella parres parròquia parrup parrupar pars part particular partida partides partir partit partits
+partitura parts parxís pas passa passada passades passadís passadissos passant passaport passar passat
+passatge passeig passeigs passejada passejar passes passió passions passiu passos pasta pastanaga
+pastanagues pastar pastat pastera pastes pastilla pastilles pastís pastisser pastisseria pastissos pastor
+pastora pastorets pastors pastós pastura pasturar patata patates patena patent patentar pati patim patinar
+patinatge patinet patir patis patit pàtria patriarca patrimoni patriota patró patrocinar patrons patrulla
+patrullar patufet patxoca pau paüra paus pausa pausat pauses pavelló pavellons paviment pavorós peatge
+peatges pebre pebres pebrot pebrots peça pecador pecar pecat pecats peces peix pèl pela pelada pelar pelat
+pelatge pelegrí pelegrinatge pelegrins pelfa pelfut pelicà pelicans pell pella pelleringa pelleter
+pelleteria pel·lícula pel·lícules pellofa pells pèls peluix peluixos penal penalitat penar penca pencar
+pendent pendents pendís pendó penja penjada penjador penjadors penjament penjar penjat penó penós penosa
+pensa pensament pensaments pensant pensar pensat pensatiu pensem pensen pensió pensionat pensions pentagrama
+pentatló pentinada pentinar pentinat penúltim penya penyal penyes penyora peó peons pepida pera percaç
+percaçar percebre percepció percussió perd perdem perden perdiu perdius perdó perdonar perdons perdre pèrdua
+perduda pèrdues perdurar perdut perduts pere peregrí perenne perera peres peresa peresós peresosos perfecció
+perfeccionar perfecta perfecte pèrfid perfil perfils perforar perfum perfumar perfumat perfums pergamí
+pericó perill perillar perillós perillosa perills perímetre període periòdic periodista periscopi perit
+peritatge perjudicar perjudici perla perles permanent permet permetem permeten permetre permís permisos
+permutar pernil pernils però perol perola perols peroné perpendicular perpetu perplex perquè perruca
+perruquer perruquera perruqueria perruques persecució perseguir persiana persianes persistir persona
+personal personalitat personatge personatges persones perspectiva perspicaç persuadir pertànyer pertinent
+pertorbar perversió pervertir pes pesa pesada pesades pesadesa pesant pesar pesat pesca pescada pescador
+pescadors pescar pescat pèsol pèsols pesos pesquem pessebre pessebres pesseta pessic pessics pessigar
+pessigolles pessim pessimisme pesta pestanya pestanyes pestell pestil·lència petard petards petició
+peticions petit petita petites petitesa petits petjada petjades petjar petó petonejar petons petri petricó
+petroli peu peuada peuc peücs peus pia pianista piano pianos pic pica picada picades picadura picant picar
+picarol picarols picat picor picossada picot picota picotejar pics pidolar pietat pifre piga pigall pigment
+pigot pigues pijama pijames pila pilar pilars piles pilot pilota pilotar pilotes pilots pinacle pinar pinça
+pinçar pinçat pinces pinet pingüí pingüins pins pinta pintada pintar pintat pintes pintor pintora pintors
+pintura pintures pinya pinyes pinyó pinyol pinyols pinyons pioner pipa pipes pipí pipiu piques piragua
+piragües piràmide piràmides pirata pirates pirineu pirueta pis pisa pisar pisos pissarra pissarres pista
+pistes pistó pistola pistoles pistons pit pita pitam pitet pitets pitjor pitjors pitrera pits pitxer pitxers
+piu piulada piular piulet piulets pizza pizzes pla placa plaça places plàcid plàcida plaer plaers plafó
+plafons plaga plagi plagues plana planell planes planeta planetes plànol plànols plans planta plantada
+plantar plantat plantejar planter plantes plantilla planura planxa planxar planxat planxes planyo plaques
+plasmar plàstic plàstics plat plata plàtan plàtans platea platejar platejat plateret platerets plates platet
+platets platges platina platja plats plausible ple plec plecs plega plegada plegar plegat plegats plèiade
+pleit pleits plena plenari plenes plenitud plens plet plets plogut plom ploma plomada plomall plomalls
+plomer plomes plomissol plor plora ploraire ploraner plorar plorat plorem ploren plors plou ploure plovia
+pluges pluja plujós plujosa plural pluralitat plus pneumàtic poal població poblar poblat poble pobles poblet
+poblets pobra pobre pobres pobresa poc poca poció pocions pocs poda podar podat poder poderós poderosa
+poders podi podis podrir podrit poema poemes poesia poesies poeta poetes pol polar polèmic polèmica
+polemitzar pòliça policia policíac policies polida polides polidesa polidor poliesportiu polígon polígons
+poliment polimorf polir polit polític política polits pollancre pollancres pollar pollastre pollastres
+polleguera pollet pollets pollí pollins polo polos polpa polpós pols polsar polseguera polsera polseres
+polsim polsós polsosa poltre poltres poltrona pólvora pom poma pomada pomera pomeres pomes pompa pompeia
+pompes pompós poms poncella poncelles ponderar pondre ponència ponent pont pontet pontifical pontó ponts
+ponx pop popa popes pops popular popularitat populars populatxo poques porc porca porcada porcell porcellana
+porcells porcs porós porosa porositat porqueria porquet porquets porra porres porro porró porrons porros
+port porta portaavions portada portades portador portadora portal portalada portals portar portat portàtil
+portaveu portella portem porten porter portera porteria porters portes ports portuari porxada porxo porxos
+posa posada posades posador posar posat posem posen posició positiu posseeix posseïdor posseir possessió
+possibilitat possible posta postal postals postergar posterior postil·la postís pot pota potada potassi
+potència potent potentat potents potes potet potets potinejar potipoti potrós pots pou pouar pous pràctic
+pràctica practicar pràctiques prada prat prats precedir precepte preceptor preciós preciosa preciosament
+preciosos precipici precipitar precís precisa precisar precisió precoç predecessor predicar predicció predir
+predisposar predominar preeminent preescolar prefaci prefecte prefereix preferència preferida preferir
+preferit prefix prefixar prega pregar pregària pregàries pregon pregona pregonament preguem preguen pregunta
+preguntar preguntem preguntes prehistòria prejudici preliminar prematur premi premiar premis premsa premsar
+premsat pren prendre prenem prenen preocupació preocupar preocupat preparació preparar preparat prepotent
+pres presa presagi prescindir prescriure presència present presentació presentador presentar presents
+preservar preses president presidenta presidi presidir presó presoner presoners presons pressa préssec
+préssecs presseguer pressentiment pressentir presses pressió pressionar pressupost prestar préstec prestigi
+presumir presumpte presumptuós pretendre pretensió pretext preu preus prevaldre prevaler prevenir previ
+prèvia previsió previsor prim prima primavera primaveral primer primera primeres primers primes primitiu
+primor primorós prims príncep prínceps princesa princeses principal principals principi principis prior
+prioritat prisa prisma prismàtics priva privada privar privat privilegi privilegis pro proa probabilitat
+probable problema problemàtic problemes procacitat procedència procediment procedir procés processar
+processó processons processos proclama proclamar procrear procurar pròdig prodigar prodigi prodigis
+producció producte productes productiu produir proes proesa proeses profà profanar professar professió
+professional professions professor professora professors profeta profetes profetitzar profit profitós
+profits profund profunda profundes profunditat profunds profusió programa programes progrés progressar
+progressos prohibició prohibir prohibit projectar projecte projectes projectil prole pròleg pròlegs
+proletari prolífic prologue prolongar promès promesa promeses promet prometen prometre prominent promoció
+promoure promptament prompte pronom pronoms pronòstic pronosticar pronunciació pronunciar propaganda
+propagar propens proper propera properes propers propi pròpia pròpies propietari propietat propina propines
+propis proporció proporcionar proporcions proposar propòsit proposta propostes propulsar prosa prosaic
+proscrit pròsper pròspera prosperar prosperitat prosseguir protagonista protecció protector protegeix
+protegim protegir protegit proteïna protesta protestar protó protocol prova provar provat proves provincial
+provisió provisions provocació provocar pròxim pròxima proximitat prudència prudent prudents pruna prunera
+prunes psicòleg psicologia pua púber públic pública publicació publicar publicitat públics públiques puça
+puces pudent pudir pudor pueril pues pugnar puig puigs puja pujada pujades pujar pujat pujol pujols pulcre
+pulmó pulmons pum punt punta puntada puntades puntal puntals puntejar punteria puntes puntet puntets puntós
+punts punxa punxada punxar punxegut punxes punxó puny punyada punyades punyal punyals punys pupa pupes
+pupil·la pupitre pupitres pur pura purè pures puresa purga purgar purificar purità púrpura purpurina purs
+pus putrefacte putxinel·li quadern quaderns quadra quadrada quadrat quadrats quadre quadres quadrícula
+quadrilàter quadrilla quadrúpede qual qualcú qualificació qualificar qualitat qualitats quall quallar quals
+qualsevol quan quant quanta quantes quantitat quantitats quants quaranta quarantena quars quart quarta
+quarter quarterons quartet quarteta quarts quasi quatre que quec queda quedada quedar quedat quedem queden
+queixa queixal queixalada queixalar queixals queixar queixes queixós quelcom quequejar quer quera queralt
+querella qüestió qüestionar qüestions qui quiet quieta quietes quiets quietud quilla quilo quilograms
+quilòmetre quilòmetres quilos quimera químic química quin quina quines quins quinta quintar quinze quinzena
+quiosc quioscs quirat quirats quirúrgic quisso quissos quitar quitrà quixot quixots quota quotes quotidià
+rabassa rabejar rabent rac raça races ració racions racó racons rada radar radi radiació radiador radiant
+radiants radiar radical ràdio radiofònic radiografia radiòleg ràdios radiotelefonia radis raier raig raigs
+rail raïl rails raïls raïm raima raïms rajada rajant rajar rajola rajoles rajolí rajolins ral ralet rals ram
+rama ramada ramat ramats ramell ramells rames ramificació ramificar rampa rampant rampell rampes rampí
+rampoina rams ranc ranci rància rancor rancúnia randa randes rang rangs ranura ranures raó raonable
+raonament raonar raons rapaç rapar rapat ràpid ràpida ràpides rapidesa ràpids rapinyar raptar rapte raptor
+raqueta raquetes raquis rar rara rarament rares raresa rars ras rasa rascada rascar rascle rasclet rases
+rasos raspall raspallar raspalls raspar raspós rastre rastrejar rastres rata ratapinyada rates ratificar
+ratlla ratllar ratllat ratlles ratolí ratolins rauxa raval ravals rave raves reacció reaccionar reactor
+reafirmar real realitat realitzar realment reals rebel rebel·lar rebel·lió rebels rebem reben reblada reble
+rebombori rebost rebosts rebot rebotar rebotir rebre rebuda rebuig rebuigs rebut rebutjar rebuts recança
+recanvi recanvis recapitular recaptació recaptar recar recarregar recaure recel recelar recels recent
+recents recepció recepcionista recepta receptes receptor recer recerca recerques recers recinte recintes
+recipient recipients recíproc recitador recital recitar reclam reclamació reclamar reclams reclinar recloure
+reclús recluta recobrar recol·lectar recol·locar recomanació recomanar recomanat recomençar recompensa
+recompensar recompondre reconciliar reconeixement reconèixer reconstruir record recorda recordar recordem
+recorden records recorre recorregut recorreguts recórrer recreació recrear recta rectangle rectangles recte
+rectes rectificar rector rectora rectoria recular recull reculls recuperació recuperar recurs recursos
+recusar redacció redactar redemptor redimir rèdit redó redoblar redolins redons reducció reduir redundant
+reeixida reeixir reelegir reembossar refent referència referir refermar reflectir reflex reflexió
+reflexionar reflexos reforçar reforma reformar refredar refredat refredats refresc refrescar refrescs
+refrigerar refrigeri refugi refugiar refugis refusar refutar regal regalada regalar regalat regalèssia
+regals regar regat regata regatar regateig regatejar regates regència regenerar regent regi regió regional
+regions regir registrar registre registres regla reglament regles regnar regne regnes regressar regular
+regularment regulat rehabilitar rei reialesa reialme reig reina reines reis reiterar reixa reixat reixes
+rejovenir relació relacionar relacions relat relatiu relats relegar religió religiós relíquia rellegir
+relleu rellevant rellevar relligar relliscada relliscar relliscós rellogar rellotge rellotger rellotges rem
+remada remar remei remeiar remeis remembrança rememorar remenament remenar remetre reminiscència remoció
+remolc remolcar remor remordiment remorejar remors remot remota remots remoure rems remugar remull remullar
+remunerar renaixement renaixença rendició rendiment rendir renegar renegat renéixer rengle renglera rengles
+renillar renovació renovar renovat renta rentada rentadora rentadores rentamans rentaplats rentar rentat
+rentem renten renúncia renunciar reny renyar renyir renyó renys rep reparació reparar repartidor repartiment
+repartir repàs repassar repel·lent repel·lir repeló repenjar repensar repeteix repetició repetim repetir
+repicar repicó replà replans replantar replantejar replegar rèplica replicar repoblar report reportatge
+repòs reposar reposat reprendre represa represàlia representació representant representar repressió reprimir
+reproducció reproduir reptar repte reptes rèptil rèptils república repugnant repugnar repulsió reputació
+requerir requisar requisit res resar rescat rescatar rescats rescindir resclosa reserva reservar reservat
+reservats resguard resguardar residència resident residir residu residus resignar resina resinós resistència
+resistent resistir resol resoldre resolució respatller respectar respecte respectiu respectuós respir
+respiració respirar respon respondre responem responen responsabilitat responsable resposta respostes
+ressaca ressagar ressalt ressaltar ressec ressentiment ressentir ressentit ressò ressonar ressons ressorgir
+ressort ressorts rest resta restant restar restaurador restaurant restaurants restaurar restes restituir
+restrenyiment restringir resultar resultat resultats resum resumir resums resurrecció ret retard retardar
+retards retaule retaules retenir reticent retina retindre retirada retirar retirat rètol retolador
+retoladors retolar rètols retorçar retorçut retorica retorn retornar retorns retractar retrat retratar
+retrats retre retret retrets retribuir retroactiu retrobar retrocedir retrocés retronar retruny retrunyir
+reüll reunió reunions reunir reünir revaloritzar revelació revelar revenda revendre reverberar reverència
+reverenciar revers reversos revés revestiment revestir revetlla revetlles revisar revisió revisor revista
+revistes reviure revocar revolada revolt revolta revoltar revoltes revoltós revolució rialla riallada
+rialler riallera rialles riba ribera ribes ric rica ricament rics ridícul ridiculitzar riem rient riera
+rieres rifa rifar rifes rifle rifles rígid rígida rigor rigorós rigueu rima rimar rimes rinoceront
+rinoceronts riques ris risc riscos rissar rissat rissos rit ritme ritmes rítmic rits ritu ritual riu riuada
+riuen riure rius rival rivalitat rivals roba robador robar robat robatori robatoris robes robí robins robust
+robusta roc roca rocalla rocós rocs roda rodada rodament rodamón rodamons rodanxa rodanxes rodanxó rodar
+rodat rodatge rode rodejar rodes rodó rodolar rodolí rodolins rodona rodones rogall rogallós rogenc roges
+rogle rogles roig roja rojos rol rols romà romana romanç romanços romandre romaní romàntic rombe romeria
+romiatge rompre romput ronc ronca roncador roncar ronda rondalla rondalles rondar rondes rondinaire rondinar
+ronsejar ronyó ronyons roques ros rosa rosada rosades rosari rosassa rosat rosats rosca rosegador rosegar
+rosegó rosegons roser rosers roses rosques rossa rosses rosset rossinyol rossinyols rossos rosta rostir
+rostit rostre rostres rot rota rotació rotar rotes rotllana rotllanes rotlle rotllet rotllo rotllos rotor
+rots roure roures rovell rovellar rovellat rovells rubí rubor ruborós ruc ruca rucada rucs rude rudes
+rudimentari rudimentaris rufa rufaga rufes rugir rugit rugits rugós rugosa ruïna ruïnes ruïnós ruixada
+ruixar ruixat ruixats rumiar rumor rumors rupestre ruptura rural rus rusc ruscs russos rústec ruta rutes
+rutina rutinari sabata sabater sabates sabatilla sabatilles sabedor sabem saben saber sabia sabó sabons
+sabor saborós saborosa sabors sabre sabres sac saca sacada sacar sacerdot saciar sacra sacre sacrificar
+sacrifici sacrificis sacs sacsejada sacsejar sadoll sadollar safanòria safareig safarejos safari safata
+safates safir safirs safrà saga sagaç sagacitat sagal sageta sagetes sagí sagitari sagnant sagnar sagnia
+sagrada sagrari sagrat saia saig sal sala salada saladar salador salamandra salari salaris salat salats
+salconduit salda saldar saldo saler sales salí salina salines saliva salivera salm salmó salmons salmorra
+saló salons salpar sals salsa salsera salses salsitxa salsitxes salt salta saltador saltar saltat saltem
+salten saltiró saltironejar saltirons salts salubre saludar saludem saluden salut salutació saluts salvació
+salvador salvaguarda salvar salvat salvatge salvatges salvatjada salvavides salve sam samarra samarreta
+samarretes samba sana sanar sanat sanció sancionar sandàlia sandàlies sanes sang sanglot sanglotar sanglots
+sangonera sangonós sangria sangs sanguinari sanitari sanitat sans sant santa santament santedat santes sants
+santuari santuaris sap saqueig saquejar sarau saraus sarbatana sardana sardanes sardina sardines sardó
+sargir sarment sarró sarrons sarsuela sastre sastres satèl·lit satèl·lits sàtira satíric satisfacció
+satisfer satisfet satisfeta saturar saturat sau sauló sauna saurí savi sàvia saviesa savis saxofon
+saxofonista seca secà secada secat secret secreta secretari secretària secretes secrets secs secta sectari
+sector sectors secular secundar secundari seda sedació sedant sedàs sedentari sedes sediment sedimentar
+seductor seduir sega segador segadors segar segat segell segellar segells segle segles segment segments segó
+segona segones segons segrest segrestador segrestar segueix segueixen seguici seguida seguidor seguidora
+seguidors seguim seguir seguit segur segura segurament segures seguretat segurs seient seients seitó seitons
+seixanta seixantena selecció seleccionar selecte sella sellar selles selva selvàtic selves semàfor semàfors
+sembla semblança semblant semblar semblem semblen sembra sembrador sembrar sembrat sement semental semestre
+semi semidéu seminari sempre senador senalla senalles senar senat sencer sencera senceres sencers senda
+sender sendera senderi sendes senglar senglars senil sens sensació sensacions sense sensibilitat sensible
+sensibles sent senten sentència sentenciar sentida sentim sentiment sentiments sentinella sentir sentit
+sentits senya senyal senyalar senyalat senyals senyor senyora senyorejar senyores senyoret senyoreta
+senyoria senyorial senyors sèpia septentrional sequera seques ser serà seran seràs seré serè serem serena
+serenata serenitat serenor serens sereu serp serpent serpentejar serpentina serps serra serrador serradura
+serralada serralades serrana serrar serrat serrell serrells serres serreta servei serveis serveix serveixen
+servent servents serví servidor servidora servidors servil servim servir servit servitud sessió sessions
+sestejar set seta setanta setantena setembre setes setge setges seti setí setmana setmanal setmanes sets seu
+seus seva sever severa severitat seves sextet sèxtuple sibarita sibil·la sic sidra sidral sigil sigla sigles
+signar signatura signe signes significar significat silenci silenciar silenciós silenciosa silencis sil·laba
+sil·labes silueta siluetes silvestre sima simbol símbol simbòlic símbols simetria simètric simfonia
+simfonies simi similar similitud simis simpatia simpàtic simpàtica simpàtics simpàtiques simpatitzar simple
+simples simplicitat simplificar simultani sinagoga sincer sincera sincerament sinceritat sincronitzar
+sindicat sinergia sinia sínia sinistre sinó sinònim sintètic sintonia sinuós sirena sirenes sis sisè sisena
+siset siseta sistema sistemàtic sistemes sitges sitja situació situacions situar situat siulada siular
+siulet siulets sivella sivelles sobirà sobirana sobiranes sobra sobrades sobrar sobrat sobre sobrecàrrega
+sobrepassar sobreposar sobres sobresalt sobresaltar sobresortir sobretaula sobretot sobrevenir sobreviure
+sobri sobrietat sobta sobtada sobtar sobtat soc sóc soca socarrar socarrat soci sociable social societat
+socis soda sofà sofàs sofisma sofisticat sofraja sofregir sofregit sofrir sogra sogres soguer soguera sòl
+sola solà solament solana solanes soldada soldadura soldar soldat soldats soler solera soles solfa solfeig
+soli sòlid sòlida solidaritat solitari solitud solo sols solt solta soltar solter soltera solters solució
+solucionar solucions solvent som somia somiador somiar somiat somiatruites somiem somien somni somnis somort
+somriem somrient somriu somriuen somriure son són sona sonar sonat sonata sonda sondejar sonem sonen sonet
+sonets sonor sonora sonoritat sons sopa sopar sopat sopem sopen sopes sopluig soques sor sorbet sorbets sord
+sorda sordes sordesa sords sorgiment sorgir sorn sorna soroll sorollar sorollós sorollosa sorolls sorprèn
+sorprendre sorprenen sorprès sorpresa sorpreses sorra sorral sorrals sorres sorrut sort sortida sortides
+sortilegi sortim sortint sortints sortir sortit sortós sorts sos soses sospir sospirar sospirs sospita
+sospitar sospites sospitós sosté sostenen sostenir sostre sostres sot sota sotana sotanes soterrani soterrar
+sotjar sotrac sotragada sots sou sous sovint suport surt surten tabac tabacs tabal tabalet tabals tabaquera
+taca tacar tacat tàcit taciturn tacó tacons tacte tàctica tàctil tafanejar tafaner tafanera tafaners tafetà
+tal tala talaia talar talent talents talismà talla tallada tallador tallant tallar tallarina tallarines
+tallat taller tallers talles taló talonari talons tals talús tambe també tambor tamborí tambors tamís tampó
+tampoc tan tanc tanca tancada tancament tancar tancat tancs tanda tandes tangent tangible tango tanmateix
+tanoca tanques tant tanta tantes tants tap tapa tapar tapat tapes tapet tapets tàpia tapiar tàpies tapís
+tapissos taps taques taquígraf taquilla taquilles tara tarannà tarar tard tarda tardà tardana tardes tardor
+tardors targeta targetes tarifa tarifes tarima tarimes taronger tarongers taronges tarongina taronja tarot
+tartana tartanes tarumba tasca tasques tassa tasses tassó tassons tast tasta tastar tastem tasten tastet
+tasts tatuar tatuatge tatxa tatxes taula taulada taulell taulells tauler taulers taules tauleta tauletes
+tauró taurons taüt tavella tavelles taverna tavernes taxa taxar taxes taxi taxis taxista teatral teatre
+teatres teia teix teixeix teixidor teixim teixir teixit teixits teixó teixons tel tela telèfon telefonar
+telefònic telèfons telègraf telegrama teles telescopi televisió televisor televisors telles teló telons tem
+tema temàtica temen temença témer temes temible temor temorós temors tempesta tempestes tempestuós temple
+temples temporada temporades temporal temporals temps temptació temptacions temptar tempteig temut tenaç
+tenacitat tenalla tenalles tenda tendència tendències tendes tendra tendre tendres tendresa tenebra tenebres
+tenebrós tenedor tenen tenia tenidor tenim tenir teniu tennis tenor tenors tens tensa tensar tensió tentacle
+tentacles tènue tenyir teorema teoria teòric teories terapèutic tèrbol tèrbola terç terça tercer tercera
+tercers terme termes terminar termòmetre termòmetres terna terra terraplè terrari terrassa terrasses terrat
+terratinent terratrèmol terrats terrejar terrenal terreny terrenys terres terrestre terri terrible terribles
+territori territoris terror terrorífic terrorista terrors tesi tesis tesor tessel·la test testa testament
+testar testarrut testes testimoni testimonis tests tetera teteres tetraedre teu teula teulada teulades
+teular teules teus teva teves text tèxtil textos texts textual textura tia tibant tibar tibat tíbia tic tics
+tiet tieta tietes tiets tiges tigre tigres tija til·la til·ler timbal timbaler timbals timbrar timbre
+timbres tímid tímida tímides timidesa tímids timó timoner timons tina tinc tinença tinent tines tingut tint
+tinta tintar tinter tinters tintes tintorer tintoreria tints tió tions tip tipa tipes típic típica tips
+tipus tira tirà tirada tirador tiradors tirallonga tirania tirans tirant tirants tirar tirat tiratge tires
+tiro tirós tiroteig tisana tisanes tisora tisores titella titelles titllar titllat títol títols titular
+titulat toc toca tocadís tocadiscos tocador tocant tocar tocat tocs toia toies toix toixa toixos tolerància
+tolerant tolerar toll tolls tom toma tomàquet tomàquets tomàs tomata tomates tomàtiga tomb tomba tombar
+tombarella tombarelles tombat tombejar tombes tombs tonada tonades tonalitat tonant tonatge tonedor tonell
+tonells tònic tònica tonificant tonsura topa topada topades topall topalls topar tòpic topograf topografia
+toque toquem toquen torba torbació torbar torbat torça torçada tòrcer torçut torn torna tornada tornar
+tornat tornaveu tornavís torne torneig tornejar tornem tornen torner torneria torniquet torns toro toros
+torpede torrada torrades torradora torraire torrar torrat torre torrent torrents torres tòrrid tòrrida torró
+torrons torsió tort torta tortell tortells tortes tortuga tortugues tos tossar tossir tossuda tossut tossuts
+tot tota total totalitat totalment totals totes tots totxana totxo totxos tou tous tova tovalla tovalles
+tovalló tovallons toves tovor tòxic tòxica trabuc trabucar traça traçar traçat tractar tractat tracte
+tractes tractor tractors tradició tradicional tradicions traducció traductor traduir tràfec tràfic tràfics
+tragar tragèdia tragèdies tràgic tràgica traginar traginer trago traïció traïdor traïdors traiem trair
+trajecte trajectòria trajo tram trama tramada tramar trames tramet trameten trametre tràmit tràmits trampa
+trampes trams tramvia tramvies tranquil tranquil·la tranquil·litat transatlàntic transbord transcendència
+transcórrer transcriure transferir transformar transició transit trànsit transitar transparència transparent
+transparents transpirar transport transportar transports transvasar trapella trapelles traspàs traspassar
+trasplantar traspuar trastets trasto trastorn trastorns trastos trava travada travar travat través travessa
+travessar travesser travessera travesses travessia treball treballa treballador treballadora treballar
+treballat treballem treballen treballs trebol trèmol tremola tremolar tremolen tremolor tremolós tren trena
+trenada trenar trenca trencaclosques trencada trencadís trencar trencat trenes trenquem trenquen trens
+trenta trentena trepitja trepitjar trepitjat tres tresena tresor tresors tret treta trets treu treuen treure
+trèvol trèvols tri tria triangle triangles triar triat tribu tribuna tribunal tribunals tribus tribut
+tributs tricicle tricicles tries trifurcar triga trigar triguem triguen trilogia trimestral trimestre trinar
+trinat trinxa trinxar trinxera trinxeres triomf triomfar triomfs tripa tripes triple triples triplicar
+tripulació tripulant trist trista tristes tristesa tristor trists tritllejar triturar trivial troba trobada
+trobades trobador trobar trobat trobem troben trofeu trofeus trompa trompada trompes trompeta trompetes tron
+tronada tronar tronat tronc troncs trons trontoll trontollar tronxo tronxos tropa tropell tropes tropical
+tros trossejar trosset trossets trossos trot trotada trotar troter truc truca trucada trucades trucar trucat
+trucs trufa trufes truita truites tub tuba tubercle tubercles tubèrcul tubes tubs tudar tuf tul tulipa
+tulipes tumor tumors tumult tumultuós túnel túnels túnica túniques tupé tupí turbant turbina turbinat
+turbulència turc turca turcs turisme turista turistes turístic turmell turmells turment turmentar turments
+turó turons tusta tustar tutela tutor tutoria úlcera ull ulla ullada ullades ullal ullals ulleres ulls últim
+última ultimat últimes últims ultra ultramar ultratge ultratjar ulular una unànim unça uneix uneixen unes
+ungla unglada ungles ungüent unida unides unim unió unions unir unit unitat unitats units univers universal
+universitat uns untar untat urani urbà urbana urbanitat urgència urgent urna urnes urpa urpada urpes usa
+usar usat usem usen usos usual usuari usura usurpar utensili utensilis útil utilitat utilitzar útils utopia
+utòpic vaca vacada vacances vacant vacil·lar vacuna vacunar vaga vagabund vagabunds vagament vagant vagar
+vagó vagoneta vagons vagues vaig vainilla vaivé vaixell vaixella vaixelles vaixells val valdre valent
+valenta valentes valentia valents valer valia vàlid valida vàlida validar validesa vall vallat valls valor
+valoració valorar valors vals valsar valuós valuosa vàlvula vàlvules vampir vampirs van vanaglòria
+vanagloriar vàndal vandàlic vanitat vanitós vanitosa vapor vaporós vapors vaquer vaquers vaques vara vares
+vareta varetes variable variació variar variat varietat vas vasos vast vasta vastitud vàter vaticinar
+vaticini vedar vedat vedell vedella vedells vedet vegada vegades vegetació vegetal vegetals vegetar
+vehemència vehement vehicle vehicles veí veia veiem veig veïna veïnat veïnatge veïnes veïns vel vela velar
+veler velers veles veleta vell vella velles vellesa velló vells vellut veloç velocitat velòdrom vels ven
+vena venable venç vencedor vencedors vencem vencen vèncer vençut venda vendes vendre venedor venedora
+venedors venem venen veneració venerar venes venidor venim venir veniu venjança venjar venjatiu vens vent
+venta ventada ventades ventall ventalls ventar ventilador ventiladors ventilar ventós ventosa ventre
+ventrell ventres vents ventura venturós venut ver vera veracitat verament veranda verb verbal verbs verd
+verda verdes verdor verdós verds verdura verdures verema veremadors veremar veres vergassada vergonya
+vergonyós verí verídic verificar verins veritable veritat veritats vermell vermella vermelles vermellor
+vermells vermut vern vernís verra verro vers versicle versió versions versos vertader vèrtebra vèrtex
+vertical verticalment verticals vertigen vertiginós vesc vesícula vespa vesper vespes vespre vespres vessant
+vessar vessat vesta vesteix vesteixen vestíbul vestimenta vestir vestit vestits vestuari veta vetada vetar
+veterà veterinari vetes vetllada vetllar veu veuen veure veus via viable viada vianant vianants viatge
+viatgen viatger viatgers viatges viatja viatjar vibració vibrant vibrar vici viciar viciós vicis vicissitud
+víctima víctimes victòria victòries vida vidal vides vidre vidres vidrier vidrieres vidriós vídua vienesos
+vies vigència vigent vigia vigies vigilància vigilant vigilants vigilar vigilia vigor vigorós vil vila vilà
+vilania vilatà vilatans viler viles vilesa vinagre vinagrera vinc vinclar vincle vincles vindicar vine
+vingut vins vinya vinyes vinyeta violència violent violenta violeta violetes violí violinista violins
+violoncel vira virada virant virar virat virtual virtuós virtut virtuts virulent virus visar visat visatge
+viscera víscera viscós viscosa viscut visera viseres visible visiblement visibles visió visionar visions
+visita visitant visitants visitar visitat visites vist vista vistes vistós vistositat visual vital vitalitat
+vitamina vitamines vitri vitrina vitrines vitualla vituperar viu viuda viudetat viuen viure vius viva vivaç
+vivència vivent vivents viver vives vivesa vívid vivificar vivim vivor vocable vocables vocabulari vocació
+vocal vocals vociferar voga vogar vol vola volada volador volant volants volar volat volcà volcànic volcans
+volem volen voler voleu volguda volgut vols volt volta voltant voltants voltar volteig voltes voltor voltors
+volum voluminós volums voluntari voluntat vòmit vomitar vora voraç vorada voravia vorera voreres vores
+voreta vosaltres vostè vostès vostra vostre vostres vot vota votació votacions votar vots vuit vuitada
+vuitanta vuitantena vuitena vulgar vull vulnerable vulnerar xacal xacals xacra xacres xafada xafar
+xafardejar xafarder xafarderes xafat xàfec xàfecs xafogor xafogós xai xais xalar xalet xalets xaloc xamfaina
+xamfrà xamfrans xamós xamosa xampinyó xampinyons xampú xapa xapar xapat xapes xapotejar xarada xaragall
+xarampió xaranga xarop xarops xarradissa xarrup xarrupar xarxa xarxes xato xaval xavals xaveta xec xecs xef
+xefs xeixa xemeneia xemeneies xeringa xerinola xerra xerrada xerraire xerrameca xerrar xerrem xerren
+xerricar xerrotejar xiclet xiclets xicot xicota xicots xifra xifrar xifres xíndria xíndries xinel·la xinès
+xinesa xinxeta xinxetes xiprer xiprers xiroi xisclar xiscle xiscles xiular xiulet xiulets xiuxiueig
+xiuxiuejar xoc xoca xocant xocar xocolata xocolates xocolatina xocs xòfer xòfers xop xopa xopar xops xoriço
+xoriços xot xots xuclada xuclar xufa xufes xumet xumets xurro xurros
 `
 };

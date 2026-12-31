@@ -12,7 +12,7 @@ patada ratón tosta | patata | proud pan | Esta ___ y yo tenemos la misma cintur
 bola rubí rosa | bolsa | surprised none | Me metí en la ___ por un momento. Ya van dos siestas.
 coma mal saeta | cometa | happy balloon | Mi ___ quiere volar y yo quiero merendar.
 alas almas arma | alarma | sleepy clock | No me quedé dormido. La ___ estaba siendo muy educada.
-zapata peca uno | zapato | surprised none | Me vendieron un solo ___. Tengo cuatro patas.
+globo sopa tarro | gorro | proud snow | Mi ___ se sujeta solo. Gracias, púas.
 traza noche sarta | tarta | happy cake | Yo no toqué la ___. Las migas vinieron solas.
 mano mazo rata | manta | sleepy sofa | Esta ___ y yo ya somos un burrito.
 galgo paz maleta | galleta | worried cup | La ___ saltó al té y no sabe nadar.
@@ -22,7 +22,7 @@ bota saco paella | botella | sleepy balloon | Puse una ___ en la cama. Ronca men
 contento roto parejo | conejo | surprised phone | Me llamó un ___. Hablaba con la boca llena.
 nevada unos vera | nevera | sleepy fridge | Abrí la ___ solo para darle las buenas noches.
 raro sal montón | ratón | surprised broom | El ___ barrió mi casa y cobró en queso.
-pelea toalla sota | pelota | happy none | Me hice bola y alguien me tomó por una ___.
+pelea toalla sota | pelota | happy none | Me hice una bola y alguien me tomó por una ___.
 bala rosco melena | ballena | worried boat | La ___ quiere saber quién salpicó primero.
 guarda ser estantes | guantes | proud plant | Le tejí ___ al cactus. Ahora quiere un gorro.
 patente clase deseo | paseo | happy ladder | Salí a dar un ___ y volví con tres hojas pegadas.
@@ -33,7 +33,7 @@ herida nave salado | helado | surprised snow | Dejé el ___ al sol. Ahora es una
 ## hard
 palmada cofre moco maroma | paloma | surprised letter | La ___ me trajo una carta y se comió el sello.
 pantano labor tapiz talón | pantalón | worried socks | Me falta un ___. Nunca lo tuve, pero me falta.
-tormento venda trozo renta | tormenta | worried umbrella | Viene una ___ y mi paraguas se está haciendo el dormido.
+trampa sorteo riadas menta | tormenta | worried umbrella | Viene una ___ y mi paraguas se está haciendo el dormido.
 tórtola tinte pájaro oruga | tortuga | proud trophy | Gané la carrera a la ___. Ella se paró a saludar.
 escena taras trasero joroba | escoba | worried broom | La ___ pide vacaciones y no pienso discutir.
 espaldas ventanas pelo tejo | espejo | surprised mirror | El ___ y yo jugamos a no parpadear. Perdí yo.
@@ -59,7 +59,7 @@ aguantan aguantando aguantar aguantará aguantaron aguantas aguanté aguanten ag
 ahorrada ahorrado ahorramos ahorran ahorrando ahorrar ahorrará ahorraron ahorras ahorré ahorren ahorro ala
 alaba alababa alabada alabado alabamos alaban alabando alabar alabará alabaron alabas alabé alaben alabo
 alarga alargaba alargada alargado alargamos alargan alargando alargar alargará alargaron alargas alargo
-alargué alarguen alas alegra alegraba alegrada alegrado alegramos alegran alegrando alegrar alegrará
+alargué alarguen alarma alas alegra alegraba alegrada alegrado alegramos alegran alegrando alegrar alegrará
 alegraron alegras alegre alegren alegres alegro aleja alejaba alejada alejado alejamos alejan alejando
 alejar alejará alejaron alejas alejé alejen alejo algo alivia aliviaba aliviada aliviado aliviamos alivian
 aliviando aliviar aliviará aliviaron alivias alivié alivien alivio allá allí alma almas alta altas alto
@@ -146,41 +146,41 @@ caras carbón carbones cárcel cárceles cardo cardos carga cargaba cargada carg
 cargar cargará cargaron cargas cargo cargué carguen carne carnes caro caros carpa carpas carpeta carpetas
 carro carros carta cartas cartel carteles cartón cartones casa casaba casada casado casamos casan casando
 casar casará casaron casas cáscara cáscaras casco cascos casé casen casi caso casos caspa caspas casta
-castas castor castores cava cavaba cavada cavado cavamos cavan cavando cavar cavará cavaron cavas cavé caven
-cavo cayó caza cazaba cazada cazado cazamos cazan cazando cazar cazará cazaron cazas cazo cazos cebolla
-cebollas cebra cebras ceja cejas celda celdas cena cenaba cenada cenado cenamos cenan cenando cenar cenará
-cenaron cenas cené cenen ceniza cenizas ceno cepilla cepillaba cepillada cepillado cepillamos cepillan
-cepillando cepillar cepillará cepillaron cepillas cepillé cepillen cepillo cepillos cera ceras cerca cercas
-cerdo cerdos cereza cerezas cero ceros cerrar cerro cerros cesta cestas chal chales chapa chapas charco
-charcos charla charlaba charlada charlado charlamos charlan charlando charlar charlará charlaron charlas
-charlé charlen charlo chicle chicles chico chicos chile chiles chilla chillaba chillada chillado chillamos
-chillan chillando chillar chillará chillaron chillas chillé chillen chillo chispa chispas chiste chistes
-chivo chivos choca chocaba chocada chocado chocamos chocan chocando chocar chocará chocaron chocas choco
-choque choquen choques choza chozas chupa chupaba chupada chupado chupamos chupan chupando chupar chupará
-chuparon chupas chupé chupen chupo churro churros ciclo ciclos cielo cielos cien cienes cierra cierro cierta
-ciertas cierto ciertos ciervo ciervos cifra cifras cima cimas cine cines cinta cintas circo circos cisne
-cisnes cita citaba citada citado citamos citan citando citar citará citaron citas cité citen cito ciudad
-ciudades clan clanes clara claras claro claros clase clases clava clavaba clavada clavado clavamos clavan
-clavando clavar clavará clavaron clavas clavé claven clavo clavos clima climas cobra cobraba cobrada cobrado
-cobramos cobran cobrando cobrar cobrará cobraron cobras cobré cobren cobro coche coches cocina cocinaba
-cocinada cocinado cocinamos cocinan cocinando cocinar cocinará cocinaron cocinas cociné cocinen cocino coco
-cocos codo codos cofre cofres cohete cohetes cojín cojines col cola colas colcha colchas colega colegas
-coles colina colinas colmena colmenas coloca colocaba colocada colocado colocamos colocan colocando colocar
-colocará colocaron colocas coloco coloqué coloquen color colores coma coman comas come comemos comen comer
-comerá comes cometa cometas comí comía cómic cómices comida comidas comido comiendo comieron comió como
-compra compraba comprada comprado compramos compran comprando comprar comprará compraron compras compré
-compren compro con conoce conocer conoció conozco contar contenta contentas contento contentos contó copa
-copas copia copias copo copos coral corales corazón corazones corcho corchos cordel cordeles cordero
-corderos coro corona coronaba coronada coronado coronamos coronan coronando coronar coronará coronaron
-coronas coroné coronen corono coros corra corral corrales corran corre correa correas corremos corren correr
-correrá corres corrí corría corrido corriendo corrieron corrió corro corta cortaba cortada cortado cortamos
-cortan cortando cortar cortará cortaron cortas corte corten cortes cortina cortinas corto cortos cosa cosan
-cosas cose cosecha cosechaba cosechada cosechado cosechamos cosechan cosechando cosechar cosechará
-cosecharon cosechas coseché cosechen cosecho cosemos cosen coser coserá coses cosí cosía cosido cosiendo
-cosieron cosió coso costa costal costales costas costura costuras cráter crea creaba creada creado creamos
-crean creando crear creará crearon creas crece crecen crecer creció creé creen crema cremas creo cresta
-crestas cría criaba criada criadas criado criamos crian criando criar criará criaron crías crié crien crio
-crucé crucen cruces cruz cruza cruzaba cruzada cruzado cruzamos cruzan cruzando cruzar cruzará cruzaron
+castas castillo castor castores cava cavaba cavada cavado cavamos cavan cavando cavar cavará cavaron cavas
+cavé caven cavo cayó caza cazaba cazada cazado cazamos cazan cazando cazar cazará cazaron cazas cazo cazos
+cebolla cebollas cebra cebras ceja cejas celda celdas cena cenaba cenada cenado cenamos cenan cenando cenar
+cenará cenaron cenas cené cenen ceniza cenizas ceno cepilla cepillaba cepillada cepillado cepillamos
+cepillan cepillando cepillar cepillará cepillaron cepillas cepillé cepillen cepillo cepillos cera ceras
+cerca cercas cerdo cerdos cereza cerezas cero ceros cerrar cerro cerros cesta cestas chal chales chapa
+chapas charco charcos charla charlaba charlada charlado charlamos charlan charlando charlar charlará
+charlaron charlas charlé charlen charlo chicle chicles chico chicos chile chiles chilla chillaba chillada
+chillado chillamos chillan chillando chillar chillará chillaron chillas chillé chillen chillo chispa chispas
+chiste chistes chivo chivos choca chocaba chocada chocado chocamos chocan chocando chocar chocará chocaron
+chocas choco choque choquen choques choza chozas chupa chupaba chupada chupado chupamos chupan chupando
+chupar chupará chuparon chupas chupé chupen chupo churro churros ciclo ciclos cielo cielos cien cienes
+cierra cierro cierta ciertas cierto ciertos ciervo ciervos cifra cifras cima cimas cine cines cinta cintas
+circo circos cisne cisnes cita citaba citada citado citamos citan citando citar citará citaron citas cité
+citen cito ciudad ciudades clan clanes clara claras claro claros clase clases clava clavaba clavada clavado
+clavamos clavan clavando clavar clavará clavaron clavas clavé claven clavo clavos clima climas cobra cobraba
+cobrada cobrado cobramos cobran cobrando cobrar cobrará cobraron cobras cobré cobren cobro coche coches
+cocina cocinaba cocinada cocinado cocinamos cocinan cocinando cocinar cocinará cocinaron cocinas cociné
+cocinen cocino coco cocos codo codos cofre cofres cohete cohetes cojín cojines col cola colas colcha colchas
+colega colegas coles colina colinas colmena colmenas coloca colocaba colocada colocado colocamos colocan
+colocando colocar colocará colocaron colocas coloco coloqué coloquen color colores coma coman comas come
+comemos comen comer comerá comes cometa cometas comí comía cómic comida comidas comido comiendo comieron
+comió como compra compraba comprada comprado compramos compran comprando comprar comprará compraron compras
+compré compren compro con conejo conoce conocer conoció conozco contar contenta contentas contento contentos
+contó copa copas copia copias copo copos coral corales corazón corazones corcho corchos cordel cordeles
+cordero corderos coro corona coronaba coronada coronado coronamos coronan coronando coronar coronará
+coronaron coronas coroné coronen corono coros corra corral corrales corran corre correa correas corremos
+corren correr correrá corres corrí corría corrido corriendo corrieron corrió corro corta cortaba cortada
+cortado cortamos cortan cortando cortar cortará cortaron cortas corte corten cortes cortina cortinas corto
+cortos cosa cosan cosas cose cosecha cosechaba cosechada cosechado cosechamos cosechan cosechando cosechar
+cosechará cosecharon cosechas coseché cosechen cosecho cosemos cosen coser coserá coses cosí cosía cosido
+cosiendo cosieron cosió coso costa costal costales costas costura costuras cráter crea creaba creada creado
+creamos crean creando crear creará crearon creas crece crecen crecer creció creé creen crema cremas creo
+cresta crestas cría criaba criada criadas criado criamos crian criando criar criará criaron crías crié crien
+crio crucé crucen cruces cruz cruza cruzaba cruzada cruzado cruzamos cruzan cruzando cruzar cruzará cruzaron
 cruzas cruzo cuadro cuadros cual cuarto cuartos cubo cubos cuchara cucharas cuello cuellos cuenco cuencos
 cuenta cuentan cuentas cuento cuentos cuerda cuerdas cuerno cuernos cuero cueros cuerpo cuerpos cuervo
 cuervos cuesta cuestas cueva cuevas cuida cuidaba cuidada cuidado cuidamos cuidan cuidando cuidar cuidará
@@ -195,151 +195,150 @@ decía decir dedal dedales dedo dedos deja dejaba dejada dejado dejamos dejan de
 dejas dejé dejen dejo del delfín delfines den desde deseo deseos despierta despiertas despierto despiertos
 día diablo diablos días dice dicen dices dicho diente dientes dieta dietas diez digo dije dijo dinero
 dineros dio dios dioses disco discos doce don dones dorado dormida dormidas dormido dormidos dormir dos doy
-drama dramas ducha duchas duda dudas duelo duelos duende duendes dueño dueños duerme duermen duermo dulce
-dulces duna dunas dúo dúos duque duques dura duras durmió duro duros eco ecos edad edades eje ejemplo
+dragón drama dramas ducha duchas duda dudas duelo duelos duende duendes dueño dueños duerme duermen duermo
+dulce dulces duna dunas dúo dúos duque duques dura duras durmió duro duros eco ecos edad edades eje ejemplo
 ejemplos ejes elefante elefantes empezar empezó empieza empiezo enano enanos encina encinas encontrar
-encontró encuentra encuentro enero eneros enferma enfermas enfermo enfermos enredo enredos entra entraba
-entrada entrado entramos entran entrando entrar entrará entraron entras entre entren entro equipo equipos
-era eran eras eres erizo erizos error errores esa esas escala escalas escama escamas escapa escapaba
-escapada escapado escapamos escapan escapando escapar escapará escaparon escapas escapé escapen escapo
-escena escenas escoba escobas esconda escondan esconde escondemos esconden esconder esconderá escondes
-escondí escondía escondido escondiendo escondieron escondió escondo escucha escuchaba escuchada escuchado
-escuchamos escuchan escuchando escuchar escuchará escucharon escuchas escuché escuchen escucho escudo
-escudos escuela escuelas ese esfera esferas eso esos espada espadas espalda espaldas espejo espejos espera
-esperaba esperada esperado esperamos esperan esperando esperar esperará esperaron esperas esperé esperen
-espero espiga espigas espina espinas espuma espumas esquí esquíes esta estaca estacas estadio estadios
-estampa estampas están estanque estanques estante estantes estar estas estatua estatuas este estera esteras
-estes estilo estilos estira estiraba estirada estirado estiramos estiran estirando estirar estirará
-estiraron estiras estiré estiren estiro esto estos estoy estrella estrellas estribo estribos estudio
-estudios estufa estufas etapa etapas éxito éxitos explica explicaba explicada explicado explicamos explican
-explicando explicar explicará explicaron explicas explico expliqué expliquen fábrica fábricas fábula fábulas
-facha fachada fachadas fachas faena faenas faja fajas falda faldas fallo fallos falsa falsas falso falsos
-falta faltaba faltada faltado faltamos faltan faltando faltar faltará faltaron faltas falté falten falto
-fama famas familia familias fango fangos faro faros fase fases fauna faunas favor favores fecha fechas
-felices felicita felicitaba felicitada felicitado felicitamos felicitan felicitando felicitar felicitará
-felicitaron felicitas felicité feliciten felicito feliz feo feria ferias fiera fieras fiesta fiestas figura
-figuras fila filas filete filetes film filmes filo filos filtro filtros fin final finales finca fincas fines
-fino finos firma firmaba firmada firmado firmamos firman firmando firmar firmará firmaron firmas firme
-firmen firmes firmo flaca flacas flaco flacos flan flanes flauta flautas flecha flechas fleco flecos
-flequillo flequillos flor flores flota flotaba flotada flotado flotamos flotan flotando flotar flotará
-flotaron flotas floté floten floto foca focas foco focos fogata fogatas folio folios follaje follajes fonda
-fondas fondo fondos forma formaba formada formado formamos forman formando formar formará formaron formas
-formé formen formo forro forros foso fosos foto fotos fraile frailes frase frases freno frenos frente
-frentes fresa fresas fría frías frío fríos frota frotaba frotada frotado frotamos frotan frotando frotar
-frotará frotaron frotas froté froten froto fruta frutas fruto frutos fue fuego fuegos fuente fuentes fuera
-fuerte fuertes fuerza fuerzas fuga fugas fui fuma fumaba fumada fumado fumamos fuman fumando fumar fumará
-fumaron fumas fumé fumen fumo funda fundas furia furias fútbol fútboles gafas gaita gaitas gala galas galera
-galeras galgo galgos galleta galletas gallina gallinas gallo gallos galope galopes gamba gambas gamo gamos
-gana ganaba ganada ganado ganados ganamos ganan ganando ganar ganará ganaron ganas gancho ganchos gané ganen
-gano ganso gansos garaje garajes garbanzo garbanzos garfio garfios garganta gargantas garra garras garza
-garzas gas gasa gasas gases gasta gastaba gastada gastado gastamos gastan gastando gastar gastará gastaron
-gastas gasté gasten gasto gastos gato gatos gaviota gaviotas gel geles gema gemas gemelo gemelos generosa
-generosas generoso generosos genio genios gente gentes gesto gestos gigante gigantes gira giraba girada
-girado giramos giran girando girar girará giraron giras girasol girasoles giré giren giro giros globo globos
-gloria glorias gnomo gnomos gocé gocen golfo golfos golosina golosinas golpe golpes goma gomas gorda gordas
-gordo gordos gorila gorilas gorra gorras gorrión gorriones gorro gorros gota gotas goza gozaba gozada gozado
-gozamos gozan gozando gozar gozará gozaron gozas gozo gozos graba grababa grabada grabado grabamos graban
-grabando grabar grabará grabaron grabas grabé graben grabo grada gradas grado grados gramo gramos granada
-granadas grande grandes granero granizo granizos granja granjas grano granos grapa grapas grasa grasas
-gratis grava gravas grieta grietas grifo grifos grillo grillos gripe gripes gris grita gritaba gritada
-gritado gritamos gritan gritando gritar gritará gritaron gritas grité griten grito gritos grúa grúas grueso
-gruesos grumo grumos gruñido gruñidos grupo grupos gruta grutas guante guantes guapo guarda guardaba
-guardada guardado guardamos guardan guardando guardar guardará guardaron guardas guardé guarden guardia
-guardias guardo guerra guerras guía guiaba guiada guiado guiamos guian guiando guiar guiará guiaron guías
-guié guien guinda guindas guiño guiños guio guisante guisantes guiso guisos guitarra guitarras gula gulas
-gusano gusanos gusta gustaba gustada gustado gustamos gustan gustando gustar gustará gustaron gustas gusté
-gusten gusto gustos haba habas habla hablaba hablada hablado hablamos hablan hablando hablar hablará
-hablaron hablas hablé hablen hablo hace hacen hacer haces hacha hachas hacia hacias hada hadas hago halcón
-halcones halla hallaba hallada hallado hallamos hallan hallando hallar hallará hallaron hallas hallé hallen
-hallo hamaca hamacas hambre hambres han harina harinas hasta hastas hay haya hayas haz hazaña hazañas
-hebilla hebillas hebra hebras hecho hechos helado helados helecho helechos hembra hembras heno henos herida
-heridas hermana hermanas hermano hermanos hermosa hermosas hermoso hermosos héroe héroes hice hielo hielos
-hiena hienas hierba hierbas hierro hierros hígado hígados higo higos higuera higueras hija hijas hijo hijos
-hila hilaba hilada hilado hilamos hilan hilando hilar hilará hilaron hilas hilé hilen hilera hileras hilo
-hilos himno himnos hipo hipos historia historias hizo hoces hocico hocicos hogar hogares hogaza hogazas
-hoguera hogueras hoja hojas hola holas hombre hombres hombro hombros honda hondas hondo hondos hongo hongos
-honor honores honra honras hora horas horca horcas horda hordas horma hormas hormiga hormigas horno hornos
-horror horrores hotel hoteles hoy hoyo hoyos hoz hueco huecos huella huellas huerta huertas huerto huertos
-hueso huesos huevo huevos huida huidas humano humo humor humores humos huracán huracanes hurta hurtaba
-hurtada hurtado hurtamos hurtan hurtando hurtar hurtará hurtaron hurtas hurté hurten hurto iba iban ido
-iglesia iglesias iglú iglúes imagen imágenes imán imanes imita imitaba imitada imitado imitamos imitan
-imitando imitar imitará imitaron imitas imité imiten imito indio indios infla inflaba inflada inflado
-inflamos inflan inflando inflar inflará inflaron inflas inflé inflen inflo invierno inviernos invita
-invitaba invitada invitado invitamos invitan invitando invitar invitará invitaron invitas invité inviten
-invito irá isla islas jabalí jabalíes jabón jabones jaca jacas jade jades jaguar jala jalaba jalada jalado
-jalamos jalan jalando jalar jalará jalaron jalas jalé jalea jaleas jalen jalo jamás jamases jamón jamones
-jaque jaques jarabe jarabes jardín jardines jarra jarras jarro jarros jaula jaulas jazmín jazmines jefe
-jefes jinete jinetes jirafa jirafas joroba jorobas jota jotas joven jóvenes joya joyas jueces juega juegan
-juego juegos juerga juergas jueves juez jugar jugo jugos juguete juguetes juicio juicios julio julios junco
-juncos jungla junglas junio junios junta juntaba juntada juntado juntamos juntan juntando juntar juntará
-juntaron juntas junté junten junto jura juraba jurada jurado juramento juramentos juramos juran jurando
-jurar jurará juraron juras juré juren juro justo justos juvenil juveniles juzgado juzgados kilo kilos labio
-labios labor labores labra labraba labrada labrado labramos labran labrando labrar labrará labraron labras
-labré labren labro lacio lado lados ladra ladraba ladrada ladrado ladramos ladran ladrando ladrar ladrará
-ladraron ladras ladré ladren ladrillo ladrillos ladro ladrón ladrones lagarto lagartos lago lagos lágrima
-lágrimas laguna lagunas lama laman lame lamemos lamen lamenta lamentaba lamentada lamentado lamentamos
-lamentan lamentando lamentar lamentará lamentaron lamentas lamenté lamenten lamento lamer lamerá lames lamí
-lamía lamido lamiendo lamieron lámina láminas lamió lamo lámpara lámparas lana lanas lancé lancen lancha
-lanchas langosta langostas lanza lanzaba lanzada lanzado lanzamos lanzan lanzando lanzar lanzará lanzaron
-lanzas lanzo lápices lápiz larga largas largo largos larva larvas las lastima lastimaba lastimada lastimado
-lastimamos lastiman lastimando lastimar lastimará lastimaron lastimas lastimé lastimen lastimo lata latan
-latas late laten lates latí latía latido latiendo latieron látigo látigos latimos latió latir latirá lato
-latón latones laurel laureles lava lavaba lavada lavado lavamos lavan lavando lavar lavará lavaron lavas
-lavé laven lavo lazo lazos lea leal leales lección lecciones leche leches lechón lechones lechuga lechugas
-lechuza lechuzas lector lectores lee leen leer legado legados legua leguas legumbre legumbres leído lejos
-lema lemas lengua lenguado lenguados lenguas lenta lentas lente lenteja lentejas lentes lento lentos leña
-leñas leo león leones leopardo leopardos les letra letras letrero letreros levante levantes ley leyenda
-leyendas leyes leyó libélula libélulas libertad libertades libra libraba librada librado libramos libran
-librando librar librará libraron libras libre libren libreta libretas libro libros licor licores líder
-liebre liebres lienzo lienzos liga ligas ligero ligeros lija lijas lila lilas lima limaba limada limado
-limamos liman limando limar limará limaron limas limbo limbos limé limen límite límites limo limón limones
-limos limosna limosnas limpia limpias limpio limpios lince linces linda lindas lindo lindos línea líneas
-lino linos linterna linternas lío líos líquido líquidos lira liras lirio lirios lirón lirones liso lisos
-lista listas listo listos litro litros llaga llagas llama llamaba llamada llamado llamamos llaman llamando
-llamar llamará llamaron llamas llamé llamen llamo llano llanos llanta llantas llanto llantos llanura
-llanuras llave llavero llaveros llaves llega llegaba llegada llegadas llegado llegamos llegan llegando
-llegar llegará llegaron llegas llego llegué lleguen llena llenaba llenada llenado llenamos llenan llenando
-llenar llenará llenaron llenas llené llenen lleno llenos lleva llevaba llevada llevado llevamos llevan
-llevando llevar llevará llevaron llevas llevé lleven llevo llora lloraba llorada llorado lloramos lloran
-llorando llorar llorará lloraron lloras lloré lloren lloro llorón llorones lloros llover llovió llueve
-lluvia lluvias lobo lobos loca local locales locas loco locos locura locuras lodo lodos logra lograba
-lograda logrado logramos logran logrando lograr logrará lograron logras logré logren logro logros loma lomas
-lombrices lombriz lomo lomos lona lonas loro loros los losa losas lote lotes loto lotos loza lozas lubina
-lubinas luca lucan luce lucen lucero luceros luces lucha luchaba luchada luchado luchamos luchan luchando
-luchar luchará lucharon luchas luché luchen lucho lucí lucía lucido luciendo lucieron lucimos lució lucir
-lucirá luco lucro lucros luego luegos lugar lugares lujo lujos lumbre lumbres luna lunar lunares lunas lunes
-lupa lupas lustro lustros luto lutos luz maceta macetas macho machos macizo macizos madera maderas madre
-madres madrina madrinas maduro maduros maestro maestros magia magias mago magos maíces maíz majo mal mala
-malas males maleta maletas malla mallas malo malos malva malvas mamá mamás manada manadas mancha manchaba
-manchada manchado manchamos manchan manchando manchar manchará mancharon manchas manché manchen mancho manco
-mancos manda mandaba mandada mandado mandamos mandan mandando mandar mandará mandaron mandas mandé manden
-mando mandos manga mangas mango mangos mano manojo manojos manos mansa mansas manso mansos manta mantas
-manto mantos manzana manzanas mañana mañanas mapa mapache mapaches mapas maqueta maquetas máquina máquinas
-mar maraca maracas maraña marañas marca marcaba marcada marcado marcamos marcan marcando marcar marcará
-marcaron marcas marcha marchaba marchada marchado marchamos marchan marchando marchar marchará marcharon
-marchas marché marchen marcho marco marcos marea mareas mareo mareos mares marfil marfiles margen márgenes
-marido maridos marina marinas marino marinos mariposa mariposas marisco mariscos mármol mármoles marmota
-marmotas maroma maromas marqué marquen marrón marte martes marzo marzos mas masa masas máscara máscaras
-mascota mascotas mástil mástiles mata matas mate materia materias mates matices matiz matorral matorrales
-máximo mayo mayor mayos maza mazas mazo mazos meca mecan mece mecemos mecen mecer mecerá meces mecha mechas
-mecí mecía mecido meciendo mecieron meció meco medalla medallas media medias médico médicos medida medidas
-medio medios medir médula médulas medusa medusas mejilla mejillas mejor mejora mejoraba mejorada mejorado
-mejoramos mejoran mejorando mejorar mejorará mejoraron mejoras mejoré mejoren mejoro melena melenas mella
-mellas melón melones membrillo membrillos memoria memorias mención menciones mendigo mendigos menor menores
-menos mensaje mensajes menta mentas mente mentes mentira mentiras menú menúes mercado mercados merced
-mercedes merece merecer merienda meriendas mérito méritos merluza merluzas mesa mesas meseta mesetas mesón
-mesones meta metal metales metan metas mete metemos meten meter meterá metes metí metía metido metiendo
-metieron metió meto metro metros mezcla mezclaba mezclada mezclado mezclamos mezclan mezclando mezclar
-mezclará mezclaron mezclas mezclé mezclen mezclo mico micos miedo miedos miel mieles miembro miembros
-mientras miga migas mijo mil milagro milagros miles milla millas millón millones mima mimaba mimada mimado
-mimamos miman mimando mimar mimará mimaron mimas mimbre mimbres mimé mimen mimo mimos mina minas mineral
-minerales mínimo ministro ministros minuto minutos mío mira miraba mirada miradas mirado miramos miran
-mirando mirar mirará miraron miras miré miren mirilla mirillas mirlo mirlos miro mis misa misas miseria
-miserias misil misiles misión misiones mismo misterio misterios mitad mitades mito mitón mitones mitos mixto
-mochila mochilas mochuelo mochuelos moco mocos moda modas modelo modelos modo modos mofa mofas mofeta
-mofetas mofletes moho mohos moja mojaba mojada mojadas mojado mojados mojamos mojan mojando mojar mojará
-mojaron mojas mojé mojen mojo molde moldes mole moles molino molinos momento momentos momia momias mona
-monarca monarcas monas moneda monedas monja monjas mono monos monstruo monstruos monta montaba montada
+encontró encuentra encuentro enero enferma enfermas enfermo enfermos enredo enredos entra entraba entrada
+entrado entramos entran entrando entrar entrará entraron entras entre entren entro equipo equipos era eran
+eras eres erizo erizos error errores esa esas escala escalas escama escamas escapa escapaba escapada
+escapado escapamos escapan escapando escapar escapará escaparon escapas escapé escapen escapo escena escenas
+escoba escobas esconda escondan esconde escondemos esconden esconder esconderá escondes escondí escondía
+escondido escondiendo escondieron escondió escondo escucha escuchaba escuchada escuchado escuchamos escuchan
+escuchando escuchar escuchará escucharon escuchas escuché escuchen escucho escudo escudos escuela escuelas
+ese esfera esferas eso esos espada espadas espalda espaldas espejo espejos espera esperaba esperada esperado
+esperamos esperan esperando esperar esperará esperaron esperas esperé esperen espero espiga espigas espina
+espinas espuma espumas esquí esquíes esta estaca estacas estadio estadios estampa estampas están estanque
+estanques estante estantes estar estas estatua estatuas este estera esteras estilo estilos estira estiraba
+estirada estirado estiramos estiran estirando estirar estirará estiraron estiras estiré estiren estiro esto
+estos estoy estrella estrellas estribo estribos estudio estudios estufa estufas etapa etapas éxito éxitos
+explica explicaba explicada explicado explicamos explican explicando explicar explicará explicaron explicas
+explico expliqué expliquen fábrica fábricas fábula fábulas facha fachada fachadas fachas faena faenas faja
+fajas falda faldas fallo fallos falsa falsas falso falsos falta faltaba faltada faltado faltamos faltan
+faltando faltar faltará faltaron faltas falté falten falto fama famas familia familias fango fangos faro
+faros fase fases fauna faunas favor favores fecha fechas felices felicita felicitaba felicitada felicitado
+felicitamos felicitan felicitando felicitar felicitará felicitaron felicitas felicité feliciten felicito
+feliz feo feria ferias fiera fieras fiesta fiestas figura figuras fila filas filete filetes film filmes filo
+filos filtro filtros fin final finales finca fincas fines fino finos firma firmaba firmada firmado firmamos
+firman firmando firmar firmará firmaron firmas firme firmen firmes firmo flaca flacas flaco flacos flan
+flanes flauta flautas flecha flechas fleco flecos flequillo flequillos flor flores flota flotaba flotada
+flotado flotamos flotan flotando flotar flotará flotaron flotas floté floten floto foca focas foco focos
+fogata fogatas folio folios follaje follajes fonda fondas fondo fondos forma formaba formada formado
+formamos forman formando formar formará formaron formas formé formen formo forro forros foso fosos foto
+fotos fraile frailes frase frases freno frenos frente frentes fresa fresas fría frías frío fríos frota
+frotaba frotada frotado frotamos frotan frotando frotar frotará frotaron frotas froté froten froto fruta
+frutas fruto frutos fue fuego fuegos fuente fuentes fuera fuerte fuertes fuerza fuerzas fuga fugas fui fuma
+fumaba fumada fumado fumamos fuman fumando fumar fumará fumaron fumas fumé fumen fumo funda fundas furia
+furias fútbol fútboles gafas gaita gaitas gala galas galera galeras galgo galgos galleta galletas gallina
+gallinas gallo gallos galope galopes gamba gambas gamo gamos gana ganaba ganada ganado ganados ganamos ganan
+ganando ganar ganará ganaron ganas gancho ganchos gané ganen gano ganso gansos garaje garajes garbanzo
+garbanzos garfio garfios garganta gargantas garra garras garza garzas gas gasa gasas gases gasta gastaba
+gastada gastado gastamos gastan gastando gastar gastará gastaron gastas gasté gasten gasto gastos gato gatos
+gaviota gaviotas gel geles gema gemas gemelo gemelos generosa generosas generoso generosos genio genios
+gente gentes gesto gestos gigante gigantes gira giraba girada girado giramos giran girando girar girará
+giraron giras girasol girasoles giré giren giro giros globo globos gloria glorias gnomo gnomos gocé gocen
+golfo golfos golosina golosinas golpe golpes goma gomas gorda gordas gordo gordos gorila gorilas gorra
+gorras gorrión gorriones gorro gorros gota gotas goza gozaba gozada gozado gozamos gozan gozando gozar
+gozará gozaron gozas gozo gozos graba grababa grabada grabado grabamos graban grabando grabar grabará
+grabaron grabas grabé graben grabo grada gradas grado grados gramo gramos granada granadas grande grandes
+granero granizo granizos granja granjas grano granos grapa grapas grasa grasas gratis grava gravas grieta
+grietas grifo grifos grillo grillos gripe gripes gris grita gritaba gritada gritado gritamos gritan gritando
+gritar gritará gritaron gritas grité griten grito gritos grúa grúas grueso gruesos grumo grumos gruñido
+gruñidos grupo grupos gruta grutas guante guantes guapo guarda guardaba guardada guardado guardamos guardan
+guardando guardar guardará guardaron guardas guardé guarden guardia guardias guardo guerra guerras guía
+guiaba guiada guiado guiamos guian guiando guiar guiará guiaron guías guié guien guinda guindas guiño guiños
+guio guisante guisantes guiso guisos guitarra guitarras gula gulas gusano gusanos gusta gustaba gustada
+gustado gustamos gustan gustando gustar gustará gustaron gustas gusté gusten gusto gustos haba habas habla
+hablaba hablada hablado hablamos hablan hablando hablar hablará hablaron hablas hablé hablen hablo hace
+hacen hacer haces hacha hachas hacia hacias hada hadas hago halcón halcones halla hallaba hallada hallado
+hallamos hallan hallando hallar hallará hallaron hallas hallé hallen hallo hamaca hamacas hambre hambres han
+harina harinas hasta hay haya hayas haz hazaña hazañas hebilla hebillas hebra hebras hecho hechos helado
+helados helecho helechos hembra hembras heno henos herida heridas hermana hermanas hermano hermanos hermosa
+hermosas hermoso hermosos héroe héroes hice hielo hielos hiena hienas hierba hierbas hierro hierros hígado
+hígados higo higos higuera higueras hija hijas hijo hijos hila hilaba hilada hilado hilamos hilan hilando
+hilar hilará hilaron hilas hilé hilen hilera hileras hilo hilos himno himnos hipo hipos historia historias
+hizo hoces hocico hocicos hogar hogares hogaza hogazas hoguera hogueras hoja hojas hola holas hombre hombres
+hombro hombros honda hondas hondo hondos hongo hongos honor honores honra honras hora horas horcas horda
+hordas horma hormas hormiga hormigas horno hornos horror horrores hotel hoteles hoy hoyo hoyos hoz hueco
+huecos huella huellas huerta huertas huerto huertos hueso huesos huevo huevos huida huidas humano humo humor
+humores humos huracán huracanes hurta hurtaba hurtada hurtado hurtamos hurtan hurtando hurtar hurtará
+hurtaron hurtas hurté hurten hurto iba iban ido iglesia iglesias iglú iglúes imagen imágenes imán imanes
+imita imitaba imitada imitado imitamos imitan imitando imitar imitará imitaron imitas imité imiten imito
+indio indios infla inflaba inflada inflado inflamos inflan inflando inflar inflará inflaron inflas inflé
+inflen inflo invierno inviernos invita invitaba invitada invitado invitamos invitan invitando invitar
+invitará invitaron invitas invité inviten invito irá isla islas jabalí jabalíes jabón jabones jaca jacas
+jade jades jaguar jala jalaba jalada jalado jalamos jalan jalando jalar jalará jalaron jalas jalé jalea
+jaleas jalen jalo jamás jamases jamón jamones jaque jaques jarabe jarabes jardín jardines jarra jarras jarro
+jarros jaula jaulas jazmín jazmines jefe jefes jinete jinetes jirafa jirafas joroba jorobas jota jotas joven
+jóvenes joya joyas jueces juega juegan juego juegos juerga juergas jueves juez jugar jugo jugos juguete
+juguetes juicio juicios julio julios junco juncos jungla junglas junio junios junta juntaba juntada juntado
+juntamos juntan juntando juntar juntará juntaron juntas junté junten junto jura juraba jurada jurado
+juramento juramentos juramos juran jurando jurar jurará juraron juras juré juren juro justo justos juvenil
+juveniles juzgado juzgados kilo kilos labio labios labor labores labra labraba labrada labrado labramos
+labran labrando labrar labrará labraron labras labré labren labro lacio lado lados ladra ladraba ladrada
+ladrado ladramos ladran ladrando ladrar ladrará ladraron ladras ladré ladren ladrillo ladrillos ladro ladrón
+ladrones lagarto lagartos lago lagos lágrima lágrimas laguna lagunas lama laman lame lamemos lamen lamenta
+lamentaba lamentada lamentado lamentamos lamentan lamentando lamentar lamentará lamentaron lamentas lamenté
+lamenten lamento lamer lamerá lames lamí lamía lamido lamiendo lamieron lámina láminas lamió lamo lámpara
+lámparas lana lanas lancé lancen lancha lanchas langosta langostas lanza lanzaba lanzada lanzado lanzamos
+lanzan lanzando lanzar lanzará lanzaron lanzas lanzo lápices lápiz larga largas largo largos larva larvas
+las lastima lastimaba lastimada lastimado lastimamos lastiman lastimando lastimar lastimará lastimaron
+lastimas lastimé lastimen lastimo lata latan latas late laten lates latí latía latido latiendo latieron
+látigo látigos latimos latió latir latirá lato latón latones laurel laureles lava lavaba lavada lavado
+lavamos lavan lavando lavar lavará lavaron lavas lavé laven lavo lazo lazos lea leal leales lección
+lecciones leche leches lechón lechones lechuga lechugas lechuza lechuzas lector lectores lee leen leer
+legado legados legua leguas legumbre legumbres leído lejos lema lemas lengua lenguado lenguados lenguas
+lenta lentas lente lenteja lentejas lentes lento lentos leña leñas leo león leones leopardo leopardos les
+letra letras letrero letreros levante levantes ley leyenda leyendas leyes leyó libélula libélulas libertad
+libertades libra libraba librada librado libramos libran librando librar librará libraron libras libre
+libren libreta libretas libro libros licor licores líder liebre liebres lienzo lienzos liga ligas ligero
+ligeros lija lijas lila lilas lima limaba limada limado limamos liman limando limar limará limaron limas
+limbo limbos limé limen límite límites limo limón limones limos limosna limosnas limpia limpias limpio
+limpios lince linces linda lindas lindo lindos línea líneas lino linos linterna linternas lío líos líquido
+líquidos lira liras lirio lirios lirón lirones liso lisos lista listas listo listos litro litros llaga
+llagas llama llamaba llamada llamado llamamos llaman llamando llamar llamará llamaron llamas llamé llamen
+llamo llano llanos llanta llantas llanto llantos llanura llanuras llave llavero llaveros llaves llega
+llegaba llegada llegadas llegado llegamos llegan llegando llegar llegará llegaron llegas llego llegué
+lleguen llena llenaba llenada llenado llenamos llenan llenando llenar llenará llenaron llenas llené llenen
+lleno llenos lleva llevaba llevada llevado llevamos llevan llevando llevar llevará llevaron llevas llevé
+lleven llevo llora lloraba llorada llorado lloramos lloran llorando llorar llorará lloraron lloras lloré
+lloren lloro llorón llorones lloros llover llovió llueve lluvia lluvias lobo lobos loca local locales locas
+loco locos locura locuras lodo lodos logra lograba lograda logrado logramos logran logrando lograr logrará
+lograron logras logré logren logro logros loma lomas lombrices lombriz lomo lomos lona lonas loro loros los
+losa losas lote lotes loto lotos loza lozas lubina lubinas luce lucen lucero luceros luces lucha luchaba
+luchada luchado luchamos luchan luchando luchar luchará lucharon luchas luché luchen lucho lucí lucía lucido
+luciendo lucieron lucimos lució lucir lucirá lucro lucros luego lugar lugares lujo lujos lumbre lumbres luna
+lunar lunares lunas lunes lupa lupas lustro lustros luto lutos luz maceta macetas macho machos macizo
+macizos madera maderas madre madres madrina madrinas maduro maduros maestro maestros magia magias mago magos
+maíces maíz majo mal mala malas males maleta maletas malla mallas malo malos malva malvas mamá mamás manada
+manadas mancha manchaba manchada manchado manchamos manchan manchando manchar manchará mancharon manchas
+manché manchen mancho manco mancos manda mandaba mandada mandado mandamos mandan mandando mandar mandará
+mandaron mandas mandé manden mando mandos manga mangas mango mangos mano manojo manojos manos mansa mansas
+manso mansos manta mantas manto mantos manzana manzanas mañana mañanas mapa mapache mapaches mapas maqueta
+maquetas máquina máquinas mar maraca maracas maraña marañas marca marcaba marcada marcado marcamos marcan
+marcando marcar marcará marcaron marcas marcha marchaba marchada marchado marchamos marchan marchando
+marchar marchará marcharon marchas marché marchen marcho marco marcos marea mareas mareo mareos mares marfil
+marfiles margen márgenes marido maridos marina marinas marino marinos mariposa mariposas marisco mariscos
+mármol mármoles marmota marmotas maroma maromas marqué marquen marrón marte martes marzo marzos mas masa
+masas máscara máscaras mascota mascotas mástil mástiles mata matas mate materia materias mates matices matiz
+matorral matorrales máximo mayo mayor mayos maza mazas mazo mazos meca mece mecemos mecen mecer mecerá meces
+mecha mechas mecí mecía mecido meciendo mecieron meció meco medalla medallas media medias médico médicos
+medida medidas medio medios medir médula médulas medusa medusas mejilla mejillas mejor mejora mejoraba
+mejorada mejorado mejoramos mejoran mejorando mejorar mejorará mejoraron mejoras mejoré mejoren mejoro
+melena melenas mella mellas melón melones membrillo membrillos memoria memorias mención menciones mendigo
+mendigos menor menores menos mensaje mensajes menta mentas mente mentes mentira mentiras menú menúes mercado
+mercados merced mercedes merece merecer merienda meriendas mérito méritos merluza merluzas mesa mesas meseta
+mesetas mesón mesones meta metal metales metan metas mete metemos meten meter meterá metes metí metía metido
+metiendo metieron metió meto metro metros mezcla mezclaba mezclada mezclado mezclamos mezclan mezclando
+mezclar mezclará mezclaron mezclas mezclé mezclen mezclo mico micos miedo miedos miel mieles miembro
+miembros mientras miga migas mijo mil milagro milagros miles milla millas millón millones mima mimaba mimada
+mimado mimamos miman mimando mimar mimará mimaron mimas mimbre mimbres mimé mimen mimo mimos mina minas
+mineral minerales mínimo ministro ministros minuto minutos mío mira miraba mirada miradas mirado miramos
+miran mirando mirar mirará miraron miras miré miren mirilla mirillas mirlo mirlos miro mis misa misas
+miseria miserias misil misiles misión misiones mismo misterio misterios mitad mitades mito mitón mitones
+mitos mixto mochila mochilas mochuelo mochuelos moco mocos moda modas modelo modelos modo modos mofa mofas
+mofeta mofetas mofletes moho mohos moja mojaba mojada mojadas mojado mojados mojamos mojan mojando mojar
+mojará mojaron mojas mojé mojen mojo molde moldes mole moles molino molinos momento momentos momia momias
+mona monarca monarcas monas moneda monedas monja monjas mono monos monstruo monstruos monta montaba montada
 montado montamos montan montando montaña montañas montar montará montaron montas monte monten montes monto
 montón montones moño moños mora morada moradas morado morados moral morales moras morcilla morcillas mordaza
 mordazas morder mordió mordisco mordiscos moreno morenos morera moreras morro morros morsa morsas mosaico
@@ -351,79 +350,79 @@ muerte muertes muerto muertos muestra muestras mueve muevo mugre mugres mujer mu
 muletas multa multas mundo mundos muñeca muñecas muñeco muñecos mural murales muro muros musa musas muscular
 músculo músculos museo museos musgo musgos música músicas muslo muslos muy nabo nabos nácar nación naciones
 nada nadaba nadada nadado nadador nadadores nadamos nadan nadando nadar nadará nadaron nadas nadé naden
-nadie nado nados naipe naipes nana nanas naranja naranjas nardo nardos narices nariz nata natas natillas
-nativo nativos nave naves navidad navidades neblina neblinas necio néctar negra negras negro negros nene
-nenes nervio nervios nevada nevadas nevera neveras nexo nexos nicho nichos nido nidos niebla nieblas nieto
-nietos nieve nieves ninfa ninfas niñera niñeras niño niños nivel niveles noble noche noches nogal nogales
-nómada nómadas nombra nombraba nombrada nombrado nombramos nombran nombrando nombrar nombrará nombraron
-nombras nombre nombren nombres nombro nómina nóminas noria norias norma normas norte nortes nos nota notaba
-notada notado notamos notan notando notar notará notaron notas noté noten noticia noticias noto novato
-novatos novedad novedades novela novelas novia novias novillo novillos novio novios nube nubes nuca nucas
-núcleo núcleos nudillo nudillos nudo nudos nueces nuera nueras nueva nuevas nueve nueves nuevo nuevos nuez
-nulo número números nunca nutria nutrias oasis obispo obispos objeto objetos oblea obleas obra obras obrero
-obreros oca ocas ocaso ocasos océano océanos ocho ochos ocio ocios ocre ocres octubre octubres ocupa ocupaba
-ocupada ocupado ocupamos ocupan ocupando ocupar ocupará ocuparon ocupas ocupé ocupen ocupo oda odas odia
-odiaba odiada odiado odiamos odian odiando odiar odiará odiaron odias odié odien odio odios oeste oestes
-oferta ofertas oficina oficinas oficio oficios ofrenda ofrendas ogro ogros oído oídos oigo oír ojal ojales
-ojera ojeras ojo ojos ola olas oleada oleadas óleo óleos oliva olivar olivas olivo olivos olla ollas olmo
-olmos olor olores olvida olvidaba olvidada olvidado olvidamos olvidan olvidando olvidar olvidará olvidaron
-olvidas olvidé olviden olvido olvidos ombligo ombligos once onces onda ondas onza onzas ópalo ópalos ópera
-óperas opina opinaba opinada opinado opinamos opinan opinando opinar opinará opinaron opinas opiné opinen
-opinión opiniones opino opuesto opuestos ora oración oraciones oral orales orar oras orbe orbes órbita
-órbitas orca orcas orden ordena ordenaba ordenada ordenado ordenamos ordenan ordenando ordenar ordenará
-ordenaron ordenas ordené ordenen órdenes ordeno orea oreas orégano oréganos oreja orejas órgano órganos
-orgullo orgullos oriente orientes origen orígenes orilla orillas orín oriundo oriundos ornato ornatos oro
-orondo orondos orquesta orquestas orquídea orquídeas ortiga ortigas oruga orugas orujo orujos osadía osadías
-oscura oscuras oscuro oscuros oso osos ostra ostras otero oteros otoño otoños otro óvalo óvalos oveja ovejas
-ovillo ovillos óxido óxidos oye oyen oyente oyentes oyó ozono pabellón pabellones paciencia paciencias pacto
-pactos padre padres padrino padrinos paella paellas paga pagaba pagada pagado pagamos pagan pagando pagar
-pagará pagaron pagas página páginas pago pagos pagué paguen país paisaje paisajes paises paja pájaro pájaros
-pajas paje pajes pala palabra palabras palacio palacios paladar paladares palanca palancas palas palco
-palcos palestra palestras paleta paletas palillo palillos paliza palizas palma palmada palmadas palmas
-palmera palmeras palmito palmitos palmo palmos palo paloma palomar palomares palomas palomitas palos pampa
-pampas pan pana panadero panaderos panal panales panas panda pandas pandereta panderetas pandilla pandillas
-panel paneles panes pánico pánicos panorama panoramas pantalla pantallas pantalón pantalones pantano
-pantanos pantera panteras panza panzas pañal pañales paño paños pañuelo pañuelos papa papas papel papeles
-papilla papillas paquete paquetes par para paraba parada paradas parado parados paraguas paraíso paraísos
-paraje parajes paralelo paralelos paramos paran parando parar parará pararon paras parche parches pardo
-pardos paré parece parecen parecer pareció pared paredes pareja parejas parejo parejos paren pariente
-parientes parir paro parque parques parra párrafo párrafos parras parrilla parrillas parroquia parroquias
-parta partan parte parten partes partí partía partido partiendo partieron partimos partió partir partirá
-parto partos pasa pasaba pasada pasadas pasado pasados pasaje pasajes pasamos pasan pasando pasar pasará
-pasaron pasas pasé pasea paseaba paseada paseado paseamos pasean paseando pasear paseará pasearon paseas
-paseé paseen pasen paseo paseos pasillo pasillos pasión pasiones paso pasos pasta pastas pastel pasteles
-pastilla pastillas pasto pastor pastores pastos pata patada patadas patas patata patatas paté patea pateaba
-pateada pateado pateamos patean pateando patear pateará patearon pateas pateé pateen patente patentes pateo
-patés patín patines patio patios pato patos patria patrias patrón patrones patrulla patrullas pausa pausas
-pauta pautas pavo pavor pavores pavos payaso payasos paz peaje peajes peana peanas peatón peatones peca
-pecado pecados pecas pecera peceras peces pecho pechos pedal pedales pedazo pedazos pedido pedidos pedir
-pega pegaba pegada pegado pegamento pegamentos pegamos pegan pegando pegar pegará pegaron pegas pego pegué
-peguen peina peinaba peinada peinado peinados peinamos peinan peinando peinar peinará peinaron peinas peine
-peinen peines peino pela pelaba pelamos pelan pelando pelar pelará pelaron pelas peldaño peldaños pelé pelea
-peleaba peleada peleado peleamos pelean peleando pelear peleará pelearon peleas peleé peleen pelen peleo
-película películas peligro peligros pellejo pellejos pelo pelos pelota pelotas peluca pelucas peludo peludos
-pelusa pelusas pena penacho penachos penas pendiente pendientes penique peniques pensar pensó peñasco
-peñascos peón peones peonza peonzas peor pepino pepinos pepita pepitas pequeño pera peral perales peras
-percha perchas perder perdices pérdida pérdidas perdió perdiz perdón perdones pereza perezas perfil perfiles
-perfume perfumes periódico periódicos perito peritos perla perlas permiso permisos pero peros perro perros
-persa persas persona personas pesa pesaba pesada pesado pesamos pesan pesando pesar pesará pesaron pesas
-pesca pescaba pescada pescado pescados pescamos pescan pescando pescar pescará pescaron pescas pesco
-pescuezo pescuezos pesé pesebre pesebres pesen peseta pesetas peso pesos pesqué pesquen pestaña pestañas
-pestillo pestillos petaca petacas pétalo pétalos petate petates petición peticiones peto petos pez pezuña
-pezuñas pide piden pidió pido piensa piensan pienso pierde pierdo pilla pillaba pillada pillado pillamos
-pillan pillando pillar pillará pillaron pillas pillé pillen pillo pinta pintaba pintada pintado pintamos
-pintan pintando pintar pintará pintaron pintas pinté pinten pinto pisa pisaba pisada pisado pisamos pisan
-pisando pisar pisará pisaron pisas pisé pisen piso plana planas plancha planchaba planchada planchado
-planchamos planchan planchando planchar planchará plancharon planchas planché planchen plancho plano planos
-planta plantaba plantada plantado plantamos plantan plantando plantar plantará plantaron plantas planté
-planten planto pobre pobres podía pon pone ponen poner pongo por posa posaba posada posado posamos posan
-posando posar posará posaron posas posé posen poso prepara preparaba preparada preparado preparamos preparan
-preparando preparar preparará prepararon preparas preparé preparen preparo probada probado probando probar
-probó prometa prometan promete prometemos prometen prometer prometerá prometes prometí prometía prometido
-prometiendo prometieron prometió prometo pronto prueba pude pudo puede pueden puedes puedo pues puesto puse
-puso que queda quedaba quedada quedado quedamos quedan quedando quedar quedará quedaron quedas quedé queden
-quedo quema quemaba quemada quemado quemamos queman quemando quemar quemará quemaron quemas quemé quemen
-quemo quien quiere quieren quieres quiero quieta quietas quieto quietos quise quiso quita quitaba quitada
+nadie nado naipe naipes nana nanas naranja naranjas nardo nardos narices nariz nata natas natillas nativo
+nativos nave naves navidad navidades neblina neblinas necio néctar negra negras negro negros nene nenes
+nervio nervios nevada nevadas nevera neveras nexo nexos nicho nichos nido nidos niebla nieblas nieto nietos
+nieve nieves ninfa ninfas niñera niñeras niño niños nivel niveles noble noche noches nogal nogales nómada
+nómadas nombra nombraba nombrada nombrado nombramos nombran nombrando nombrar nombrará nombraron nombras
+nombre nombren nombres nombro nómina nóminas noria norias norma normas norte nos nota notaba notada notado
+notamos notan notando notar notará notaron notas noté noten noticia noticias noto novato novatos novedad
+novedades novela novelas novia novias novillo novillos novio novios nube nubes nuca nucas núcleo núcleos
+nudillo nudillos nudo nudos nueces nuera nueras nueva nuevas nueve nueves nuevo nuevos nuez nulo número
+números nunca nutria nutrias oasis obispo obispos objeto objetos oblea obleas obra obras obrero obreros oca
+ocas ocaso ocasos océano océanos ocho ochos ocio ocios ocre ocres octubre ocupa ocupaba ocupada ocupado
+ocupamos ocupan ocupando ocupar ocupará ocuparon ocupas ocupé ocupen ocupo oda odas odia odiaba odiada
+odiado odiamos odian odiando odiar odiará odiaron odias odié odien odio odios oeste oferta ofertas oficina
+oficinas oficio oficios ofrenda ofrendas ogro ogros oído oídos oigo oír ojal ojales ojera ojeras ojo ojos
+ola olas oleada oleadas óleo óleos oliva olivar olivas olivo olivos olla ollas olmo olmos olor olores olvida
+olvidaba olvidada olvidado olvidamos olvidan olvidando olvidar olvidará olvidaron olvidas olvidé olviden
+olvido olvidos ombligo ombligos once onces onda ondas onza onzas ópalo ópalos ópera óperas opina opinaba
+opinada opinado opinamos opinan opinando opinar opinará opinaron opinas opiné opinen opinión opiniones opino
+opuesto opuestos ora oración oraciones oral orales orar oras orbe orbes órbita órbitas orca orcas orden
+ordena ordenaba ordenada ordenado ordenamos ordenan ordenando ordenar ordenará ordenaron ordenas ordené
+ordenen órdenes ordeno orea oreas orégano oréganos oreja orejas órgano órganos orgullo orgullos oriente
+orientes origen orígenes orilla orillas orín oriundo oriundos ornato ornatos oro orondo orondos orquesta
+orquestas orquídea orquídeas ortiga ortigas oruga orugas orujo orujos osadía osadías oscura oscuras oscuro
+oscuros oso osos ostra ostras otero oteros otoño otoños otro óvalo óvalos oveja ovejas ovillo ovillos óxido
+óxidos oye oyen oyente oyentes oyó ozono pabellón pabellones paciencia paciencias pacto pactos padre padres
+padrino padrinos paella paellas paga pagaba pagada pagado pagamos pagan pagando pagar pagará pagaron pagas
+página páginas pago pagos pagué paguen país paisaje paisajes paises paja pájaro pájaros pajas paje pajes
+pala palabra palabras palacio palacios paladar paladares palanca palancas palas palco palcos palestra
+palestras paleta paletas palillo palillos paliza palizas palma palmada palmadas palmas palmera palmeras
+palmito palmitos palmo palmos palo paloma palomar palomares palomas palomitas palos pampa pampas pan pana
+panadero panaderos panal panales panas panda pandas pandereta panderetas pandilla pandillas panel paneles
+panes pánico pánicos panorama panoramas pantalla pantallas pantalón pantalones pantano pantanos pantera
+panteras panza panzas pañal pañales paño paños pañuelo pañuelos papa papas papel papeles papilla papillas
+paquete paquetes par para paraba parada paradas parado parados paraguas paraíso paraísos paraje parajes
+paralelo paralelos paramos paran parando parar parará pararon paras parche parches pardo pardos paré parece
+parecen parecer pareció pared paredes pareja parejas parejo parejos paren pariente parientes parir paro
+parque parques parra párrafo párrafos parras parrilla parrillas parroquia parroquias parta partan parte
+parten partes partí partía partido partiendo partieron partimos partió partir partirá parto partos pasa
+pasaba pasada pasadas pasado pasados pasaje pasajes pasamos pasan pasando pasar pasará pasaron pasas pasé
+pasea paseaba paseada paseado paseamos pasean paseando pasear paseará pasearon paseas paseé paseen pasen
+paseo paseos pasillo pasillos pasión pasiones paso pasos pasta pastas pastel pasteles pastilla pastillas
+pasto pastor pastores pastos pata patada patadas patas patata patatas paté patea pateaba pateada pateado
+pateamos patean pateando patear pateará patearon pateas pateé pateen patente patentes pateo patés patín
+patines patio patios pato patos patria patrias patrón patrones patrulla patrullas pausa pausas pauta pautas
+pavo pavor pavores pavos payaso payasos paz peaje peajes peana peanas peatón peatones peca pecado pecados
+pecas pecera peceras peces pecho pechos pedal pedales pedazo pedazos pedido pedidos pedir pega pegaba pegada
+pegado pegamento pegamentos pegamos pegan pegando pegar pegará pegaron pegas pego pegué peguen peina peinaba
+peinada peinado peinados peinamos peinan peinando peinar peinará peinaron peinas peine peinen peines peino
+pela pelaba pelamos pelan pelando pelar pelará pelaron pelas peldaño peldaños pelé pelea peleaba peleada
+peleado peleamos pelean peleando pelear peleará pelearon peleas peleé peleen pelen peleo película películas
+peligro peligros pellejo pellejos pelo pelos pelota pelotas peluca pelucas peludo peludos pelusa pelusas
+pena penacho penachos penas pendiente pendientes penique peniques pensar pensó peñasco peñascos peón peones
+peonza peonzas peor pepino pepinos pepita pepitas pequeño pera peral perales peras percha perchas perder
+perdices pérdida pérdidas perdió perdiz perdón perdones pereza perezas perfil perfiles perfume perfumes
+periódico periódicos perito peritos perla perlas permiso permisos pero peros perro perros persa persas
+persona personas pesa pesaba pesada pesado pesamos pesan pesando pesar pesará pesaron pesas pesca pescaba
+pescada pescado pescados pescamos pescan pescando pescar pescará pescaron pescas pesco pescuezo pescuezos
+pesé pesebre pesebres pesen peseta pesetas peso pesos pesqué pesquen pestaña pestañas pestillo pestillos
+petaca petacas pétalo pétalos petate petates petición peticiones peto petos pez pezuña pezuñas pide piden
+pidió pido piensa piensan pienso pierde pierdo pilla pillaba pillada pillado pillamos pillan pillando pillar
+pillará pillaron pillas pillé pillen pillo pinta pintaba pintada pintado pintamos pintan pintando pintar
+pintará pintaron pintas pinté pinten pinto pisa pisaba pisada pisado pisamos pisan pisando pisar pisará
+pisaron pisas pisé pisen piso plana planas plancha planchaba planchada planchado planchamos planchan
+planchando planchar planchará plancharon planchas planché planchen plancho plano planos planta plantaba
+plantada plantado plantamos plantan plantando plantar plantará plantaron plantas planté planten planto pobre
+pobres podía pon pone ponen poner pongo por posa posaba posada posado posamos posan posando posar posará
+posaron posas posé posen poso prepara preparaba preparada preparado preparamos preparan preparando preparar
+preparará prepararon preparas preparé preparen preparo probada probado probando probar probó prometa
+prometan promete prometemos prometen prometer prometerá prometes prometí prometía prometido prometiendo
+prometieron prometió prometo pronto prueba pude pudo puede pueden puedes puedo pues puesto puse puso que
+queda quedaba quedada quedado quedamos quedan quedando quedar quedará quedaron quedas quedé queden quedo
+quema quemaba quemada quemado quemamos queman quemando quemar quemará quemaron quemas quemé quemen quemo
+queso quien quiere quieren quieres quiero quieta quietas quieto quietos quise quiso quita quitaba quitada
 quitado quitamos quitan quitando quitar quitará quitaron quitas quité quiten quito quizá rabo rabos raíces
 raíz raja rajaba rajada rajado rajamos rajan rajando rajar rajará rajaron rajas rajé rajen rajo rama ramas
 rampa rampas rana ranas rancho ranchos rango rangos rápida rápidas rápido rápidos rara raras raro raros
@@ -466,36 +465,36 @@ rezará rezaron rezas rezo rezos riada riadas ribera riberas ribete ribetes rica
 riegos riel rieles ríen rienda riendas riesgo riesgos rifa rifas rigor rigores rima rimaba rimada rimado
 rimamos riman rimando rimar rimará rimaron rimas rimé rimen rimo rincón rincones riña riñas riñón riñones
 río ríos riqueza riquezas risa risas risco riscos ritmo ritmos rival rivales rizo rizos roba robaba robada
-robado robamos roban robando robar robará robaron robas robé roben roble robles robo robos robot robotes
-roca rocas roce rocen roces rocío rocíos rodaja rodajas rodeo rodeos rodilla rodillas rodillo rodillos roja
-rojas rojo rojos rollo rollos romance romances rombo rombos romero romeros ron ronca roncaba roncada roncado
-roncamos roncan roncando roncar roncará roncaron roncas ronco ronda rondaba rondada rondado rondamos rondan
-rondando rondar rondará rondaron rondas rondé ronden rondo rones ronqué ronquen ronquido ronquidos roña
-roñas ropa ropas rosa rosada rosadas rosado rosados rosal rosales rosario rosarios rosas rosca roscas rosco
-roscos rostro rostros rota rotas roto rotos rótulo rótulos rotura roturas roza rozaba rozada rozado rozamos
-rozan rozando rozar rozará rozaron rozas rozo rubí rubíes rubio rubios rubor rubores rudo rueda ruedas ruedo
-ruedos ruego ruegos rugido rugidos ruido ruidos ruin ruina ruinas ruines rumba rumbas rumbo rumbos rumor
-rumores ruso ruta rutas rutina rutinas sábado sábados sábana sábanas sabe saben saber sabia sabias sabio
-sabios sable sables sabor sabores saca sacaba sacada sacado sacamos sacan sacando sacar sacará sacaron sacas
-saco sacos sacuda sacudan sacude sacuden sacudes sacudí sacudía sacudido sacudiendo sacudieron sacudimos
-sacudió sacudir sacudirá sacudo saeta saetas saga sagas sagrado sal sala salada saladas salado salados
-salario salarios salas saldo saldos sale salen salero saleros sales salga salgo salida salidas salió salir
-saliva salivas salmo salmón salmones salmos salón salones salsa salsas salta saltaba saltada saltado
-saltamos saltan saltando saltar saltará saltaron saltas salté salten salto saltos salud saluda saludaba
-saludada saludado saludamos saludan saludando saludar saludará saludaron saludas saludé saluden saludes
-saludo saludos salva salvaba salvada salvado salvaje salvajes salvamos salvan salvando salvar salvará
-salvaron salvas salvé salven salvia salvias salvo san sana sanaba sanada sanado sanamos sanan sanando sanar
-sanará sanaron sanas sandalia sandalias sandía sandías sané sanen sangre sangres sano sanos santo saña sañas
-sapo sapos saque saquen saques sarao saraos sardina sardinas sargento sargentos sarna sarnas sarta sartas
-sartén sartenes sastre sastres satén satenes sauce sauces sauna saunas savia savias saxofón saxofones saya
-sayas sazón sazones sea sean seca secaba secada secado secamos secan secando secar secará secaron secas seco
-secos secreto secretos sector sectores secuaces secuaz sed seda sedal sedales sedas sede sedes segador
-segadores seguir segundo segundos seguro seis sella sellaba sellada sellado sellamos sellan sellando sellar
-sellará sellaron sellas sellé sellen sello sellos selva selvas semana semanas semblante semblantes semilla
-semillas senado senados senda sendas sendero senderos seno senos sentada sentadas sentir señal señales señor
-señora señoras señores sepa separa separaba separada separado separamos separan separando separar separará
-separaron separas separé separen separo sepia sepias sequé sequen sequía sequías ser serena serenas sereno
-seria serias serie series serio serios sermón sermones serpiente serpientes serrano serranos serrín serrines
+robado robamos roban robando robar robará robaron robas robé roben roble robles robo robos robot roca rocas
+roce rocen roces rocío rocíos rodaja rodajas rodeo rodeos rodilla rodillas rodillo rodillos roja rojas rojo
+rojos rollo rollos romance romances rombo rombos romero romeros ron ronca roncaba roncada roncado roncamos
+roncan roncando roncar roncará roncaron roncas ronco ronda rondaba rondada rondado rondamos rondan rondando
+rondar rondará rondaron rondas rondé ronden rondo rones ronqué ronquen ronquido ronquidos roña roñas ropa
+ropas rosa rosada rosadas rosado rosados rosal rosales rosario rosarios rosas rosca roscas rosco rostro
+rostros rota rotas roto rotos rótulo rótulos rotura roturas roza rozaba rozada rozado rozamos rozan rozando
+rozar rozará rozaron rozas rozo rubí rubíes rubio rubios rubor rubores rudo rueda ruedas ruedo ruedos ruego
+ruegos rugido rugidos ruido ruidos ruin ruina ruinas ruines rumba rumbas rumbo rumbos rumor rumores ruso
+ruta rutas rutina rutinas sábado sábados sábana sábanas sabe saben saber sabia sabias sabio sabios sable
+sables sabor sabores saca sacaba sacada sacado sacamos sacan sacando sacar sacará sacaron sacas saco sacos
+sacuda sacudan sacude sacuden sacudes sacudí sacudía sacudido sacudiendo sacudieron sacudimos sacudió
+sacudir sacudirá sacudo saeta saetas saga sagas sagrado sal sala salada saladas salado salados salario
+salarios salas saldo saldos sale salen salero saleros sales salga salgo salida salidas salió salir saliva
+salivas salmo salmón salmones salmos salón salones salsa salsas salta saltaba saltada saltado saltamos
+saltan saltando saltar saltará saltaron saltas salté salten salto saltos salud saluda saludaba saludada
+saludado saludamos saludan saludando saludar saludará saludaron saludas saludé saluden saludes saludo
+saludos salva salvaba salvada salvado salvaje salvajes salvamos salvan salvando salvar salvará salvaron
+salvas salvé salven salvia salvias salvo san sana sanaba sanada sanado sanamos sanan sanando sanar sanará
+sanaron sanas sandalia sandalias sandía sandías sané sanen sangre sangres sano sanos santo saña sañas sapo
+sapos saque saquen saques sarao saraos sardina sardinas sargento sargentos sarna sarnas sarta sartas sartén
+sartenes sastre sastres satén satenes sauce sauces sauna saunas savia savias saxofón saxofones saya sayas
+sazón sazones sea sean seca secaba secada secado secamos secan secando secar secará secaron secas seco secos
+secreto secretos sector sectores secuaces secuaz sed seda sedal sedales sedas sede sedes segador segadores
+seguir segundo segundos seguro seis sella sellaba sellada sellado sellamos sellan sellando sellar sellará
+sellaron sellas sellé sellen sello sellos selva selvas semana semanas semblante semblantes semilla semillas
+senado senados senda sendas sendero senderos sentada sentadas sentir señal señales señor señora señoras
+señores sepa separa separaba separada separado separamos separan separando separar separará separaron
+separas separé separen separo sepia sepias sequé sequen sequía sequías ser serena serenas sereno seria
+serias serie series serio serios sermón sermones serpiente serpientes serrano serranos serrín serrines
 servicio servicios servilleta servilletas sésamo sésamos sesión sesiones seso sesos seta setas setenta
 setentas seto setos severo sexto sextos sidra sidras siega siegas siembra siembras siempre sien sienes
 siente sienten siento sierra sierras siervo siervos siesta siestas siete sietes sigilo sigilos sigla siglas
@@ -522,116 +521,114 @@ suelo suelos suelta suelto sueltos suena suenan sueña sueño sueños suero suer
 suficiente suficientes sufijo sufijos sufra sufran sufre sufren sufres sufrí sufría sufrido sufriendo
 sufrieron sufrimos sufrió sufrir sufrirá sufro suizo suizos sujeto sujetos suma sumas sumo sumos suntuoso
 suntuosos superior superiores suplente suplentes súplica súplicas suplicio suplicios supo supremo supremos
-sur surco surcos sures surtido surtidos sus suspira suspiraba suspirada suspirado suspiramos suspiran
-suspirando suspirar suspirará suspiraron suspiras suspiré suspiren suspiro susto sustos susurro susurros
-sutil suyo suyos taba tabaco tabacos tábano tábanos tabas taberna tabernas tabique tabiques tabla tablas
-tablero tableros tableta tabletas tablón tablones tabú tabúes taburete taburetes tacaño tacaños tacha
-tachaba tachada tachado tachamos tachan tachando tachar tachará tacharon tachas taché tachen tacho tachón
-tachones taco tacón tacones tacos táctica tácticas tacto tactos tahona tahonas taimado taimados tajada
-tajadas tajo tajos tal tala taladro taladros talante talantes talas talco talcos talega talegas talento
-talentos tales talismán talismanes talla tallas taller talleres tallo tallos talón talones tamaño también
-tambor tambores tamices tamiz tampoco tan tanda tandas tanga tangas tango tangos tanque tanques tanto tañido
-tañidos tapa tapaba tapada tapadera tapaderas tapado tapamos tapan tapando tapar tapará taparon tapas tapé
-tapen tapete tapetes tapia tapias tapices tapiz tapo tapón tapones tara taras tarda tardaba tardada tardado
-tardamos tardan tardando tardar tardará tardaron tardas tarde tarden tardes tardío tardo tarea tareas tarifa
-tarifas tarima tarimas tarjeta tarjetas tarro tarros tarso tarsos tarta tartana tartanas tartas tarugo
-tarugos tasa tasas tasca tascas tatuaje tatuajes taurino taurinos taxi taxis taxista taxistas taza tazas tea
-teas teatro teatros tebeo tebeos teca tecas teces techo techos tecla teclado teclados teclas técnica
-técnicas técnico técnicos tedio tedios teja tejaba tejada tejado tejados tejamos tejan tejando tejar tejará
-tejaron tejas tejé tejemos tejen tejer tejerá tejes tejí tejía tejido tejidos tejiendo tejieron tejió tejo
-tejón tejones tejos tela telar telares telas tele teléfono teléfonos teles telón telones tema teman temas
-temblor temblores teme tememos temen temer temerá temes temí temía temido temiendo temieron temió temo temor
-temores témpano témpanos templado templados templo templos ten tenaz tenaza tenazas tendal tendales
-tendencia tendencias tendero tenderos tendido tendidos tendón tendones tenedor tenedores tener tengo tenía
-teniente tenientes tenis tenor tenores tensión tensiones tenso tentación tentaciones tentador tentadores
-tenue teoría teorías tequila tequilas tercer tercero terceto tercetos tercio terciopelo terciopelos tercios
-terco termal termales termita termitas termo termos terna ternas ternero terneros terneza ternezas terno
-ternos ternura ternuras terraza terrazas terreno terrenos terrible terrón terrones terror terrores terruño
-terruños terso tersos tertulia tertulias tés tesis tesón tesones tesoro tesoros test testes testigo testigos
-tétrico textil textiles texto textos textura texturas tez tía tías tibia tibias tibio tibios tiburón
-tiburones tiempo tiempos tienda tiendas tiene tienen tienes tienta tientas tierna tiernas tierno tiernos
-tierra tierras tieso tiesto tiestos tigre tigres tijera tijeras tila tilas tilde tildes tilo tilos timbre
-timbres tímida tímidas tímido tímidos timón timones tina tinaja tinajas tinas tinta tintas tinte tintero
-tinteros tintes tío tíos tiovivo tiovivos tipo tipos tira tiraba tirada tiradas tirado tirador tiradores
-tirados tiramisú tiramisúes tiramos tiran tirando tirano tiranos tirante tirantes tirar tirará tiraron tiras
-tiré tiren tiro tirón tirones tiros título títulos tiza tizas tizne tiznes tizón tizones toalla toallas
-tobillo tobillos tobogán toboganes toca tocaba tocada tocado tocador tocadores tocados tocamos tocan tocando
-tocar tocará tocaron tocas tocino tocinos toco todo todos toga togas toldo toldos tolerante tolerantes toma
-tomaba tomada tomado tomamos toman tomando tomar tomará tomaron tomas tomate tomates tomé tomen tomillo
-tomillos tomo tomos tonada tonadas tonel toneles tono tonos tonta tontas tonto tontos topa topaba topacio
-topacios topada topado topamos topan topando topar topará toparon topas tope topen topes tópico tópicos topo
-topos toque toquen toques tórax torbellino torbellinos torcido torcidos tordo tordos torero toreros tormenta
-tormentas tormento tormentos tornado tornados torneo torneos tornillo tornillos torno tornos toro toronja
-toronjas toros torpe torpedo torpedos torpes torre torrente torrentes torres torso torsos torta tortas
-tortilla tortillas tórtola tórtolas tortuga tortugas tos tosa tosan tosco tose tosemos tosen toser toserá
-toses tosí tosía tosido tosiendo tosieron tosió toso tosta tostada tostadas tostado tostador tostadores
-tostados tostas total tóxico tóxicos traba trabajo trabajos trabas tracé tracen tractor tractores tradición
-tradiciones trae traen traer tráfico tráficos traga tragaba tragada tragado tragamos tragan tragando tragar
-tragará tragaron tragas trago tragos tragué traguen traición traiciones traigo traje trajes trajo trama
-tramaba tramada tramado tramamos traman tramando tramar tramará tramaron tramas tramé tramen tramo tramos
-trampa trampas trance trances tranco trancos tranquilo tranquilos tranvía tranvías trapo trapos tras trasero
-traseros trasto trastos tratado tratados trato tratos trauma traumas través traveses travesía travesías
-travieso traviesos traza trazaba trazada trazado trazamos trazan trazando trazar trazará trazaron trazas
-trazo trazos trébol tréboles trecho trechos tregua treguas treinta treintas tremendo tremendos tren trenes
-trenza trenzas trepa trepaba trepada trepado trepamos trepan trepando trepar trepará treparon trepas trepé
-trepen trepo tres treta tretas triángulo triángulos tribu tribuna tribunas tribus trigo trigos trillo
-trillos trimestre trimestres trino trinos trío tríos tripa tripas triple triples triste tristes triunfo
-trivial triviales triza trizas trofeo trofeos trola trolas trolebús trolebuses tromba trombas trombón
-trombones trompa trompas trompeta trompetas trompo trompos trono tronos tropa tropas tropel tropeles trópico
-trópicos tropiezo tropiezos trota trotaba trotada trotado trotamos trotan trotando trotar trotará trotaron
-trotas trote troten trotes troto trovador trovadores trozo trozos trucha truchas truco trucos trueno truenos
-trueque trueques trufa trufas tubería tuberías tubo tubos tuerca tuercas tuerto tuertos tuétano tuétanos
-tufo tufos tul tules tulipán tulipanes tumba tumbaba tumbada tumbado tumbamos tumban tumbando tumbar tumbará
-tumbaron tumbas tumbé tumben tumbo tumbos tumor tumores tumulto tumultos tuna tunas tundra tundras túnel
-túneles túnica túnicas tupé tupés tupido tupidos turba turbante turbantes turbas turbio turbios turismo
-turismos turista turistas turna turnaba turnada turnado turnamos turnan turnando turnar turnará turnaron
-turnas turné turnen turno turnos turquesa turquesas turrón turrones tus tusa tusas tutela tutelas tutor
-tutores tuve tuvo tuyo ubre ubres último últimos umbral umbrales una unan unas une unen unes uní unía único
-únicos unidad unidades unido uniendo unieron uniforme uniformes unimos unió unión uniones unir unirá
-universo universos uno unos untar uña uñas urbe urbes urdimbre urdimbres urgencia urgencias urna urnas
-urraca urracas usa usaba usada usado usados usamos usan usando usar usará usaron usas usé usen uso usos
-usted útil útiles utopía utopías uva uvas vaca vacación vacaciones vacante vacantes vacas vacía vacías vacío
-vacíos vado vados vago vagón vagones vagos vaho vahos vaina vainas vainilla vainillas vaivén vaivenes
-vajilla vajillas vale vales valiente valientes valija valijas valla vallas valle valles valor valora
-valoraba valorada valorado valoramos valoran valorando valorar valorará valoraron valoras valoré valoren
-valores valoro vals valses válvula válvulas vamos vampiro vampiros van vanidad vanidades vano vanos vapor
-vapores vaquero vaqueros vara varas varia variaba variada variado variados variamos varian variando variante
-variantes variar variará variaron varias varié varien vario varios varón varones vas vasija vasijas vaso
-vasos vasto vastos vaticinio vaticinios vaya vea vean veces vecino vecinos veda vedas vega vegas vegetal
-vegetales vehículo vehículos veinte veintes vejeces vejez vejiga vejigas vela velada veladas velas velero
-veleros veleta veletas vello vellos velo velos veloz ven vena venado venados venas vencejo vencejos venda
-vendaba vendada vendado vendamos vendan vendando vendar vendará vendaron vendas vendaval vendavales vendé
-vendedor vendedores vendemos venden vender venderá vendes vendí vendía vendido vendiendo vendieron vendió
-vendo veneno venenos venera veneraba venerada venerado veneramos veneran venerando venerar venerará
-veneraron veneras veneré veneren venero venga vengas vengo venia venias venir venta ventaja ventajas ventana
-ventanas ventas ventisca ventiscas ventura venturas veo ver vera veranea veraneaba veraneada veraneado
-veraneamos veranean veraneando veranear veraneará veranearon veraneas veraneé veraneen veraneo verano
-veranos veras veraz verbo verbos verdad verdades verde verdes verdugo verdugos verdura verduras vereda
-veredas vergel vergeles verja verjas verso versos vértice vértices vertiente vertientes ves vestido vestidos
-vestuario vestuarios veta vetas vez vía viaja viajaba viajada viajado viajamos viajan viajando viajar
-viajará viajaron viajas viaje viajen viajes viajo vías víbora víboras vibra vibraba vibrada vibrado vibramos
-vibran vibrando vibrar vibrará vibraron vibras vibré vibren vibro vicio vicios víctima víctimas victoria
-victorias vid vida vidas vídeo vídeos vides vidriera vidrieras vidrio vidrios vieja viejas viejo viejos
-viene vienen vienes viento vientos vientre vientres viernes viga vigas vigía vigías vigila vigilaba vigilada
-vigilado vigilamos vigilan vigilando vigilar vigilará vigilaron vigilas vigilé vigilen vigilo vigor vigores
-vil viles villa villano villanos villas vilo vilos vinagre vinagres vine vino vinos viña viñas viñeta
-viñetas vio viola violas violeta violetas violín violines vira viraba virada virado viramos viran virando
-virar virará viraron viras viré viren virgen viril viriles viro virtud virtudes virus visera viseras visita
-visitaba visitada visitado visitamos visitan visitando visitar visitará visitaron visitas visité visiten
-visito víspera vísperas vista vistas visto vistos vital vitrina vitrinas viudo viva vivan vivas vive viven
-vives viví vivía vivido vivienda viviendas viviendo vivieron vivimos vivió vivir vivirá vivo vocablo
-vocablos vocal vocales voces volante volantes volar volcada volcado volcán volcando volcanes volcar voló
-voltaje voltajes volumen volúmenes voluta volutas volver volvió vómito vómitos voraz vos vota votaba votada
-votado votamos votan votando votar votará votaron votas voté voten voto votos voy voz vuela vuelan vuelco
-vuelcos vuelo vuelos vuelta vueltas vuelto vuelve vuelven vuelvo yacimiento yacimientos yate yates yedra
-yedras yegua yeguas yelmo yelmos yema yemas yerba yerbas yerno yernos yerro yerros yeso yesos yodo yodos
-yoga yogas yogur yogures yugo yugos yunque yunques yunta yuntas zafiro zafiros zaga zagal zagales zagas
-zaguán zaguanes zahorí zahoríes zaino zainos zamarra zamarras zambo zambos zampoña zampoñas zanahoria
-zanahorias zanca zancas zanja zanjas zapata zapatas zapato zapatos zarpa zarpaba zarpada zarpado zarpamos
-zarpan zarpando zarpar zarpará zarparon zarpas zarpé zarpen zarpo zarza zarzas zarzuela zarzuelas zigzag
-zigzages zinc zinces zócalo zócalos zoco zocos zodíaco zodíacos zona zonas zoo zoos zopenco zopencos zoquete
-zoquetes zorro zorros zozobra zozobras zueco zuecos zumba zumbaba zumbada zumbado zumbamos zumban zumbando
-zumbar zumbará zumbaron zumbas zumbé zumben zumbido zumbidos zumbo zumo zumos zurdo zurra zurras zurrón
-zurrones
+sur surco surcos surtido surtidos sus suspira suspiraba suspirada suspirado suspiramos suspiran suspirando
+suspirar suspirará suspiraron suspiras suspiré suspiren suspiro susto sustos susurro susurros sutil suyo
+suyos taba tabaco tabacos tábano tábanos tabas taberna tabernas tabique tabiques tabla tablas tablero
+tableros tableta tabletas tablón tablones tabú tabúes taburete taburetes tacaño tacaños tacha tachaba
+tachada tachado tachamos tachan tachando tachar tachará tacharon tachas taché tachen tacho tachón tachones
+taco tacón tacones tacos táctica tácticas tacto tactos tahona tahonas taimado taimados tajada tajadas tajo
+tajos tal tala taladro taladros talante talantes talas talco talcos talega talegas talento talentos tales
+talismán talismanes talla tallas taller talleres tallo tallos talón talones tamaño también tambor tambores
+tamices tamiz tampoco tan tanda tandas tango tangos tanque tanques tanto tañido tañidos tapa tapaba tapada
+tapadera tapaderas tapado tapamos tapan tapando tapar tapará taparon tapas tapé tapen tapete tapetes tapia
+tapias tapices tapiz tapo tapón tapones tara taras tarda tardaba tardada tardado tardamos tardan tardando
+tardar tardará tardaron tardas tarde tarden tardes tardío tardo tarea tareas tarifa tarifas tarima tarimas
+tarjeta tarjetas tarro tarros tarso tarsos tarta tartana tartanas tartas tarugo tarugos tasa tasas tasca
+tascas tatuaje tatuajes taurino taurinos taxi taxis taxista taxistas taza tazas tea teas teatro teatros
+tebeo tebeos teca tecas teces techo techos tecla teclado teclados teclas técnica técnicas técnico técnicos
+tedio tedios teja tejaba tejada tejado tejados tejamos tejan tejando tejar tejará tejaron tejas tejé tejemos
+tejen tejer tejerá tejes tejí tejía tejido tejidos tejiendo tejieron tejió tejo tejón tejones tejos tela
+telar telares telas tele teléfono teléfonos teles telón telones tema teman temas temblor temblores teme
+tememos temen temer temerá temes temí temía temido temiendo temieron temió temo temor temores témpano
+témpanos templado templados templo templos ten tenaz tenaza tenazas tendal tendales tendencia tendencias
+tendero tenderos tendido tendidos tendón tendones tenedor tenedores tener tengo tenía teniente tenientes
+tenis tenor tenores tensión tensiones tenso tentación tentaciones tentador tentadores tenue teoría teorías
+tequila tequilas tercer tercero terceto tercetos tercio terciopelo terciopelos tercios terco termal termales
+termita termitas termo termos terna ternas ternero terneros terneza ternezas terno ternos ternura ternuras
+terraza terrazas terreno terrenos terrible terrón terrones terror terrores terruño terruños terso tersos
+tertulia tertulias tés tesis tesón tesones tesoro tesoros test testes testigo testigos tétrico textil
+textiles texto textos textura texturas tez tía tías tibia tibias tibio tibios tiburón tiburones tiempo
+tiempos tienda tiendas tiene tienen tienes tienta tientas tierna tiernas tierno tiernos tierra tierras tieso
+tiesto tiestos tigre tigres tijera tijeras tila tilas tilde tildes tilo tilos timbre timbres tímida tímidas
+tímido tímidos timón timones tina tinaja tinajas tinas tinta tintas tinte tintero tinteros tintes tío tíos
+tiovivo tiovivos tipo tipos tira tiraba tirada tiradas tirado tirador tiradores tirados tiramisú tiramisúes
+tiramos tiran tirando tirano tiranos tirante tirantes tirar tirará tiraron tiras tiré tiren tiro tirón
+tirones tiros título títulos tiza tizas tizne tiznes tizón tizones toalla toallas tobillo tobillos tobogán
+toboganes toca tocaba tocada tocado tocador tocadores tocados tocamos tocan tocando tocar tocará tocaron
+tocas tocino tocinos toco todo todos toga togas toldo toldos tolerante tolerantes toma tomaba tomada tomado
+tomamos toman tomando tomar tomará tomaron tomas tomate tomates tomé tomen tomillo tomillos tomo tomos
+tonada tonadas tonel toneles tono tonos tonta tontas tonto tontos topa topaba topacio topacios topada topado
+topamos topan topando topar topará toparon topas tope topen topes tópico tópicos topo topos toque toquen
+toques tórax torbellino torbellinos torcido torcidos tordo tordos torero toreros tormenta tormentas tormento
+tormentos tornado tornados torneo torneos tornillo tornillos torno tornos toro toronja toronjas toros torpe
+torpedo torpedos torpes torre torrente torrentes torres torso torsos torta tortas tortilla tortillas tórtola
+tórtolas tortuga tortugas tos tosa tosan tosco tose tosemos tosen toser toserá toses tosí tosía tosido
+tosiendo tosieron tosió toso tosta tostada tostadas tostado tostador tostadores tostados tostas total tóxico
+tóxicos traba trabajo trabajos trabas tracé tracen tractor tractores tradición tradiciones trae traen traer
+tráfico tráficos traga tragaba tragada tragado tragamos tragan tragando tragar tragará tragaron tragas trago
+tragos tragué traguen traición traiciones traigo traje trajes trajo trama tramaba tramada tramado tramamos
+traman tramando tramar tramará tramaron tramas tramé tramen tramo tramos trampa trampas trance trances
+tranco trancos tranquilo tranquilos tranvía tranvías trapo trapos tras trasero traseros trasto trastos
+tratado tratados trato tratos trauma traumas través traveses travesía travesías travieso traviesos traza
+trazaba trazada trazado trazamos trazan trazando trazar trazará trazaron trazas trazo trazos trébol tréboles
+trecho trechos tregua treguas treinta treintas tremendo tremendos tren trenes trenza trenzas trepa trepaba
+trepada trepado trepamos trepan trepando trepar trepará treparon trepas trepé trepen trepo tres treta tretas
+triángulo triángulos tribu tribuna tribunas tribus trigo trigos trillo trillos trimestre trimestres trino
+trinos trío tríos tripa tripas triple triples triste tristes triunfo trivial triviales triza trizas trofeo
+trofeos trola trolas trolebús trolebuses tromba trombas trombón trombones trompa trompas trompeta trompetas
+trompo trompos trono tronos tropa tropas tropel tropeles trópico trópicos tropiezo tropiezos trota trotaba
+trotada trotado trotamos trotan trotando trotar trotará trotaron trotas trote troten trotes troto trovador
+trovadores trozo trozos trucha truchas truco trucos trueno truenos trueque trueques trufa trufas tubería
+tuberías tubo tubos tuerca tuercas tuerto tuertos tuétano tuétanos tufo tufos tul tules tulipán tulipanes
+tumba tumbaba tumbada tumbado tumbamos tumban tumbando tumbar tumbará tumbaron tumbas tumbé tumben tumbo
+tumbos tumor tumores tumulto tumultos tuna tunas tundra tundras túnel túneles túnica túnicas tupé tupés
+tupido tupidos turba turbante turbantes turbas turbio turbios turismo turismos turista turistas turna
+turnaba turnada turnado turnamos turnan turnando turnar turnará turnaron turnas turné turnen turno turnos
+turquesa turquesas turrón turrones tus tusa tusas tutela tutelas tutor tutores tuve tuvo tuyo ubre ubres
+último últimos umbral umbrales una unan unas une unen unes uní unía único únicos unidad unidades unido
+uniendo unieron uniforme uniformes unimos unió unión uniones unir unirá universo universos uno unos untar
+uña uñas urbe urbes urdimbre urdimbres urgencia urgencias urna urnas urraca urracas usa usaba usada usado
+usados usamos usan usando usar usará usaron usas usé usen uso usos usted útil útiles utopía utopías uva uvas
+vaca vacación vacaciones vacante vacantes vacas vacía vacías vacío vacíos vado vados vago vagón vagones
+vagos vaho vahos vaina vainas vainilla vainillas vaivén vaivenes vajilla vajillas vale vales valiente
+valientes valija valijas valla vallas valle valles valor valora valoraba valorada valorado valoramos valoran
+valorando valorar valorará valoraron valoras valoré valoren valores valoro vals valses válvula válvulas
+vamos vampiro vampiros van vanidad vanidades vano vanos vapor vapores vaquero vaqueros vara varas varia
+variaba variada variado variados variamos varian variando variante variantes variar variará variaron varias
+varié varien vario varios varón varones vas vasija vasijas vaso vasos vasto vastos vaticinio vaticinios vaya
+vea vean veces vecino vecinos veda vedas vega vegas vegetal vegetales vehículo vehículos veinte veintes
+vejeces vejez vejiga vejigas vela velada veladas velas velero veleros veleta veletas vello vellos velo velos
+veloz ven vena venado venados venas vencejo vencejos venda vendaba vendada vendado vendamos vendan vendando
+vendar vendará vendaron vendas vendaval vendavales vendé vendedor vendedores vendemos venden vender venderá
+vendes vendí vendía vendido vendiendo vendieron vendió vendo veneno venenos venera veneraba venerada
+venerado veneramos veneran venerando venerar venerará veneraron veneras veneré veneren venero venga vengas
+vengo venia venias venir venta ventaja ventajas ventana ventanas ventas ventisca ventiscas ventura venturas
+veo ver vera veranea veraneaba veraneada veraneado veraneamos veranean veraneando veranear veraneará
+veranearon veraneas veraneé veraneen veraneo verano veranos veras veraz verbo verbos verdad verdades verde
+verdes verdugo verdugos verdura verduras vereda veredas vergel vergeles verja verjas verso versos vértice
+vértices vertiente vertientes ves vestido vestidos vestuario vestuarios veta vetas vez vía viaja viajaba
+viajada viajado viajamos viajan viajando viajar viajará viajaron viajas viaje viajen viajes viajo vías
+víbora víboras vibra vibraba vibrada vibrado vibramos vibran vibrando vibrar vibrará vibraron vibras vibré
+vibren vibro vicio vicios víctima víctimas victoria victorias vid vida vidas vídeo vídeos vides vidriera
+vidrieras vidrio vidrios vieja viejas viejo viejos viene vienen vienes viento vientos vientre vientres
+viernes viga vigas vigía vigías vigila vigilaba vigilada vigilado vigilamos vigilan vigilando vigilar
+vigilará vigilaron vigilas vigilé vigilen vigilo vigor vigores vil viles villa villano villanos villas vilo
+vilos vinagre vinagres vine vino vinos viña viñas viñeta viñetas vio violeta violetas violín violines vira
+viraba virada virado viramos viran virando virar virará viraron viras viré viren viril viriles viro virtud
+virtudes virus visera viseras visita visitaba visitada visitado visitamos visitan visitando visitar visitará
+visitaron visitas visité visiten visito víspera vísperas vista vistas visto vistos vital vitrina vitrinas
+viudo viva vivan vivas vive viven vives viví vivía vivido vivienda viviendas viviendo vivieron vivimos vivió
+vivir vivirá vivo vocablo vocablos vocal vocales voces volante volantes volar volcada volcado volcán
+volcando volcanes volcar voló voltaje voltajes volumen volúmenes voluta volutas volver volvió vómito vómitos
+voraz vos vota votaba votada votado votamos votan votando votar votará votaron votas voté voten voto votos
+voy voz vuela vuelan vuelco vuelcos vuelo vuelos vuelta vueltas vuelto vuelve vuelven vuelvo yacimiento
+yacimientos yate yates yedra yedras yegua yeguas yelmo yelmos yema yemas yerba yerbas yerno yernos yerro
+yerros yeso yesos yodo yodos yoga yogur yogures yugo yugos yunque yunques yunta yuntas zafiro zafiros zaga
+zagal zagales zagas zaguán zaguanes zahorí zahoríes zaino zainos zamarra zamarras zambos zampoña zampoñas
+zanahoria zanahorias zanca zancas zanja zanjas zapata zapatas zapato zapatos zarpa zarpaba zarpada zarpado
+zarpamos zarpan zarpando zarpar zarpará zarparon zarpas zarpé zarpen zarpo zarza zarzas zarzuela zarzuelas
+zigzag zinc zócalo zócalos zoco zocos zodíaco zodíacos zona zonas zoo zoos zopencos zoquetes zorro zorros
+zozobra zozobras zueco zuecos zumba zumbaba zumbada zumbado zumbamos zumban zumbando zumbar zumbará zumbaron
+zumbas zumbé zumben zumbido zumbidos zumbo zumo zumos zurdo zurra zurras zurrón zurrones
 `
 };
