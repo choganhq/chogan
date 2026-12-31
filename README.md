@@ -32,7 +32,7 @@ Around the games: search by name, pinned and recently played games and a row of 
 
 ### How Chogan is made
 
-Chogan is designed and maintained by one person, with a lot of help from AI tools for the code, translations and artwork. I choose the games and decide how they work. The code is open, so you can check everything yourself. No ads, no trackers, no accounts.
+Chogan is designed and maintained by one person, with a lot of help from AI tools for the code, translations and artwork. I choose the games and decide how they work. The code is open, so you can check everything yourself. No ads, no trackers, no accounts. People who help with ideas and fixes are thanked in each release.
 
 ### Why Chogan
 
@@ -116,7 +116,7 @@ MIT, see [LICENSE](LICENSE). The Vazirmatn font, the Latin and Cyrillic subsets 
 
 ### چوگان چطور ساخته می‌شود
 
-چوگان را یک نفر طراحی و نگهداری می‌کند و در کد، ترجمه‌ها و نقاشی‌ها از ابزارهای هوش مصنوعی کمک زیادی می‌گیرد. انتخاب بازی‌ها و تصمیم درباره‌ی شیوه‌ی کارشان با من است. کد متن‌باز است و خودتان می‌توانید همه‌چیز را بررسی کنید. نه تبلیغی در کار است، نه ردیابی و نه حساب کاربری.
+چوگان را یک نفر طراحی و نگهداری می‌کند و در کد، ترجمه‌ها و نقاشی‌ها از ابزارهای هوش مصنوعی کمک زیادی می‌گیرد. انتخاب بازی‌ها و تصمیم درباره‌ی شیوه‌ی کارشان با من است. کد متن‌باز است و خودتان می‌توانید همه‌چیز را بررسی کنید. نه تبلیغی در کار است، نه ردیابی و نه حساب کاربری. از کسانی که با ایده و رفع اشکال کمک می‌کنند، در هر نسخه تشکر می‌شود.
 
 ### چرا چوگان
 
