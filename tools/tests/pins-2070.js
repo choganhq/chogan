@@ -4,6 +4,7 @@
 module.exports = function (T) {
   const { ok, head, fs, path, os, spawnSync, ROOT } = T;
   const http = require('http');
+  const vm = require('vm');
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const serve = (root) => new Promise((resolve) => {
     const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -93,6 +94,11 @@ location.replace('/index.html');
       const chrome = ['google-chrome', 'chromium', 'chromium-browser'].map((c) => spawnSync('bash', ['-c', 'command -v ' + c], { encoding: 'utf8' }).stdout.trim()).find(Boolean);
       ok(!!chrome, 'Chrome is available');
       if (!chrome) return;
+      const core = fs.readFileSync(path.join(ROOT, 'www', 'lib', 'chogan.js'), 'utf8');
+      const sb = { Chogan: { hidden: { list: () => [] } }, state: { settings: { pinned: ['chess', 'sudoku'], hidden: [] } }, appStore: { set() {} } };
+      vm.runInNewContext(core.slice(core.indexOf('  Chogan.pins = {'), core.indexOf('  Chogan.hidden = {')), sb);
+      sb.Chogan.pins.toggle('dots');
+      ok(sb.state.settings.pinned.join() === 'dots,chess,sudoku', 'a new pin goes first (' + sb.state.settings.pinned.join() + ')');
       const html = fs.readFileSync(path.join(ROOT, 'www', 'index.html'), 'utf8');
       ok((html.match(/pinsAll: '/g) || []).length === 14 && (html.match(/pinsLess: '/g) || []).length === 14, 'both button labels exist in all 14 languages');
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pins-2070-root-'));

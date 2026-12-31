@@ -3606,7 +3606,8 @@
     has: function (id) { return Chogan.pins.list().indexOf(id) >= 0; },
     toggle: function (id) {
       var p = Chogan.pins.list().slice(), at = p.indexOf(id);
-      if (at >= 0) p.splice(at, 1); else p.push(id);
+      // the newest pin goes first, or a folded pinned section would hide it (#2070)
+      if (at >= 0) p.splice(at, 1); else p.unshift(id);
       state.settings.pinned = p;
       // pinning a hidden game brings it back, so a pin never points at a game the menu hides (#1839)
       if (at < 0) state.settings.hidden = Chogan.hidden.list().filter(function (x) { return x !== id; });
