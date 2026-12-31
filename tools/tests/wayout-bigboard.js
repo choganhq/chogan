@@ -25,6 +25,12 @@ module.exports = function (T) {
     ok(sides(61.5, 199.5, 358, 500, 420, 700) === 'lt', 'at the far end, fractions and all: no fade there');
     ok(sides(0, 0, 358, 500, 358, 500) === '', 'a board fully shown has no fade');
 
+    ok(typeof E.scrollFor === 'function', 'the engine says where to scroll to show an arrow');
+    if (typeof E.scrollFor !== 'function') return;
+    ok(E.scrollFor(200, 0, 400) === 0, 'an arrow well inside the view does not move it');
+    ok(E.scrollFor(380, 0, 400) === 180 && E.scrollFor(110, 90, 400) === -90, 'an arrow under a fade, at either side, is brought to the middle');
+    ok(E.scrollFor(700, 0, 400) === 500, 'so is one outside the view');
+
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'www', 'games', 'wayout', 'index.html'), 'utf8');
     ok((src.match(/\bwholeBoard: '/g) || []).length === 14, 'every language names the setting');
     ok(/prefs\.whole = prefs\.whole === true;/.test(src) && /prefs\.whole = on; ctx\.store\.set\('prefs', prefs\); fit\(\);/.test(src), 'the setting is off unless picked, saved, and applied at once');
