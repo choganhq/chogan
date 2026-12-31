@@ -152,6 +152,21 @@ module.exports = function (T) {
     ok(!!gm && LOCALE_CODES.every((l) => gm.name[l] && gm.summary[l] && html.indexOf(l + ": '" + gm.name[l] + "'") > 0), 'its name and summary exist in every language, and the page uses the same names');
     const others = list.filter((g) => g.id !== 'shogi');
     ok(!!gm && LOCALE_CODES.every((l) => others.every((g) => g.name[l].toLowerCase() !== gm.name[l].toLowerCase())), 'no other game has the same name in any language');
+    // real sets come in three sizes (#2075), in both hands and on both sides
+    {
+      const src = html.slice(html.indexOf('  var KANJI = '), html.indexOf('  function pieceNode('));
+      const V = require('vm').runInNewContext(src + ';({ face: face })', {
+        ctx: { store: { get: () => null }, firstLevel: (a) => a }, C: { pieceArt: () => '' },
+        E: { STEP: new Array(15).fill(0), SLIDE: new Array(15).fill(0), DIRS: [] }
+      });
+      const k = (t, gote) => Number((/scale\(([0-9.]+)\)/.exec(V.face(t, gote, { faces: 'k', marks: false })) || [])[1]);
+      // 1 P, 2 L, 3 N, 4 S, 5 G, 6 B, 7 R, 8 K, then the promoted ones
+      const all = [1, 2, 3, 4, 5, 6, 7, 8].map((t) => k(t, false));
+      ok(all[7] === all[6] && all[6] === all[5] && all[5] > all[4] && all[4] === all[3] && all[3] === all[2] && all[2] > all[1] && all[1] === all[0],
+        'shogi: pieces come in three sizes, as in a real set (#2075)');
+      ok([[9, 1], [10, 2], [11, 3], [12, 4], [13, 6], [14, 7]].every(([p, b]) => k(p, false) === k(b, false)), 'shogi: a promoted piece keeps its size');
+      ok(k(1, true) === k(1, false) && /rotate\(180 50 50\) translate/.test(V.face(1, true, { faces: 'k' })), 'shogi: the other side is the same size, still turned round');
+    }
     const icon = fs.readFileSync(path.join(ROOT, 'www/games/shogi/icon.svg'), 'utf8');
     ok(!!gm && icon.indexOf('<rect width="96" height="96" rx="22" fill="' + gm.soft + '"/>') >= 0, 'the icon sits on the game\'s soft tint');
     const rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
