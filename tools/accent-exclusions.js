@@ -13,13 +13,15 @@
 // Tents and Trees' green sits 8.5 from Shelem's, so each skips the other; the green was chosen to clear every puzzle game by 15 and keep 15 degrees of hue from Gridlock, Chain and Ludo (searched 2026-12-19).
 // Long Hound's rust brown sits 10.9 from Gorillas' and 12.3 from Chinese chess's, so both skip it; no colour
 // clears every guard by 15 while keeping 15 from every puzzle and 8 from the rest (searched 2026-12-28).
+// Tilted Rows' purple sits 9.4 from Four in a Row's (another category, so 8 is the rule there); no colour clears every
+// guard by 15, so Four in a Row skips it (searched 2026-12-31, #2066).
 // tools/tests/petals.js and quilt.js read this table (ACCENT_GUARDS) to learn which games
 // ask ΔE 15 of every accent, so a game listed here counts as one guard line for them.
 const ACCENT_EXCLUDE = {
   snakes: ['minigolf', 'cricket', 'snakes'], sliding: ['sliding'], checkers: ['checkers'],
   darts: ['basra', 'darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['tictactoe', 'ginrummy'], spider: ['archery', 'spider'],
   pairs: ['pairs'], gorillas: ['lantern', 'longhound', 'gorillas'], hop: ['hop'], football: ['slitherlink', 'football'],
-  fourrow: ['fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['longhound', 'xiangqi'],
+  fourrow: ['kajchin', 'fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['longhound', 'xiangqi'],
   slitherlink: ['football', 'slitherlink'],
   shelem: ['tents', 'junglechess', 'shelem'], junglechess: ['shelem', 'hillrider', 'junglechess'], tents: ['shelem', 'tents'], minigolf: ['snakes', 'minigolf'], tictactoe: ['ginrummy', 'tictactoe'],
 };

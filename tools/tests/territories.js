@@ -178,6 +178,7 @@ module.exports = function (T) {
     ok(worst.cross >= 4.5, 'crosses keep 4.5:1 (worst ' + worst.cross.toFixed(2) + ')');
     ok(worst.auto >= 3, 'auto-crosses keep 3:1 instead of fading to 30% (worst ' + worst.auto.toFixed(2) + ')');
     ok(!/\.tr-cell--auto \.tr-x \{[^}]*opacity/.test(css) && /\.tr-cell--auto \.tr-x \{ color: var\(--tr-auto\); \}/.test(css), 'an auto-cross is told apart by its ink, not by fading out');
+    ok(/v === E\.CROSS \? CROSS : auto \? DOT : ''/.test(html) && /var DOT = '<svg class="tr-x tr-dot"/.test(html) && /\.tr-dot \.tr-xh \{ fill: var\(--tr-halo\);/.test(css), 'auto-cross shows a dot on a halo, a shape unlike the player\'s cross (#2072)');
     const halo = (html.match(/<path class="tr-xh[^"]*" ' \+ X[12] \+ ' stroke-width="([\d.]+)"/g) || []).map(x => +x.match(/stroke-width="([\d.]+)"/)[1]);
     const core = (html.match(/<path (?:class="tr-x2" )?' \+ X[12] \+ ' stroke="currentColor" stroke-width="([\d.]+)"/g) || []).map(x => +x.match(/stroke-width="([\d.]+)"/)[1]);
     ok(halo.length === 2 && core.length === 2 && Math.min(...halo) >= Math.max(...core) + 3 && /\.tr-x \.tr-xh \{ stroke: var\(--tr-halo\); \}/.test(css), 'every cross sits on a wider halo, so a pattern cannot swallow it');
