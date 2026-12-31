@@ -77,6 +77,7 @@ Chogan.originsLoaded('zh', {
   "janggi": ["韩国将棋流行于朝鲜半岛，由中国象棋演变而来，两者十分相似。", "https://zh.wikipedia.org/wiki/%E9%9F%93%E5%9C%8B%E5%B0%87%E6%A3%8B"],
   "jigsaw": ["一般认为伦敦制图师约翰·斯皮尔斯伯里在1760年左右制作了第一套商品拼图：把贴在木板上的地图沿国界切开。", "https://zh.wikipedia.org/wiki/%E6%8B%BC%E5%9C%96"],
   "junglechess": ["斗兽棋是一种近现代的中国棋类游戏，其历史并不清楚。", "https://zh.wikipedia.org/wiki/%E9%AC%A5%E7%8D%B8%E6%A3%8B"],
+  "kajchin": ["根据一位玩家的建议为 Chogan 制作：经典的下落方块益智玩法，但方块会像实物一样转动、倾倒和互相依靠。"],
   "kakuro": ["一种数字填字游戏。加拿大人雅各布·芬克于1966年为其取英文名 Cross Sums；如今通用日文名“数和（Kakuro）”。", "https://zh.wikipedia.org/wiki/%E6%95%B0%E5%92%8C"],
   "klondike": ["最著名的单人纸牌游戏。其最早的规则见于1907年版《Hoyle's Games》；“Klondike”这一名称的来源不明。", "https://zh.wikipedia.org/wiki/%E5%85%8B%E6%9C%97%E4%BB%A3%E5%85%8B%E6%8E%A5%E9%BE%8D"],
   "koikoi": ["日本流行的花札游戏。“こいこい”意为“来吧”，玩家想继续本局时喊出。", "https://zh.wikipedia.org/wiki/%E4%BE%86%E4%BE%86_(%E8%8A%B1%E6%9C%AD)"],

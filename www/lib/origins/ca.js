@@ -77,6 +77,7 @@ Chogan.originsLoaded('ca', {
   "janggi": ["El janggi, o escacs coreans, és popular a la península de Corea. Deriva del xiangqi, els escacs xinesos, i s'hi assembla molt.", "https://en.wikipedia.org/wiki/Janggi"],
   "jigsaw": ["Es creu que el cartògraf londinenc John Spilsbury va fer cap al 1760 el primer trencaclosques comercial: un mapa sobre fusta tallat per les fronteres dels països.", "https://ca.wikipedia.org/wiki/Puzle"],
   "junglechess": ["La jungla, o dou shou qi, és un joc de tauler xinès modern d'història incerta.", "https://en.wikipedia.org/wiki/Jungle_(board_game)"],
+  "kajchin": ["Fet per a Chogan a partir de la idea d’un jugador: la vella família de trencaclosques de peces que cauen, amb peces que giren, s’inclinen i es recolzen com objectes sòlids."],
   "kakuro": ["Uns mots encreuats de nombres. El canadenc Jacob E. Funk li va donar el 1966 el nom anglès Cross Sums; avui s'usa sobretot el nom japonès Kakuro.", "https://ca.wikipedia.org/wiki/Kakuro"],
   "klondike": ["El solitari de cartes més conegut. Les regles més antigues apareixen a l'edició de 1907 de Hoyle's Games; l'origen del nom Klondike és desconegut.", "https://en.wikipedia.org/wiki/Klondike_(solitaire)"],
   "koikoi": ["Un joc japonès popular amb cartes hanafuda. «Koi-koi» vol dir «vinga», i es diu quan es vol continuar la ronda.", "https://ca.wikipedia.org/wiki/Koi_koi"],

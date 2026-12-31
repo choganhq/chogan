@@ -77,6 +77,7 @@ Chogan.originsLoaded('pl', {
   "janggi": ["Janggi, czyli koreańskie szachy, jest popularne na Półwyspie Koreańskim. Wywodzi się z xiangqi, chińskich szachów, i bardzo je przypomina.", "https://pl.wikipedia.org/wiki/Janggi"],
   "jigsaw": ["Uważa się, że pierwsze puzzle na sprzedaż zrobił około 1760 roku londyński kartograf John Spilsbury: mapę na drewnie pociętą wzdłuż granic państw.", "https://pl.wikipedia.org/wiki/Puzzle"],
   "junglechess": ["Dou shou qi („gra walczących zwierząt”) to nowożytna chińska gra planszowa o niejasnej historii.", "https://en.wikipedia.org/wiki/Jungle_(board_game)"],
+  "kajchin": ["Stworzona dla Chogan z pomysłu gracza: stara rodzina łamigłówek ze spadającymi klockami, które obracają się, przechylają i opierają o siebie jak bryły."],
   "kakuro": ["Liczbowa krzyżówka. Kanadyjczyk Jacob E. Funk nadał jej w 1966 roku angielską nazwę Cross Sums; dziś używa się zwykle japońskiej nazwy Kakuro.", "https://pl.wikipedia.org/wiki/Kakuro"],
   "klondike": ["Najbardziej znany pasjans. Najstarsze zasady pojawiły się w wydaniu Hoyle's Games z 1907 roku; pochodzenie nazwy Klondike jest nieznane.", "https://en.wikipedia.org/wiki/Klondike_(solitaire)"],
   "koikoi": ["Popularna japońska gra kartami hanafuda. „Koi-koi” znaczy „dalej!” i mówi się to, gdy gracz chce kontynuować rundę.", "https://en.wikipedia.org/wiki/Koi-Koi"],

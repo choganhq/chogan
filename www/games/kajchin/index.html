@@ -1,0 +1,1328 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/kajchin/">
+<meta name="theme-color" content="#FBF6EF">
+<title>کج‌چین — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* dragging on the field moves the piece; without this it scrolls or zooms the page */
+  .ch-gamemain { touch-action: none; user-select: none; -webkit-user-select: none; }
+  /* the field, the gauge and the next-piece column: FW / FH */
+  .kj-wrap > .ch-fit { --fit-ar: calc(116 / 160); }
+  .ch-fit > .kj-canvasbox { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+  .kj-top { display: flex; gap: var(--s-2); flex-wrap: wrap; justify-content: center; align-items: center; }
+  .kj-canvas { display: block; touch-action: none; }
+  .kj-pad { display: flex; gap: var(--s-2); justify-content: center; direction: ltr; flex-wrap: wrap; padding-bottom: var(--s-1); }
+  .kj-btn {
+    flex: 1 1 44px; max-width: 52px; height: 48px; border: 0; border-radius: var(--r-md); background: var(--c-surface-2);
+    color: var(--c-text); display: flex; align-items: center; justify-content: center; cursor: pointer;
+    touch-action: none; box-shadow: var(--sh-1);
+  }
+  .kj-goal { font-weight: 700; color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
+  .kj-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); }
+  .kj-levels button { min-height: 48px; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function KajchinEngineFactory() {
+  'use strict';
+
+  // Lengths are in squares, y grows downwards. A small rigid-body solver: boxes, sequential
+  // impulses with warm starting, and sleeping, so a finished pile stands still.
+  var W = 8, H = 16, TOP = 2;          // a resting square whose centre is above TOP ends the round
+  var DT = 1 / 120, ITER = 12, GRAVITY = 18, FRICTION = 0.65;
+  var HALF = 0.49;                     // a hair under half a square, so a gap one square wide takes a piece
+  var SLOP = 0.008, BETA = 0.2, MAX_PUSH = 1.5, MAX_V = 11, MAX_W = 10;
+  var SLEEP_V = 0.09, SLEEP_W = 0.09, SLEEP_T = 0.4;
+  var CALM_V = 0.2, CALM_T = 0.2, SETTLE_MAX = 3, FLASH = 0.35;
+  var DROP_V = 10, SOFT_V = 6, LAND_V = 4.5, SIDE_V = 7, TURN_V = 9;
+  var LEVELS = [
+    { goal: 4, need: 0.68, speed: 1.3 }, { goal: 6, need: 0.70, speed: 1.5 }, { goal: 8, need: 0.72, speed: 1.7 },
+    { goal: 10, need: 0.73, speed: 1.9 }, { goal: 12, need: 0.74, speed: 2.1 }, { goal: 15, need: 0.75, speed: 2.3 }
+  ];
+  var ENDLESS = { goal: 0, need: 0.72, speed: 1.4 };
+  // the seven ways four squares join edge to edge
+  var SHAPES = [
+    [[0, 0], [1, 0], [2, 0], [3, 0]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [2, 0], [1, 1]],
+    [[1, 0], [2, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [1, 1], [2, 1]], [[0, 0], [0, 1], [1, 1], [2, 1]],
+    [[2, 0], [0, 1], [1, 1], [2, 1]]
+  ];
+
+  // The state carries its own generator so a saved round goes on with the same pieces
+  function rand(S) {
+    var a = S.rs = (S.rs + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  // every run of seven holds each shape once, so no long waits for one of them
+  function draw(S) {
+    if (!S.bag.length) {
+      S.bag = [0, 1, 2, 3, 4, 5, 6];
+      for (var i = 6; i > 0; i--) { var j = Math.floor(rand(S) * (i + 1)), x = S.bag[i]; S.bag[i] = S.bag[j]; S.bag[j] = x; }
+    }
+    return { t: S.bag.pop(), q: Math.floor(rand(S) * 4) };
+  }
+  function config(S) {
+    if (S.mode === 'level') return LEVELS[S.level - 1];
+    return { goal: 0, need: ENDLESS.need, speed: Math.min(3, ENDLESS.speed + S.cleared * 0.04) };
+  }
+
+  /* ---------------------------------------------------------- bodies */
+  // Cover a set of squares with as few rectangles as two simple passes find: fewer boxes
+  // means fewer inner seams for another piece to catch on
+  function rects(cells) {
+    var mx = Infinity, my = Infinity;
+    cells.forEach(function (c) { mx = Math.min(mx, c[0]); my = Math.min(my, c[1]); });
+    function pass(a) {
+      var b = 1 - a, list = cells.map(function (c) { return [Math.round(c[0] - mx), Math.round(c[1] - my)]; });
+      list.sort(function (p, q) { return p[b] - q[b] || p[a] - q[a]; });
+      var runs = [];
+      list.forEach(function (p) {
+        var r = runs[runs.length - 1];
+        if (r && r.b === p[b] && r.a + r.len === p[a]) r.len++;
+        else runs.push({ a: p[a], b: p[b], len: 1, n: 1 });
+      });
+      var out = [];
+      runs.forEach(function (r) {
+        for (var i = 0; i < out.length; i++) {
+          var o = out[i];
+          if (o.a === r.a && o.len === r.len && o.b + o.n === r.b) { o.n++; return; }
+        }
+        out.push(r);
+      });
+      return out.map(function (r) {
+        var x0 = a === 0 ? r.a : r.b, y0 = a === 0 ? r.b : r.a, w = a === 0 ? r.len : r.n, h = a === 0 ? r.n : r.len;
+        return { x: x0 + mx + (w - 1) / 2, y: y0 + my + (h - 1) / 2, hx: w / 2 - 0.5 + HALF, hy: h / 2 - 0.5 + HALF };
+      });
+    }
+    var p = pass(0), q = pass(1);
+    return q.length < p.length ? q : p;
+  }
+  function makeBody(S, cells, color, x, y, a) {
+    var I = 0;
+    cells.forEach(function (c) { I += 1 / 6 + c[0] * c[0] + c[1] * c[1]; });
+    var b = { id: ++S.nextId, cells: cells, color: color, x: x, y: y, a: a, vx: 0, vy: 0, w: 0,
+      im: 1 / cells.length, ii: 1 / I, sleep: false, still: 0 };
+    b.rects = rects(cells);
+    pose(b);
+    return b;
+  }
+  // world centres and axes of a body's boxes, refreshed whenever it moves
+  function pose(b) {
+    var c = Math.cos(b.a), s = Math.sin(b.a);
+    b.c = c; b.s = s;
+    for (var i = 0; i < b.rects.length; i++) {
+      var r = b.rects[i];
+      r.wx = b.x + c * r.x - s * r.y;
+      r.wy = b.y + s * r.x + c * r.y;
+      r.c = c; r.s = s;
+      r.ex = Math.abs(c) * r.hx + Math.abs(s) * r.hy;
+      r.ey = Math.abs(s) * r.hx + Math.abs(c) * r.hy;
+    }
+  }
+  function cellPos(b, i) {
+    var c = b.cells[i];
+    return [b.x + b.c * c[0] - b.s * c[1], b.y + b.s * c[0] + b.c * c[1]];
+  }
+  function wall(x, y, hx, hy) {
+    return { id: 0, x: x, y: y, im: 0, ii: 0, vx: 0, vy: 0, w: 0, fixed: true, sleep: true,
+      rects: [{ x: 0, y: 0, hx: hx, hy: hy, wx: x, wy: y, c: 1, s: 0, ex: hx, ey: hy }] };
+  }
+  var WALLS = [wall(W / 2, H + 2, W, 2), wall(-2, H / 2, 2, H), wall(W + 2, H / 2, 2, H)];
+  WALLS[0].floor = true;
+
+  /* ---------------------------------------------------------- collision */
+  // Separating axes for two boxes, then the incident face clipped against the reference one.
+  // Returns up to two points with a feature id each, so impulses carry over between steps.
+  function collide(A, B) {
+    var dx = B.wx - A.wx, dy = B.wy - A.wy;
+    if (Math.abs(dx) > A.ex + B.ex || Math.abs(dy) > A.ey + B.ey) return null;
+    var best = -Infinity, ref, inc, nx, ny, face;
+    var boxes = [A, B];
+    for (var k = 0; k < 2; k++) {
+      var R = boxes[k], O = boxes[1 - k], ox = O.wx - R.wx, oy = O.wy - R.wy;
+      for (var ax = 0; ax < 2; ax++) {
+        var ux = ax ? -R.s : R.c, uy = ax ? R.c : R.s;
+        var d = ox * ux + oy * uy, sign = d < 0 ? -1 : 1;
+        var other = Math.abs(ux * O.c + uy * O.s) * O.hx + Math.abs(-ux * O.s + uy * O.c) * O.hy;
+        var sep = Math.abs(d) - (ax ? R.hy : R.hx) - other;
+        if (sep > 0) return null;
+        // prefer the earlier axis unless clearly better, so resting contacts don't flip
+        if (sep > best + 0.002) { best = sep; ref = R; inc = O; nx = ux * sign; ny = uy * sign; face = k * 4 + ax * 2 + (sign > 0 ? 1 : 0); }
+      }
+    }
+    // the face of the other box that looks most against the normal
+    var dc = nx * inc.c + ny * inc.s, ds = -nx * inc.s + ny * inc.c, p1, p2, incFace;
+    var cx = inc.c, sx = inc.s, hx = inc.hx, hy = inc.hy;
+    function pt(lx, ly) { return [inc.wx + cx * lx - sx * ly, inc.wy + sx * lx + cx * ly]; }
+    if (Math.abs(dc) > Math.abs(ds)) {
+      var fx = dc > 0 ? -hx : hx; incFace = dc > 0 ? 0 : 1;
+      p1 = pt(fx, -hy); p2 = pt(fx, hy);
+    } else {
+      var fy = ds > 0 ? -hy : hy; incFace = ds > 0 ? 2 : 3;
+      p1 = pt(-hx, fy); p2 = pt(hx, fy);
+    }
+    var tx = -ny, ty = nx;
+    var along = Math.abs(tx * ref.c + ty * ref.s) * ref.hx + Math.abs(-tx * ref.s + ty * ref.c) * ref.hy;
+    var front = Math.abs(nx * ref.c + ny * ref.s) * ref.hx + Math.abs(-nx * ref.s + ny * ref.c) * ref.hy;
+    var t1 = (p1[0] - ref.wx) * tx + (p1[1] - ref.wy) * ty, t2 = (p2[0] - ref.wx) * tx + (p2[1] - ref.wy) * ty;
+    if (t1 > t2) { var tmp = p1; p1 = p2; p2 = tmp; var tt = t1; t1 = t2; t2 = tt; }
+    if (t2 < -along || t1 > along) return null;
+    function lerp(u) { return [p1[0] + (p2[0] - p1[0]) * u, p1[1] + (p2[1] - p1[1]) * u]; }
+    var q1 = t1 < -along ? lerp((-along - t1) / (t2 - t1)) : p1;
+    var q2 = t2 > along ? lerp((along - t1) / (t2 - t1)) : p2;
+    var out = [], pts = [q1, q2];
+    for (var i = 0; i < 2; i++) {
+      var s = (pts[i][0] - ref.wx) * nx + (pts[i][1] - ref.wy) * ny - front;
+      if (s <= 0) out.push({ x: pts[i][0], y: pts[i][1], sep: s, id: face * 16 + incFace * 2 + i });
+    }
+    if (!out.length) return null;
+    var flip = ref === B ? -1 : 1;      // the normal always points from A to B
+    return { nx: nx * flip, ny: ny * flip, points: out };
+  }
+
+  /* ---------------------------------------------------------- one physics step */
+  function speed2(b) { return b.vx * b.vx + b.vy * b.vy; }
+  function wake(b) { if (!b.fixed) { b.sleep = false; b.still = 0; } }
+
+  // the falling piece follows the player until something holds it up
+  function steer(S) {
+    var f = S.fall, b = f.body;
+    var want = f.drop ? DROP_V : f.soft ? Math.max(SOFT_V, config(S).speed) : config(S).speed;
+    b.vy = want;
+    b.vx = Math.max(-SIDE_V, Math.min(SIDE_V, (f.x - b.x) * 18));
+    b.w = Math.max(-TURN_V, Math.min(TURN_V, (f.a - b.a) * 18));
+  }
+  function release(S) {
+    var f = S.fall, b = f.body;
+    b.vy = Math.min(b.vy, LAND_V);
+    b.vx *= 0.3; b.w *= 0.3;
+    S.fall = null;
+    S.phase = 'settle'; S.wait = 0; S.calm = 0;
+    S.events.push({ type: 'land' });
+  }
+
+  function step(S) {
+    var bodies = S.bodies, fb = S.fall ? S.fall.body : null, i, j, k;
+    if (fb) steer(S);
+    for (i = 0; i < bodies.length; i++) {
+      var b = bodies[i];
+      if (b.sleep || b === fb) continue;
+      b.vy += GRAVITY * DT;
+      b.vx *= 0.998; b.w *= 0.996;
+      var v2 = speed2(b);
+      if (v2 > MAX_V * MAX_V) { var q = MAX_V / Math.sqrt(v2); b.vx *= q; b.vy *= q; }
+      b.w = Math.max(-MAX_W, Math.min(MAX_W, b.w));
+    }
+    // contacts
+    var man = [], support = false, all = WALLS.concat(bodies);
+    for (i = 0; i < all.length; i++) {
+      var A = all[i];
+      for (j = Math.max(i + 1, WALLS.length); j < all.length; j++) {
+        var B = all[j];
+        if (A.sleep && B.sleep) continue;
+        for (var m = 0; m < A.rects.length; m++) for (var n = 0; n < B.rects.length; n++) {
+          var hit = collide(A.rects[m], B.rects[n]);
+          if (!hit) continue;
+          var sideOfFalling = false;
+          if (fb && (A === fb || B === fb)) {
+            var o = A === fb ? B : A, down = A === fb ? hit.ny : -hit.ny;
+            if (!o.fixed || o.floor) {
+              if (o.floor || down > 0.45) support = true;
+              else sideOfFalling = true;       // brushing past: it blocks the piece and does not shove the pile
+            } else if (Math.abs(hit.nx) > 0.5) S.fall.x = fb.x;
+          } else if (!A.fixed && !B.fixed) {
+            // something moving into a sleeping piece wakes it
+            if (A.sleep && speed2(B) > 0.3) wake(A);
+            else if (B.sleep && speed2(A) > 0.3) wake(B);
+          }
+          hit.a = A; hit.b = B; hit.key = A.id + ':' + m + ':' + B.id + ':' + n;
+          hit.still = sideOfFalling ? (A === fb ? 'b' : 'a') : '';
+          man.push(hit);
+        }
+      }
+    }
+    if (support) release(S);
+    // prepare and warm start
+    var cache = S.cache || {}, next = {};
+    for (i = 0; i < man.length; i++) {
+      var h = man[i];
+      A = h.a; B = h.b;
+      h.ima = (A.sleep || (h.still === 'a' && S.fall)) ? 0 : A.im; h.iia = h.ima ? A.ii : 0;
+      h.imb = (B.sleep || (h.still === 'b' && S.fall)) ? 0 : B.im; h.iib = h.imb ? B.ii : 0;
+      for (k = 0; k < h.points.length; k++) {
+        var p = h.points[k], tx = -h.ny, ty = h.nx;
+        p.ax = p.x - A.x; p.ay = p.y - A.y; p.bx = p.x - B.x; p.by = p.y - B.y;
+        var rna = p.ax * h.ny - p.ay * h.nx, rnb = p.bx * h.ny - p.by * h.nx;
+        var rta = p.ax * ty - p.ay * tx, rtb = p.bx * ty - p.by * tx;
+        var kn = h.ima + h.imb + h.iia * rna * rna + h.iib * rnb * rnb;
+        var kt = h.ima + h.imb + h.iia * rta * rta + h.iib * rtb * rtb;
+        p.mn = kn > 0 ? 1 / kn : 0; p.mt = kt > 0 ? 1 / kt : 0;
+        p.bias = Math.min(MAX_PUSH, BETA / DT * Math.max(0, -p.sep - SLOP));
+        var old = cache[h.key + ':' + p.id];
+        p.pn = old ? old[0] : 0; p.pt = old ? old[1] : 0;
+        impulse(h, p, p.pn * h.nx + p.pt * tx, p.pn * h.ny + p.pt * ty);
+      }
+    }
+    for (var it = 0; it < ITER; it++) {
+      for (i = 0; i < man.length; i++) {
+        h = man[i]; A = h.a; B = h.b;
+        for (k = 0; k < h.points.length; k++) {
+          p = h.points[k];
+          var vx = B.vx - B.w * p.by - A.vx + A.w * p.ay, vy = B.vy + B.w * p.bx - A.vy - A.w * p.ax;
+          var vn = vx * h.nx + vy * h.ny;
+          var dn = p.mn * (-vn + p.bias), was = p.pn;
+          p.pn = Math.max(was + dn, 0); dn = p.pn - was;
+          impulse(h, p, dn * h.nx, dn * h.ny);
+          tx = -h.ny; ty = h.nx;
+          vx = B.vx - B.w * p.by - A.vx + A.w * p.ay; vy = B.vy + B.w * p.bx - A.vy - A.w * p.ax;
+          var dt = -p.mt * (vx * tx + vy * ty), max = FRICTION * p.pn, wt = p.pt;
+          p.pt = Math.max(-max, Math.min(max, wt + dt)); dt = p.pt - wt;
+          impulse(h, p, dt * tx, dt * ty);
+        }
+      }
+    }
+    for (i = 0; i < man.length; i++) {
+      h = man[i];
+      for (k = 0; k < h.points.length; k++) next[h.key + ':' + h.points[k].id] = [h.points[k].pn, h.points[k].pt];
+    }
+    S.cache = next;
+    // move, then let what has stood still long enough fall asleep
+    for (i = 0; i < bodies.length; i++) {
+      b = bodies[i];
+      if (b.sleep) continue;
+      b.x += b.vx * DT; b.y += b.vy * DT; b.a += b.w * DT;
+      pose(b);
+      if (S.fall && b === S.fall.body) continue;
+      var slow = speed2(b) < SLEEP_V * SLEEP_V && Math.abs(b.w) < SLEEP_W;
+      b.still = slow ? b.still + DT : 0;
+    }
+    sleepIslands(S, man);
+  }
+  function impulse(h, p, x, y) {
+    var A = h.a, B = h.b;
+    if (h.ima) { A.vx -= x * h.ima; A.vy -= y * h.ima; A.w -= h.iia * (p.ax * y - p.ay * x); }
+    if (h.imb) { B.vx += x * h.imb; B.vy += y * h.imb; B.w += h.iib * (p.bx * y - p.by * x); }
+  }
+  // pieces that touch sleep together: one dozing under a still-moving one would hold it in the air
+  function sleepIslands(S, man) {
+    var root = {}, restless = {}, i;
+    function find(x) { while (root[x] !== undefined && root[x] !== x) x = root[x]; return x; }
+    for (i = 0; i < man.length; i++) {
+      var A = man[i].a, B = man[i].b;
+      if (A.fixed || B.fixed || A.sleep || B.sleep) continue;
+      var ra = find(A.id), rb = find(B.id);
+      root[ra] = ra; root[rb] = ra;
+    }
+    var fb = S.fall ? S.fall.body : null;
+    for (i = 0; i < S.bodies.length; i++) {
+      var b = S.bodies[i];
+      if (!b.sleep && (b === fb || b.still < SLEEP_T)) restless[find(b.id)] = true;
+    }
+    for (i = 0; i < S.bodies.length; i++) {
+      b = S.bodies[i];
+      if (!b.sleep && !restless[find(b.id)]) { b.sleep = true; b.vx = b.vy = b.w = 0; }
+    }
+  }
+
+  /* ---------------------------------------------------------- bands */
+  // the part of a polygon between two heights: Sutherland-Hodgman against both lines
+  function clipY(poly, y, keepBelow) {
+    var out = [];
+    for (var i = 0; i < poly.length; i++) {
+      var a = poly[i], b = poly[(i + 1) % poly.length];
+      var ina = keepBelow ? a[1] >= y : a[1] <= y, inb = keepBelow ? b[1] >= y : b[1] <= y;
+      if (ina) out.push(a);
+      if (ina !== inb) { var u = (y - a[1]) / (b[1] - a[1]); out.push([a[0] + (b[0] - a[0]) * u, y]); }
+    }
+    return out;
+  }
+  function area(poly) {
+    var s = 0;
+    for (var i = 0; i < poly.length; i++) { var a = poly[i], b = poly[(i + 1) % poly.length]; s += a[0] * b[1] - b[0] * a[1]; }
+    return Math.abs(s) / 2;
+  }
+  function square(b, i) {
+    var p = cellPos(b, i), hc = b.c / 2, hs = b.s / 2;
+    return [[p[0] - hc + hs, p[1] - hs - hc], [p[0] + hc + hs, p[1] + hs - hc], [p[0] + hc - hs, p[1] + hs + hc], [p[0] - hc - hs, p[1] - hs + hc]];
+  }
+  // how much of each band the resting pieces cover, 0..1; band 0 lies on the floor
+  function coverage(S) {
+    var out = [], i, k;
+    for (i = 0; i < H; i++) out.push(0);
+    var fb = S.fall ? S.fall.body : null;
+    for (i = 0; i < S.bodies.length; i++) {
+      var b = S.bodies[i];
+      if (b === fb || (!b.sleep && speed2(b) > 1)) continue;
+      for (k = 0; k < b.cells.length; k++) {
+        var poly = square(b, k);
+        var lo = Math.min(poly[0][1], poly[1][1], poly[2][1], poly[3][1]), hi = Math.max(poly[0][1], poly[1][1], poly[2][1], poly[3][1]);
+        for (var band = Math.max(0, Math.floor(H - hi)); band < H && band < H - lo; band++) {
+          out[band] += area(clipY(clipY(poly, H - band - 1, true), H - band, false)) / W;
+        }
+      }
+    }
+    return out;
+  }
+  function fullBands(S) {
+    var need = config(S).need, c = coverage(S), out = [];
+    for (var i = 0; i < c.length; i++) if (c[i] >= need) out.push(i);
+    return out;
+  }
+  function inBands(S, y, bands) { return bands.indexOf(Math.floor(H - y)) >= 0; }
+
+  // take out the squares whose centre lies in a cleared band; what is left of a piece falls
+  // apart where its squares no longer share an edge
+  function clear(S, bands) {
+    var out = [], gone = [];
+    S.bodies.forEach(function (b) {
+      var keep = [];
+      b.cells.forEach(function (c, i) {
+        var p = cellPos(b, i);
+        if (inBands(S, p[1], bands)) gone.push({ x: p[0], y: p[1], a: b.a, color: b.color });
+        else keep.push(c);
+      });
+      if (keep.length === b.cells.length) { wake(b); out.push(b); return; }
+      while (keep.length) {
+        var part = [keep.pop()];
+        for (var i = 0; i < part.length; i++) {
+          for (var j = keep.length - 1; j >= 0; j--) {
+            if (Math.abs(Math.abs(keep[j][0] - part[i][0]) + Math.abs(keep[j][1] - part[i][1]) - 1) < 0.01) part.push(keep.splice(j, 1)[0]);
+          }
+        }
+        var mx = 0, my = 0;
+        part.forEach(function (c) { mx += c[0] / part.length; my += c[1] / part.length; });
+        out.push(makeBody(S, part.map(function (c) { return [c[0] - mx, c[1] - my]; }), b.color,
+          b.x + b.c * mx - b.s * my, b.y + b.s * mx + b.c * my, b.a));
+      }
+    });
+    S.bodies = out;
+    S.cache = {};
+    return gone;
+  }
+
+  /* ---------------------------------------------------------- the falling piece */
+  function extent(cells, a) {
+    var c = Math.cos(a), s = Math.sin(a), h = (Math.abs(c) + Math.abs(s)) / 2;
+    var e = { l: Infinity, r: -Infinity, t: Infinity, b: -Infinity };
+    cells.forEach(function (p) {
+      var x = c * p[0] - s * p[1], y = s * p[0] + c * p[1];
+      e.l = Math.min(e.l, x - h); e.r = Math.max(e.r, x + h); e.t = Math.min(e.t, y - h); e.b = Math.max(e.b, y + h);
+    });
+    return e;
+  }
+  function centred(t) {
+    var cells = SHAPES[t], mx = 0, my = 0;
+    cells.forEach(function (c) { mx += c[0] / 4; my += c[1] / 4; });
+    return cells.map(function (c) { return [c[0] - mx, c[1] - my]; });
+  }
+  // keep the target inside the walls, and line a level piece up with half squares
+  function aim(S, x) {
+    var f = S.fall, e = extent(f.body.cells, f.a);
+    var q = f.a / (Math.PI / 2);
+    if (Math.abs(q - Math.round(q)) < 0.001) x = Math.round((x + e.l) * 2) / 2 - e.l;
+    return Math.max(-e.l, Math.min(W - e.r, x));
+  }
+  function spawn(S) {
+    var p = S.next, cells = centred(p.t), a = p.q * Math.PI / 2, e = extent(cells, a);
+    var x = Math.floor((W - (e.r - e.l)) / 2 + 0.01) - e.l;
+    var b = makeBody(S, cells, p.t, x, 0.05 - e.t, a);
+    S.next = draw(S);
+    S.bodies.push(b);
+    S.fall = { body: b, x: x, a: a, soft: false, drop: false, stuck: 0 };
+    S.phase = 'fall';
+    S.pieces++;
+  }
+
+  function move(S, dx) {
+    if (!S.fall) return false;
+    var x = aim(S, S.fall.x + dx);
+    if (Math.abs(x - S.fall.x) < 0.001) return false;
+    S.fall.x = x;
+    return true;
+  }
+  function turn(S, da) {
+    if (!S.fall) return false;
+    S.fall.a += da;
+    S.fall.x = aim(S, S.fall.x);
+    return true;
+  }
+  function soft(S, on) { if (S.fall) S.fall.soft = !!on; }
+  function drop(S) { if (!S.fall || S.fall.drop) return false; S.fall.drop = true; return true; }
+
+  /* ---------------------------------------------------------- the round */
+  function tooHigh(S) {
+    for (var i = 0; i < S.bodies.length; i++) {
+      var b = S.bodies[i];
+      for (var k = 0; k < b.cells.length; k++) if (cellPos(b, k)[1] < TOP) return true;
+    }
+    return false;
+  }
+  function calm(S) {
+    for (var i = 0; i < S.bodies.length; i++) {
+      var b = S.bodies[i];
+      if (!b.sleep && (speed2(b) > CALM_V * CALM_V || Math.abs(b.w) > CALM_V)) return false;
+    }
+    return true;
+  }
+  // one fixed step of the round
+  function advance(S) {
+    if (S.phase === 'flash') {
+      S.wait += DT;
+      if (S.wait < FLASH) return;
+      var bands = S.clearing, gone = clear(S, bands);
+      S.clearing = null;
+      S.cleared += bands.length;
+      S.score += 100 * bands.length * bands.length;
+      S.events.push({ type: 'clear', bands: bands, gone: gone, total: S.cleared });
+      var goal = config(S).goal;
+      if (goal && S.cleared >= goal) { S.won = true; S.phase = 'done'; S.events.push({ type: 'won' }); return; }
+      S.phase = 'settle'; S.wait = 0; S.calm = 0;
+      return;
+    }
+    step(S);
+    if (S.phase === 'fall') {
+      // wedged between walls of the pile with nothing under it: let physics have it
+      var b = S.fall.body;
+      S.fall.stuck = b.y - S.fall.lastY < config(S).speed * DT * 0.3 ? S.fall.stuck + DT : 0;
+      S.fall.lastY = b.y;
+      if (S.fall.stuck > 0.4) release(S);
+      return;
+    }
+    S.wait += DT;
+    S.calm = calm(S) ? S.calm + DT : 0;
+    if (S.calm < CALM_T && S.wait < SETTLE_MAX) return;
+    var full = fullBands(S);
+    if (full.length) { S.phase = 'flash'; S.wait = 0; S.clearing = full; S.events.push({ type: 'full', bands: full }); return; }
+    if (tooHigh(S)) { S.over = true; S.phase = 'done'; S.events.push({ type: 'over' }); return; }
+    spawn(S);
+  }
+  // advance real time in fixed steps and hand back what happened
+  function tick(S, dt) {
+    S.events = [];
+    if (S.over || S.won) return S.events;
+    S.acc += dt;
+    while (S.acc >= DT && !S.over && !S.won) { S.acc -= DT; S.time += DT * 1000; advance(S); }
+    return S.events;
+  }
+
+  function create(mode, level, seed) {
+    var S = { mode: mode === 'endless' ? 'endless' : 'level', level: Math.max(1, Math.min(LEVELS.length, level | 0 || 1)),
+      rs: seed | 0, bag: [], next: null, bodies: [], nextId: 0, fall: null, phase: 'settle', wait: 0, calm: 0,
+      clearing: null, cleared: 0, score: 0, pieces: 0, time: 0, acc: 0, over: false, won: false, events: [], cache: {} };
+    S.next = draw(S);
+    spawn(S);
+    return S;
+  }
+  // only what cannot be worked out again
+  function serialize(S) {
+    var r = function (v) { return Math.round(v * 1e4) / 1e4; };
+    return {
+      mode: S.mode, level: S.level, rs: S.rs, bag: S.bag.slice(), next: { t: S.next.t, q: S.next.q },
+      phase: S.phase, clearing: S.clearing && S.clearing.slice(), cleared: S.cleared, score: S.score, pieces: S.pieces,
+      time: Math.round(S.time), over: S.over, won: S.won,
+      fall: S.fall && { i: S.bodies.indexOf(S.fall.body), x: r(S.fall.x), a: r(S.fall.a) },
+      bodies: S.bodies.map(function (b) {
+        return [b.color, r(b.x), r(b.y), r(b.a), r(b.vx), r(b.vy), r(b.w), b.sleep ? 1 : 0, b.cells.map(function (c) { return [r(c[0]), r(c[1])]; })];
+      })
+    };
+  }
+  function restore(o) {
+    if (!o || !Array.isArray(o.bodies) || !o.next || !SHAPES[o.next.t] || !Array.isArray(o.bag)) return null;
+    var S = create(o.mode, o.level, 1);
+    S.rs = o.rs; S.bag = o.bag.slice(); S.next = { t: o.next.t, q: o.next.q };
+    S.phase = o.phase; S.clearing = o.clearing || null; S.cleared = o.cleared; S.score = o.score; S.pieces = o.pieces;
+    S.time = o.time; S.over = !!o.over; S.won = !!o.won; S.nextId = 0; S.fall = null; S.cache = {};
+    S.bodies = o.bodies.map(function (d) {
+      var b = makeBody(S, d[8], d[0], d[1], d[2], d[3]);
+      b.vx = d[4]; b.vy = d[5]; b.w = d[6]; b.sleep = !!d[7];
+      return b;
+    });
+    if (o.fall && S.bodies[o.fall.i]) S.fall = { body: S.bodies[o.fall.i], x: o.fall.x, a: o.fall.a, soft: false, drop: false, stuck: 0 };
+    else if (S.phase === 'fall') S.phase = 'settle';
+    return S;
+  }
+
+  var api = {
+    W: W, H: H, TOP: TOP, DT: DT, LEVELS: LEVELS, SHAPES: SHAPES,
+    create: create, config: config, tick: tick, step: step, move: move, turn: turn, soft: soft, drop: drop,
+    coverage: coverage, fullBands: fullBands, clear: clear, cellPos: cellPos, square: square, centred: centred,
+    makeBody: makeBody, wake: wake, serialize: serialize, restore: restore
+  };
+  if (typeof self !== 'undefined') self.KajchinEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = KajchinEngineFactory();
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'kajchin',
+    name: { fa: 'کج‌چین', en: 'Tilted Rows', zh: '斜叠消行', de: 'Schiefe Reihen', es: 'Filas torcidas', pl: 'Krzywe rzędy', fr: 'Rangées de travers', ar: 'صفوف مائلة', hi: 'टेढ़ी कतारें', ru: 'Косые ряды', pt: 'Fileiras Tortas', it: 'File storte', el: 'Στραβές σειρές', ca: 'Files tortes' },
+    accent: '#873996',
+    mood: 'dots',
+    strings: {
+      fa: {
+        levels: 'مرحله‌ها', endless: 'بی‌پایان', levelN: 'مرحله‌ی {n}', rowsOf: 'ردیف {n} از {m}', rowsLbl: 'ردیف‌ها',
+        bestLbl: 'بهترین', nextLbl: 'بعدی', tapStart: 'برای شروع بزن', tapResume: 'مکث — برای ادامه بزن',
+        levelWon: 'مرحله تمام شد', allWon: 'هر ۶ مرحله تمام شد', overTitle: 'قطعه‌ها از خط گذشتند', pick: 'انتخاب مرحله',
+        nextLevel: 'مرحله‌ی بعد', newRound: 'دور تازه', left: 'چپ', right: 'راست', rotate: 'چرخش', rotateBack: 'چرخش برعکس',
+        softDrop: 'پایین آرام', hardDrop: 'انداختن', pauseKey: 'مکث', resumeKey: 'ادامه', fieldLbl: 'زمین بازی',
+        tut1: 'قطعه‌های کج',
+        txt1: 'قطعه‌ها مثل چیزهای واقعی می‌افتند: کج می‌شوند، سر می‌خورند و به هم تکیه می‌دهند. آن‌ها را بچرخان و هل بده تا جا بیفتند.',
+        tut2: 'ردیف را پر کن',
+        txt2: 'زمین به ردیف‌هایی به بلندی یک خانه تقسیم شده. نوار کنار هر ردیف نشان می‌دهد چقدرش پوشیده شده. نوار که پر شود، آن ردیف بریده می‌شود: خانه‌هایی که وسطشان در آن است حذف می‌شوند و بقیه می‌ریزند.',
+        tut3: 'خط را نگه دار',
+        txt3: 'اگر قطعه‌ای بالای خط‌چین آرام بگیرد، دور تمام است. در مرحله‌ها باید تعداد ردیف خواسته‌شده را پاک کنی؛ در بی‌پایان تا جایی که می‌توانی پیش برو.',
+        tut4: 'کنترل‌ها',
+        txt4: 'بکش تا قطعه جابه‌جا شود، بزن تا بچرخد (سمت چپ زمین برعکس می‌چرخاند)، تند به پایین بکش تا بیفتد. دکمه‌ها هم همین کارها را می‌کنند؛ اگر نگهشان داری ادامه می‌دهند.'
+      },
+      en: {
+        levels: 'Levels', endless: 'Endless', levelN: 'Level {n}', rowsOf: 'Row {n} of {m}', rowsLbl: 'Rows', bestLbl: 'Best',
+        nextLbl: 'Next', tapStart: 'Tap to start', tapResume: 'Paused — tap to continue', levelWon: 'Level complete',
+        allWon: 'All 6 levels done', overTitle: 'The pieces crossed the line', pick: 'Choose a level', nextLevel: 'Next level',
+        newRound: 'New round', left: 'Left', right: 'Right', rotate: 'Rotate', rotateBack: 'Rotate back', softDrop: 'Soft drop',
+        hardDrop: 'Drop', pauseKey: 'Pause', resumeKey: 'Resume', fieldLbl: 'Playing field', tut1: 'Tilted pieces',
+        txt1: 'Pieces fall like real things: they tip, slide and lean on each other. Turn and push them until they settle where you want.',
+        tut2: 'Fill a row',
+        txt2: 'The field is split into rows one square high. The bar beside each row shows how much of it is covered. When a bar is full the row is cut out: squares centred in it vanish and the rest falls.',
+        tut3: 'Mind the line',
+        txt3: 'If a piece comes to rest above the dashed line, the round is over. A level asks for a number of rows; in Endless, go as far as you can.',
+        tut4: 'Controls',
+        txt4: 'Drag to move the piece, tap to turn it (the left side turns it back), flick down to drop it. The buttons do the same; hold them to keep going.'
+      },
+      zh: {
+        levels: '关卡', endless: '无尽', levelN: '第 {n} 关', rowsOf: '行 {n}/{m}', rowsLbl: '消行', bestLbl: '最佳', nextLbl: '下一个',
+        tapStart: '点击开始', tapResume: '已暂停——点击继续', levelWon: '过关', allWon: '6 关全部完成', overTitle: '方块越过了线', pick: '选择关卡',
+        nextLevel: '下一关', newRound: '新一局', left: '左移', right: '右移', rotate: '旋转', rotateBack: '反向旋转', softDrop: '慢降',
+        hardDrop: '直落', pauseKey: '暂停', resumeKey: '继续', fieldLbl: '游戏区', tut1: '歪着的方块',
+        txt1: '方块像真实物体一样下落：会倾倒、滑动、互相依靠。转动并推动它们，让它们落到合适的位置。', tut2: '填满一行',
+        txt2: '场地分成一格高的横行。每行旁边的条表示已覆盖多少。条满了，这一行就被切掉：中心在行内的小格消失，其余部分落下。', tut3: '守住线',
+        txt3: '如果方块停在虚线上方，本局结束。关卡要求消掉一定行数；无尽模式尽量走得远。', tut4: '操作', txt4: '拖动移动方块，点一下旋转（点左侧反向旋转），快速下滑直落。按钮功能相同，按住可持续操作。'
+      },
+      de: {
+        levels: 'Level', endless: 'Endlos', levelN: 'Level {n}', rowsOf: 'Reihe {n} von {m}', rowsLbl: 'Reihen',
+        bestLbl: 'Rekord', nextLbl: 'Nächstes', tapStart: 'Tippen zum Starten', tapResume: 'Pause — tippen zum Weiterspielen',
+        levelWon: 'Level geschafft', allWon: 'Alle 6 Level geschafft', overTitle: 'Die Steine sind über der Linie',
+        pick: 'Level wählen', nextLevel: 'Nächstes Level', newRound: 'Neue Runde', left: 'Links', right: 'Rechts',
+        rotate: 'Drehen', rotateBack: 'Zurückdrehen', softDrop: 'Langsam fallen', hardDrop: 'Fallen lassen', pauseKey: 'Pause',
+        resumeKey: 'Weiter', fieldLbl: 'Spielfeld', tut1: 'Schiefe Steine',
+        txt1: 'Die Steine fallen wie echte Dinge: Sie kippen, rutschen und lehnen sich aneinander. Dreh und schieb sie, bis sie richtig liegen.',
+        tut2: 'Fülle eine Reihe',
+        txt2: 'Das Feld ist in Reihen von einem Kästchen Höhe geteilt. Der Balken daneben zeigt, wie viel davon bedeckt ist. Ist er voll, wird die Reihe herausgeschnitten: Kästchen mit der Mitte darin verschwinden, der Rest fällt nach.',
+        tut3: 'Achte auf die Linie',
+        txt3: 'Bleibt ein Stein über der gestrichelten Linie liegen, ist die Runde vorbei. Ein Level verlangt eine Zahl von Reihen; im Endlosmodus kommst du so weit, wie du kannst.',
+        tut4: 'Steuerung',
+        txt4: 'Ziehen verschiebt den Stein, Tippen dreht ihn (links dreht zurück), schnell nach unten wischen lässt ihn fallen. Die Knöpfe tun dasselbe; gedrückt halten wiederholt.'
+      },
+      es: {
+        levels: 'Niveles', endless: 'Sin fin', levelN: 'Nivel {n}', rowsOf: 'Fila {n} de {m}', rowsLbl: 'Filas',
+        bestLbl: 'Récord', nextLbl: 'Siguiente', tapStart: 'Toca para empezar', tapResume: 'Pausa — toca para seguir',
+        levelWon: 'Nivel completado', allWon: 'Los 6 niveles completados', overTitle: 'Las piezas pasaron la línea',
+        pick: 'Elige un nivel', nextLevel: 'Siguiente nivel', newRound: 'Nueva ronda', left: 'Izquierda', right: 'Derecha',
+        rotate: 'Girar', rotateBack: 'Girar al revés', softDrop: 'Bajar despacio', hardDrop: 'Soltar', pauseKey: 'Pausa',
+        resumeKey: 'Seguir', fieldLbl: 'Tablero', tut1: 'Piezas torcidas',
+        txt1: 'Las piezas caen como objetos de verdad: se inclinan, resbalan y se apoyan unas en otras. Gíralas y empújalas hasta que encajen.',
+        tut2: 'Llena una fila',
+        txt2: 'El tablero se divide en filas de una casilla de alto. La barra al lado de cada fila muestra cuánto está cubierto. Cuando se llena, la fila se recorta: las casillas con el centro en ella desaparecen y lo demás cae.',
+        tut3: 'Cuida la línea',
+        txt3: 'Si una pieza queda quieta por encima de la línea discontinua, la ronda termina. Un nivel pide un número de filas; en Sin fin, llega tan lejos como puedas.',
+        tut4: 'Controles',
+        txt4: 'Arrastra para mover la pieza, toca para girarla (el lado izquierdo la gira al revés) y desliza rápido hacia abajo para soltarla. Los botones hacen lo mismo; mantenlos pulsados para repetir.'
+      },
+      pl: {
+        levels: 'Poziomy', endless: 'Bez końca', levelN: 'Poziom {n}', rowsOf: 'Rząd {n} z {m}', rowsLbl: 'Rzędy',
+        bestLbl: 'Rekord', nextLbl: 'Następny', tapStart: 'Dotknij, aby rozpocząć',
+        tapResume: 'Pauza — dotknij, aby kontynuować', levelWon: 'Poziom ukończony', allWon: 'Ukończono wszystkie 6 poziomów',
+        overTitle: 'Klocki przekroczyły linię', pick: 'Wybierz poziom', nextLevel: 'Następny poziom', newRound: 'Nowa runda',
+        left: 'W lewo', right: 'W prawo', rotate: 'Obróć', rotateBack: 'Obróć w tył', softDrop: 'Miękkie opuszczenie',
+        hardDrop: 'Upuść', pauseKey: 'Pauza', resumeKey: 'Wznów', fieldLbl: 'Plansza', tut1: 'Krzywe klocki',
+        txt1: 'Klocki spadają jak prawdziwe przedmioty: przechylają się, zsuwają i opierają o siebie. Obracaj je i przesuwaj, aż ułożą się dobrze.',
+        tut2: 'Zapełnij rząd',
+        txt2: 'Plansza dzieli się na rzędy o wysokości jednego pola. Pasek obok rzędu pokazuje, ile jest zakryte. Gdy pasek się zapełni, rząd zostaje wycięty: pola ze środkiem w nim znikają, a reszta spada.',
+        tut3: 'Pilnuj linii',
+        txt3: 'Jeśli klocek zatrzyma się nad przerywaną linią, runda się kończy. Poziom wymaga określonej liczby rzędów; w trybie bez końca idź jak najdalej.',
+        tut4: 'Sterowanie',
+        txt4: 'Przeciągnij, aby przesunąć klocek, dotknij, aby go obrócić (lewa strona obraca w tył), szybkim ruchem w dół upuść. Przyciski działają tak samo; przytrzymaj, aby powtarzać.'
+      },
+      fr: {
+        levels: 'Niveaux', endless: 'Sans fin', levelN: 'Niveau {n}', rowsOf: 'Rangée {n} sur {m}', rowsLbl: 'Rangées',
+        bestLbl: 'Record', nextLbl: 'Suivante', tapStart: 'Touche pour commencer',
+        tapResume: 'En pause — touche pour continuer', levelWon: 'Niveau réussi', allWon: 'Les 6 niveaux sont réussis',
+        overTitle: 'Les pièces ont passé la ligne', pick: 'Choisir un niveau', nextLevel: 'Niveau suivant',
+        newRound: 'Nouvelle manche', left: 'Gauche', right: 'Droite', rotate: 'Tourner', rotateBack: 'Tourner en arrière',
+        softDrop: 'Descente douce', hardDrop: 'Lâcher', pauseKey: 'Pause', resumeKey: 'Reprendre', fieldLbl: 'Plateau',
+        tut1: 'Pièces de travers',
+        txt1: 'Les pièces tombent comme de vrais objets : elles basculent, glissent et s’appuient les unes sur les autres. Tourne-les et pousse-les jusqu’à la bonne place.',
+        tut2: 'Remplis une rangée',
+        txt2: 'Le plateau est découpé en rangées d’une case de haut. La barre à côté montre la part couverte. Quand elle est pleine, la rangée est découpée : les cases dont le centre s’y trouve disparaissent et le reste tombe.',
+        tut3: 'Surveille la ligne',
+        txt3: 'Si une pièce s’arrête au-dessus de la ligne en pointillés, la manche est finie. Un niveau demande un nombre de rangées ; en mode sans fin, va le plus loin possible.',
+        tut4: 'Commandes',
+        txt4: 'Glisse pour déplacer la pièce, touche pour la tourner (le côté gauche tourne en arrière), balaie vite vers le bas pour la lâcher. Les boutons font pareil ; maintiens-les pour répéter.'
+      },
+      ar: {
+        levels: 'المراحل', endless: 'بلا نهاية', levelN: 'المرحلة {n}', rowsOf: 'الصف {n} من {m}', rowsLbl: 'الصفوف',
+        bestLbl: 'الأفضل', nextLbl: 'التالية', tapStart: 'انقر للبدء', tapResume: 'متوقف مؤقتًا — انقر للمتابعة',
+        levelWon: 'اكتملت المرحلة', allWon: 'اكتملت المراحل الست', overTitle: 'تجاوزت القطع الخط', pick: 'اختر مرحلة',
+        nextLevel: 'المرحلة التالية', newRound: 'جولة جديدة', left: 'يسار', right: 'يمين', rotate: 'تدوير',
+        rotateBack: 'تدوير عكسي', softDrop: 'نزول بطيء', hardDrop: 'إسقاط', pauseKey: 'إيقاف مؤقت', resumeKey: 'تابع',
+        fieldLbl: 'ساحة اللعب', tut1: 'قطع مائلة',
+        txt1: 'تسقط القطع كالأشياء الحقيقية: تميل وتنزلق ويستند بعضها إلى بعض. دوّرها وادفعها حتى تستقر حيث تريد.',
+        tut2: 'املأ صفًا',
+        txt2: 'الساحة مقسّمة إلى صفوف بارتفاع خانة واحدة. يبيّن الشريط بجانب كل صف مقدار ما غُطّي منه. حين يمتلئ الشريط يُقتطع الصف: تختفي الخانات التي يقع مركزها فيه ويسقط الباقي.',
+        tut3: 'انتبه للخط',
+        txt3: 'إذا استقرت قطعة فوق الخط المتقطع انتهت الجولة. تطلب المرحلة عددًا من الصفوف، وفي وضع بلا نهاية امضِ إلى أبعد ما تستطيع.',
+        tut4: 'التحكم',
+        txt4: 'اسحب لتحريك القطعة، وانقر لتدويرها (الجانب الأيسر يدوّرها عكسًا)، واسحب بسرعة إلى الأسفل لإسقاطها. الأزرار تفعل الشيء نفسه؛ أبقِ الضغط للتكرار.'
+      },
+      hi: {
+        levels: 'स्तर', endless: 'अंतहीन', levelN: 'स्तर {n}', rowsOf: 'कतार {n} / {m}', rowsLbl: 'कतारें',
+        bestLbl: 'सर्वश्रेष्ठ', nextLbl: 'अगला', tapStart: 'शुरू करने के लिए छुएँ',
+        tapResume: 'रुका है — जारी रखने के लिए छुएँ', levelWon: 'स्तर पूरा', allWon: 'सभी 6 स्तर पूरे',
+        overTitle: 'टुकड़े रेखा पार कर गए', pick: 'स्तर चुनें', nextLevel: 'अगला स्तर', newRound: 'नया दौर', left: 'बाएँ',
+        right: 'दाएँ', rotate: 'घुमाएँ', rotateBack: 'उलटा घुमाएँ', softDrop: 'धीरे गिराएँ', hardDrop: 'गिराएँ',
+        pauseKey: 'रोकें', resumeKey: 'जारी रखें', fieldLbl: 'खेल का मैदान', tut1: 'टेढ़े टुकड़े',
+        txt1: 'टुकड़े असली चीज़ों की तरह गिरते हैं: झुकते हैं, फिसलते हैं और एक-दूसरे पर टिकते हैं। उन्हें घुमाएँ और धकेलें ताकि वे सही जगह बैठें।',
+        tut2: 'कतार भरें',
+        txt2: 'मैदान एक खाने ऊँची कतारों में बँटा है। हर कतार के पास की पट्टी बताती है कि वह कितनी ढकी है। पट्टी भरते ही कतार कट जाती है: जिन खानों का केंद्र उसमें है वे ग़ायब होते हैं और बाकी गिर जाते हैं।',
+        tut3: 'रेखा का ध्यान रखें',
+        txt3: 'अगर कोई टुकड़ा टूटी रेखा के ऊपर ठहर जाए, तो दौर ख़त्म। हर स्तर में तय कतारें साफ़ करनी हैं; अंतहीन में जितना हो सके आगे बढ़ें।',
+        tut4: 'नियंत्रण',
+        txt4: 'टुकड़ा हिलाने के लिए खींचें, घुमाने के लिए छुएँ (बाईं ओर छूने से उलटा घूमता है), गिराने के लिए तेज़ी से नीचे झटकें। बटन भी यही करते हैं; दबाए रखने से दोहराते हैं।'
+      },
+      ru: {
+        levels: 'Уровни', endless: 'Бесконечный', levelN: 'Уровень {n}', rowsOf: 'Ряд {n} из {m}', rowsLbl: 'Ряды',
+        bestLbl: 'Рекорд', nextLbl: 'Далее', tapStart: 'Нажми, чтобы начать', tapResume: 'Пауза — нажми, чтобы продолжить',
+        levelWon: 'Уровень пройден', allWon: 'Пройдены все 6 уровней', overTitle: 'Фигуры пересекли черту',
+        pick: 'Выбери уровень', nextLevel: 'Следующий уровень', newRound: 'Новый раунд', left: 'Влево', right: 'Вправо',
+        rotate: 'Повернуть', rotateBack: 'Повернуть назад', softDrop: 'Вниз', hardDrop: 'Сбросить', pauseKey: 'Пауза',
+        resumeKey: 'Продолжить', fieldLbl: 'Игровое поле', tut1: 'Косые фигуры',
+        txt1: 'Фигуры падают как настоящие предметы: кренятся, скользят и опираются друг на друга. Поворачивай и толкай их, пока не лягут как надо.',
+        tut2: 'Заполни ряд',
+        txt2: 'Поле разделено на ряды высотой в одну клетку. Полоска рядом показывает, сколько ряда закрыто. Когда она полная, ряд вырезается: клетки с центром в нём исчезают, остальное падает.',
+        tut3: 'Следи за чертой',
+        txt3: 'Если фигура остановится выше пунктирной черты, раунд окончен. Уровень требует несколько рядов, а в бесконечном режиме — продержись как можно дольше.',
+        tut4: 'Управление',
+        txt4: 'Тяни, чтобы сдвинуть фигуру, нажми, чтобы повернуть (слева — в обратную сторону), смахни вниз, чтобы сбросить. Кнопки делают то же самое; удерживай, чтобы повторять.'
+      },
+      pt: {
+        levels: 'Níveis', endless: 'Sem fim', levelN: 'Nível {n}', rowsOf: 'Fileira {n} de {m}', rowsLbl: 'Fileiras',
+        bestLbl: 'Recorde', nextLbl: 'Próxima', tapStart: 'Toque para começar', tapResume: 'Pausado — toque para continuar',
+        levelWon: 'Nível concluído', allWon: 'Os 6 níveis concluídos', overTitle: 'As peças passaram da linha',
+        pick: 'Escolha um nível', nextLevel: 'Próximo nível', newRound: 'Nova rodada', left: 'Esquerda', right: 'Direita',
+        rotate: 'Girar', rotateBack: 'Girar ao contrário', softDrop: 'Descer', hardDrop: 'Soltar', pauseKey: 'Pausar',
+        resumeKey: 'Continuar', fieldLbl: 'Tabuleiro', tut1: 'Peças tortas',
+        txt1: 'As peças caem como objetos de verdade: inclinam, escorregam e se apoiam umas nas outras. Gire e empurre até ficarem onde você quer.',
+        tut2: 'Encha uma fileira',
+        txt2: 'O tabuleiro é dividido em fileiras de um quadrado de altura. A barra ao lado mostra quanto está coberto. Quando enche, a fileira é recortada: os quadrados com o centro nela somem e o resto cai.',
+        tut3: 'Olho na linha',
+        txt3: 'Se uma peça parar acima da linha tracejada, a rodada acaba. Cada nível pede um número de fileiras; no modo sem fim, vá o mais longe que puder.',
+        tut4: 'Controles',
+        txt4: 'Arraste para mover a peça, toque para girar (o lado esquerdo gira ao contrário) e deslize rápido para baixo para soltar. Os botões fazem o mesmo; segure para repetir.'
+      },
+      it: {
+        levels: 'Livelli', endless: 'Infinito', levelN: 'Livello {n}', rowsOf: 'Fila {n} di {m}', rowsLbl: 'File',
+        bestLbl: 'Record', nextLbl: 'Prossimo', tapStart: 'Tocca per iniziare', tapResume: 'In pausa — tocca per continuare',
+        levelWon: 'Livello completato', allWon: 'Tutti i 6 livelli completati', overTitle: 'I pezzi hanno superato la linea',
+        pick: 'Scegli un livello', nextLevel: 'Livello successivo', newRound: 'Nuova manche', left: 'Sinistra', right: 'Destra',
+        rotate: 'Ruota', rotateBack: 'Ruota indietro', softDrop: 'Scendi', hardDrop: 'Lascia cadere', pauseKey: 'Pausa',
+        resumeKey: 'Riprendi', fieldLbl: 'Campo di gioco', tut1: 'Pezzi storti',
+        txt1: 'I pezzi cadono come oggetti veri: si inclinano, scivolano e si appoggiano l’uno all’altro. Ruotali e spingili finché si sistemano.',
+        tut2: 'Riempi una fila',
+        txt2: 'Il campo è diviso in file alte un quadretto. La barra accanto mostra quanto è coperta. Quando è piena la fila viene tagliata via: i quadretti con il centro lì spariscono e il resto cade.',
+        tut3: 'Occhio alla linea',
+        txt3: 'Se un pezzo si ferma sopra la linea tratteggiata, la manche è finita. Ogni livello chiede un numero di file; in modalità infinita vai più lontano che puoi.',
+        tut4: 'Comandi',
+        txt4: 'Trascina per muovere il pezzo, tocca per ruotarlo (il lato sinistro lo ruota indietro), scorri veloce in giù per farlo cadere. I pulsanti fanno lo stesso; tienili premuti per ripetere.'
+      },
+      el: {
+        levels: 'Επίπεδα', endless: 'Ατελείωτο', levelN: 'Επίπεδο {n}', rowsOf: 'Σειρά {n} από {m}', rowsLbl: 'Σειρές',
+        bestLbl: 'Ρεκόρ', nextLbl: 'Επόμενο', tapStart: 'Πάτα για να ξεκινήσεις', tapResume: 'Παύση — πάτα για να συνεχίσεις',
+        levelWon: 'Το επίπεδο ολοκληρώθηκε', allWon: 'Και τα 6 επίπεδα ολοκληρώθηκαν',
+        overTitle: 'Τα κομμάτια πέρασαν τη γραμμή', pick: 'Διάλεξε επίπεδο', nextLevel: 'Επόμενο επίπεδο',
+        newRound: 'Νέος γύρος', left: 'Αριστερά', right: 'Δεξιά', rotate: 'Περιστροφή', rotateBack: 'Περιστροφή πίσω',
+        softDrop: 'Αργή πτώση', hardDrop: 'Πτώση', pauseKey: 'Παύση', resumeKey: 'Συνέχεια', fieldLbl: 'Ταμπλό',
+        tut1: 'Στραβά κομμάτια',
+        txt1: 'Τα κομμάτια πέφτουν σαν αληθινά αντικείμενα: γέρνουν, γλιστρούν και ακουμπούν το ένα στο άλλο. Γύρνα τα και σπρώξε τα μέχρι να καθίσουν σωστά.',
+        tut2: 'Γέμισε μια σειρά',
+        txt2: 'Το ταμπλό χωρίζεται σε σειρές ύψους ενός τετραγώνου. Η μπάρα δίπλα δείχνει πόσο έχει καλυφθεί. Όταν γεμίσει, η σειρά κόβεται: τα τετράγωνα με το κέντρο τους μέσα της χάνονται και τα υπόλοιπα πέφτουν.',
+        tut3: 'Πρόσεχε τη γραμμή',
+        txt3: 'Αν ένα κομμάτι σταθεί πάνω από τη διακεκομμένη γραμμή, ο γύρος τελειώνει. Κάθε επίπεδο ζητά έναν αριθμό σειρών· στο ατελείωτο, πήγαινε όσο πιο μακριά μπορείς.',
+        tut4: 'Χειρισμός',
+        txt4: 'Σύρε για να μετακινήσεις το κομμάτι, πάτα για να το γυρίσεις (η αριστερή πλευρά το γυρίζει πίσω), σύρε γρήγορα προς τα κάτω για να πέσει. Τα κουμπιά κάνουν τα ίδια· κράτα τα για επανάληψη.'
+      },
+      ca: {
+        levels: 'Nivells', endless: 'Sense fi', levelN: 'Nivell {n}', rowsOf: 'Fila {n} de {m}', rowsLbl: 'Files',
+        bestLbl: 'Rècord', nextLbl: 'Següent', tapStart: 'Toca per començar', tapResume: 'En pausa — toca per continuar',
+        levelWon: 'Nivell completat', allWon: 'Els 6 nivells completats', overTitle: 'Les peces han passat la línia',
+        pick: 'Tria un nivell', nextLevel: 'Nivell següent', newRound: 'Nova ronda', left: 'Esquerra', right: 'Dreta',
+        rotate: 'Gira', rotateBack: 'Gira enrere', softDrop: 'Baixada suau', hardDrop: 'Deixa caure', pauseKey: 'Pausa',
+        resumeKey: 'Continua', fieldLbl: 'Tauler', tut1: 'Peces tortes',
+        txt1: 'Les peces cauen com coses de debò: s’inclinen, rellisquen i es recolzen les unes en les altres. Gira-les i empeny-les fins que quedin on vols.',
+        tut2: 'Omple una fila',
+        txt2: 'El tauler es divideix en files d’una casella d’alçada. La barra del costat mostra quant n’hi ha de cobert. Quan s’omple, la fila es retalla: les caselles amb el centre dins desapareixen i la resta cau.',
+        tut3: 'Vigila la línia',
+        txt3: 'Si una peça s’atura per sobre de la línia discontínua, la ronda s’acaba. Cada nivell demana un nombre de files; al mode sense fi, arriba tan lluny com puguis.',
+        tut4: 'Controls',
+        txt4: 'Arrossega per moure la peça, toca per girar-la (el costat esquerre la gira enrere) i llisca avall de pressa per deixar-la caure. Els botons fan el mateix; mantén-los premuts per repetir.'
+      }
+    }
+  });
+
+  var prefs = ctx.store.get('prefs', { mode: 'level', level: 1 });
+  var open = Math.max(1, Math.min(E.LEVELS.length, ctx.store.get('open', 1)));   // highest level unlocked
+  var S = null, raf = null, lastT = 0, over = false, paused = false, started = false, dirty = true;
+  var held = { move: 0, turn: 0, since: 0, soft: false };
+  var DAS = 0.17, MOVE_HZ = 9, TURN_HZ = 3.6;      // held buttons: delay, squares and radians a second
+  var TAP_TURN = Math.PI / 4, STEP = 0.5;
+  var bits = [], after = 0;
+
+  // Drawn in squares: the field, a gauge of how full each row is, then the next piece
+  var GX = E.W + 0.2, GW = 0.8, NX = GX + GW + 0.2, NW = 2.4, FW = NX + NW, FH = E.H;
+
+  var canvas = el('canvas', { class: 'kj-canvas', role: 'img', 'aria-label': C.t('fieldLbl') });
+  var cbox = el('div', { class: 'kj-canvasbox' }, [canvas]);
+  var goalLine = el('span', { class: 'kj-goal' });
+  var topRow = el('div', { class: 'kj-top ch-above' });
+  var pad = el('div', { class: 'kj-pad' });
+  var wrap = el('div', { class: 'kj-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [cbox]), el('div', { class: 'ch-side' }, [topRow, pad])]);
+
+  ctx.stat('score', C.t('score'));
+  var pauseBtn = ctx.button({ icon: 'pause', label: C.t('pauseKey'), onClick: function () { togglePause(); } });
+  ctx.button({ icon: 'refresh', label: C.t('newRound'), onClick: function () { ask(function () { start(S.mode, S.level); }); } });
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------ colours */
+  var PIECE = ['#3F8C8A', '#D9A441', '#B85C7A', '#6E9B4F', '#C96F4A', '#4E7FB5', '#8A6BB0'];
+  var CO = {}, EK = false;
+  function readColors() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n, f) { return (cs.getPropertyValue(n) || f).trim() || f; }
+    CO = { field: v('--c-surface-2', '#F3ECE2'), line: v('--c-line', '#E7DACA'), text: v('--c-text', '#2C2620'), dim: v('--c-text-dim', '#7C7063') };
+    EK = !!(C.eink && C.eink());
+    dirty = true;
+  }
+  readColors();
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(function () { readColors(); draw(); }, 60); });
+  }
+
+  /* ------------------------------------------------------------ size */
+  var scale = 20, dpr = 1;
+  function resize() {
+    var boxW = cbox.clientWidth || window.innerWidth;
+    var boxH = cbox.clientHeight || (window.innerHeight - 220);
+    scale = Math.max(4, Math.min(boxW / FW, boxH / FH));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.floor(FW * scale), h = Math.floor(FH * scale);
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    dirty = true;
+    draw();
+  }
+  window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(function () { resize(); }).observe(cbox);
+
+  /* ------------------------------------------------------------ drawing */
+  // one piece: its squares in its own frame, outlined only where no square of the same piece follows
+  function paintCells(g, cells, colour, x, y, a, k) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(a);
+    g.scale(k, k);
+    g.fillStyle = EK ? '#BBB' : PIECE[colour];
+    cells.forEach(function (c) { g.fillRect(c[0] - 0.515, c[1] - 0.515, 1.03, 1.03); });
+    g.fillStyle = 'rgba(255,255,255,' + (EK ? 0.6 : 0.2) + ')';
+    cells.forEach(function (c) { g.fillRect(c[0] - 0.3, c[1] - 0.3, 0.6, 0.6); });
+    g.strokeStyle = EK ? '#000' : 'rgba(40,24,30,.75)';
+    g.lineWidth = 0.09;
+    g.lineCap = 'round';
+    g.beginPath();
+    cells.forEach(function (c) {
+      function has(dx, dy) { return cells.some(function (o) { return Math.abs(o[0] - c[0] - dx) < 0.01 && Math.abs(o[1] - c[1] - dy) < 0.01; }); }
+      var l = c[0] - 0.47, r = c[0] + 0.47, t = c[1] - 0.47, b = c[1] + 0.47;
+      if (!has(-1, 0)) { g.moveTo(l, t); g.lineTo(l, b); }
+      if (!has(1, 0)) { g.moveTo(r, t); g.lineTo(r, b); }
+      if (!has(0, -1)) { g.moveTo(l, t); g.lineTo(r, t); }
+      if (!has(0, 1)) { g.moveTo(l, b); g.lineTo(r, b); }
+    });
+    g.stroke();
+    g.restore();
+  }
+
+  function paintField(g, st, withUi) {
+    var i, W = E.W, H = E.H;
+    g.fillStyle = EK ? '#FFF' : CO.field;
+    g.fillRect(0, 0, W, H);
+    // the rows, so it can be seen where a cut would fall
+    g.fillStyle = 'rgba(128,128,128,.09)';
+    for (i = 0; i < H - E.TOP; i += 2) g.fillRect(0, H - i - 1, W, 1);
+    var live = withUi && !over && st.fall;
+    if (live) {
+      // the columns under the falling piece: the only aiming help a tumbling piece can honestly give
+      var lo = W, hi = 0, b = st.fall.body, low = 0;
+      b.cells.forEach(function (c, k) {
+        E.square(b, k).forEach(function (p) { lo = Math.min(lo, p[0]); hi = Math.max(hi, p[0]); low = Math.max(low, p[1]); });
+      });
+      g.fillStyle = EK ? 'rgba(0,0,0,.06)' : 'rgba(139,77,148,.13)';
+      g.fillRect(Math.max(0, lo), low, Math.min(W, hi) - Math.max(0, lo), Math.max(0, H - low));
+    }
+    st.bodies.forEach(function (bd) { paintCells(g, bd.cells, bd.color, bd.x, bd.y, bd.a, 1); });
+    if (st.phase === 'flash' && st.clearing) {
+      var light = C.ui.reduceMotion() || EK || ((st.wait * 14) | 0) % 2 === 0;
+      if (light) {
+        g.fillStyle = 'rgba(255,255,255,.7)';
+        st.clearing.forEach(function (band) { g.fillRect(0, H - band - 1, W, 1); });
+      }
+    }
+    // the line no resting piece may cross
+    g.strokeStyle = EK ? '#000' : '#D9534F';
+    g.lineWidth = 0.08;
+    g.setLineDash([0.4, 0.25]);
+    g.beginPath(); g.moveTo(0, E.TOP); g.lineTo(W, E.TOP); g.stroke();
+    g.setLineDash([]);
+    g.strokeStyle = EK ? '#000' : CO.line;
+    g.lineWidth = 0.08;
+    g.strokeRect(0.04, 0.04, W - 0.08, H - 0.08);
+
+    // one bar for each row below the line: full means the row is cut out
+    var cov = E.coverage(st), need = E.config(st).need;
+    for (i = 0; i < H - E.TOP; i++) {
+      var y = H - i - 1, f = Math.min(1, cov[i] / need);
+      g.fillStyle = EK ? '#FFF' : CO.field;
+      g.fillRect(GX, y + 0.12, GW, 0.76);
+      g.fillStyle = EK ? '#000' : f >= 0.8 ? '#B0479A' : '#9C7BB0';
+      g.fillRect(GX, y + 0.12, GW * f, 0.76);
+      g.strokeStyle = EK ? '#000' : CO.line;
+      g.lineWidth = 0.05;
+      g.strokeRect(GX, y + 0.12, GW, 0.76);
+    }
+
+    g.fillStyle = EK ? '#FFF' : CO.field;
+    C.rrect(g, NX, 0, NW, 3.4, 0.3); g.fill();
+    g.fillStyle = EK ? '#000' : CO.dim;
+    g.textAlign = 'center';
+    g.textBaseline = 'top';
+    g.font = '700 0.55px Vazirmatn, system-ui, sans-serif';
+    g.fillText(C.t('nextLbl'), NX + NW / 2, 0.3, NW - 0.2);
+    if (st.next) {
+      var cells = E.centred(st.next.t), a = st.next.q * Math.PI / 2;
+      // the list is centred by its squares' average, so shift to the middle of its outline
+      var x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+      cells.forEach(function (c) {
+        var px = Math.cos(a) * c[0] - Math.sin(a) * c[1], py = Math.sin(a) * c[0] + Math.cos(a) * c[1];
+        x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+      });
+      var k = 0.46;
+      paintCells(g, cells, st.next.t, NX + NW / 2 - (x0 + x1) / 2 * k, 2.15 - (y0 + y1) / 2 * k, a, k);
+    }
+
+    if (withUi && !over && (!started || paused)) {
+      g.fillStyle = EK ? '#000' : 'rgba(0,0,0,.62)';
+      g.fillRect(0, H / 2 - 0.9, W, 1.8);
+      g.fillStyle = '#FFF';
+      g.textBaseline = 'middle';
+      g.font = '700 0.55px Vazirmatn, system-ui, sans-serif';
+      g.fillText(started ? C.t('tapResume') : C.t('tapStart'), W / 2, H / 2, W - 0.4);
+    }
+  }
+
+  function draw() {
+    if (!S || !canvas.width) return;
+    var g = canvas.getContext('2d');
+    g.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+    g.clearRect(0, 0, FW, FH);
+    paintField(g, S, true);
+    bits.forEach(function (p) {
+      g.globalAlpha = Math.max(0, p.life / 0.5);
+      paintCells(g, [[0, 0]], p.color, p.x, p.y, p.a, 0.35 + p.life);
+      g.globalAlpha = 1;
+    });
+    dirty = false;
+  }
+
+  /* ------------------------------------------------------------ rounds */
+  function hud() {
+    ctx.setStat('score', C.num(S.score));
+    if (S.mode === 'level') goalLine.textContent = C.t('rowsOf', { n: C.num(S.cleared), m: C.num(E.config(S).goal) });
+    else goalLine.textContent = C.t('rowsLbl') + ' ' + C.num(S.cleared) + ' · ' + C.t('bestLbl') + ' ' + C.num(Math.max(S.score, ctx.store.get('best', 0)));
+  }
+
+  function topBar() {
+    topRow.innerHTML = '';
+    topRow.appendChild(C.ui.segmented([
+      { value: 'level', label: C.t('levels') }, { value: 'endless', label: C.t('endless') }
+    ], S.mode, function (v) {
+      if (v === S.mode) return;
+      ask(function () { start(v, v === 'level' ? Math.min(open, prefs.level || 1) : 1); }, topBar);
+      topBar();
+    }));
+    if (S.mode === 'level') {
+      topRow.appendChild(el('button', { class: 'ch-btn ch-btn--soft', type: 'button', text: C.t('levelN', { n: C.num(S.level) }), onclick: chooseLevel }));
+    }
+    topRow.appendChild(goalLine);
+  }
+
+  function chooseLevel() {
+    hold();
+    var grid = el('div', { class: 'kj-levels' }), m;
+    for (var i = 1; i <= E.LEVELS.length; i++) {
+      (function (n) {
+        var b = el('button', { class: 'ch-btn ' + (n === S.level ? 'ch-btn--primary' : 'ch-btn--soft'), type: 'button', text: C.num(n), 'aria-label': C.t('levelN', { n: C.num(n) }) });
+        if (n > open) b.disabled = true;
+        b.addEventListener('click', function () { m.close(); ask(function () { start('level', n); }); });
+        grid.appendChild(b);
+      })(i);
+    }
+    m = C.ui.modal({ title: C.t('pick'), body: [grid], actions: [{ label: C.t('cancel') }] });
+  }
+
+  // nothing landed yet is nothing to lose
+  function ask(go, cancel) {
+    if (!started || over || S.pieces < 2) { go(); return; }
+    hold();
+    C.ui.confirm({ title: C.t('newRound'), body: C.t('resetWarn'), onOk: go, onCancel: cancel });
+  }
+
+  function start(mode, level) {
+    S = E.create(mode, level, (Math.random() * 4294967296) | 0);
+    over = false; paused = false; started = false; bits = []; after = 0;
+    prefs.mode = S.mode;
+    if (S.mode === 'level') prefs.level = S.level;
+    ctx.store.set('prefs', prefs);
+    topBar(); hud(); pauseIcon(); draw(); save();
+  }
+
+  function resume(restored) {
+    S = restored;
+    started = true; over = false; bits = []; after = 0;
+    paused = true;                 // a resumed round waits for the player's tap
+    topBar(); hud(); pauseIcon(); draw();
+  }
+
+  /* ------------------------------------------------------------ actions */
+  function pauseIcon() {
+    var on = started && paused;
+    pauseBtn.innerHTML = '';
+    pauseBtn.appendChild(C.icon(on ? 'play' : 'pause', 20));
+    pauseBtn.setAttribute('aria-label', on ? C.t('resumeKey') : C.t('pauseKey'));
+    pauseBtn.title = on ? C.t('resumeKey') : C.t('pauseKey');
+  }
+  function release() {
+    held.move = 0; held.turn = 0; held.soft = false;
+    if (S) E.soft(S, false);
+  }
+  function hold() {
+    release();
+    if (S && started && !over && !paused) { paused = true; pauseIcon(); save(); draw(); }
+  }
+  function togglePause() {
+    if (!S || over || !started) return;
+    if (paused) wake(); else hold();
+  }
+  // the first tap starts the round, and a tap on a paused field goes on with it
+  function wake() {
+    if (!S || over) return false;
+    if (!started) { started = true; lastT = performance.now(); draw(); return false; }
+    if (paused) { paused = false; lastT = performance.now(); pauseIcon(); draw(); return false; }
+    return true;
+  }
+  function act(kind) {
+    if (!wake()) return;
+    var ok = false;
+    if (kind === 'left') ok = E.move(S, -STEP);
+    else if (kind === 'right') ok = E.move(S, STEP);
+    else if (kind === 'cw') ok = E.turn(S, TAP_TURN);
+    else if (kind === 'ccw') ok = E.turn(S, -TAP_TURN);
+    else if (kind === 'drop') ok = E.drop(S);
+    if (ok) { C.audio.sfx('tick'); dirty = true; }
+  }
+
+  function onEvents(evs) {
+    for (var i = 0; i < evs.length; i++) {
+      var e = evs[i];
+      if (e.type === 'land') { release(); C.audio.sfx('tap'); save(); }
+      else if (e.type === 'full') C.feedback('good');
+      else if (e.type === 'clear') {
+        C.achievements.unlock('kj-first');
+        if (e.bands.length > 1) C.achievements.unlock('kj-double');
+        if (!C.ui.reduceMotion() && !EK) e.gone.forEach(function (p) { bits.push({ x: p.x, y: p.y, a: p.a, color: p.color, life: 0.5 }); });
+        hud(); save();
+      }
+    }
+    if (S.over || S.won) finish();
+  }
+
+  /* ------------------------------------------------------------ loop */
+  function fade(dt) {
+    bits = bits.filter(function (p) { p.life -= dt; p.a += dt * 4; return p.life > 0; });
+  }
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    var dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000));
+    lastT = now;
+    if (!S) return;
+    var moving = bits.length > 0;
+    fade(dt);
+    if (over) {
+      // a won round ends the moment the row is cut: let what is left come down behind the result
+      if (after > 0) { after -= dt; for (var n = Math.round(dt / E.DT); n > 0; n--) E.step(S); draw(); }
+      else if (moving || dirty) draw();
+      return;
+    }
+    // any window that opens (help, a confirm, the levels) holds the round
+    if (started && !paused && document.querySelector('.ch-scrim')) hold();
+    if (started && !paused) {
+      if (held.move || held.turn) {
+        held.since += dt;
+        if (held.since >= DAS) {
+          if (held.turn) E.turn(S, held.turn * TURN_HZ * dt);
+          if (held.move) {
+            held.acc += dt * MOVE_HZ;
+            while (held.acc >= 1) { held.acc -= 1; E.move(S, held.move * STEP); }
+          }
+        }
+      }
+      E.soft(S, held.soft);
+      onEvents(E.tick(S, dt));
+      if (!over) draw();
+    } else if (dirty || moving) draw();
+  }
+  function press(move, turn) { held.move = move; held.turn = turn; held.since = 0; held.acc = 0; }
+
+  /* ------------------------------------------------------------ touch on the field */
+  var tp = null;
+  canvas.addEventListener('pointerdown', function (ev) {
+    if (!S || over) return;
+    ev.preventDefault();
+    var now = performance.now();
+    tp = { id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, x: ev.clientX, t0: now, moved: false, woke: !(started && !paused),
+      body: S.fall && S.fall.body, hist: [{ y: ev.clientY, t: now }] };
+    if (tp.woke) wake();
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* older WebView */ }
+  });
+  canvas.addEventListener('pointermove', function (ev) {
+    if (!tp || ev.pointerId !== tp.id || tp.woke || !S || over || paused) return;
+    track(ev);
+    if (Math.abs(ev.clientX - tp.x0) + Math.abs(ev.clientY - tp.y0) > 10) tp.moved = true;
+    // a drag that outlives its piece must not start steering the next one
+    if (!S.fall || S.fall.body !== tp.body) return;
+    var steps = Math.trunc((ev.clientX - tp.x) / (scale * STEP));
+    if (!steps) return;
+    tp.x += steps * scale * STEP;
+    for (var i = 0; i < Math.abs(steps); i++) E.move(S, steps > 0 ? STEP : -STEP);
+  });
+  // speed is read over the last moments of the gesture, so a flick after a pause still counts
+  function track(ev) {
+    var now = performance.now();
+    tp.hist.push({ y: ev.clientY, t: now });
+    while (tp.hist.length > 2 && now - tp.hist[0].t > 120) tp.hist.shift();
+  }
+  function endTouch(ev) {
+    if (!tp || ev.pointerId !== tp.id) return;
+    if (ev.type === 'pointerup' && !tp.woke && S && !over && !paused) {
+      track(ev);
+      var h0 = tp.hist[0], now = performance.now();
+      var vy = (ev.clientY - h0.y) / Math.max(1, now - h0.t);
+      var dy = ev.clientY - tp.y0, dx = ev.clientX - tp.x0;
+      if (vy > 0.6 && dy > 50 && dy > Math.abs(dx) * 1.5) { if (S.fall && S.fall.body === tp.body) act('drop'); }
+      else if (!tp.moved && now - tp.t0 < 350) {
+        // the left third turns the other way, for players who want both
+        act(ev.clientX - canvas.getBoundingClientRect().left < E.W * scale / 3 ? 'ccw' : 'cw');
+      }
+    }
+    tp = null;
+  }
+  canvas.addEventListener('pointerup', endTouch);
+  canvas.addEventListener('pointercancel', endTouch);
+
+  /* ------------------------------------------------------------ buttons */
+  var GLYPHS = {
+    left: '<path d="M15 5l-7 7 7 7"/>',
+    right: '<path d="M9 5l7 7-7 7"/>',
+    ccw: '<path d="M5 12a7 7 0 1 0 2.05-4.95M5 4v4h4"/>',
+    cw: '<path d="M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4"/>',
+    soft: '<path d="M12 5v13M6 12l6 6 6-6"/>',
+    drop: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'
+  };
+  [['left', 'left'], ['ccw', 'rotateBack'], ['cw', 'rotate'], ['right', 'right'], ['soft', 'softDrop'], ['drop', 'hardDrop']].forEach(function (d) {
+    var kind = d[0], label = C.t(d[1]);
+    var b = el('button', { class: 'kj-btn', type: 'button', 'aria-label': label, title: label,
+      html: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + GLYPHS[kind] + '</svg>' });
+    b.addEventListener('pointerdown', function (ev) {
+      ev.preventDefault();
+      if (kind === 'soft') { if (wake()) held.soft = true; return; }
+      act(kind);
+      if (kind === 'left' || kind === 'right') press(kind === 'left' ? -1 : 1, 0);
+      else if (kind === 'cw' || kind === 'ccw') press(0, kind === 'cw' ? 1 : -1);
+    });
+    var up = function () { if (document.activeElement === b) b.blur(); // or Space would press it again instead of dropping
+      if (kind === 'soft') held.soft = false; else if (kind !== 'drop') press(0, 0); };
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+    b.addEventListener('pointerleave', up);
+    // Enter and Space on a focused button give one step
+    b.addEventListener('click', function (ev) { if (ev.detail === 0) act(kind === 'soft' ? 'drop' : kind); });
+    pad.appendChild(b);
+  });
+
+  /* ------------------------------------------------------------ keyboard */
+  window.addEventListener('keydown', function (e) {
+    if (!S || over || document.querySelector('.ch-scrim')) return;
+    var tg = e.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key;
+    // the field is never mirrored, so arrows keep their direction in right-to-left too
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      e.preventDefault();
+      if (e.repeat) return;
+      act(k === 'ArrowLeft' ? 'left' : 'right');
+      press(k === 'ArrowLeft' ? -1 : 1, 0);
+      return;
+    }
+    if (k === 'ArrowDown') { e.preventDefault(); if (!e.repeat && wake()) held.soft = true; return; }
+    if (e.repeat) return;
+    if (k === 'ArrowUp' || C.keyIs(e, 'x')) { e.preventDefault(); act('cw'); press(0, 1); }
+    else if (C.keyIs(e, 'z')) { e.preventDefault(); act('ccw'); press(0, -1); }
+    else if (k === ' ') { e.preventDefault(); act('drop'); }
+    else if (C.keyIs(e, 'p') || k === 'Escape') { if (started) { e.preventDefault(); togglePause(); } }
+  });
+  window.addEventListener('keyup', function (e) {
+    var k = e.key;
+    if (k === 'ArrowDown') held.soft = false;
+    else if ((k === 'ArrowLeft' && held.move < 0) || (k === 'ArrowRight' && held.move > 0)) held.move = 0;
+    else if (k === 'ArrowUp' || C.keyIs(e, 'x') || C.keyIs(e, 'z')) held.turn = 0;
+  });
+  window.addEventListener('blur', function () { release(); });
+
+  /* ------------------------------------------------------------ end */
+  function finish() {
+    if (over) return;
+    over = true;
+    release();
+    var won = S.won, mode = S.mode, level = S.level, score = S.score, rows = S.cleared;
+    var snap = E.restore(E.serialize(S));
+    for (var n = 0; n < 240; n++) E.step(snap);       // the picture to share shows the pile come to rest
+    after = won ? 2 : 0;
+    var all = won && level === E.LEVELS.length;
+    if (won) {
+      open = Math.max(open, Math.min(E.LEVELS.length, level + 1));
+      ctx.store.set('open', open);
+      if (all) C.achievements.unlock('kj-all');
+    }
+    if (mode === 'endless') {
+      ctx.store.set('best', Math.max(score, ctx.store.get('best', 0)));
+      C.stats.best('kajchin', 'endless', score, false);
+    }
+    hud(); draw(); save();
+    var lines = [{ label: C.t('score'), value: C.num(score) }, { label: C.t('rowsLbl'), value: C.num(rows) }];
+    if (mode === 'endless') lines.push({ label: C.t('bestLbl'), value: C.num(ctx.store.get('best', 0)) });
+    ctx.finish({
+      won: won,
+      title: all ? C.t('allWon') : won ? C.t('levelWon') : C.t('overTitle'),
+      timeMs: Math.round(snap.time),
+      coins: won ? 2 + level : 1 + Math.min(8, Math.floor(rows / 4)),
+      points: won ? 8 + level * 3 : 3 + Math.min(40, rows),
+      lines: lines,
+      shareText: C.shareHead() + '\n' + (mode === 'level' ? C.t('levelN', { n: C.num(level) }) : C.t('endless')) + ' · ' + C.t('score') + ' ' + C.num(score),
+      paint: function (g, w, h) {
+        var k = Math.min(w / FW, h / FH);
+        g.save();
+        g.translate((w - FW * k) / 2, (h - FH * k) / 2);
+        g.scale(k, k);
+        paintField(g, snap, false);
+        g.restore();
+      },
+      againLabel: won && !all ? C.t('nextLevel') : undefined,
+      onAgain: function () { start(mode, won && !all ? level + 1 : level); }
+    });
+  }
+
+  /* ------------------------------------------------------------ save */
+  ctx.autosave(function () {
+    // a round with nothing landed yet is not worth a "continue" badge
+    if (!S || over || S.over || S.won || S.pieces < 2) return { inProgress: false };
+    return { s: E.serialize(S) };
+  });
+  function save() { ctx.save(); }
+
+  /* ------------------------------------------------------------ help */
+  function showHelp() {
+    hold();
+    function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+    C.ui.modal({
+      title: C.t('help'),
+      body: [C.t('txt1'), C.t('txt2'), C.t('txt3'), C.t('txt4')].map(function (s) { return el('p', { class: 'ch-dim', text: s }); }).concat([
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [
+          kb('← →', C.t('left') + ' / ' + C.t('right')), kb('↑ / X', C.t('rotate')), kb('Z', C.t('rotateBack')),
+          kb('↓', C.t('softDrop')), kb('Space', C.t('hardDrop')), kb('P / Esc', C.t('pauseKey'))
+        ])
+      ]),
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // small pictures for the tutorial: tilted squares
+  function art(list, extra) {
+    return '<svg viewBox="0 0 200 110" width="100%">' + list.map(function (b) {
+      return '<rect x="' + b[0] + '" y="' + b[1] + '" width="20" height="20" rx="2" fill="' + PIECE[b[2]] + '" stroke="#3A2630" stroke-width="1.5" transform="rotate(' + (b[3] || 0) + ' ' + (b[4] || 0) + ' ' + (b[5] || 0) + ')"/>';
+    }).join('') + (extra || '') + '</svg>';
+  }
+  function row(y, c, from, to) { var a = []; for (var i = from; i < to; i++) a.push([i * 20, y, c]); return a; }
+  var TUT = [
+    { title: C.t('tut1'), text: C.t('txt1'), art: art(row(84, 0, 1, 5).concat([[96, 42, 1, 28, 116, 62], [116, 42, 1, 28, 116, 62], [136, 42, 1, 28, 116, 62], [136, 22, 1, 28, 116, 62]])) },
+    { title: C.t('tut2'), text: C.t('txt2'), art: art(row(70, 0, 0, 3).concat(row(70, 2, 3, 6), row(70, 4, 6, 9), row(50, 5, 2, 4)), '<path d="M0 68h200M0 92h200" stroke="#873996" stroke-width="3"/>') },
+    { title: C.t('tut3'), text: C.t('txt3'), art: art(row(88, 3, 1, 9).concat(row(68, 6, 3, 7), row(48, 1, 4, 6), row(20, 4, 4, 5)), '<path d="M10 38h180" stroke="#D9534F" stroke-width="3" stroke-dasharray="8 6"/>') },
+    { title: C.t('tut4'), text: C.t('txt4'), art: art([[70, 40, 2, -20, 100, 50], [90, 40, 2, -20, 100, 50], [110, 40, 2, -20, 100, 50], [90, 20, 2, -20, 100, 50]].concat(row(88, 0, 0, 10))) }
+  ];
+
+  /* ------------------------------------------------------------ lifecycle */
+  C.onPause(function () {
+    hold();
+    save();
+    if (raf) { cancelAnimationFrame(raf); raf = null; }
+  });
+  C.onResume(function () {
+    if (!raf) { lastT = performance.now(); dirty = true; raf = requestAnimationFrame(loop); }
+  });
+
+  var saved = ctx.loadSave();
+  var restored = saved && saved.s ? E.restore(saved.s) : null;
+  if (restored && !restored.over && !restored.won) resume(restored);
+  else start(prefs.mode === 'endless' ? 'endless' : 'level', prefs.mode === 'endless' ? 1 : Math.min(open, prefs.level || 1));
+  ctx.tutorialIfNew(TUT);
+
+  resize();
+  setTimeout(resize, 30);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { dirty = true; });
+  lastT = performance.now();
+  raf = requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
