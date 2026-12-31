@@ -77,6 +77,7 @@ Chogan.originsLoaded('fr', {
   "janggi": ["Le janggi, ou échecs coréens, est populaire dans la péninsule coréenne. Il dérive du xiangqi, les échecs chinois, et lui ressemble beaucoup.", "https://fr.wikipedia.org/wiki/Janggi"],
   "jigsaw": ["On pense que le cartographe londonien John Spilsbury a réalisé vers 1760 le premier puzzle commercial : une carte sur bois découpée le long des frontières.", "https://fr.wikipedia.org/wiki/Puzzle"],
   "junglechess": ["La jungle, ou dou shou qi (« jeu des animaux combattants »), est un jeu de plateau chinois moderne à l'histoire obscure.", "https://fr.wikipedia.org/wiki/Jeu_du_combat_des_animaux"],
+  "kajchin": ["Créé pour Chogan à partir de l’idée d’un joueur : la vieille famille des casse-tête à pièces tombantes, avec des pièces qui tournent, basculent et s’appuient comme des solides."],
   "kakuro": ["Des mots croisés avec des nombres. Le Canadien Jacob E. Funk lui donna en 1966 le nom anglais Cross Sums ; on emploie surtout aujourd'hui le nom japonais Kakuro.", "https://fr.wikipedia.org/wiki/Kakuro"],
   "klondike": ["La réussite la plus connue. Ses plus anciennes règles figurent dans l'édition 1907 de Hoyle's Games ; l'origine du nom Klondike est inconnue.", "https://fr.wikipedia.org/wiki/Solitaire_(patience)"],
   "koikoi": ["Un jeu japonais populaire joué avec des cartes hanafuda. « Koi-koi » signifie « allez », dit quand on veut continuer la manche.", "https://fr.wikipedia.org/wiki/Koi-Koi"],

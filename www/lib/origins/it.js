@@ -77,6 +77,7 @@ Chogan.originsLoaded('it', {
   "janggi": ["Il janggi, o scacchi coreani, è popolare nella penisola coreana. Deriva dallo xiangqi, gli scacchi cinesi, a cui somiglia molto.", "https://it.wikipedia.org/wiki/Janggi"],
   "jigsaw": ["Si ritiene che il cartografo londinese John Spilsbury abbia realizzato intorno al 1760 il primo puzzle in commercio: una mappa su legno tagliata lungo i confini.", "https://it.wikipedia.org/wiki/Puzzle"],
   "junglechess": ["La giungla, o dou shou qi, è un gioco da tavolo cinese moderno dalla storia oscura.", "https://en.wikipedia.org/wiki/Jungle_(board_game)"],
+  "kajchin": ["Creato per Chogan dall’idea di un giocatore: la vecchia famiglia dei rompicapi a pezzi che cadono, con pezzi che ruotano, si inclinano e si appoggiano come oggetti solidi."],
   "kakuro": ["Un cruciverba di numeri. Il canadese Jacob E. Funk gli diede nel 1966 il nome inglese Cross Sums; oggi si usa soprattutto il nome giapponese Kakuro.", "https://it.wikipedia.org/wiki/Kakuro"],
   "klondike": ["Il solitario di carte più noto. Le regole più antiche compaiono nell'edizione del 1907 di Hoyle's Games; l'origine del nome Klondike è ignota.", "https://it.wikipedia.org/wiki/Klondike_(solitario)"],
   "koikoi": ["Un popolare gioco giapponese con le carte hanafuda. “Koi-koi” significa “forza, avanti”, detto quando si vuole continuare la mano.", "https://en.wikipedia.org/wiki/Koi-Koi"],

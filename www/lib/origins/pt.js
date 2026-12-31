@@ -77,6 +77,7 @@ Chogan.originsLoaded('pt', {
   "janggi": ["O janggi, ou xadrez coreano, é popular na península da Coreia. Deriva do xiangqi, o xadrez chinês, e é muito parecido com ele.", "https://pt.wikipedia.org/wiki/Janggi"],
   "jigsaw": ["Acredita-se que o cartógrafo londrino John Spilsbury tenha feito por volta de 1760 o primeiro quebra-cabeça comercial: um mapa sobre madeira cortado nas fronteiras dos países.", "https://pt.wikipedia.org/wiki/Quebra-cabe%C3%A7a"],
   "junglechess": ["O jogo da selva, ou dou shou qi, é um jogo de tabuleiro chinês moderno de história obscura.", "https://pt.wikipedia.org/wiki/Luta_na_selva"],
+  "kajchin": ["Feito para o Chogan a partir da ideia de um jogador: a velha família dos quebra-cabeças de peças que caem, com peças que giram, tombam e se apoiam como objetos sólidos."],
   "kakuro": ["Umas palavras cruzadas de números. O canadiano Jacob E. Funk deu-lhe em 1966 o nome inglês Cross Sums; hoje usa-se sobretudo o nome japonês Kakuro.", "https://pt.wikipedia.org/wiki/Kakuro"],
   "klondike": ["O jogo de paciência mais conhecido. As regras mais antigas surgem na edição de 1907 de Hoyle's Games; a origem do nome Klondike é desconhecida.", "https://pt.wikipedia.org/wiki/Klondike_(jogo)"],
   "koikoi": ["Um jogo japonês popular jogado com cartas hanafuda. “Koi-koi” significa “vamos lá”, dito quando se quer continuar a ronda.", "https://en.wikipedia.org/wiki/Koi-Koi"],
