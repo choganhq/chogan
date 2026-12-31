@@ -65,6 +65,9 @@ module.exports = function (T) {
     ok(names('FACE') === E.POSES.slice().sort().join() && names('PROP') === E.PROPS.slice().sort().join(), 'the page draws every pose and prop a level may ask for');
     ok(/HAVE\.indexOf\(C\.state\.settings\.lang\) >= 0 \? C\.state\.settings\.lang : 'en'/.test(page), 'a language without its own file plays the English puzzles');
     ['wfd-win', 'wfd-hard', 'wfd-all'].forEach((id) => ok(page.indexOf("unlock('" + id + "')") > 0, id + ' is given by the page'));
+    // a reload, another puzzle or coming back must not lose the reward or forget a hint
+    ok(/ctx\.finish\(\{[\s\S]{0,200}wait:/.test(page) && !/setTimeout\(function \(\) \{\s*ctx\.finish/.test(page), 'the win is recorded at once, only its dialog waits (#1986)');
+    ok(/S\.hints\+\+;[^\n]*setUsed\(L, S\.hints\)/.test(page) && /Math\.max\(hints, usedHints\(L\)\)/.test(page) && /setUsed\(L, 0\)/.test(page), 'hints are remembered for each puzzle until it is solved');
   }
 
   return { testWordFold };

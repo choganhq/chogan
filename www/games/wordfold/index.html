@@ -390,6 +390,15 @@ if (typeof module !== 'undefined') module.exports = WordFoldEngineFactory;
   // stars per language and level fingerprint, so a rewritten level starts fresh
   var done = ctx.store.get('done', null);
   if (!done || typeof done !== 'object') done = {};
+  // hints taken on each unsolved puzzle: picking another one and coming back must not forget them
+  var used = ctx.store.get('used', null);
+  if (!used || typeof used !== 'object') used = {};
+  function usedHints(lv) { return (used[LANG] && used[LANG][E.fingerprint(lv)]) || 0; }
+  function setUsed(lv, n) {
+    used[LANG] = used[LANG] || {};
+    if (n) used[LANG][E.fingerprint(lv)] = n; else delete used[LANG][E.fingerprint(lv)];
+    ctx.store.set('used', used);
+  }
 
   // S: the round. steps[i] is the row after i folds; the last one is on the board
   var S = null, L = null, ended = false, mark = -1, cursor = 0, drag = null, hinted = null;
@@ -667,7 +676,7 @@ if (typeof module !== 'undefined') module.exports = WordFoldEngineFactory;
     }
     hinted = way[0]; cursor = hinted[0];
     var at = E.textOf(now());
-    if (S.hintAt !== at) { S.hints++; S.hintAt = at; }
+    if (S.hintAt !== at) { S.hints++; S.hintAt = at; setUsed(L, S.hints); }
     say(C.t('wfHintIs'));
     C.feedback('tap');
     place(); ctx.save();
@@ -683,6 +692,7 @@ if (typeof module !== 'undefined') module.exports = WordFoldEngineFactory;
     done[LANG] = done[LANG] || {};
     done[LANG][E.fingerprint(L)] = Math.max(had, st);
     ctx.store.set('done', done);
+    setUsed(L, 0);
     C.achievements.unlock('wfd-win');
     if (S.diff === 'hard' && S.hints === 0) C.achievements.unlock('wfd-hard');
     var all = E.DIFFS.every(solvedAll);
@@ -699,24 +709,25 @@ if (typeof module !== 'undefined') module.exports = WordFoldEngineFactory;
     for (var s = 1; s < set.length && !to; s++) if (!starsOf(set[(level + s) % set.length])) to = [diff, (level + s) % set.length];
     if (!to) E.DIFFS.slice(E.DIFFS.indexOf(diff) + 1).concat(E.DIFFS).forEach(function (d) { if (!to && !solvedAll(d)) to = [d, firstOpen(d)]; });
     if (!to) to = [diff, (level + 1) % set.length];
-    setTimeout(function () {
-      ctx.finish({
-        won: true, title: C.t('wfSolved'), note: all ? C.t('wfAllDone') : lv.text.replace('___', lv.answer), stars: st, timeMs: elapsed, coins: coins, points: points,
-        lines: [
-          { label: C.t('wfLevel', { n: C.num(level + 1), t: C.num(set.length) }), value: diffName(diff) },
-          { label: C.t('hints'), value: C.num(hints) }
-        ],
-        shareText: C.shareHead() + '\n' + C.t('wfLevel', { n: C.num(level + 1), t: C.num(set.length) }) + ' · ' + diffName(diff) + '\n' + '★'.repeat(st),
-        againLabel: C.t('wfNext'),
-        onAgain: function () { start(to[0], to[1]); }
-      });
-    }, C.ui.reduceMotion() ? 300 : 1100);
+    // wait, not a timer of our own: the reward is recorded at once, a reload cannot lose it and
+    // opening another puzzle drops the dialog (#1986)
+    ctx.finish({
+      wait: C.ui.reduceMotion() ? 300 : 1100,
+      won: true, title: C.t('wfSolved'), note: all ? C.t('wfAllDone') : lv.text.replace('___', lv.answer), stars: st, timeMs: elapsed, coins: coins, points: points,
+      lines: [
+        { label: C.t('wfLevel', { n: C.num(level + 1), t: C.num(set.length) }), value: diffName(diff) },
+        { label: C.t('hints'), value: C.num(hints) }
+      ],
+      shareText: C.shareHead() + '\n' + C.t('wfLevel', { n: C.num(level + 1), t: C.num(set.length) }) + ' · ' + diffName(diff) + '\n' + '★'.repeat(st),
+      againLabel: C.t('wfNext'),
+      onAgain: function () { start(to[0], to[1]); }
+    });
   }
 
   function open(diff, n, folds, hints, elapsed) {
     L = LEVELS[diff][n];
     var steps = E.replay(L, PACK, WORDS, folds) || [E.tiles(L, PACK)];
-    S = { diff: diff, level: n, folds: steps.length > 1 ? folds : [], steps: steps, hints: hints, hintAt: '', startedAt: C.now() - elapsed };
+    S = { diff: diff, level: n, folds: steps.length > 1 ? folds : [], steps: steps, hints: Math.max(hints, usedHints(L)), hintAt: '', startedAt: C.now() - elapsed };
     ended = false; mark = -1; cursor = 0; drag = null; hinted = null;
     build();
     rest();
