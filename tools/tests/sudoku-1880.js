@@ -122,6 +122,10 @@ location.replace('/games/sudoku/index.html');
     document.querySelector('.sd-tool:nth-child(3)').click(); await tick();
     empties()[0].click(); await tick(); pads()[0].click(); await tick();
     out.newMoveDropsRedo = (save().s.redo || []).length === 0;
+    // the undone cell is still selected and empty again (a cell tap would fill it: a digit is held)
+    document.querySelector('.sd-tool:nth-child(3)').click(); await tick();
+    document.querySelector('.sd-tool:nth-child(2)').click(); await tick();
+    out.emptyEraseKeepsRedo = (save().s.redo || []).length === 1;
     // delete one from the list
     await openSnaps();
     var dels = [].slice.call(document.querySelectorAll('.ch-scrim button[aria-label=Delete]'));
@@ -215,6 +219,7 @@ location.replace('/games/sudoku/index.html');
         ok(o.hasRedo === true && o.redoBrings === true, 'redo puts the undone step back (#2067)');
         ok(o.redoKey === true, 'Ctrl+Z then Ctrl+Y ends on the same board');
         ok(o.newMoveDropsRedo === true, 'a new move drops what could be redone');
+        ok(o.emptyEraseKeepsRedo === true, 'erasing an empty cell is not a move, so redo is kept');
         ok(o.afterDelete === 3, 'deleting a snapshot removes it from the save (' + o.afterDelete + ')');
       } finally {
         srv.close();
