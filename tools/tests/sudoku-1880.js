@@ -64,6 +64,8 @@ location.replace('/games/sudoku/index.html');
     for (var i = 0; i < tgt.length; i++) { tgt[i].click(); await tick(); }
     out.filled = tgt.map(txt);
     out.stillPressed = pads()[6].getAttribute('aria-pressed');
+    // the board before the snapshot's last input: what undo must show after a restore (#2067)
+    var preInput = cells().map(txt).join('|');
     // a second tap on a cell that already holds it clears it
     tgt[0].click(); await tick();
     out.cleared = txt(tgt[0]) === '';
@@ -99,31 +101,34 @@ location.replace('/games/sudoku/index.html');
     await openSnaps();
     var restoreBtns = restores();
     out.listRows = restoreBtns.length;
-    var undoBefore = save().s.undo.length;
+    var undoAtSave = save().s.snaps[0].undo;
+    undoAtSave = undoAtSave ? Math.min(undoAtSave.length, 20) : -1;
     restoreBtns[restoreBtns.length - 1].click(); await new Promise(function (r) { setTimeout(r, 300); });
     out.restored = cells().map(txt).join('|') === before;
     out.dialogsClosed = document.querySelectorAll('.ch-scrim').length === 0;
     var sv = save().s;
-    out.undoGrew = sv.undo.length === undoBefore + 1;
+    out.historyBack = sv.undo.length === undoAtSave && (sv.redo || []).length === 1;
     out.mistakesBack = sv.mistakes === mistakesBefore;
     out.hintsKept = sv.hints === 0;
     out.snapsKept = sv.snaps.length === 4;
-    // restoring is one undo step: undo brings the later board back
-    document.querySelector('.sd-tool:nth-child(3)').click(); await tick();
-    out.undoBrings = cells().map(txt).join('|') === mid;
-    // #2067: redo puts the undone step back, and a new move drops the redo
-    var redoBtn = document.querySelector('.sd-redo');
-    out.hasRedo = !!redoBtn;
+    var same = function (b) { return cells().map(txt).join('|') === b; };
+    var undoBtn = document.querySelector('.sd-tool:nth-child(3)'), redoBtn = document.querySelector('.sd-redo');
+    // #2067: undo steps back before the last input of the snapshot, not to the board left behind
+    undoBtn.click(); await tick();
+    out.undoBeforeInput = preInput !== before && same(preInput);
     if (redoBtn) { redoBtn.click(); await tick(); }
-    out.redoBrings = cells().map(txt).join('|') === before;
+    out.redoBrings = same(before);
+    if (redoBtn) { redoBtn.click(); await tick(); }
+    out.redoReachesLater = same(mid);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true })); await tick();
+    out.redoKey = same(before);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', code: 'KeyY', ctrlKey: true })); await tick();
-    out.redoKey = cells().map(txt).join('|') === before;
-    document.querySelector('.sd-tool:nth-child(3)').click(); await tick();
+    out.redoKey = out.redoKey && same(mid);
+    undoBtn.click(); await tick();
     empties()[0].click(); await tick(); pads()[0].click(); await tick();
     out.newMoveDropsRedo = (save().s.redo || []).length === 0;
     // the undone cell is still selected and empty again (a cell tap would fill it: a digit is held)
-    document.querySelector('.sd-tool:nth-child(3)').click(); await tick();
+    undoBtn.click(); await tick();
     document.querySelector('.sd-tool:nth-child(2)').click(); await tick();
     out.emptyEraseKeepsRedo = (save().s.redo || []).length === 1;
     // delete one from the list
@@ -212,12 +217,12 @@ location.replace('/games/sudoku/index.html');
         ok(o.listRows === 4, 'the list shows every snapshot (' + o.listRows + ')');
         ok(o.restored === true, 'restoring the first snapshot brings its board back, cell by cell');
         ok(o.dialogsClosed === true, 'restoring closes the dialogs');
-        ok(o.undoGrew === true, 'a restore is one undo step');
+        ok(o.historyBack === true, 'a restore brings back the snapshot\'s undo history, with the board left behind on redo');
         ok(o.mistakesBack === true && o.hintsKept === true, 'the mistake count comes back as with undo, and hints stay as they were');
         ok(o.snapsKept === true, 'the other snapshots are kept after a restore');
-        ok(o.undoBrings === true, 'undo after a restore brings the later board back');
-        ok(o.hasRedo === true && o.redoBrings === true, 'redo puts the undone step back (#2067)');
-        ok(o.redoKey === true, 'Ctrl+Z then Ctrl+Y ends on the same board');
+        ok(o.undoBeforeInput === true, 'undo after a restore shows the board before the last input of the snapshot (#2067)');
+        ok(o.redoBrings === true && o.redoReachesLater === true, 'redo returns to the snapshot, then to the board left behind');
+        ok(o.redoKey === true, 'Ctrl+Z and Ctrl+Y do the same');
         ok(o.newMoveDropsRedo === true, 'a new move drops what could be redone');
         ok(o.emptyEraseKeepsRedo === true, 'erasing an empty cell is not a move, so redo is kept');
         ok(o.afterDelete === 3, 'deleting a snapshot removes it from the save (' + o.afterDelete + ')');
