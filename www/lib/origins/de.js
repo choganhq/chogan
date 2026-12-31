@@ -169,6 +169,7 @@ Chogan.originsLoaded('de', {
   "wayout": ["Ein Logikrätsel, das man durch Schlussfolgern statt durch Raten löst. Das erste wird Lewis Carroll zugeschrieben, dem Autor von „Alice im Wunderland“.", "https://de.wikipedia.org/wiki/Logical"],
   "wireup": ["Für Chogan entwickelt: ein Rätsel mit Logikgattern, die eine logische Verknüpfung binärer Eingänge ausführen.", "https://de.wikipedia.org/wiki/Logikgatter"],
   "wordfall": ["Für Chogan entwickelt, im Genre der Tippspiele, das aus Lernspielen hervorging; schon Anfang der 1980er erschienen mehrere solche Spiele.", "https://en.wikipedia.org/wiki/Typing_game"],
+  "wordfold": ["Für Chogan gemacht, aus der Familie der Worträtsel, in denen weggenommene Buchstaben neue Wörter freigeben. Sätze, Rätsel und Igel stammen alle von uns."],
   "wordmill": ["Für Chogan gemacht, aus der Familie der Buchstaben-Ratespiele wie Galgenmännchen. Ihr Ursprung ist unbekannt; eine Variante steht in einem Buch über Kinderspiele von 1894.", "https://de.wikipedia.org/wiki/Galgenm%C3%A4nnchen"],
   "wordorbit": ["Für Chogan gemacht, aus der Familie der Anagrammrätsel, wie die Buchstabenräder in vielen Zeitungen.", "https://de.wikipedia.org/wiki/Anagramm"],
   "wordsearch": ["Norman E. Gibat veröffentlichte es 1968 in Oklahoma (USA), doch der Spanier Pedro Ocón de Oro brachte schon früher ähnliche Rätsel heraus.", "https://de.wikipedia.org/wiki/Suchsel"],

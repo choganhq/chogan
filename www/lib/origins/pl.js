@@ -169,6 +169,7 @@ Chogan.originsLoaded('pl', {
   "wayout": ["Łamigłówka logiczna, którą rozwiązuje się dedukcją, a nie zgadywaniem. Pierwszą przypisuje się Lewisowi Carrollowi, autorowi „Alicji w Krainie Czarów”.", "https://en.wikipedia.org/wiki/Logic_puzzle"],
   "wireup": ["Stworzona dla Chogan: łamigłówka oparta na bramkach logicznych, które wykonują operacje logiczne na sygnałach binarnych.", "https://pl.wikipedia.org/wiki/Bramka_logiczna"],
   "wordfall": ["Stworzona dla Chogan, w gatunku gier w pisanie na klawiaturze, który wyrósł z gier edukacyjnych; takie gry wydawano na początku lat 80.", "https://en.wikipedia.org/wiki/Typing_game"],
+  "wordfold": ["Stworzona dla Chogan, z rodziny łamigłówek, w których po usunięciu liter pojawiają się nowe słowa. Zdania, zagadki i jeż są nasze własne."],
   "wordmill": ["Stworzona dla Chogan, z rodziny gier w odgadywanie liter, takich jak wisielec. Ich początki nie są znane; jeden z wariantów opisano w książce o zabawach dziecięcych z 1894 roku.", "https://pl.wikipedia.org/wiki/Wisielec_(gra)"],
   "wordorbit": ["Stworzona dla Chogan, z rodziny zagadek anagramowych, takich jak koła literowe drukowane w wielu gazetach.", "https://pl.wikipedia.org/wiki/Anagram"],
   "wordsearch": ["Norman E. Gibat opublikował ją w Oklahomie (USA) w 1968 roku, choć Hiszpan Pedro Ocón de Oro wydawał podobne łamigłówki wcześniej.", "https://pl.wikipedia.org/wiki/Wykre%C5%9Blanka"],

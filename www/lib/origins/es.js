@@ -169,6 +169,7 @@ Chogan.originsLoaded('es', {
   "wayout": ["Un rompecabezas lógico que se resuelve deduciendo, no adivinando. El primero se atribuye a Lewis Carroll, autor de Alicia en el país de las maravillas.", "https://es.wikipedia.org/wiki/Rompecabezas_l%C3%B3gico"],
   "wireup": ["Creado para Chogan: un rompecabezas basado en puertas lógicas, que realizan una operación lógica sobre entradas binarias.", "https://es.wikipedia.org/wiki/Puerta_l%C3%B3gica"],
   "wordfall": ["Creado para Chogan, del género de los juegos de mecanografía, nacido de los juegos educativos; varias empresas los publicaron a principios de los ochenta.", "https://en.wikipedia.org/wiki/Typing_game"],
+  "wordfold": ["Creado para Chogan, de la familia de los juegos en los que al quitar letras aparecen palabras nuevas. Las frases, los acertijos y el erizo son todos nuestros."],
   "wordmill": ["Creado para Chogan, de la familia de los juegos de adivinar letras, como el ahorcado. Su origen se desconoce; una variante aparece en un libro de juegos infantiles de 1894.", "https://es.wikipedia.org/wiki/Ahorcado_(juego)"],
   "wordorbit": ["Creado para Chogan, de la familia de los juegos de anagramas, como las ruedas de letras que publican muchos periódicos.", "https://es.wikipedia.org/wiki/Anagrama"],
   "wordsearch": ["Norman E. Gibat lo publicó en Oklahoma (EE. UU.) en 1968, aunque el español Pedro Ocón de Oro ya publicaba sopas de letras antes.", "https://es.wikipedia.org/wiki/Sopa_de_letras"],

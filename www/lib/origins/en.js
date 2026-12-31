@@ -169,6 +169,7 @@ Chogan.originsLoaded('en', {
   "wayout": ["A logic puzzle, solved by deduction rather than guessing. The first logic puzzle is credited to Lewis Carroll, the author of Alice's Adventures in Wonderland.", "https://en.wikipedia.org/wiki/Logic_puzzle"],
   "wireup": ["Made for Chogan: a puzzle built on logic gates, devices that perform a logical operation on binary inputs.", "https://en.wikipedia.org/wiki/Logic_gate"],
   "wordfall": ["Made for Chogan, in the typing game genre, which began as a kind of educational game; several companies released typing games in the early 1980s.", "https://en.wikipedia.org/wiki/Typing_game"],
+  "wordfold": ["Made for Chogan, in the family of word puzzles where taking letters away uncovers new words. The sentences, the puzzles and the hedgehog are all our own."],
   "wordmill": ["Made for Chogan, in the family of letter-guessing games such as hangman. Their origins are unknown; a variant appears in an 1894 book of children's games.", "https://en.wikipedia.org/wiki/Hangman_(game)"],
   "wordorbit": ["Made for Chogan, in the family of anagram puzzles, like the word wheels printed in many newspapers.", "https://en.wikipedia.org/wiki/Anagram"],
   "wordsearch": ["Norman E. Gibat published it in Oklahoma, USA, in 1968, though Spain’s Pedro Ocón de Oro was publishing similar puzzles earlier.", "https://en.wikipedia.org/wiki/Word_search"],
