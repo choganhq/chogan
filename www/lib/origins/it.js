@@ -168,6 +168,7 @@ Chogan.originsLoaded('it', {
   "wayout": ["Un rompicapo logico, che si risolve ragionando e non tirando a indovinare. Il primo è attribuito a Lewis Carroll, l'autore di Alice nel Paese delle Meraviglie.", "https://en.wikipedia.org/wiki/Logic_puzzle"],
   "wireup": ["Creato per Chogan: un rompicapo basato sulle porte logiche, che eseguono un’operazione logica su ingressi binari.", "https://it.wikipedia.org/wiki/Porta_logica"],
   "wordfall": ["Creato per Chogan, nel genere dei giochi di dattilografia, nato dai giochi educativi; diverse aziende ne pubblicarono nei primi anni '80.", "https://en.wikipedia.org/wiki/Typing_game"],
+  "wordfold": ["Creato per Chogan, della famiglia dei giochi in cui togliendo lettere compaiono nuove parole. Le frasi, gli enigmi e il riccio sono tutti nostri."],
   "wordmill": ["Creato per Chogan, della famiglia dei giochi in cui si indovinano le lettere, come l'impiccato. L'origine è sconosciuta; una variante compare in un libro di giochi per bambini del 1894.", "https://it.wikipedia.org/wiki/L%27impiccato"],
   "wordorbit": ["Creato per Chogan, della famiglia dei giochi di anagrammi, come le ruote di lettere pubblicate su molti giornali.", "https://it.wikipedia.org/wiki/Anagramma"],
   "wordsearch": ["Norman E. Gibat lo pubblicò in Oklahoma nel 1968, anche se lo spagnolo Pedro Ocón de Oro pubblicava schemi simili già prima.", "https://it.wikipedia.org/wiki/Parole_intrecciate"],

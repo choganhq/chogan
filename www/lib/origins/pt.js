@@ -168,6 +168,7 @@ Chogan.originsLoaded('pt', {
   "wayout": ["Um quebra-cabeça lógico, resolvido por dedução e não por palpite. O primeiro é atribuído a Lewis Carroll, autor de Alice no País das Maravilhas.", "https://pt.wikipedia.org/wiki/Problemas_l%C3%B3gicos"],
   "wireup": ["Criado para o Chogan: um quebra-cabeça baseado em portas lógicas, que fazem uma operação lógica sobre entradas binárias.", "https://pt.wikipedia.org/wiki/Porta_l%C3%B3gica"],
   "wordfall": ["Feito para o Chogan, no género dos jogos de datilografia, nascido dos jogos educativos; várias empresas lançaram-nos no início dos anos 1980.", "https://en.wikipedia.org/wiki/Typing_game"],
+  "wordfold": ["Feito para o Chogan, da família dos jogos em que tirar letras revela novas palavras. As frases, os enigmas e o ouriço são todos nossos."],
   "wordmill": ["Feito para o Chogan, da família dos jogos de adivinhar letras, como a forca. A origem é desconhecida; uma variante aparece num livro de jogos infantis de 1894.", "https://pt.wikipedia.org/wiki/Jogo_da_forca"],
   "wordorbit": ["Feito para o Chogan, da família dos jogos de anagramas, como as rodas de letras publicadas em muitos jornais.", "https://pt.wikipedia.org/wiki/Anagrama"],
   "wordsearch": ["Norman E. Gibat publicou-o em Oklahoma, EUA, em 1968, embora o espanhol Pedro Ocón de Oro já publicasse passatempos semelhantes antes.", "https://pt.wikipedia.org/wiki/Ca%C3%A7a-palavras"],

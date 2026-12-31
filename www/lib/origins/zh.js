@@ -168,6 +168,7 @@ Chogan.originsLoaded('zh', {
   "wayout": ["这是一种靠推理而不是猜测来解的逻辑谜题。一般认为第一道逻辑谜题出自《爱丽丝梦游仙境》的作者刘易斯·卡罗尔。", "https://zh.wikipedia.org/wiki/%E9%82%8F%E8%BC%AF%E7%9B%8A%E6%99%BA%E9%81%8A%E6%88%B2"],
   "wireup": ["为Chogan制作：基于逻辑门的谜题，逻辑门对二进制输入进行逻辑运算。", "https://zh.wikipedia.org/wiki/%E9%82%8F%E8%BC%AF%E9%96%98"],
   "wordfall": ["为 Chogan 制作的打字游戏。这一类型源于教育游戏，20世纪80年代初已有多家公司发行此类游戏。", "https://en.wikipedia.org/wiki/Typing_game"],
+  "wordfold": ["为 Chogan 制作，属于拿走字母后露出新单词的文字谜题。句子、题目和刺猬都是我们自己创作的。"],
   "wordmill": ["为 Chogan 制作，属于猜字母类游戏，与“吊死鬼”（Hangman）同族。这类游戏起源不详，1894 年的一本儿童游戏书中记载了一种变体。", "https://zh.wikipedia.org/wiki/%E7%8C%9C%E5%96%AE%E8%A9%9E%E9%81%8A%E6%88%B2"],
   "wordorbit": ["为 Chogan 制作，属于字母重组谜题，类似许多报纸上刊登的“字母轮”。", "https://zh.wikipedia.org/wiki/%E7%9B%B8%E5%90%8C%E5%AD%97%E6%AF%8D%E7%95%B0%E5%BA%8F%E8%A9%9E"],
   "wordsearch": ["诺曼·吉巴特于1968年在美国俄克拉何马州发表了它，不过西班牙人佩德罗·奥孔·德奥罗更早就发表过类似的谜题。", "https://en.wikipedia.org/wiki/Word_search"],

@@ -180,6 +180,7 @@ Every game in Chogan with a line about it. Each one in `www/games.json` has a ro
 | Hatchling | Pick one of three eggs and raise the animal from baby to grown in one sitting: one action a turn (feed, bath, play, sleep, tidy, medicine), each giving something and taking something. No clock, it never dies, and how it was raised decides how the grown one looks (twelve in all) |
 | Tilted Rows | Falling four-square pieces with real physics: they turn at any angle, tip and rest on each other. Fill a row far enough and it is cut out, leaving the halves to fall. Keep the pile under the line. Six levels with a row goal, and an endless mode; touch or keyboard. |
 | Dou Dizhu | The Chinese card game for three with all 54 cards, against two bots at three levels. Bid 1, 2 or 3 to be the landlord, take the three bottom cards and play alone against two farmers; singles, pairs, triples with a side card, runs, planes, bombs and the rocket, all in the help. Matches of 3, 6 or 9 deals, flat points with no doubling, hints, and a daily match |
+| Word Fold | Three or four words written together without spaces. Pick a word of three letters or more and it folds away; the letters on both sides meet and may spell a new one. Keep folding until only the word missing from the hedgehog’s sentence is left. Three difficulties, undo, restart and hints; swipe, tap or keyboard. Puzzles in Persian, English, German, French, Spanish, Italian, Portuguese, Polish, Russian, Catalan, Greek and Arabic |
 
 ## فارسی
 
@@ -363,5 +364,6 @@ Every game in Chogan with a line about it. Each one in `www/games.json` has a ro
 | فسقلی | یکی از سه تخم را بردار و حیوان را در یک نشست از نوزادی تا بزرگی برسان: هر نوبت یک کار (غذا، حمام، بازی، خواب، مرتب‌کاری، دارو) که چیزی می‌دهد و چیزی می‌گیرد. بدون ساعت، هیچ‌وقت نمی‌میرد و شکل بزرگش به نوع مراقبت بستگی دارد (در کل دوازده شکل) |
 | کج‌چین | قطعه‌های چهارخانه‌ای افتان با فیزیک واقعی: به هر زاویه‌ای می‌چرخند، کج می‌شوند و روی هم تکیه می‌دهند. ردیفی که به اندازه پر شود بریده می‌شود و تکه‌ها می‌ریزند. پشته نباید از خط بالا برود. شش مرحله با تعداد ردیف هدف و یک حالت بی‌پایان؛ لمس یا کیبورد. |
 | دودیجو | بازی ورق چینی سه‌نفره با هر ۵۴ کارت، مقابل دو ربات در سه سطح. با پیشنهاد ۱، ۲ یا ۳ ارباب شو، سه کارت کنار را بردار و تنها جلوی دو کشاورز بازی کن؛ تکی، جفت، سه‌تایی با همراه، ردیف، هواپیما، بمب و موشک همه در راهنما هست. مسابقه‌ی ۳، ۶ یا ۹ دستی، امتیاز ساده و بدون دو برابر شدن، راهنمایی و یک مسابقه‌ی روزانه |
+| واژه‌ی تاشو | سه چهار واژه بی‌فاصله پشت سر هم نوشته شده‌اند. واژه‌ای سه‌حرفی یا بلندتر را انتخاب کن تا تا شود؛ حرف‌های دو طرفش به هم می‌رسند و شاید واژه‌ی تازه‌ای بسازند. آن‌قدر تا کن تا فقط واژه‌ی جاافتاده‌ی جمله‌ی خارپشت بماند. سه درجه‌ی سختی، برگشت، شروع دوباره و راهنمایی؛ با کشیدن، لمس یا کیبورد. معماها فارسی، انگلیسی، آلمانی، فرانسوی، اسپانیایی، ایتالیایی، پرتغالی، لهستانی، روسی، کاتالان، یونانی و عربی‌اند |
 
 </div>
