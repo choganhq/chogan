@@ -7,7 +7,7 @@ module.exports = function (T) {
     mancala: [0, m => ({ S: { mode: m } }), '2p', 'ai'], reversi: [1, m => ({ S: { mode: m } }), '2p', 'ai'],
     eightball: [0, m => ({ F: { mode: m } }), '2p', 'ai'], snooker: [0, m => ({ F: { mode: m } }), '2p', 'ai'],
     chain: [1, m => ({ G: { mode: m, players: 2 } }), 'people', 'bots'], bowling: [0, m => ({ G: { mode: m } }), 'people', 'bot'],
-    darts: [0, m => ({ G: { mode: m } }), 'people', 'bot'], ludo: [0, m => ({ G: { mode: m, players: 2 } }), 'people', 'bots'],
+    darts: [0, m => ({ G: { mode: m } }), 'people', 'bot'], ludo: [0, m => ({ G: { mode: m, players: 2, kinds: m === 'people' ? ['h', 'h'] : ['h', 'b'] } }), 'people', 'bots'],
     snakes: [0, m => ({ G: { mode: m, players: 2 } }), 'people', 'bots'], goose: [0, n => ({ humans: () => n }), 2, 1]
   };
   function label(src, game, mode, profile) {
@@ -15,7 +15,9 @@ module.exports = function (T) {
     const fn = (src.match(/\n  function pname\([a-z]+\) \{[\s\S]*?\n  \}/) || [''])[0];
     if (!fn) return null;
     const C = { state: { profile: { name: profile } }, num: String, players: { name: () => '' }, t: k => k };
-    return vm.runInNewContext(fn + '\npname(' + seat + ')', Object.assign({ C }, state(mode)));
+    // Ludo's pname counts people among themselves (#2110) with these; the other games have none
+    const own = ['isBot', 'countOf', 'rankOf'].map(n => (src.match(new RegExp('\\n  function ' + n + '\\([^\\n]*\\}(?=\\n)')) || [''])[0]).join('');
+    return vm.runInNewContext(own + fn + '\npname(' + seat + ')', Object.assign({ C }, state(mode)));
   }
   function testSeatOne() {
     head('Seat one is not "You" when several people share the phone');
@@ -29,7 +31,9 @@ module.exports = function (T) {
     }
     const page = g => fs.readFileSync(path.join(ROOT, 'www/games', g, 'index.html'), 'utf8');
     for (const g of ['bowling', 'darts', 'goose', 'ludo', 'snakes']) {
-      ok(/G\.s\.turn === 0 && !\([^?]+\) \? C\.t\('yourTurn'\)/.test(page(g)), g + ': "Your turn" is not said on a shared phone');
+        // Ludo's one person can sit on any colour (#2110), so it asks "not a bot" rather than "seat one"
+        const first = g === 'ludo' ? '!isBot\\(G\\.s\\.turn\\)' : 'G\\.s\\.turn === 0';
+        ok(new RegExp(first + " && !\\([^?]+\\) \\? C\\.t\\('yourTurn'\\)").test(page(g)), g + ': "Your turn" is not said on a shared phone');
     }
     const starts = (page('backgammon').match(/\n  function startsTitle\(i\) \{[\s\S]*?\n  \}/) || [''])[0];
     const say = mode => starts && vm.runInNewContext(starts + '\nstartsTitle(1)', {
