@@ -136,6 +136,7 @@ Chogan.originsLoaded('pt', {
   "signalbox": ["A sinalização ferroviária formou-se na Grã-Bretanha do século XIX: os semáforos de braço passaram a ser usados na década de 1840, e depois o intertravamento mecânico uniu desvios e sinais para impedir rotas conflitantes.", "https://en.wikipedia.org/wiki/Railway_signalling"],
   "simon": ["Repetir uma sequência cada vez maior de luzes e sons ficou famoso com um brinquedo eletrónico de Ralph H. Baer e Howard J. Morrison, lançado em 1978.", "https://pt.wikipedia.org/wiki/Genius_(jogo)"],
   "sittuyin": ["O sittuyin, ou xadrez birmanês, foi criado em Mianmar. Descende diretamente do jogo indiano chaturanga, que lá chegou no século VIII.", "https://pt.wikipedia.org/wiki/Sittuyin"],
+  "skyribbon": ["O voo acrobático atrai multidões desde o começo do século XX, quando pilotos faziam loopings e tunôs em shows aéreos. Este jogo é uma versão tranquila, vista de lado, de um deles."],
   "sliding": ["Vem do puzzle do 15. Diz-se que Noyes Chapman, chefe de correios no estado de Nova Iorque, mostrou um precursor já em 1874; em 1880 era uma febre nos EUA.", "https://pt.wikipedia.org/wiki/O_jogo_do_15"],
   "slitherlink": ["Um quebra-cabeça original da editora japonesa Nikoli, publicado pela primeira vez na sua revista em junho de 1989.", "https://en.wikipedia.org/wiki/Slitherlink"],
   "snakes": ["Cobras e escadas vem da Índia antiga, onde era o Moksha Patam, um jogo com lições morais. Chegou ao Reino Unido na década de 1890.", "https://pt.wikipedia.org/wiki/Cobras_e_Escadas"],

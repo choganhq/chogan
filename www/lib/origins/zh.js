@@ -136,6 +136,7 @@ Chogan.originsLoaded('zh', {
   "signalbox": ["铁路信号系统成形于19世纪的英国：臂板信号机自1840年代起投入使用，后来的机械联锁把道岔与信号机绑在一起，使相互冲突的进路无法同时开通。", "https://zh.wikipedia.org/wiki/%E9%90%B5%E8%B7%AF%E8%A8%8A%E8%99%9F"],
   "simon": ["复述越来越长的灯光与音调序列，因Ralph H. Baer和Howard J. Morrison发明的电子玩具而出名，它于1978年在纽约发布。", "https://en.wikipedia.org/wiki/Simon_(game)"],
   "sittuyin": ["缅甸象棋（Sittuyin）诞生于缅甸，是印度棋戏恰图兰卡的直系后代，后者于8世纪传入缅甸。", "https://zh.wikipedia.org/wiki/%E7%B7%AC%E7%94%B8%E8%B1%A1%E6%A3%8B"],
+  "skyribbon": ["特技飞行从二十世纪初就吸引观众：飞行员在航展上翻筋斗、做滚转。本游戏是这种表演的侧视轻松版。"],
   "sliding": ["它源自“数字华容道”（15拼图）。据说纽约州的邮政局长诺伊斯·查普曼早在1874年就向人展示过它的雏形；1880年它在美国风靡一时。", "https://zh.wikipedia.org/wiki/%E6%95%B8%E5%AD%97%E6%8E%A8%E7%9B%A4%E9%81%8A%E6%88%B2"],
   "slitherlink": ["日本出版社Nikoli的原创谜题，1989年6月首次刊登在其杂志上。", "https://zh.wikipedia.org/wiki/%E6%95%B8%E8%BF%B4"],
   "snakes": ["蛇梯棋起源于古印度，原名“Moksha Patam”，蕴含道德教诲，19世纪90年代传入英国。", "https://zh.wikipedia.org/wiki/%E8%9B%87%E6%A2%AF%E6%A3%8B"],
