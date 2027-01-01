@@ -34,7 +34,7 @@ module.exports = function (T) {
   const TWO = ['senet', 'pushout', 'apiary', 'hillside', 'dicelands'];
   // up to four seats, any of which may be a person
   const MANY = [
-    { g: 'ludo', people: { mode: 'people', players: 4 }, bots: { mode: 'bots', players: 4, level: 'medium' } },
+    { g: 'ludo', people: { mode: 'people', players: 4, kinds: ['h', 'h', 'h', 'h'] }, bots: { mode: 'bots', players: 4, level: 'medium', kinds: ['h', 'b', 'b', 'b'] } },
     { g: 'snakes', people: { mode: 'people', players: 4 }, bots: { mode: 'bots', players: 4 } },
     { g: 'goose', people: { players: 4, seats: ['person', 'person', 'person', 'person'] }, bots: { players: 4, seats: ['person', 'bot', 'bot', 'bot'] } }
   ];
@@ -69,7 +69,9 @@ module.exports = function (T) {
 
     for (const { g, people, bots } of MANY) {
       const html = read(g);
-      const pn = fnSrc(html, 'pname'), can = fnSrc(html, 'canRename'), isBot = fnSrc(html, 'isBot');
+      // Ludo numbers its people among themselves (#2110), through helpers the other games lack
+      const pn = fnSrc(html, 'rankOf') + fnSrc(html, 'countOf') + fnSrc(html, 'pname'), isBot = fnSrc(html, 'isBot');
+      const can = fnSrc(html, 'rankOf') + fnSrc(html, 'canRename');
       ok(pn.length > 0 && can.length > 0 && isBot.length > 0, g + ': pname, canRename and isBot are in the page');
       const mk = (G, saved) => run(isBot + pn, ['C', 'G'], [fakeC(saved), G], 'pname');
       const ppl = mk(Object.assign({ daily: null }, people), NAMES);
@@ -84,12 +86,14 @@ module.exports = function (T) {
       ok(cp(0) === false && cp(1) === true && cp(2) === true && cp(3) === true, g + ': people on one phone, seats 2 to 4 are renamable and seat 1 is not');
       const cb = canFn(Object.assign({ daily: null }, bots));
       ok([0, 1, 2, 3].every((s) => cb(s) === false), g + ': no seat is renamable against bots');
-      if (g === 'ludo') ok(canFn({ mode: 'people', players: 2, daily: '2026-11-29' })(1) === false, g + ': never in the daily game');
+      if (g === 'ludo') ok(canFn({ mode: 'people', players: 2, daily: '2026-11-29', kinds: ['h', 'h'] })(1) === false, g + ': never in the daily game');
       if (g === 'goose') {
         const mix = canFn({ players: 3, seats: ['person', 'bot', 'person'] });
         ok(mix(1) === false && mix(2) === true, g + ': with mixed seats only the people are renamable');
       }
-      ok(/canRename\(seat\)\) C\.ui\.renamable\(box, seat \+ 1, \{ placeholder: C\.t\('playerN', \{ n: C\.num\(seat \+ 1\) \}\), onDone: render \}/.test(fnSrc(html, 'drawPlayers')), g + ': each person\'s box opens the core rename for its own seat');
+      // Ludo's name slot is the person's place among the people, not the colour's seat (#2110)
+      const slot = g === 'ludo' ? 'rankOf\\(seat\\) \\+ 1' : 'seat \\+ 1';
+      ok(new RegExp("canRename\\(seat\\)\\) C\\.ui\\.renamable\\(box, " + slot + ", \\{ placeholder: C\\.t\\('playerN', \\{ n: C\\.num\\(" + slot + "\\) \\}\\), onDone: render \\}").test(fnSrc(html, 'drawPlayers')), g + ': each person\'s box opens the core rename for its own seat');
     }
 
     // Link Up: two players, or two teams of two in the four-player game

@@ -9,9 +9,13 @@ module.exports = function (T) {
       ok(fn, g + ': drawBar found');
       const draw = (mode, winner) => {
         const status = {}, frame = {};
-        vm.runInNewContext(fn + '\ndrawBar()', {
+        // Ludo names a team's winners through its own helpers (#2110): run the page's, not stubs
+        const own = ['humanSeat', 'onSide', 'winnerText'].map((n) =>
+          (html.match(new RegExp('\\n  function ' + n + '\\([^\\n]*\\}(?=\\n)|\\n  function ' + n + '\\([\\s\\S]*?\\n  \\}')) || [''])[0]).join('');
+        vm.runInNewContext(own + fn + '\ndrawBar()', {
+          E: { partner: () => -1 },
           status, die: { style: { setProperty(k, v) { frame[k] = v; } }, classList: { toggle() {} } }, drawDie() {},
-          G: { done: true, mode, msg: 'msg', phase: 'roll', players: 2, s: { turn: 1, winner, colours: [0, 1] } },
+          G: { done: true, mode, kinds: ['h', 'b'], msg: 'msg', phase: 'roll', players: 2, s: { turn: 1, winner, colours: [0, 1] } },
           isBot: () => false, pname: i => 'p' + i, C: { t: (k, v) => v ? k + ':' + v.n : k } });
         return { text: status.textContent, frame: frame['--pc'] };
       };
