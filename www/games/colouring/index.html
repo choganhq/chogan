@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/colouring/">
+<meta name="theme-color" content="#FBF6EF">
+<title>دفتر رنگ‌آمیزی — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  .ch-gamemain { user-select: none; -webkit-user-select: none; }
+  .clr-wrap > .ch-fit { --fit-ar: 1; }
+  .ch-fit > .clr-box { position: relative; aspect-ratio: var(--fit-ar); }
+  /* the drawing stays on light paper in the dark theme too: it is a sheet, and the colours
+     the player picked must look the same in both */
+  .clr-box > svg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; direction: ltr; touch-action: manipulation; border-radius: var(--r-md); box-shadow: var(--sh-2); }
+  .clr-r { cursor: pointer; }
+  .clr-ink, .clr-cur { pointer-events: none; }
+  .clr-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); font-weight: 700; }
+  .clr-left { color: var(--c-text-dim); }
+  .clr-pal { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; direction: ltr; }
+  .clr-sw { height: 44px; min-width: 0; padding: 0; border-radius: var(--r-md); border: 2px solid rgba(0,0,0,.25); cursor: pointer; }
+  .clr-sw[aria-pressed="true"] { border: 3px solid var(--c-text); box-shadow: inset 0 0 0 3px #fff; }
+  .clr-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .clr-tools .ch-btn { min-height: 44px; flex: 1 1 auto; }
+  .clr-tools .ch-btn[aria-pressed="true"] { outline: 3px solid var(--game); }
+  .clr-tools .ch-btn:disabled { opacity: .45; }
+
+  .clr-hint { animation: clr-hint .8s ease-in-out 4 alternate; }
+  @keyframes clr-hint { from { fill: #FDFBF5; } to { fill: var(--game); } }
+  /* a finished picture comes to life for a few seconds */
+  .clr-alive [class^="clr-m-"] { transform-box: fill-box; transform-origin: 50% 50%; }
+  .clr-alive .clr-m-bob { animation: clr-bob 1.4s ease-in-out 3; }
+  .clr-alive .clr-m-sway { transform-origin: 50% 100%; animation: clr-sway .9s ease-in-out 5; }
+  .clr-alive .clr-m-pulse { animation: clr-pulse 1s ease-in-out 4; }
+  .clr-alive .clr-m-spin { animation: clr-spin 3.6s ease-in-out 1; }
+  .clr-alive .clr-m-flap { animation: clr-flap .5s ease-in-out 8; }
+  @keyframes clr-bob { 50% { transform: translateY(-3px); } }
+  @keyframes clr-sway { 25% { transform: rotate(-5deg); } 75% { transform: rotate(5deg); } }
+  @keyframes clr-pulse { 50% { transform: scale(1.14); } }
+  @keyframes clr-spin { to { transform: rotate(360deg); } }
+  @keyframes clr-flap { 50% { transform: scaleX(.8); } }
+
+  .clr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+  .clr-pick { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border: 2px solid var(--c-line); border-radius: var(--r-md); background: var(--c-surface); color: var(--c-text); font: inherit; font-size: .8rem; cursor: pointer; }
+  .clr-pick svg { width: 100%; height: auto; display: block; direction: ltr; border-radius: 6px; }
+  .clr-pick[aria-current="true"] { border-color: var(--game); }
+  .clr-tick { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%; background: var(--game); color: var(--on-game, #fff); display: grid; place-items: center; }
+  .clr-info { text-align: center; }
+  @media (max-width: 360px) { .ch-gamebar__title { display: block; } }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+
+<script>
+/* ==== ENGINE START ==== */
+function ColouringEngineFactory() {
+  'use strict';
+
+  var PAPER = '#FDFBF5', INK = '#2B2B33';
+  var COLOURS = ['#E5484D', '#F5872B', '#FFD23F', '#8CCF4D', '#2E8B57', '#17A2A2', '#8FD3F4', '#3B6FD4', '#8E5BC0', '#F59BC0', '#94613A', '#A9B4BE'];
+  var EMPTY = -1;
+  // the smallest visible circle (in the 100×100 sheet) every area must hold: at the
+  // smallest board (about 300px) this is a target of roughly 21px across
+  var MIN_R = 3.5;
+
+  function n1(v) { return Math.round(v * 10) / 10; }
+  /* ---- shapes: every area is a polygon, so the page and the tests read the same geometry */
+  function poly() { var a = [], i; for (i = 0; i < arguments.length; i += 2) a.push([arguments[i], arguments[i + 1]]); return a; }
+  function rect(x, y, w, h) { return poly(x, y, x + w, y, x + w, y + h, x, y + h); }
+  function ell(cx, cy, rx, ry, rot, from, to) {
+    var a = [], i, n = 40, c = Math.cos((rot || 0) * Math.PI / 180), s = Math.sin((rot || 0) * Math.PI / 180);
+    var f = from === undefined ? 0 : from, t = to === undefined ? 360 : to;
+    for (i = 0; i < n + (to === undefined ? 0 : 1); i++) {
+      var u = (f + (t - f) * i / n) * Math.PI / 180, x = rx * Math.cos(u), y = ry * Math.sin(u);
+      a.push([n1(cx + x * c - y * s), n1(cy + x * s + y * c)]);
+    }
+    return a;
+  }
+  // a smooth closed curve through the given points (Catmull-Rom)
+  function soft() {
+    var p = poly.apply(null, arguments), n = p.length, out = [], i, k;
+    for (i = 0; i < n; i++) {
+      var a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n], d = p[(i + 2) % n];
+      for (k = 0; k < 7; k++) {
+        var t = k / 7, t2 = t * t, t3 = t2 * t, q = [];
+        for (var j = 0; j < 2; j++) q.push(n1(0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3)));
+        out.push(q);
+      }
+    }
+    return out;
+  }
+  // a star with five points
+  function star(cx, cy, r) {
+    var a = [], i;
+    for (i = 0; i < 10; i++) {
+      var u = (i * 36 - 90) * Math.PI / 180, k = i % 2 ? r * 0.52 : r;
+      a.push([n1(cx + k * Math.cos(u)), n1(cy + k * Math.sin(u))]);
+    }
+    return a;
+  }
+  // an upright slice of an ellipse between two bulges: the panels of a balloon
+  function panel(cx, cy, ry, x1, x2) {
+    return ell(cx, cy, x1, ry, 0, -90, 90).concat(ell(cx, cy, x2, ry, 0, 90, -90));
+  }
+  // an upright stripe across an ellipse
+  function band(cx, cy, rx, ry, x1, x2) {
+    var top = [], bot = [], i;
+    for (i = 0; i <= 8; i++) {
+      var x = x1 + (x2 - x1) * i / 8, h = ry * Math.sqrt(Math.max(0, 1 - (x - cx) * (x - cx) / (rx * rx)));
+      top.push([n1(x), n1(cy - h)]); bot.unshift([n1(x), n1(cy + h)]);
+    }
+    return top.concat(bot);
+  }
+  function mirror(p) { return p.map(function (q) { return [n1(100 - q[0]), q[1]]; }); }
+
+  /* ---- drawings. An area: { p: polygon, m: how it moves when finished, k: ink on it }.
+     Later areas cover earlier ones. Ink is decoration and never takes a tap. */
+  function A(p, m, k) { return { p: p, m: m || '', k: k || [] }; }
+  function line() { return { line: poly.apply(null, arguments) }; }
+  function dot(x, y, r) { return { dot: [x, y, r] }; }
+  function sun(x, y, r) { return A(ell(x, y, r, r), 'pulse'); }
+  function sky() { return A(rect(0, 0, 100, 100)); }
+  function cloud(x, y) { return A(soft(x - 13, y + 3, x - 8, y - 3, x - 1, y - 7, x + 8, y - 3, x + 13, y + 3, x + 6, y + 6, x - 6, y + 6), 'bob'); }
+
+  var ART = {
+    fox: function () {
+      return [sky(), sun(86, 15, 9), A(rect(0, 80, 100, 20)),
+        A(soft(60, 82, 80, 78, 92, 62, 90, 44, 80, 55, 70, 63, 60, 68), 'sway'),
+        A(soft(90, 44, 92, 56, 88, 66, 81, 61, 82, 52), 'sway'),
+        A(soft(33, 87, 34, 62, 50, 52, 66, 62, 68, 87, 50, 89)),
+        A(ell(50, 70, 9, 13)), A(ell(38, 85, 8, 5)), A(ell(62, 85, 8, 5)),
+        A(poly(20, 46, 18, 5, 56, 21)), A(poly(80, 46, 82, 5, 44, 21)),
+        A(poly(27, 30, 23, 13, 43, 22)), A(poly(73, 30, 77, 13, 57, 22)),
+        A(soft(50, 19, 69, 27, 80, 43, 64, 54, 50, 60, 36, 54, 20, 43, 31, 27), '', [dot(39, 37, 2.6), dot(61, 37, 2.6)]),
+        A(soft(23, 44, 39, 43, 50, 49, 61, 43, 77, 44, 62, 54, 50, 59, 38, 54), '', [dot(50, 53, 3), line(46, 57, 50, 58, 54, 57)])];
+    },
+    owl: function () {
+      return [sky(), A(ell(84, 17, 11, 11), 'pulse'), A(star(14, 15, 9), 'spin'), A(star(34, 7, 7.5), 'spin'),
+        A(poly(3, 81, 97, 78, 97, 88, 3, 90)),
+        A(ell(13, 72, 10, 6, -35)), A(ell(87, 94, 10, 5.5, 20)),
+        A(poly(24, 38, 24, 9, 47, 25)), A(poly(76, 38, 76, 9, 53, 25)),
+        A(ell(50, 52, 27, 31)),
+        A(ell(25, 57, 10, 20, 16), 'flap'), A(ell(75, 57, 10, 20, -16), 'flap'),
+        A(ell(50, 65, 15, 17), '', [line(44, 64, 47, 67, 50, 64), line(50, 72, 53, 75, 56, 72)]),
+        A(ell(38, 40, 12.5, 12.5), '', [dot(39, 40, 3.4)]), A(ell(62, 40, 12.5, 12.5), '', [dot(61, 40, 3.4)]),
+        A(poly(42, 49, 58, 49, 50, 62)),
+        A(ell(40, 83, 7, 4.5)), A(ell(60, 83, 7, 4.5))];
+    },
+    tree: function () {
+      return [sky(), sun(88, 12, 8), cloud(16, 12), A(rect(0, 82, 100, 18)),
+        A(poly(40, 87, 43, 50, 57, 50, 60, 87)),
+        A(ell(29, 45, 21, 18)), A(ell(70, 42, 22, 19)), A(ell(49, 28, 25, 22)),
+        A(ell(38, 28, 6.5, 6.5), 'bob', [line(38, 21.5, 40, 18)]), A(ell(61, 24, 6.5, 6.5), 'bob', [line(61, 17.5, 63, 14)]),
+        A(ell(22, 46, 6.5, 6.5), 'bob', [line(22, 39.5, 24, 36)]), A(ell(52, 43, 6.5, 6.5), 'bob', [line(52, 36.5, 54, 33)]),
+        A(ell(76, 45, 6.5, 6.5), 'bob', [line(76, 38.5, 78, 35)]),
+        A(poly(68, 76, 95, 76, 90, 95, 73, 95), '', [line(76, 77, 78, 94), line(87, 77, 85, 94)]),
+        A(ell(75, 69, 6.5, 6.5)), A(ell(88, 69, 6.5, 6.5)), A(rect(66, 73, 31, 8)),
+        A(ell(16, 88, 9, 5.5))];
+    },
+    balloon: function () {
+      return [sky(), sun(12, 12, 8), cloud(85, 14), cloud(16, 44),
+        A(soft(-10, 84, 22, 70, 60, 88, 40, 112, -10, 112)), A(soft(30, 100, 74, 74, 110, 80, 110, 112, 30, 112)),
+        A(panel(50, 36, 31, -28, -17), 'bob'), A(panel(50, 36, 31, -17, -6), 'bob'), A(panel(50, 36, 31, -6, 6), 'bob'),
+        A(panel(50, 36, 31, 6, 17), 'bob'), A(panel(50, 36, 31, 17, 28), 'bob', [line(38, 64, 43, 77), line(62, 64, 57, 77), line(50, 67, 50, 77)]),
+        A(poly(40, 76, 60, 76, 57, 91, 43, 91), 'bob')];
+    },
+    lake: function () {
+      return [sky(), sun(87, 13, 9), cloud(18, 13),
+        A(poly(-2, 64, 28, 22, 58, 64)), A(poly(30, 64, 64, 14, 102, 64)),
+        A(poly(18, 36, 28, 22, 38, 36, 32, 33, 28, 39, 23, 33)), A(poly(53, 30, 64, 14, 76, 30, 69, 27, 64, 34, 59, 27)),
+        A(rect(0, 60, 100, 10)), A(rect(0, 69, 100, 31)),
+        A(soft(-8, 90, 22, 85, 44, 96, 30, 112, -8, 112)),
+        A(poly(4, 70, 13, 46, 22, 70), 'sway', [line(13, 70, 13, 75)]), A(poly(17, 76, 27, 51, 37, 76), 'sway', [line(27, 76, 27, 82)]),
+        A(poly(66, 77, 66, 56, 82, 77), 'bob', [line(66, 56, 66, 80)]), A(poly(53, 79, 86, 79, 79, 89, 60, 89), 'bob'),
+        A(ell(86, 94, 9, 4.5))];
+    },
+    boat: function () {
+      return [sky(), sun(85, 16, 10), cloud(18, 18),
+        A(rect(0, 66, 100, 34)),
+        A(soft(-6, 66, 6, 56, 16, 60, 24, 67)),
+        A(poly(50, 2, 68, 9, 50, 17), 'sway'),
+        A(poly(52, 16, 82, 62, 52, 62), 'bob'), A(poly(47, 22, 47, 62, 20, 62), 'bob'),
+        A(rect(46, 14, 8, 54), 'bob'),
+        A(poly(18, 66, 86, 66, 82, 73, 22, 73), 'bob'), A(poly(22, 73, 82, 73, 72, 83, 32, 83), 'bob'),
+        A(soft(-8, 88, 12, 84, 30, 89, 50, 84, 70, 89, 90, 84, 108, 88, 108, 112, -8, 112)),
+        A(ell(13, 78, 9, 5.5), 'bob', [dot(9, 77, 1)]), A(poly(18, 78, 30, 70, 30, 86), 'bob')];
+    },
+    house: function () {
+      return [sky(), sun(13, 14, 9), A(ell(76, 14, 7, 5.5), 'bob'), A(ell(87, 7, 8, 5.5), 'bob'),
+        A(rect(0, 78, 100, 22)),
+        A(rect(64, 20, 10, 24)),
+        A(rect(21, 46, 58, 39)), A(poly(12, 48, 50, 14, 88, 48)),
+        A(ell(50, 35, 6.5, 6.5), '', [line(44, 35, 56, 35), line(50, 29, 50, 41)]),
+        A(rect(26, 53, 13, 13), 'pulse', [line(26, 59.5, 39, 59.5), line(32.5, 53, 32.5, 66)]),
+        A(rect(61, 53, 13, 13), 'pulse', [line(61, 59.5, 74, 59.5), line(67.5, 53, 67.5, 66)]),
+        A(rect(43, 62, 14, 23), '', [dot(53.5, 74, 1.4)]),
+        A(poly(43, 85, 57, 85, 70, 101, 30, 101)),
+        A(ell(13, 80, 11, 9), 'sway'), A(ell(23, 84, 8, 6), 'sway'),
+        A(ell(84, 86, 12, 12), 'spin'), A(ell(84, 86, 4.5, 4.5), 'spin')];
+    },
+    fish: function () {
+      return [sky(),
+        A(soft(-8, 86, 22, 82, 52, 90, 80, 83, 108, 87, 108, 112, -8, 112)),
+        A(soft(6, 92, 10, 76, 5, 64, 11, 54, 17, 66, 14, 76, 18, 90), 'sway'), A(soft(80, 90, 86, 76, 81, 66, 89, 57, 94, 68, 89, 77, 92, 90), 'sway'),
+        A(ell(68, 89, 10, 6.5)),
+        A(poly(64, 45, 91, 27, 84, 45, 91, 63), 'sway'),
+        A(poly(34, 33, 55, 13, 64, 34)), A(poly(38, 57, 55, 78, 62, 56)),
+        A(ell(44, 45, 28, 20)),
+        A(soft(16, 45, 24, 30, 36, 27, 40, 45, 36, 63, 24, 60), '', [dot(27, 40, 2.8), line(17, 49, 23, 51)]),
+        A(band(44, 45, 28, 20, 48, 55)), A(band(44, 45, 28, 20, 62, 69)),
+        A(ell(12, 24, 6, 6), 'bob'), A(ell(22, 11, 7, 7), 'bob'), A(ell(84, 12, 5, 5), 'bob'),
+        A(ell(46, 92, 9, 5), 'bob', [dot(42, 91, 1)]), A(poly(52, 92, 66, 83, 66, 100), 'bob')];
+    },
+    butterfly: function () {
+      var up = soft(48, 42, 34, 14, 12, 9, 6, 27, 16, 46, 36, 51), low = soft(47, 50, 24, 51, 12, 66, 22, 80, 38, 76);
+      return [sky(), sun(50, 7, 5.5),
+        A(soft(-8, 90, 24, 84, 60, 92, 108, 85, 108, 112, -8, 112)),
+        A(up, 'flap'), A(mirror(up), 'flap'), A(low, 'flap'), A(mirror(low), 'flap'),
+        A(ell(23, 27, 9, 9), 'flap'), A(ell(77, 27, 9, 9), 'flap'), A(ell(26, 65, 7.5, 7.5), 'flap'), A(ell(74, 65, 7.5, 7.5), 'flap'),
+        A(ell(50, 51, 5, 25), '', [line(45.5, 45, 54.5, 45), line(45.5, 55, 54.5, 55), line(46, 65, 54, 65)]),
+        A(ell(50, 25, 6.5, 6.5), '', [line(47, 20, 40, 9), line(53, 20, 60, 9), dot(40, 9, 1.5), dot(60, 9, 1.5), dot(47.5, 24, 1.2), dot(52.5, 24, 1.2)]),
+        A(ell(14, 89, 12, 12), 'spin'), A(ell(14, 89, 4.5, 4.5), 'spin'),
+        A(ell(86, 90, 11, 11), 'spin'), A(ell(86, 90, 4.5, 4.5), 'spin')];
+    },
+    cat: function () {
+      return [sky(),
+        A(rect(3, 5, 10, 10)), A(rect(14, 5, 10, 10)), A(rect(3, 16, 10, 10)), A(rect(14, 16, 10, 10)),
+        A(rect(0, 76, 100, 24)),
+        A(ell(52, 86, 40, 11)),
+        A(soft(66, 84, 80, 74, 80, 58, 72, 48, 80, 44, 90, 58, 88, 78, 72, 90), 'sway'),
+        A(soft(33, 85, 35, 62, 52, 52, 70, 62, 72, 85, 52, 89)),
+        A(ell(52, 72, 10, 12)), A(ell(42, 86, 7.5, 5)), A(ell(62, 86, 7.5, 5)),
+        A(poly(30, 35, 31, 7, 53, 22)), A(poly(74, 35, 73, 7, 51, 22)),
+        A(ell(52, 38, 23, 20), '', [dot(43, 35, 2.6), dot(61, 35, 2.6), line(34, 42, 22, 40), line(34, 46, 23, 48), line(70, 42, 82, 40), line(70, 46, 81, 48)]),
+        A(ell(52, 47, 10, 7), '', [dot(52, 44.5, 2), line(48, 49, 52, 47, 56, 49)]),
+        A(poly(38, 55, 66, 55, 63, 63, 41, 63)), A(ell(52, 65, 5.5, 5.5), 'pulse'),
+        A(ell(15, 84, 10, 10), 'spin', [line(8, 80, 22, 88), line(10, 91, 19, 76), line(24, 87, 33, 95)])];
+    },
+    rocket: function () {
+      return [sky(),
+        A(star(14, 18, 9), 'spin'), A(star(27, 48, 7.5), 'spin'), A(star(87, 55, 8), 'spin'),
+        A(ell(80, 22, 13, 13), 'bob'), A(ell(80, 23, 20, 5, -18), 'bob'),
+        A(soft(-8, 88, 20, 81, 52, 89, 82, 82, 108, 87, 108, 112, -8, 112)),
+        A(ell(17, 91, 9, 5)), A(ell(82, 92, 10, 5)),
+        A(soft(40, 70, 60, 70, 59, 82, 50, 96, 41, 82), 'sway'), A(soft(45, 72, 55, 72, 54, 80, 50, 86, 46, 80), 'sway'),
+        A(poly(39, 47, 22, 70, 24, 78, 40, 68), 'bob'), A(poly(61, 47, 78, 70, 76, 78, 60, 68), 'bob'),
+        A(soft(50, 6, 61, 18, 65, 38, 64, 58, 61, 70, 50, 71, 39, 70, 36, 58, 35, 38, 39, 18), 'bob'),
+        A(poly(50, 2, 58, 9, 63, 19, 65, 27, 35, 27, 37, 19, 42, 9), 'bob'),
+        A(ell(50, 41, 12.5, 12.5), 'bob'), A(ell(50, 41, 5.4, 5.4), 'bob'),
+        A(poly(37, 59, 63, 59, 62, 68, 38, 68), 'bob')];
+    },
+    cake: function () {
+      return [sky(), A(star(14, 22, 9), 'spin'), A(star(86, 18, 10), 'spin'), A(star(88, 48, 7), 'spin'),
+        A(ell(13, 44, 8, 10), 'bob', [line(13, 54, 16, 66)]),
+        A(rect(0, 82, 100, 18)),
+        A(ell(50, 89, 40, 8)),
+        A(poly(25, 60, 42, 60, 44, 90, 34, 90)), A(poly(42, 60, 58, 60, 56, 90, 44, 90)), A(poly(58, 60, 75, 60, 66, 90, 56, 90)),
+        A(soft(20, 58, 26, 47, 50, 44, 74, 47, 80, 58, 70, 64, 60, 60, 50, 65, 40, 60, 30, 64)),
+        A(soft(28, 47, 34, 36, 50, 33, 66, 36, 72, 47, 60, 50, 50, 48, 40, 50)),
+        A(soft(36, 36, 41, 26, 50, 22, 59, 26, 64, 36, 50, 39)),
+        A(ell(50, 19, 7.5, 7.5), 'pulse', [line(50, 12, 53, 5, 59, 3)])];
+    }
+  };
+  var IDS = ['fox', 'owl', 'tree', 'balloon', 'lake', 'boat', 'house', 'fish', 'butterfly', 'cat', 'rocket', 'cake'];
+
+  function path(p) { return 'M' + p.map(function (q) { return q[0] + ' ' + q[1]; }).join('L') + 'Z'; }
+  function open(p) { return 'M' + p.map(function (q) { return q[0] + ' ' + q[1]; }).join('L'); }
+
+  function inside(p, x, y) {
+    var c = false, i, j;
+    for (i = 0, j = p.length - 1; i < p.length; j = i++) {
+      if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
+    }
+    return c;
+  }
+  // the area a tap at (x, y) lands on: the top one there
+  function at(areas, x, y) { for (var i = areas.length - 1; i >= 0; i--) if (inside(areas[i].p, x, y)) return i; return -1; }
+
+  // for every area, the point of its visible part farthest from any edge, and that distance
+  function poles(areas) {
+    var W = 100, lab = [], d = [], x, y, i, k, out = [];
+    for (y = 0; y < W; y++) for (x = 0; x < W; x++) lab.push(at(areas, x + 0.5, y + 0.5));
+    for (y = 0; y < W; y++) for (x = 0; x < W; x++) {
+      i = y * W + x; k = lab[i];
+      var edge = x === 0 || y === 0 || x === W - 1 || y === W - 1 || lab[i - 1] !== k || lab[i + 1] !== k || lab[i - W] !== k || lab[i + W] !== k;
+      d.push(edge ? 0.5 : 1e9);
+    }
+    function relax(i, j, c) { if (d[j] + c < d[i]) d[i] = d[j] + c; }
+    for (y = 1; y < W - 1; y++) for (x = 1; x < W - 1; x++) { i = y * W + x; relax(i, i - 1, 1); relax(i, i - W, 1); relax(i, i - W - 1, 1.414); relax(i, i - W + 1, 1.414); }
+    for (y = W - 2; y > 0; y--) for (x = W - 2; x > 0; x--) { i = y * W + x; relax(i, i + 1, 1); relax(i, i + W, 1); relax(i, i + W + 1, 1.414); relax(i, i + W - 1, 1.414); }
+    for (k = 0; k < areas.length; k++) out.push({ x: 0, y: 0, r: 0 });
+    for (i = 0; i < W * W; i++) { k = lab[i]; if (k >= 0 && d[i] > out[k].r) out[k] = { x: i % W + 0.5, y: Math.floor(i / W) + 0.5, r: d[i] }; }
+    return out;
+  }
+
+  var built = {};
+  function picture(id) {
+    if (!built[id]) built[id] = { id: id, areas: ART[id]() };
+    return built[id];
+  }
+
+  function blank(id) { return picture(id).areas.map(function () { return EMPTY; }); }
+  // a stored list is used only when it still fits the drawing
+  function clean(id, f) {
+    var b = blank(id);
+    if (!f || f.length !== b.length) return b;
+    return f.map(function (c) { return c === (c | 0) && c >= 0 && c < COLOURS.length ? c : EMPTY; });
+  }
+  function left(f) { return f.filter(function (c) { return c === EMPTY; }).length; }
+  // paints area i with colour c (EMPTY erases); returns what undo needs, or null
+  function fill(f, i, c) {
+    if (i < 0 || i >= f.length || f[i] === c) return null;
+    var was = f[i];
+    f[i] = c;
+    return [i, was];
+  }
+  function undo(f, stack) { var u = stack.pop(); if (!u) return -1; f[u[0]] = u[1]; return u[0]; }
+  function used(f) { var s = {}; f.forEach(function (c) { if (c >= 0) s[c] = 1; }); return Object.keys(s).length; }
+
+  // the arrow keys: left and right walk every area row by row (so none is out of
+  // reach, which "nearest in that direction" alone did not give), up and down jump
+  function step(P, i, dx, dy) {
+    var best = -1, score = 1e9, k;
+    if (dx) {
+      var row = P.map(function (q, n) { return n; }).sort(function (a, b) { return Math.floor(P[a].y / 12) - Math.floor(P[b].y / 12) || P[a].x - P[b].x || a - b; });
+      return row[(row.indexOf(i) + dx + row.length) % row.length];
+    }
+    for (k = 0; k < P.length; k++) {
+      if (k === i) continue;
+      var ax = P[k].x - P[i].x, ay = P[k].y - P[i].y, along = ax * dx + ay * dy, side = Math.abs(ax * dy - ay * dx);
+      if (along <= 0) continue;
+      var s = along + 2 * side;
+      if (s < score) { score = s; best = k; }
+    }
+    return best < 0 ? i : best;
+  }
+
+  var api = { PAPER: PAPER, INK: INK, COLOURS: COLOURS, EMPTY: EMPTY, MIN_R: MIN_R, IDS: IDS, picture: picture, path: path, open: open, at: at, poles: poles, blank: blank, clean: clean, left: left, fill: fill, undo: undo, used: used, step: step };
+  if (typeof self !== 'undefined') self.ColouringEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = ColouringEngineFactory;
+if (typeof self !== 'undefined') ColouringEngineFactory();
+/* ==== ENGINE END ==== */
+
+(function () {
+  'use strict';
+  var C = Chogan, E = self.ColouringEngine, el = C.el;
+  C.boot({});
+
+  var ctx = C.game({
+    id: 'colouring',
+    name: { fa: 'دفتر رنگ‌آمیزی', en: 'Colouring Book', zh: '涂色本', de: 'Malbuch', es: 'Libro de colorear', pl: 'Kolorowanka', fr: 'Coloriage', ar: 'دفتر التلوين', hi: 'रंग भरो', ru: 'Раскраска', pt: 'Livro de colorir', it: 'Album da colorare', el: 'Βιβλίο ζωγραφικής', ca: 'Llibre per pintar' },
+    accent: '#EA003F',
+    strings: {
+      fa: {
+        leftL: 'مانده: {n}', eraseL: 'پاک‌کن', picsL: 'نقاشی‌ها', allT: 'همه', finT: 'تمام‌شده', noneT: 'هنوز نقاشی تمام‌شده‌ای نیست.', progL: 'تمام‌شده: {n} از {m}', winT: 'نقاشی تمام شد!', nextL: 'نقاشی بعدی', clearQ: 'رنگ‌های این نقاشی پاک شود؟', colourN: 'رنگ {n}', usedL: 'رنگ‌های به‌کاررفته', moveKey: 'رفتن بین بخش‌ها', fillKey: 'رنگ کردن', pickKey: 'انتخاب رنگ',
+        txt1: 'یک رنگ بردار و روی هر بخش نقاشی بزن تا پر شود.', txt2: 'اشتباه شد؟ با «برگرداندن» یک قدم برگرد، یا پاک‌کن را بردار و بخش را سفید کن.', txt3: 'وقتی همه‌ی بخش‌ها رنگ شد، نقاشی جان می‌گیرد. اگر بخشی را پیدا نمی‌کنی «راهنمایی» را بزن.',
+        tut1: 'رنگ کن', tut2: 'برگرد و پاک کن', tut3: 'تمامش کن',
+        p_fox: 'روباه', p_owl: 'جغد', p_tree: 'درخت سیب', p_balloon: 'بالن', p_lake: 'دریاچه‌ی کوهستان', p_boat: 'قایق بادبانی', p_house: 'خانه', p_fish: 'ماهی', p_butterfly: 'پروانه', p_cat: 'گربه', p_rocket: 'موشک', p_cake: 'کیک فنجانی'
+      },
+      en: {
+        leftL: 'Left: {n}', eraseL: 'Eraser', picsL: 'Pictures', allT: 'All', finT: 'Finished', noneT: 'No finished pictures yet.', progL: 'Finished: {n} of {m}', winT: 'Picture complete!', nextL: 'Next picture', clearQ: 'Clear the colours of this picture?', colourN: 'Colour {n}', usedL: 'Colours used', moveKey: 'Move between areas', fillKey: 'Fill', pickKey: 'Pick a colour',
+        txt1: 'Pick a colour and tap any part of the drawing to fill it.', txt2: 'Changed your mind? Undo steps back, or take the eraser and make an area blank again.', txt3: 'When every area has a colour, the picture comes to life. Can’t find the last one? Tap Hint.',
+        tut1: 'Fill it in', tut2: 'Undo and erase', tut3: 'Finish it',
+        p_fox: 'Fox', p_owl: 'Owl', p_tree: 'Apple tree', p_balloon: 'Balloon', p_lake: 'Mountain lake', p_boat: 'Sailing boat', p_house: 'House', p_fish: 'Fish', p_butterfly: 'Butterfly', p_cat: 'Cat', p_rocket: 'Rocket', p_cake: 'Cupcake'
+      },
+      zh: {
+        leftL: '剩余：{n}', eraseL: '橡皮', picsL: '图画', allT: '全部', finT: '已完成', noneT: '还没有完成的图画。', progL: '已完成：{n} / {m}', winT: '图画完成！', nextL: '下一幅', clearQ: '清除这幅画的颜色？', colourN: '颜色 {n}', usedL: '用过的颜色', moveKey: '在区域间移动', fillKey: '填色', pickKey: '选颜色',
+        txt1: '选一种颜色，点画上的任意部分即可填满。', txt2: '改主意了？撤销可退回一步，或用橡皮把区域擦白。', txt3: '所有区域都上色后，图画就会动起来。找不到最后一处？点“提示”。',
+        tut1: '填颜色', tut2: '撤销和擦除', tut3: '画完它',
+        p_fox: '狐狸', p_owl: '猫头鹰', p_tree: '苹果树', p_balloon: '热气球', p_lake: '山中湖', p_boat: '帆船', p_house: '房子', p_fish: '鱼', p_butterfly: '蝴蝶', p_cat: '猫', p_rocket: '火箭', p_cake: '纸杯蛋糕'
+      },
+      de: {
+        leftL: 'Offen: {n}', eraseL: 'Radierer', picsL: 'Bilder', allT: 'Alle', finT: 'Fertig', noneT: 'Noch keine fertigen Bilder.', progL: 'Fertig: {n} von {m}', winT: 'Bild fertig!', nextL: 'Nächstes Bild', clearQ: 'Farben dieses Bildes löschen?', colourN: 'Farbe {n}', usedL: 'Benutzte Farben', moveKey: 'Zwischen Flächen wechseln', fillKey: 'Ausmalen', pickKey: 'Farbe wählen',
+        txt1: 'Wähle eine Farbe und tippe auf eine Fläche, um sie auszumalen.', txt2: 'Anders überlegt? Rückgängig geht einen Schritt zurück, oder mach die Fläche mit dem Radierer wieder weiß.', txt3: 'Hat jede Fläche eine Farbe, wird das Bild lebendig. Die letzte fehlt? Tippe auf Tipp.',
+        tut1: 'Ausmalen', tut2: 'Zurück und radieren', tut3: 'Fertig malen',
+        p_fox: 'Fuchs', p_owl: 'Eule', p_tree: 'Apfelbaum', p_balloon: 'Heißluftballon', p_lake: 'Bergsee', p_boat: 'Segelboot', p_house: 'Haus', p_fish: 'Fisch', p_butterfly: 'Schmetterling', p_cat: 'Katze', p_rocket: 'Rakete', p_cake: 'Törtchen'
+      },
+      es: {
+        leftL: 'Faltan: {n}', eraseL: 'Goma', picsL: 'Dibujos', allT: 'Todos', finT: 'Terminados', noneT: 'Aún no hay dibujos terminados.', progL: 'Terminados: {n} de {m}', winT: '¡Dibujo terminado!', nextL: 'Siguiente dibujo', clearQ: '¿Borrar los colores de este dibujo?', colourN: 'Color {n}', usedL: 'Colores usados', moveKey: 'Moverse entre zonas', fillKey: 'Colorear', pickKey: 'Elegir color',
+        txt1: 'Elige un color y toca cualquier parte del dibujo para rellenarla.', txt2: '¿Cambiaste de idea? Deshacer vuelve un paso, o usa la goma para dejar la zona en blanco.', txt3: 'Cuando todas las zonas tienen color, el dibujo cobra vida. ¿No encuentras la última? Toca Pista.',
+        tut1: 'Colorea', tut2: 'Deshaz y borra', tut3: 'Termínalo',
+        p_fox: 'Zorro', p_owl: 'Búho', p_tree: 'Manzano', p_balloon: 'Globo', p_lake: 'Lago de montaña', p_boat: 'Velero', p_house: 'Casa', p_fish: 'Pez', p_butterfly: 'Mariposa', p_cat: 'Gato', p_rocket: 'Cohete', p_cake: 'Magdalena'
+      },
+      pl: {
+        leftL: 'Zostało: {n}', eraseL: 'Gumka', picsL: 'Obrazki', allT: 'Wszystkie', finT: 'Ukończone', noneT: 'Nie ma jeszcze ukończonych obrazków.', progL: 'Ukończone: {n} z {m}', winT: 'Obrazek gotowy!', nextL: 'Następny obrazek', clearQ: 'Usunąć kolory z tego obrazka?', colourN: 'Kolor {n}', usedL: 'Użyte kolory', moveKey: 'Przejście między polami', fillKey: 'Pokoloruj', pickKey: 'Wybór koloru',
+        txt1: 'Wybierz kolor i dotknij dowolnej części rysunku, aby ją wypełnić.', txt2: 'Zmiana planów? Cofnij wraca o krok, a gumką można znów wybielić pole.', txt3: 'Gdy każde pole ma kolor, obrazek ożywa. Nie możesz znaleźć ostatniego? Dotknij Podpowiedź.',
+        tut1: 'Pokoloruj', tut2: 'Cofaj i wymazuj', tut3: 'Dokończ',
+        p_fox: 'Lis', p_owl: 'Sowa', p_tree: 'Jabłoń', p_balloon: 'Balon', p_lake: 'Górskie jezioro', p_boat: 'Żaglówka', p_house: 'Dom', p_fish: 'Ryba', p_butterfly: 'Motyl', p_cat: 'Kot', p_rocket: 'Rakieta', p_cake: 'Babeczka'
+      },
+      fr: {
+        leftL: 'Restant : {n}', eraseL: 'Gomme', picsL: 'Dessins', allT: 'Tous', finT: 'Terminés', noneT: 'Aucun dessin terminé pour l’instant.', progL: 'Terminés : {n} sur {m}', winT: 'Dessin terminé !', nextL: 'Dessin suivant', clearQ: 'Effacer les couleurs de ce dessin ?', colourN: 'Couleur {n}', usedL: 'Couleurs utilisées', moveKey: 'Passer d’une zone à l’autre', fillKey: 'Colorier', pickKey: 'Choisir une couleur',
+        txt1: 'Choisis une couleur et touche une partie du dessin pour la remplir.', txt2: 'Tu changes d’avis ? Annuler revient d’un pas, ou prends la gomme pour blanchir une zone.', txt3: 'Quand toutes les zones ont une couleur, le dessin s’anime. Il en manque une ? Touche Indice.',
+        tut1: 'Colorie', tut2: 'Annule et gomme', tut3: 'Termine',
+        p_fox: 'Renard', p_owl: 'Hibou', p_tree: 'Pommier', p_balloon: 'Montgolfière', p_lake: 'Lac de montagne', p_boat: 'Voilier', p_house: 'Maison', p_fish: 'Poisson', p_butterfly: 'Papillon', p_cat: 'Chat', p_rocket: 'Fusée', p_cake: 'Petit gâteau'
+      },
+      ar: {
+        leftL: 'الباقي: {n}', eraseL: 'ممحاة', picsL: 'الرسوم', allT: 'الكل', finT: 'المكتملة', noneT: 'لا توجد رسوم مكتملة بعد.', progL: 'المكتملة: {n} من {m}', winT: 'اكتملت الرسمة!', nextL: 'الرسمة التالية', clearQ: 'هل تمسح ألوان هذه الرسمة؟', colourN: 'اللون {n}', usedL: 'الألوان المستخدمة', moveKey: 'التنقل بين الأجزاء', fillKey: 'تلوين', pickKey: 'اختيار اللون',
+        txt1: 'اختر لونًا واضغط على أي جزء من الرسمة لتملأه.', txt2: 'غيّرت رأيك؟ «تراجع» يعيدك خطوة، أو خذ الممحاة لتعيد الجزء أبيض.', txt3: 'عندما تتلوّن كل الأجزاء تنبض الرسمة بالحياة. لا تجد الجزء الأخير؟ اضغط «تلميح».',
+        tut1: 'لوّن', tut2: 'تراجع وامسح', tut3: 'أكملها',
+        p_fox: 'ثعلب', p_owl: 'بومة', p_tree: 'شجرة تفاح', p_balloon: 'منطاد', p_lake: 'بحيرة جبلية', p_boat: 'قارب شراعي', p_house: 'بيت', p_fish: 'سمكة', p_butterfly: 'فراشة', p_cat: 'قطة', p_rocket: 'صاروخ', p_cake: 'كب كيك'
+      },
+      hi: {
+        leftL: 'बाकी: {n}', eraseL: 'रबर', picsL: 'चित्र', allT: 'सभी', finT: 'पूरे', noneT: 'अभी कोई चित्र पूरा नहीं हुआ।', progL: 'पूरे: {m} में से {n}', winT: 'चित्र पूरा हुआ!', nextL: 'अगला चित्र', clearQ: 'इस चित्र के रंग मिटाएँ?', colourN: 'रंग {n}', usedL: 'इस्तेमाल हुए रंग', moveKey: 'हिस्सों के बीच जाना', fillKey: 'रंग भरना', pickKey: 'रंग चुनना',
+        txt1: 'एक रंग चुनें और चित्र के किसी भी हिस्से पर टैप करके उसे भरें।', txt2: 'मन बदल गया? ‘वापस’ एक कदम पीछे ले जाता है, या रबर से हिस्से को फिर सफ़ेद करें।', txt3: 'हर हिस्से में रंग भरते ही चित्र जीवंत हो उठता है। आखिरी हिस्सा नहीं मिल रहा? ‘संकेत’ दबाएँ।',
+        tut1: 'रंग भरें', tut2: 'वापस लें और मिटाएँ', tut3: 'पूरा करें',
+        p_fox: 'लोमड़ी', p_owl: 'उल्लू', p_tree: 'सेब का पेड़', p_balloon: 'गुब्बारा', p_lake: 'पहाड़ी झील', p_boat: 'पाल वाली नाव', p_house: 'घर', p_fish: 'मछली', p_butterfly: 'तितली', p_cat: 'बिल्ली', p_rocket: 'रॉकेट', p_cake: 'कपकेक'
+      },
+      ru: {
+        leftL: 'Осталось: {n}', eraseL: 'Ластик', picsL: 'Картинки', allT: 'Все', finT: 'Готовые', noneT: 'Готовых картинок пока нет.', progL: 'Готово: {n} из {m}', winT: 'Картинка готова!', nextL: 'Следующая картинка', clearQ: 'Стереть цвета этой картинки?', colourN: 'Цвет {n}', usedL: 'Использовано цветов', moveKey: 'Переход между участками', fillKey: 'Раскрасить', pickKey: 'Выбор цвета',
+        txt1: 'Выберите цвет и коснитесь любой части рисунка, чтобы закрасить её.', txt2: 'Передумали? «Отменить» возвращает на шаг, а ластиком можно снова сделать участок белым.', txt3: 'Когда раскрашены все участки, картинка оживает. Не найти последний? Нажмите «Подсказка».',
+        tut1: 'Раскрасьте', tut2: 'Отмена и ластик', tut3: 'Закончите',
+        p_fox: 'Лиса', p_owl: 'Сова', p_tree: 'Яблоня', p_balloon: 'Воздушный шар', p_lake: 'Горное озеро', p_boat: 'Парусник', p_house: 'Дом', p_fish: 'Рыбка', p_butterfly: 'Бабочка', p_cat: 'Кот', p_rocket: 'Ракета', p_cake: 'Кекс'
+      },
+      pt: {
+        leftL: 'Faltam: {n}', eraseL: 'Borracha', picsL: 'Desenhos', allT: 'Todos', finT: 'Prontos', noneT: 'Ainda não há desenhos prontos.', progL: 'Prontos: {n} de {m}', winT: 'Desenho pronto!', nextL: 'Próximo desenho', clearQ: 'Apagar as cores deste desenho?', colourN: 'Cor {n}', usedL: 'Cores usadas', moveKey: 'Mover entre áreas', fillKey: 'Pintar', pickKey: 'Escolher cor',
+        txt1: 'Escolha uma cor e toque em qualquer parte do desenho para pintá-la.', txt2: 'Mudou de ideia? Desfazer volta um passo, ou use a borracha para deixar a área em branco.', txt3: 'Quando todas as áreas têm cor, o desenho ganha vida. Não acha a última? Toque em Dica.',
+        tut1: 'Pinte', tut2: 'Desfaça e apague', tut3: 'Termine',
+        p_fox: 'Raposa', p_owl: 'Coruja', p_tree: 'Macieira', p_balloon: 'Balão', p_lake: 'Lago da montanha', p_boat: 'Barco à vela', p_house: 'Casa', p_fish: 'Peixe', p_butterfly: 'Borboleta', p_cat: 'Gato', p_rocket: 'Foguete', p_cake: 'Bolinho'
+      },
+      it: {
+        leftL: 'Restano: {n}', eraseL: 'Gomma', picsL: 'Disegni', allT: 'Tutti', finT: 'Finiti', noneT: 'Ancora nessun disegno finito.', progL: 'Finiti: {n} su {m}', winT: 'Disegno completato!', nextL: 'Prossimo disegno', clearQ: 'Cancellare i colori di questo disegno?', colourN: 'Colore {n}', usedL: 'Colori usati', moveKey: 'Spostarsi tra le zone', fillKey: 'Colorare', pickKey: 'Scegliere il colore',
+        txt1: 'Scegli un colore e tocca una parte del disegno per riempirla.', txt2: 'Ci hai ripensato? Annulla torna indietro di un passo, oppure usa la gomma per rifare bianca una zona.', txt3: 'Quando ogni zona ha un colore, il disegno prende vita. Non trovi l’ultima? Tocca Suggerimento.',
+        tut1: 'Colora', tut2: 'Annulla e cancella', tut3: 'Finiscilo',
+        p_fox: 'Volpe', p_owl: 'Gufo', p_tree: 'Melo', p_balloon: 'Mongolfiera', p_lake: 'Lago di montagna', p_boat: 'Barca a vela', p_house: 'Casa', p_fish: 'Pesce', p_butterfly: 'Farfalla', p_cat: 'Gatto', p_rocket: 'Razzo', p_cake: 'Tortina'
+      },
+      el: {
+        leftL: 'Απομένουν: {n}', eraseL: 'Γόμα', picsL: 'Εικόνες', allT: 'Όλες', finT: 'Έτοιμες', noneT: 'Δεν υπάρχουν ακόμη έτοιμες εικόνες.', progL: 'Έτοιμες: {n} από {m}', winT: 'Η εικόνα ολοκληρώθηκε!', nextL: 'Επόμενη εικόνα', clearQ: 'Να σβηστούν τα χρώματα αυτής της εικόνας;', colourN: 'Χρώμα {n}', usedL: 'Χρώματα που χρησιμοποιήθηκαν', moveKey: 'Μετακίνηση ανάμεσα στις περιοχές', fillKey: 'Χρωμάτισμα', pickKey: 'Επιλογή χρώματος',
+        txt1: 'Διάλεξε ένα χρώμα και άγγιξε ένα μέρος του σχεδίου για να το γεμίσεις.', txt2: 'Άλλαξες γνώμη; Η αναίρεση γυρίζει ένα βήμα, ή πάρε τη γόμα για να ασπρίσεις ξανά μια περιοχή.', txt3: 'Όταν όλες οι περιοχές έχουν χρώμα, η εικόνα ζωντανεύει. Δεν βρίσκεις την τελευταία; Πάτησε Υπόδειξη.',
+        tut1: 'Χρωμάτισε', tut2: 'Αναίρεση και σβήσιμο', tut3: 'Ολοκλήρωσέ την',
+        p_fox: 'Αλεπού', p_owl: 'Κουκουβάγια', p_tree: 'Μηλιά', p_balloon: 'Αερόστατο', p_lake: 'Λίμνη στα βουνά', p_boat: 'Ιστιοφόρο', p_house: 'Σπίτι', p_fish: 'Ψάρι', p_butterfly: 'Πεταλούδα', p_cat: 'Γάτα', p_rocket: 'Πύραυλος', p_cake: 'Κεκάκι'
+      },
+      ca: {
+        leftL: 'Falten: {n}', eraseL: 'Goma', picsL: 'Dibuixos', allT: 'Tots', finT: 'Acabats', noneT: 'Encara no hi ha cap dibuix acabat.', progL: 'Acabats: {n} de {m}', winT: 'Dibuix acabat!', nextL: 'Dibuix següent', clearQ: 'Vols esborrar els colors d’aquest dibuix?', colourN: 'Color {n}', usedL: 'Colors fets servir', moveKey: 'Moure’s entre zones', fillKey: 'Pintar', pickKey: 'Triar color',
+        txt1: 'Tria un color i toca qualsevol part del dibuix per omplir-la.', txt2: 'Has canviat d’idea? Desfés torna un pas enrere, o agafa la goma per deixar la zona en blanc.', txt3: 'Quan totes les zones tenen color, el dibuix cobra vida. No trobes l’última? Toca Pista.',
+        tut1: 'Pinta', tut2: 'Desfés i esborra', tut3: 'Acaba’l',
+        p_fox: 'Guineu', p_owl: 'Mussol', p_tree: 'Pomera', p_balloon: 'Globus', p_lake: 'Estany de muntanya', p_boat: 'Veler', p_house: 'Casa', p_fish: 'Peix', p_butterfly: 'Papallona', p_cat: 'Gat', p_rocket: 'Coet', p_cake: 'Magdalena'
+      }
+    }
+  });
+
+  function fmt(key, v) { var s = C.t(key), k; for (k in v) s = s.replace('{' + k + '}', C.num(v[k])); return s; }
+
+  /* ------------------------------------------------------------ saved work */
+  var art = ctx.store.get('art', null) || {};
+  if (!art.fills) art.fills = {};
+  if (!art.done) art.done = {};
+  var cur = E.IDS.indexOf(art.cur) >= 0 ? art.cur : E.IDS[0];
+  var colour = art.colour >= 0 && art.colour < E.COLOURS.length ? art.colour : 0;
+  var erasing = false, stack = [], fills, areas, P, focus = 0, keys = false, aliveTimer = null;
+  function keep() {
+    art.cur = cur; art.colour = colour;
+    art.fills[cur] = fills;
+    ctx.store.set('art', art);
+  }
+
+  /* ------------------------------------------------------------ drawing */
+  function inkSvg(k) {
+    if (k.dot) return '<circle class="clr-ink" cx="' + k.dot[0] + '" cy="' + k.dot[1] + '" r="' + k.dot[2] + '" fill="' + E.INK + '"/>';
+    return '<path class="clr-ink" d="' + E.open(k.line) + '" fill="none" stroke="' + E.INK + '" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round"/>';
+  }
+  function hex(c) { return c === E.EMPTY ? E.PAPER : E.COLOURS[c]; }
+  function svg(id, f, cls) {
+    var list = E.picture(id).areas, out = '', m = '';
+    list.forEach(function (a, i) {
+      if (a.m !== m) { if (m) out += '</g>'; m = a.m; if (m) out += '<g class="clr-m-' + m + '">'; }
+      out += '<path class="clr-r" data-i="' + i + '" d="' + E.path(a.p) + '" fill="' + hex(f[i]) + '" stroke="' + E.INK + '" stroke-width=".7" stroke-linejoin="round"/>' + a.k.map(inkSvg).join('');
+    });
+    if (m) out += '</g>';
+    return '<svg viewBox="0 0 100 100" class="' + (cls || '') + '" role="img">' + out + '<circle class="clr-cur" r="3" fill="none" stroke="' + E.INK + '" stroke-width="1.4" visibility="hidden"/></svg>';
+  }
+
+  var box = el('div', { class: 'clr-box' });
+  var nameEl = el('span', {});
+  var leftEl = el('span', { class: 'clr-left', 'aria-live': 'polite' });
+  var head = el('div', { class: 'clr-head ch-above' }, [nameEl, leftEl]);
+  var swatches = E.COLOURS.map(function (h, i) {
+    return el('button', { class: 'clr-sw', type: 'button', style: { background: h }, 'aria-label': fmt('colourN', { n: i + 1 }), onclick: function () { pick(i); } });
+  });
+  var pal = el('div', { class: 'clr-pal' }, swatches);
+  function tool(icon, label, fn) {
+    return el('button', { class: 'ch-btn ch-btn--sm', type: 'button', onclick: fn }, [C.icon(icon, 18), el('span', { text: label })]);
+  }
+  var undoB = tool('undo', C.t('undo'), undo);
+  var eraseB = tool('eraser', C.t('eraseL'), function () { setErasing(!erasing); C.feedback('tap'); });
+  var hintB = tool('bulb', C.t('hint'), hint);
+  var picsB = tool('grid', C.t('picsL'), gallery);
+  var tools = el('div', { class: 'clr-tools' }, [undoB, eraseB, hintB, picsB]);
+  var wrap = el('div', { class: 'clr-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [head, pal, tools])]);
+
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: askClear });
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  function open(id) {
+    clearTimeout(aliveTimer);
+    cur = id; fills = E.clean(id, art.fills[id]); areas = E.picture(id).areas; P = E.poles(areas);
+    stack = []; focus = 0;
+    box.innerHTML = svg(id, fills);
+    box.firstChild.setAttribute('aria-label', C.t('p_' + id));
+    nameEl.textContent = C.t('p_' + id);
+    hud(); keep(); ring();
+  }
+  function node(i) { return box.querySelector('path[data-i="' + i + '"]'); }
+  function hud() {
+    leftEl.textContent = fmt('leftL', { n: E.left(fills) });
+    undoB.disabled = !stack.length;
+    swatches.forEach(function (b, i) { b.setAttribute('aria-pressed', !erasing && i === colour ? 'true' : 'false'); });
+    eraseB.setAttribute('aria-pressed', erasing ? 'true' : 'false');
+  }
+  function ring() {
+    var c = box.querySelector('.clr-cur');
+    c.setAttribute('cx', P[focus].x); c.setAttribute('cy', P[focus].y);
+    c.setAttribute('visibility', keys ? 'visible' : 'hidden');
+  }
+  function pick(i) { colour = i; erasing = false; C.feedback('tap'); hud(); keep(); }
+  function setErasing(v) { erasing = v; hud(); }
+  function show(i) { var n = node(i); n.classList.remove('clr-hint'); n.setAttribute('fill', hex(fills[i])); }
+
+  function paintArea(i) {
+    var before = E.left(fills), u = E.fill(fills, i, erasing ? E.EMPTY : colour);
+    if (!u) return;
+    stack.push(u);
+    if (stack.length > 300) stack.shift();
+    show(i); hud(); keep();
+    C.feedback('tap');
+    if (before && !E.left(fills)) complete();
+  }
+  function undo() {
+    var i = E.undo(fills, stack);
+    if (i < 0) return;
+    show(i); hud(); keep(); C.feedback('tap');
+  }
+  function hint() {
+    var i, k;
+    for (k = 0; k < areas.length; k++) {
+      i = (focus + k + (keys ? 0 : 1)) % areas.length;
+      if (fills[i] === E.EMPTY) break;
+    }
+    if (k === areas.length) return;
+    focus = i; ring();
+    var n = node(i);
+    n.classList.remove('clr-hint');
+    void n.getBoundingClientRect();
+    n.classList.add('clr-hint');
+    C.feedback('tap');
+  }
+
+  function alive() {
+    var s = box.firstChild;
+    if (C.ui.reduceMotion()) return;
+    s.classList.remove('clr-alive');
+    void s.getBoundingClientRect();
+    s.classList.add('clr-alive');
+    clearTimeout(aliveTimer);
+    aliveTimer = setTimeout(function () { s.classList.remove('clr-alive'); }, 5000);
+  }
+  function nextPicture() {
+    var k = E.IDS.indexOf(cur), i, id;
+    for (i = 1; i < E.IDS.length; i++) { id = E.IDS[(k + i) % E.IDS.length]; if (!art.done[id]) return id; }
+    return E.IDS[(k + 1) % E.IDS.length];
+  }
+  function complete() {
+    var first = !art.done[cur], id = cur, done = fills.slice();
+    art.done[id] = done; keep();
+    var n = Object.keys(art.done).length;
+    C.achievements.unlock('clg-first');
+    if (n >= 6) C.achievements.unlock('clg-six');
+    if (n >= E.IDS.length) C.achievements.unlock('clg-all');
+    if (E.used(done) >= 8) C.achievements.unlock('clg-rainbow');
+    alive();
+    // a picture recoloured after it was finished only moves again
+    if (!first) { C.audio.sfx('good'); C.haptic('success'); return; }
+    ctx.finish({
+      won: true,
+      title: C.t('winT'),
+      note: fmt('progL', { n: n, m: E.IDS.length }),
+      coins: 10, points: 20, wait: C.ui.reduceMotion() ? 300 : 2600,
+      lines: [{ label: C.t('usedL'), value: C.num(E.used(done)) }],
+      shareText: C.t('winT') + ' ' + C.t('p_' + id),
+      paint: function (g, w, h) {
+        var side = Math.min(w, h);
+        g.save();
+        g.translate((w - side) / 2, (h - side) / 2);
+        g.scale(side / 100, side / 100);
+        g.lineJoin = g.lineCap = 'round';
+        g.strokeStyle = E.INK;
+        E.picture(id).areas.forEach(function (a, i) {
+          var p = new Path2D(E.path(a.p));
+          g.fillStyle = hex(done[i]); g.fill(p);
+          g.lineWidth = 0.7; g.stroke(p);
+          a.k.forEach(function (k) {
+            if (k.dot) { g.fillStyle = E.INK; g.beginPath(); g.arc(k.dot[0], k.dot[1], k.dot[2], 0, 7); g.fill(); }
+            else { g.lineWidth = 0.9; g.stroke(new Path2D(E.open(k.line))); }
+          });
+        });
+        g.restore();
+      },
+      againLabel: C.t('nextL'),
+      onAgain: function () { open(nextPicture()); }
+    });
+  }
+
+  function askClear() {
+    if (E.left(fills) === fills.length) return;
+    C.ui.confirm({ title: C.t('p_' + cur), body: C.t('clearQ'), okLabel: C.t('restart'), danger: true, onOk: function () {
+      delete art.fills[cur];
+      fills = E.blank(cur);
+      open(cur);
+    } });
+  }
+
+  function gallery() {
+    var tab = 'all', m;
+    var grid = el('div', { class: 'clr-grid' });
+    var none = el('p', { class: 'ch-dim clr-info', text: C.t('noneT') });
+    var count = el('p', { class: 'ch-dim clr-info', text: fmt('progL', { n: Object.keys(art.done).length, m: E.IDS.length }) });
+    function draw() {
+      grid.innerHTML = '';
+      E.IDS.forEach(function (id) {
+        var done = art.done[id];
+        if (tab === 'fin' && !done) return;
+        // "Finished" shows the picture as it was completed, even if it is being coloured anew
+        var f = E.clean(id, tab === 'fin' ? done : art.fills[id]);
+        var b = el('button', { class: 'clr-pick', type: 'button', 'aria-current': id === cur ? 'true' : 'false', onclick: function () {
+          C.feedback('tap'); m.close(); open(id);
+        } });
+        b.innerHTML = svg(id, f);
+        b.appendChild(el('span', { text: C.t('p_' + id) }));
+        if (done) b.appendChild(el('span', { class: 'clr-tick' }, [C.icon('check', 16)]));
+        grid.appendChild(b);
+      });
+      none.hidden = !!grid.firstChild;
+    }
+    var seg = C.ui.segmented([{ value: 'all', label: C.t('allT') }, { value: 'fin', label: C.t('finT') }], tab, function (v) { tab = v; draw(); });
+    draw();
+    m = C.ui.modal({ title: C.t('picsL'), closeButton: true, body: [seg, count, none, grid], actions: [{ label: C.t('close') }] });
+  }
+
+  /* ------------------------------------------------------------ input */
+  box.addEventListener('click', function (e) {
+    var i = e.target.getAttribute && e.target.getAttribute('data-i');
+    if (i === null || i === undefined) return;
+    keys = false; focus = +i; ring();
+    paintArea(+i);
+  });
+  var ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  var NUMS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+  document.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || e.defaultPrevented) return;
+    if (C.undoKey(e)) { undo(); e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (ARROWS[e.key]) {
+      e.preventDefault();
+      if (keys) focus = E.step(P, focus, ARROWS[e.key][0], ARROWS[e.key][1]);
+      keys = true; ring();
+    } else if ((e.key === 'Enter' || e.key === ' ') && keys && !(e.target && e.target.tagName === 'BUTTON')) {
+      e.preventDefault(); paintArea(focus);
+    } else if (NUMS.indexOf(e.key) >= 0) pick(NUMS.indexOf(e.key));
+    else if (/^[۰-۹]$/.test(e.key)) pick((e.key.charCodeAt(0) - 0x06F0 + 9) % 10);
+    else if (C.keyIs(e, 'e')) { setErasing(!erasing); C.feedback('tap'); }
+    else if (C.keyIs(e, 'h')) hint();
+    else if (C.keyIs(e, 'p')) { e.preventDefault(); gallery(); }
+  });
+
+  /* ------------------------------------------------------------ help */
+  function showHelp() {
+    function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', dir: 'ltr', text: k })]); }
+    C.ui.modal({
+      title: C.t('help'),
+      body: [C.t('txt1'), C.t('txt2'), C.t('txt3')].map(function (s) { return el('p', { class: 'ch-dim', text: s }); }).concat([
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('moveKey')), kb('Enter / Space', C.t('fillKey')), kb('1 … 9 0 - =', C.t('pickKey')), kb('E', C.t('eraseL')), kb('H', C.t('hint')), kb('U / Ctrl+Z', C.t('undo')), kb('P', C.t('picsL'))])
+      ]),
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // small pictures for the tutorial: a flower being filled, an eraser, a finished one
+  function flower(a, b, c) {
+    var petals = [[100, 28], [127, 55], [100, 82], [73, 55]].map(function (p, i) {
+      return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="22" fill="' + (i < 2 ? a : b) + '" stroke="#2B2B33" stroke-width="3"/>';
+    }).join('');
+    return '<svg viewBox="0 0 200 110" width="100%">' + petals + '<circle cx="100" cy="55" r="17" fill="' + c + '" stroke="#2B2B33" stroke-width="3"/></svg>';
+  }
+  var TUT = [
+    { title: C.t('tut1'), text: C.t('txt1'), art: flower('#E5484D', '#FDFBF5', '#FDFBF5') },
+    { title: C.t('tut2'), text: C.t('txt2'), art: flower('#E5484D', '#FDFBF5', '#FFD23F') },
+    { title: C.t('tut3'), text: C.t('txt3'), art: flower('#E5484D', '#8E5BC0', '#FFD23F') }
+  ];
+
+  ctx.autosave(function () {
+    // a half-coloured picture gets the "continue" badge; the colours themselves live under 'art'
+    var n = E.left(fills);
+    return n && n < fills.length ? { pic: cur } : { inProgress: false };
+  });
+
+  open(cur);
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>

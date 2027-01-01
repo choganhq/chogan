@@ -26,6 +26,7 @@ Chogan.originsLoaded('pl', {
   "chess": ["Udokumentowana historia szachów sięga czaturangi, która pojawiła się w Indiach w VII wieku. Z Indii gra trafiła do Persji.", "https://pl.wikipedia.org/wiki/Szachy"],
   "circuit": ["Stworzona dla Chogan. Czerpie z gier wyścigowych, gatunku wyrosłego z elektromechanicznych automatów do jazdy w salonach gier.", "https://pl.wikipedia.org/wiki/Komputerowa_gra_wy%C5%9Bcigowa"],
   "claw": ["Uważa się, że pierwsze automaty z chwytakiem powstały pod koniec XIX wieku, inspirowane maszynami budującymi Kanał Panamski.", "https://en.wikipedia.org/wiki/Claw_machine"],
+  "colouring": ["Powstała dla Chogan z pomysłu gracza: kolorowanka na ekranie, czyli zabawa znana na papierze od XIX wieku. Rysunki są nasze własne.", "https://pl.wikipedia.org/wiki/Kolorowanka"],
   "corners": ["Klocki to poliomina, czyli figury z kwadratów połączonych bokami. Występują w łamigłówkach co najmniej od 1907 roku; nazwę nadał im Solomon W. Golomb w 1953.", "https://pl.wikipedia.org/wiki/Poliomino"],
   "corridor": ["Takie wyścigi ze stawianiem ścianek wywodzą się z gry Blockade, wymyślonej przez Philipa Slatera w 1975 roku. W latach 90. Mirko Marchesi opracował jej kolejne wersje.", "https://pl.wikipedia.org/wiki/Quoridor"],
   "courier": ["Powstało dla Chogan z pomysłu gracza: jazda widziana z góry po siatce ulic, tu jako spokojne zlecenia. Dzielnice, auto i zadania są nasze."],
