@@ -120,16 +120,16 @@ module.exports = function (T) {
     ok(asked >= 4 && same === asked, 'the hidden-setup bot moves the same when unseen creatures are swapped (' + same + '/' + asked + ')');
 
     // whole games by the real rules, and a saved history replays to the same water
-    const start = (mode, r1) => mode === 'setup' ? E.newSetup(E.autoLayout(1, r1), E.autoLayout(2, r1)) : E.newFlip(E.deal(r1));
-    const playOut = (mode, levels, seed) => {
-      const r1 = rng(seed), S = start(mode, r1);
+    const start = (mode, r1, open) => mode === 'setup' ? E.newSetup(E.autoLayout(1, r1), E.autoLayout(2, r1), open) : E.newFlip(E.deal(r1), open);
+    const playOut = (mode, levels, seed, open) => {
+      const r1 = rng(seed), S = start(mode, r1, open);
       const layouts0 = JSON.parse(JSON.stringify(S.start));
       let illegal = 0;
       while (!S.result && S.plies < 2000) {
         const m = E.aiMove(S, levels[S.turn - 1], r1);
         if (!m || !E.apply(S, m)) { illegal++; break; }
       }
-      const R = mode === 'setup' ? E.newSetup(layouts0[0], layouts0[1]) : E.newFlip(layouts0);
+      const R = mode === 'setup' ? E.newSetup(layouts0[0], layouts0[1], open) : E.newFlip(layouts0, open);
       S.history.forEach((h) => E.apply(R, h.length === 1 ? { flip: h[0] } : { from: h[0], to: h[1] }));
       return { S, illegal, replayed: JSON.stringify(R.board) === JSON.stringify(S.board) && JSON.stringify(R.result) === JSON.stringify(S.result) };
     };
@@ -155,11 +155,42 @@ module.exports = function (T) {
       ok(wins >= 4, mode + ': the medium bot beats the easy one (' + wins + '/6)');
     });
 
+    // open pieces: the same rules with nothing to hide
+    const OS = E.newSetup(L1, L2, true), OF = E.newFlip(shells, true);
+    ok(OS && OS.open && !E.newSetup(L1, L2).open && OF && OF.open && !OF.first && !OF.down.some(Boolean) && OF.board.filter(Boolean).length === 50, 'an open shuffled game starts with all fifty creatures face up');
+    ok(E.actions(OF, 1).length > 0 && E.actions(OF, 1).every((m) => m.flip === undefined), 'and has moves but no shell to turn');
+    const OP = pos([[1, 5, 1, 1], [2, E.PEARL, 0, 1], [2, E.URCHIN, 0, 0]].concat(idle), 'flip');
+    OP.open = true;
+    ok(!has(OP, [1, 1], [0, 1]), 'in an open shuffled game urchins still keep their pearl safe');
+    const OW = pos([[1, 9, 7, 0], [2, E.PUFFER, 6, 0], [2, E.PEARL, 0, 1]].concat(idle));
+    OW.open = true;
+    ok(go(OW, [7, 0], [6, 0]).revealed === 0, 'losing the whale reveals nothing when everything is open');
+    // a whale beside an urchin knows what it is
+    const seesUrchin = (open) => {
+      const S = pos([[1, 9, 2, 0], [2, E.URCHIN, 1, 0], [2, 8, 2, 1], [1, E.PEARL, 11, 1], [2, E.PEARL, 0, 3], [2, 3, 0, 4]]);
+      S.open = open;
+      return Array.from({ length: 20 }, (_, i) => E.aiMove(S, 'hard', rng(70 + i))).filter((m) => m.from === post(2, 0) && m.to === post(1, 0)).length;
+    };
+    ok(seesUrchin(true) === 0, 'the open-pieces bot never runs its whale into an urchin it can see');
+    ['setup', 'flip'].forEach((mode) => {
+      let done = 0, replayed = 0, wins = 0;
+      for (let g = 0; g < 6; g++) {
+        const me = 1 + (g % 2), x = playOut(mode, me === 1 ? ['medium', 'easy'] : ['easy', 'medium'], 500 + g, true);
+        if (x.S.result && !x.illegal && x.S.open) done++;
+        if (x.replayed) replayed++;
+        if (x.S.result && x.S.result.winner === me) wins++;
+      }
+      ok(done === 6 && replayed === 6 && wins >= 4, 'open ' + mode + ': games finish (' + done + '/6), replay (' + replayed + '/6) and medium beats easy (' + wins + '/6)');
+    });
+
     // the page and the catalogue
     const games = T.games().length ? T.games() : JSON.parse(fs.readFileSync(path.join(T.ROOT, 'www/games.json'), 'utf8')).games;
     const gm = games.find((g) => g.id === 'pearlreef');
     ok(gm && gm.cat === 'board' && gm.people === 2, 'listed as a board game for two');
     ok(LOCALE_CODES.length === 14 && LOCALE_CODES.every((l) => gm.name[l] && gm.summary[l] && html.includes("\n      " + l + ": {\n")), 'name, summary and strings in all ' + LOCALE_CODES.length + ' languages');
+    const block = (l) => html.slice(html.indexOf('\n      ' + l + ': {\n'), html.indexOf('\n      }', html.indexOf('\n      ' + l + ': {\n')));
+    const lacks = LOCALE_CODES.filter((l) => !['piecesT', 'pHidden', 'pOpen', 'rulesOpen'].every((k) => new RegExp('[ ,]' + k + ": '[^']+'").test(block(l))));
+    ok(!lacks.length, 'the open-pieces option is written in every language' + (lacks.length ? '; missing: ' + lacks.join(' ') : ''));
     const words = /\b(army|military|soldier|general|colonel|major|captain|lieutenant|brigadier|marshal|sergeant|bomb|mine|war|battle|flag|railway|headquarters)\b/i;
     const en = html.slice(html.indexOf('\n      en: {\n'), html.indexOf('\n      zh: {\n'));
     ok(en.length > 500 && !words.test(en) && !words.test(gm.name.en + ' ' + gm.summary.en), 'no military word in what an English player reads');
@@ -174,6 +205,7 @@ module.exports = function (T) {
       return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
     };
     const dE = (a, b) => { const x = lab(a), y = lab(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+    ok(['bowling', 'lander'].every((id) => dE(gm.color, games.find((g) => g.id === id).color) >= 8), 'and stays 8 from Bowling and Lander, which skip it in their own checks');
     accentGuard(ok, games, gm, dE, lum, 'pearlreef', { html });
   }
   return { testPearlReef };
