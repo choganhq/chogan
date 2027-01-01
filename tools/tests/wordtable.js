@@ -120,6 +120,17 @@ module.exports = function (T) {
     ok([null, {}, Object.assign({}, s, { board: [] }), Object.assign({}, s, { turn: 5 }), Object.assign({}, s, { racks: [['?'], ['1']] }), Object.assign({}, s, { v: 2 })]
       .every((bad) => !E.valid(bad, lex)), 'broken saves are refused');
 
+    // review findings on the screen itself, each seen in a real browser first
+    const html = fs.readFileSync(path.join(T.ROOT, 'www/games/wordtable/index.html'), 'utf8');
+    const pause = (html.match(/C\.onPause\(function \(\) \{[\s\S]*?\n  \}\);/) || [''])[0];
+    ok(/turnDialog\.close\(/.test(pause) && (html.match(/turnDialog = C\.ui\.(modal|confirm)\(/g) || []).length === 3,
+      'a pause closes the joker picker and the turn questions');
+    ok(/setAttribute\('data-seats', S\.seats\)/.test(html) && /\.wt-scores\[data-seats="4"\] \.wt-p span \{ font-size: \.75rem; \}/.test(html),
+      'four players get smaller names, so the default ones are not cut');
+    const side = (html.match(/@media \(max-height: 500px\) and \(orientation: landscape\) \{[\s\S]*?\n  \}/) || [''])[0];
+    ok(/\.wt-hand \{[^}]*min-height: 0;/.test(side) && /\.wt-scores\[data-seats="4"\] \{ display: grid;/.test(side),
+      'on a phone on its side the controls are compact and four names take two rows');
+
     let games = 0;
     for (const [lang, seats, length, seed] of [['en', 2, 'normal', 1], ['fa', 4, 'short', 2], ['de', 3, 'long', 3], ['ru', 2, 'short', 4], ['ar', 2, 'normal', 5], ['el', 4, 'normal', 6]]) {
       const L = E.lexicon(PACKS[lang], lang);
