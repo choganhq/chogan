@@ -127,7 +127,7 @@ module.exports = function (T) {
     const sb = {
       Chogan: { reloadState() {}, keepAwake: { refresh() {} } }, Date: { now: () => wall }, performance: { now: () => wall },
       document: { hidden: false, addEventListener: listen }, global: { addEventListener: listen, location: { reload() {} } },
-      restoredElsewhere: () => false, audioApi: { stopMusic() {} }, state: { settings: {} }, music: {}, audioReady: false,
+      restoredElsewhere: () => false, stale: () => false, audioApi: { stopMusic() {} }, state: { settings: {} }, music: {}, audioReady: false,
       requestAnimationFrame: (fn) => { frames.push(fn); return frames.length; }, cancelAnimationFrame: () => { frames = []; },
       S: { waveActive: false, over: false }, prefs: { auto: true }, autoAt: 103000, raf: 1, lastT: 0, AUTO_MS: 3000,
       startBtn: { textContent: '' }, launchWave: () => { launched++; sb.autoAt = 0; }
