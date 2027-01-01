@@ -136,6 +136,7 @@ Chogan.originsLoaded('en', {
   "signalbox": ["Railway signalling grew up in 19th-century Britain: semaphore arms came into use in the 1840s, and mechanical interlocking later tied points and signals together so that conflicting routes could not be set.", "https://en.wikipedia.org/wiki/Railway_signalling"],
   "simon": ["Repeating an ever longer sequence of lights and tones became famous with an electronic toy by Ralph H. Baer and Howard J. Morrison, launched in New York in 1978.", "https://en.wikipedia.org/wiki/Simon_(game)"],
   "sittuyin": ["Sittuyin, or Burmese chess, was created in Myanmar. It descends directly from the Indian game chaturanga, which arrived there in the 8th century.", "https://en.wikipedia.org/wiki/Sittuyin"],
+  "skyribbon": ["Stunt flying has drawn crowds since the early twentieth century, when pilots at air shows flew loops and rolls. This game is a gentle, side-on take on such a show."],
   "sliding": ["It grew from the 15 puzzle. Noyes Chapman, a New York State postmaster, is said to have shown a precursor as early as 1874; by 1880 the puzzle was a craze in the US.", "https://en.wikipedia.org/wiki/15_puzzle"],
   "slitherlink": ["An original puzzle of the Japanese publisher Nikoli, first published in its magazine in June 1989.", "https://en.wikipedia.org/wiki/Slitherlink"],
   "snakes": ["Snakes and Ladders comes from ancient India, where it was Moksha Patam, a game with moral lessons. It was brought to the United Kingdom in the 1890s.", "https://en.wikipedia.org/wiki/Snakes_and_ladders"],
