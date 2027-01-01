@@ -23,8 +23,15 @@
       r.style.setProperty('--ch-shade-b', v[4] + 'px'); // 0 with gesture navigation
     }
   } catch (e) { /* an older APK without insets(): the WebView padded as before */ }
+  // Another player's settings are under their own name (#2079); the same rule as diskKey()
+  // in chogan.js. The privacy pages, which load no core, read this name too.
+  global.CHOGAN_SETTINGS_KEY = 'chogan.app.settings';
   try {
-    var raw = global.localStorage.getItem('chogan.app.settings');
+    var pf = JSON.parse(global.localStorage.getItem('chogan~profiles'));
+    if (pf && /^p[a-z0-9]{6}$/.test(pf.active) && pf.list.indexOf(pf.active) >= 0) global.CHOGAN_SETTINGS_KEY = 'chogan~' + pf.active + '.app.settings';
+  } catch (e) { /* one player, or no storage */ }
+  try {
+    var raw = global.localStorage.getItem(global.CHOGAN_SETTINGS_KEY);
     var s = raw ? JSON.parse(raw) : null;
     if (!s || typeof s !== 'object') return;
     var root = global.document.documentElement;
