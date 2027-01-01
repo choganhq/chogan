@@ -65,13 +65,13 @@ module.exports = function (T) {
       };
       return n;
     };
-    const t = { made: [], saved: {}, finished: null, pending: false, button: {} };
+    const t = { made: [], saved: {}, finished: null, pending: false, buttons: {}, awards: [], modals: [], timers: [], confetti: 0 };
     const win = make(), doc = make();
     doc.querySelector = () => null;
     let saveFn = null;
     const ctx = {
       store: { get: (k, d) => (k in t.saved ? t.saved[k] : d), set: (k, v) => { t.saved[k] = JSON.parse(JSON.stringify(v)); } },
-      loadSave: () => null, button: () => {}, main: make(), mount: () => {}, tutorialIfNew: () => {},
+      loadSave: () => null, button: (b) => { t.buttons[b.icon] = b.onClick; }, main: make(), mount: () => {}, tutorialIfNew: () => {},
       autosave: (fn) => { saveFn = fn; },
       // as the core does it: a save that says a round is on drops the waiting result and its bar
       save: () => { const s = saveFn(); if (s && (s.keep ? s.inProgress : s.inProgress !== false)) t.pending = false; },
@@ -79,7 +79,7 @@ module.exports = function (T) {
     };
     const C = {
       boot: () => {}, num: String, feedback: () => {}, haptic: () => {}, shareHead: () => '', icon: () => make(), undoKey: () => false, keyIs: () => false,
-      audio: { sfx: () => {} }, achievements: { unlock: () => {} },
+      audio: { sfx: () => {} }, achievements: { unlock: (a) => t.awards.push(a) },
       el: (tag, attrs, kids) => {
         const n = make(attrs);
         (kids || []).forEach((k) => n.appendChild(k));
@@ -88,11 +88,12 @@ module.exports = function (T) {
       },
       t: (k) => k,
       game: () => ctx,
-      ui: { reduceMotion: () => !!o.reduce, modal: () => ({ close: () => {} }), confirm: (c) => c.onOk(), segmented: () => make() }
+      ui: { reduceMotion: () => !!o.reduce, modal: (m) => { t.modals.push(m); return { close: () => {} }; }, confetti: () => { t.confetti++; }, confirm: (c) => c.onOk(), segmented: () => make() }
     };
     const E = loadEngine('colouring', 'ColouringEngineFactory');
     const page = html.slice(html.indexOf('/* ==== ENGINE END ==== */'), html.lastIndexOf('</script>'));
-    new Function('Chogan', 'self', 'window', 'document', 'setTimeout', 'clearTimeout', page)(C, { ColouringEngine: E }, win, doc, () => 0, () => {});
+    new Function('Chogan', 'self', 'window', 'document', 'setTimeout', 'clearTimeout', page)(C, { ColouringEngine: E }, win, doc, (fn) => t.timers.push(fn), (id) => { if (id) t.timers[id - 1] = null; });
+    t.run = () => t.timers.splice(0).forEach((fn) => fn && fn());
     t.E = E; t.win = win;
     t.box = t.made.find((n) => n.attrs.class === 'clr-box');
     t.area = (i) => t.box.querySelector('path[data-i="' + i + '"]');
@@ -162,6 +163,38 @@ module.exports = function (T) {
     t.press('undo');
     ok(t.left() === n - 1 && t.saved.art.fills.fox[0] === 0, 'one undo takes the whole surprise back');
     ok(!!E.look && E.IDS.every((id) => { const l = E.look(id); return l.length === E.picture(id).areas.length && l.every((c) => c >= 0 && c < E.COLOURS.length) && new Set(l).size >= 4; }), 'every drawing has a colour for every area');
+
+    // Surprise celebrates but earns nothing; the same picture by hand does
+    t = boot(html);
+    t.tap(0);
+    t.press('surpriseL');
+    t.run();
+    const party = t.modals.filter((m) => m.title === 'g_fox');
+    ok(!t.finished && !t.awards.length, 'a picture Surprise filled records no round: no coins, points or awards');
+    ok(party.length === 1 && t.confetti === 1 && !t.saved.art.done.fox, 'it still gets confetti and its title, and does not count as finished');
+    t.press('undo');
+    for (let i = 1; i < n; i++) t.tap(i);
+    ok(!!t.finished && t.awards.includes('clg-first'), 'after undoing the surprise, filling it by hand earns as usual');
+
+    t = boot(html);
+    t.press('surpriseL');
+    if (t.buttons.refresh) t.buttons.refresh();
+    t.run();
+    ok(!t.modals.some((m) => m.title === 'g_fox'), 'clearing drops the celebration still on its way');
+    for (let i = 0; i < n; i++) t.tap(i);
+    ok(!!t.finished, 'a cleared picture coloured by hand earns as usual');
+
+    // one surprised area left in place is enough
+    t = boot(html);
+    t.press('surpriseL');
+    t.tap(0);
+    t.press('undo');
+    t.box.on.click({ target: { getAttribute: () => '1' } });
+    t.press('eraseL');
+    t.tap(2);
+    t.press('eraseL');
+    t.tap(2);
+    ok(!t.finished && !t.awards.length, 'erasing and refilling one area of a surprise earns nothing');
 
     const ringDash = () => t.made.map((x) => x.innerHTML).some((h) => h.includes('clr-ring'));
     ok(ringDash(), 'a progress ring beside the number of areas left');
