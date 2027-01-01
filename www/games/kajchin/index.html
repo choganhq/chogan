@@ -14,6 +14,7 @@
   .ch-gamemain { touch-action: none; user-select: none; -webkit-user-select: none; }
   /* the field, the gauge and the next-piece column: FW / FH */
   .kj-wrap > .ch-fit { --fit-ar: calc(116 / 160); }
+  .kj-wrap.kj-wrap--wide > .ch-fit { --fit-ar: calc(136 / 160); }
   .ch-fit > .kj-canvasbox { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
   .kj-top { display: flex; gap: var(--s-2); flex-wrap: wrap; justify-content: center; align-items: center; }
   .kj-canvas { display: block; touch-action: none; }
@@ -23,6 +24,7 @@
     color: var(--c-text); display: flex; align-items: center; justify-content: center; cursor: pointer;
     touch-action: none; box-shadow: var(--sh-1);
   }
+  .kj-tail { display: inline-flex; gap: var(--s-2); align-items: center; }
   .kj-goal { font-weight: 700; color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
   .kj-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); }
   .kj-levels button { min-height: 48px; }
@@ -39,6 +41,7 @@ function KajchinEngineFactory() {
   // Lengths are in squares, y grows downwards. A small rigid-body solver: boxes, sequential
   // impulses with warm starting, and sleeping, so a finished pile stands still.
   var W = 8, H = 16, TOP = 2;          // a resting square whose centre is above TOP ends the round
+  var WIDE = 10, SLOW = 0.6;           // the gear's two options (#2090): a wider field and a slower fall
   var DT = 1 / 120, ITER = 12, GRAVITY = 18, FRICTION = 0.65;
   var HALF = 0.49;                     // a hair under half a square, so a gap one square wide takes a piece
   var SLOP = 0.008, BETA = 0.2, MAX_PUSH = 1.5, MAX_V = 11, MAX_W = 10;
@@ -73,8 +76,9 @@ function KajchinEngineFactory() {
     return { t: S.bag.pop(), q: Math.floor(rand(S) * 4) };
   }
   function config(S) {
-    if (S.mode === 'level') return LEVELS[S.level - 1];
-    return { goal: 0, need: ENDLESS.need, speed: Math.min(3, ENDLESS.speed + S.cleared * 0.04) };
+    var c = S.mode === 'level' ? LEVELS[S.level - 1] :
+      { goal: 0, need: ENDLESS.need, speed: Math.min(3, ENDLESS.speed + S.cleared * 0.04) };
+    return S.slow ? { goal: c.goal, need: c.need, speed: c.speed * SLOW } : c;
   }
 
   /* ---------------------------------------------------------- bodies */
@@ -138,8 +142,12 @@ function KajchinEngineFactory() {
     return { id: 0, x: x, y: y, im: 0, ii: 0, vx: 0, vy: 0, w: 0, fixed: true, sleep: true,
       rects: [{ x: 0, y: 0, hx: hx, hy: hy, wx: x, wy: y, c: 1, s: 0, ex: hx, ey: hy }] };
   }
-  var WALLS = [wall(W / 2, H + 2, W, 2), wall(-2, H / 2, 2, H), wall(W + 2, H / 2, 2, H)];
-  WALLS[0].floor = true;
+  function walls(w) {
+    var list = [wall(w / 2, H + 2, w, 2), wall(-2, H / 2, 2, H), wall(w + 2, H / 2, 2, H)];
+    list[0].floor = true;
+    return list;
+  }
+  var WALLS = { 8: walls(W), 10: walls(WIDE) };
 
   /* ---------------------------------------------------------- collision */
   // Separating axes for two boxes, then the incident face clipped against the reference one.
@@ -225,10 +233,10 @@ function KajchinEngineFactory() {
       b.w = Math.max(-MAX_W, Math.min(MAX_W, b.w));
     }
     // contacts
-    var man = [], support = false, all = WALLS.concat(bodies);
+    var man = [], support = false, edge = WALLS[S.w], all = edge.concat(bodies);
     for (i = 0; i < all.length; i++) {
       var A = all[i];
-      for (j = Math.max(i + 1, WALLS.length); j < all.length; j++) {
+      for (j = Math.max(i + 1, edge.length); j < all.length; j++) {
         var B = all[j];
         if (A.sleep && B.sleep) continue;
         for (var m = 0; m < A.rects.length; m++) for (var n = 0; n < B.rects.length; n++) {
@@ -368,7 +376,7 @@ function KajchinEngineFactory() {
         var poly = square(b, k);
         var lo = Math.min(poly[0][1], poly[1][1], poly[2][1], poly[3][1]), hi = Math.max(poly[0][1], poly[1][1], poly[2][1], poly[3][1]);
         for (var band = Math.max(0, Math.floor(H - hi)); band < H && band < H - lo; band++) {
-          out[band] += area(clipY(clipY(poly, H - band - 1, true), H - band, false)) / W;
+          out[band] += area(clipY(clipY(poly, H - band - 1, true), H - band, false)) / S.w;
         }
       }
     }
@@ -431,11 +439,11 @@ function KajchinEngineFactory() {
     var f = S.fall, e = extent(f.body.cells, f.a);
     var q = f.a / (Math.PI / 2);
     if (Math.abs(q - Math.round(q)) < 0.001) x = Math.round((x + e.l) * 2) / 2 - e.l;
-    return Math.max(-e.l, Math.min(W - e.r, x));
+    return Math.max(-e.l, Math.min(S.w - e.r, x));
   }
   function spawn(S) {
     var p = S.next, cells = centred(p.t), a = p.q * Math.PI / 2, e = extent(cells, a);
-    var x = Math.floor((W - (e.r - e.l)) / 2 + 0.01) - e.l;
+    var x = Math.floor((S.w - (e.r - e.l)) / 2 + 0.01) - e.l;
     var b = makeBody(S, cells, p.t, x, 0.05 - e.t, a);
     S.next = draw(S);
     S.bodies.push(b);
@@ -516,8 +524,9 @@ function KajchinEngineFactory() {
     return S.events;
   }
 
-  function create(mode, level, seed) {
-    var S = { mode: mode === 'endless' ? 'endless' : 'level', level: Math.max(1, Math.min(LEVELS.length, level | 0 || 1)),
+  // opts: { w: 8 or 10, slow: true }; without them the round is the one from before the options
+  function create(mode, level, seed, opts) {
+    var S = { w: opts && opts.w === WIDE ? WIDE : W, slow: !!(opts && opts.slow), mode: mode === 'endless' ? 'endless' : 'level', level: Math.max(1, Math.min(LEVELS.length, level | 0 || 1)),
       rs: seed | 0, bag: [], next: null, bodies: [], nextId: 0, fall: null, phase: 'settle', wait: 0, calm: 0,
       clearing: null, cleared: 0, score: 0, pieces: 0, time: 0, acc: 0, over: false, won: false, events: [], cache: {} };
     S.next = draw(S);
@@ -527,7 +536,7 @@ function KajchinEngineFactory() {
   // only what cannot be worked out again
   function serialize(S) {
     var r = function (v) { return Math.round(v * 1e4) / 1e4; };
-    return {
+    var out = {
       mode: S.mode, level: S.level, rs: S.rs, bag: S.bag.slice(), next: { t: S.next.t, q: S.next.q },
       phase: S.phase, clearing: S.clearing && S.clearing.slice(), cleared: S.cleared, score: S.score, pieces: S.pieces,
       time: Math.round(S.time), over: S.over, won: S.won,
@@ -536,10 +545,14 @@ function KajchinEngineFactory() {
         return [b.color, r(b.x), r(b.y), r(b.a), r(b.vx), r(b.vy), r(b.w), b.sleep ? 1 : 0, b.cells.map(function (c) { return [r(c[0]), r(c[1])]; })];
       })
     };
+    // written only when chosen, so a default save keeps the shape it always had
+    if (S.w !== W) out.fw = S.w;
+    if (S.slow) out.slow = true;
+    return out;
   }
   function restore(o) {
     if (!o || !Array.isArray(o.bodies) || !o.next || !SHAPES[o.next.t] || !Array.isArray(o.bag)) return null;
-    var S = create(o.mode, o.level, 1);
+    var S = create(o.mode, o.level, 1, { w: o.fw, slow: o.slow });
     S.rs = o.rs; S.bag = o.bag.slice(); S.next = { t: o.next.t, q: o.next.q };
     S.phase = o.phase; S.clearing = o.clearing || null; S.cleared = o.cleared; S.score = o.score; S.pieces = o.pieces;
     S.time = o.time; S.over = !!o.over; S.won = !!o.won; S.nextId = 0; S.fall = null; S.cache = {};
@@ -554,7 +567,7 @@ function KajchinEngineFactory() {
   }
 
   var api = {
-    W: W, H: H, TOP: TOP, DT: DT, LEVELS: LEVELS, SHAPES: SHAPES,
+    W: W, WIDE: WIDE, SLOW: SLOW, H: H, TOP: TOP, DT: DT, LEVELS: LEVELS, SHAPES: SHAPES,
     create: create, config: config, tick: tick, step: step, move: move, turn: turn, soft: soft, drop: drop,
     coverage: coverage, fullBands: fullBands, clear: clear, cellPos: cellPos, square: square, centred: centred,
     makeBody: makeBody, wake: wake, serialize: serialize, restore: restore
@@ -579,6 +592,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
     mood: 'dots',
     strings: {
       fa: {
+        fallLbl: 'سرعت افتادن', fallNormal: 'عادی', fallSlow: 'آهسته‌تر', widthLbl: 'عرض زمین',
         levels: 'مرحله‌ها', endless: 'بی‌پایان', levelN: 'مرحله‌ی {n}', rowsOf: 'ردیف {n} از {m}', rowsLbl: 'ردیف‌ها',
         bestLbl: 'بهترین', nextLbl: 'بعدی', tapStart: 'برای شروع بزن', tapResume: 'مکث — برای ادامه بزن',
         levelWon: 'مرحله تمام شد', allWon: 'هر ۶ مرحله تمام شد', overTitle: 'قطعه‌ها از خط گذشتند', pick: 'انتخاب مرحله',
@@ -594,6 +608,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt4: 'بکش تا قطعه جابه‌جا شود، بزن تا بچرخد (سمت چپ زمین برعکس می‌چرخاند)، تند به پایین بکش تا بیفتد. دکمه‌ها هم همین کارها را می‌کنند؛ اگر نگهشان داری ادامه می‌دهند.'
       },
       en: {
+        fallLbl: 'Fall speed', fallNormal: 'Normal', fallSlow: 'Slower', widthLbl: 'Field width',
         levels: 'Levels', endless: 'Endless', levelN: 'Level {n}', rowsOf: 'Row {n} of {m}', rowsLbl: 'Rows', bestLbl: 'Best',
         nextLbl: 'Next', tapStart: 'Tap to start', tapResume: 'Paused — tap to continue', levelWon: 'Level complete',
         allWon: 'All 6 levels done', overTitle: 'The pieces crossed the line', pick: 'Choose a level', nextLevel: 'Next level',
@@ -608,6 +623,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt4: 'Drag to move the piece, tap to turn it (the left side turns it back), flick down to drop it. The buttons do the same; hold them to keep going.'
       },
       zh: {
+        fallLbl: '下落速度', fallNormal: '正常', fallSlow: '较慢', widthLbl: '场地宽度',
         levels: '关卡', endless: '无尽', levelN: '第 {n} 关', rowsOf: '行 {n}/{m}', rowsLbl: '消行', bestLbl: '最佳', nextLbl: '下一个',
         tapStart: '点击开始', tapResume: '已暂停——点击继续', levelWon: '过关', allWon: '6 关全部完成', overTitle: '方块越过了线', pick: '选择关卡',
         nextLevel: '下一关', newRound: '新一局', left: '左移', right: '右移', rotate: '旋转', rotateBack: '反向旋转', softDrop: '慢降',
@@ -617,6 +633,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt3: '如果方块停在虚线上方，本局结束。关卡要求消掉一定行数；无尽模式尽量走得远。', tut4: '操作', txt4: '拖动移动方块，点一下旋转（点左侧反向旋转），快速下滑直落。按钮功能相同，按住可持续操作。'
       },
       de: {
+        fallLbl: 'Falltempo', fallNormal: 'Normal', fallSlow: 'Langsamer', widthLbl: 'Feldbreite',
         levels: 'Level', endless: 'Endlos', levelN: 'Level {n}', rowsOf: 'Reihe {n} von {m}', rowsLbl: 'Reihen',
         bestLbl: 'Rekord', nextLbl: 'Nächstes', tapStart: 'Tippen zum Starten', tapResume: 'Pause — tippen zum Weiterspielen',
         levelWon: 'Level geschafft', allWon: 'Alle 6 Level geschafft', overTitle: 'Die Steine sind über der Linie',
@@ -632,6 +649,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt4: 'Ziehen verschiebt den Stein, Tippen dreht ihn (links dreht zurück), schnell nach unten wischen lässt ihn fallen. Die Knöpfe tun dasselbe; gedrückt halten wiederholt.'
       },
       es: {
+        fallLbl: 'Velocidad de caída', fallNormal: 'Normal', fallSlow: 'Más lenta', widthLbl: 'Ancho del tablero',
         levels: 'Niveles', endless: 'Sin fin', levelN: 'Nivel {n}', rowsOf: 'Fila {n} de {m}', rowsLbl: 'Filas',
         bestLbl: 'Récord', nextLbl: 'Siguiente', tapStart: 'Toca para empezar', tapResume: 'Pausa — toca para seguir',
         levelWon: 'Nivel completado', allWon: 'Los 6 niveles completados', overTitle: 'Las piezas pasaron la línea',
@@ -647,6 +665,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt4: 'Arrastra para mover la pieza, toca para girarla (el lado izquierdo la gira al revés) y desliza rápido hacia abajo para soltarla. Los botones hacen lo mismo; mantenlos pulsados para repetir.'
       },
       pl: {
+        fallLbl: 'Szybkość spadania', fallNormal: 'Normalna', fallSlow: 'Wolniejsza', widthLbl: 'Szerokość planszy',
         levels: 'Poziomy', endless: 'Bez końca', levelN: 'Poziom {n}', rowsOf: 'Rząd {n} z {m}', rowsLbl: 'Rzędy',
         bestLbl: 'Rekord', nextLbl: 'Następny', tapStart: 'Dotknij, aby rozpocząć',
         tapResume: 'Pauza — dotknij, aby kontynuować', levelWon: 'Poziom ukończony', allWon: 'Ukończono wszystkie 6 poziomów',
@@ -662,6 +681,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt4: 'Przeciągnij, aby przesunąć klocek, dotknij, aby go obrócić (lewa strona obraca w tył), szybkim ruchem w dół upuść. Przyciski działają tak samo; przytrzymaj, aby powtarzać.'
       },
       fr: {
+        fallLbl: 'Vitesse de chute', fallNormal: 'Normale', fallSlow: 'Plus lente', widthLbl: 'Largeur du plateau',
         levels: 'Niveaux', endless: 'Sans fin', levelN: 'Niveau {n}', rowsOf: 'Rangée {n} sur {m}', rowsLbl: 'Rangées',
         bestLbl: 'Record', nextLbl: 'Suivante', tapStart: 'Touche pour commencer',
         tapResume: 'En pause — touche pour continuer', levelWon: 'Niveau réussi', allWon: 'Les 6 niveaux sont réussis',
@@ -678,6 +698,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt4: 'Glisse pour déplacer la pièce, touche pour la tourner (le côté gauche tourne en arrière), balaie vite vers le bas pour la lâcher. Les boutons font pareil ; maintiens-les pour répéter.'
       },
       ar: {
+        fallLbl: 'سرعة السقوط', fallNormal: 'عادية', fallSlow: 'أبطأ', widthLbl: 'عرض الساحة',
         levels: 'المراحل', endless: 'بلا نهاية', levelN: 'المرحلة {n}', rowsOf: 'الصف {n} من {m}', rowsLbl: 'الصفوف',
         bestLbl: 'الأفضل', nextLbl: 'التالية', tapStart: 'انقر للبدء', tapResume: 'متوقف مؤقتًا — انقر للمتابعة',
         levelWon: 'اكتملت المرحلة', allWon: 'اكتملت المراحل الست', overTitle: 'تجاوزت القطع الخط', pick: 'اختر مرحلة',
@@ -693,6 +714,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt4: 'اسحب لتحريك القطعة، وانقر لتدويرها (الجانب الأيسر يدوّرها عكسًا)، واسحب بسرعة إلى الأسفل لإسقاطها. الأزرار تفعل الشيء نفسه؛ أبقِ الضغط للتكرار.'
       },
       hi: {
+        fallLbl: 'गिरने की रफ़्तार', fallNormal: 'सामान्य', fallSlow: 'धीमी', widthLbl: 'मैदान की चौड़ाई',
         levels: 'स्तर', endless: 'अंतहीन', levelN: 'स्तर {n}', rowsOf: 'कतार {n} / {m}', rowsLbl: 'कतारें',
         bestLbl: 'सर्वश्रेष्ठ', nextLbl: 'अगला', tapStart: 'शुरू करने के लिए छुएँ',
         tapResume: 'रुका है — जारी रखने के लिए छुएँ', levelWon: 'स्तर पूरा', allWon: 'सभी 6 स्तर पूरे',
@@ -708,6 +730,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt4: 'टुकड़ा हिलाने के लिए खींचें, घुमाने के लिए छुएँ (बाईं ओर छूने से उलटा घूमता है), गिराने के लिए तेज़ी से नीचे झटकें। बटन भी यही करते हैं; दबाए रखने से दोहराते हैं।'
       },
       ru: {
+        fallLbl: 'Скорость падения', fallNormal: 'Обычная', fallSlow: 'Медленнее', widthLbl: 'Ширина поля',
         levels: 'Уровни', endless: 'Бесконечный', levelN: 'Уровень {n}', rowsOf: 'Ряд {n} из {m}', rowsLbl: 'Ряды',
         bestLbl: 'Рекорд', nextLbl: 'Далее', tapStart: 'Нажми, чтобы начать', tapResume: 'Пауза — нажми, чтобы продолжить',
         levelWon: 'Уровень пройден', allWon: 'Пройдены все 6 уровней', overTitle: 'Фигуры пересекли черту',
@@ -723,6 +746,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt4: 'Тяни, чтобы сдвинуть фигуру, нажми, чтобы повернуть (слева — в обратную сторону), смахни вниз, чтобы сбросить. Кнопки делают то же самое; удерживай, чтобы повторять.'
       },
       pt: {
+        fallLbl: 'Velocidade de queda', fallNormal: 'Normal', fallSlow: 'Mais lenta', widthLbl: 'Largura do tabuleiro',
         levels: 'Níveis', endless: 'Sem fim', levelN: 'Nível {n}', rowsOf: 'Fileira {n} de {m}', rowsLbl: 'Fileiras',
         bestLbl: 'Recorde', nextLbl: 'Próxima', tapStart: 'Toque para começar', tapResume: 'Pausado — toque para continuar',
         levelWon: 'Nível concluído', allWon: 'Os 6 níveis concluídos', overTitle: 'As peças passaram da linha',
@@ -738,6 +762,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt4: 'Arraste para mover a peça, toque para girar (o lado esquerdo gira ao contrário) e deslize rápido para baixo para soltar. Os botões fazem o mesmo; segure para repetir.'
       },
       it: {
+        fallLbl: 'Velocità di caduta', fallNormal: 'Normale', fallSlow: 'Più lenta', widthLbl: 'Larghezza del campo',
         levels: 'Livelli', endless: 'Infinito', levelN: 'Livello {n}', rowsOf: 'Fila {n} di {m}', rowsLbl: 'File',
         bestLbl: 'Record', nextLbl: 'Prossimo', tapStart: 'Tocca per iniziare', tapResume: 'In pausa — tocca per continuare',
         levelWon: 'Livello completato', allWon: 'Tutti i 6 livelli completati', overTitle: 'I pezzi hanno superato la linea',
@@ -753,6 +778,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt4: 'Trascina per muovere il pezzo, tocca per ruotarlo (il lato sinistro lo ruota indietro), scorri veloce in giù per farlo cadere. I pulsanti fanno lo stesso; tienili premuti per ripetere.'
       },
       el: {
+        fallLbl: 'Ταχύτητα πτώσης', fallNormal: 'Κανονική', fallSlow: 'Πιο αργή', widthLbl: 'Πλάτος ταμπλό',
         levels: 'Επίπεδα', endless: 'Ατελείωτο', levelN: 'Επίπεδο {n}', rowsOf: 'Σειρά {n} από {m}', rowsLbl: 'Σειρές',
         bestLbl: 'Ρεκόρ', nextLbl: 'Επόμενο', tapStart: 'Πάτα για να ξεκινήσεις', tapResume: 'Παύση — πάτα για να συνεχίσεις',
         levelWon: 'Το επίπεδο ολοκληρώθηκε', allWon: 'Και τα 6 επίπεδα ολοκληρώθηκαν',
@@ -769,6 +795,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
         txt4: 'Σύρε για να μετακινήσεις το κομμάτι, πάτα για να το γυρίσεις (η αριστερή πλευρά το γυρίζει πίσω), σύρε γρήγορα προς τα κάτω για να πέσει. Τα κουμπιά κάνουν τα ίδια· κράτα τα για επανάληψη.'
       },
       ca: {
+        fallLbl: 'Velocitat de caiguda', fallNormal: 'Normal', fallSlow: 'Més lenta', widthLbl: 'Amplada del tauler',
         levels: 'Nivells', endless: 'Sense fi', levelN: 'Nivell {n}', rowsOf: 'Fila {n} de {m}', rowsLbl: 'Files',
         bestLbl: 'Rècord', nextLbl: 'Següent', tapStart: 'Toca per començar', tapResume: 'En pausa — toca per continuar',
         levelWon: 'Nivell completat', allWon: 'Els 6 nivells completats', overTitle: 'Les peces han passat la línia',
@@ -786,7 +813,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
     }
   });
 
-  var prefs = ctx.store.get('prefs', { mode: 'level', level: 1 });
+  var prefs = ctx.store.get('prefs', { mode: 'level', level: 1 });   // and fw, slow once chosen in the gear
   var open = Math.max(1, Math.min(E.LEVELS.length, ctx.store.get('open', 1)));   // highest level unlocked
   var S = null, raf = null, lastT = 0, over = false, paused = false, started = false, dirty = true;
   var held = { move: 0, turn: 0, since: 0, soft: false };
@@ -795,7 +822,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
   var bits = [], after = 0;
 
   // Drawn in squares: the field, a gauge of how full each row is, then the next piece
-  var GX = E.W + 0.2, GW = 0.8, NX = GX + GW + 0.2, NW = 2.4, FW = NX + NW, FH = E.H;
+  var GW = 0.8, NW = 2.4, FH = E.H, GX, NX, FW;
+  function lay(w) { GX = w + 0.2; NX = GX + GW + 0.2; FW = NX + NW; }
+  lay(E.W);
+  // a slower or wider round is easier or longer, so it keeps its own best; the plain one stays
+  // under the key it always had
+  function variant() { return (S.slow ? '-slow' : '') + (S.w === E.WIDE ? '-w10' : ''); }
+  function bestNow() { return ctx.store.get('best' + variant(), 0); }
 
   var canvas = el('canvas', { class: 'kj-canvas', role: 'img', 'aria-label': C.t('fieldLbl') });
   var cbox = el('div', { class: 'kj-canvasbox' }, [canvas]);
@@ -803,6 +836,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
   var topRow = el('div', { class: 'kj-top ch-above' });
   var pad = el('div', { class: 'kj-pad' });
   var wrap = el('div', { class: 'kj-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [cbox]), el('div', { class: 'ch-side' }, [topRow, pad])]);
+  var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings'), onclick: function () { options(); } }, [C.icon('gear', 20)]);
 
   ctx.stat('score', C.t('score'));
   var pauseBtn = ctx.button({ icon: 'pause', label: C.t('pauseKey'), onClick: function () { togglePause(); } });
@@ -873,7 +907,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
   }
 
   function paintField(g, st, withUi) {
-    var i, W = E.W, H = E.H;
+    var i, W = st.w, H = E.H;
     g.fillStyle = EK ? '#FFF' : CO.field;
     g.fillRect(0, 0, W, H);
     // the rows, so it can be seen where a cut would fall
@@ -967,7 +1001,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
   function hud() {
     ctx.setStat('score', C.num(S.score));
     if (S.mode === 'level') goalLine.textContent = C.t('rowsOf', { n: C.num(S.cleared), m: C.num(E.config(S).goal) });
-    else goalLine.textContent = C.t('rowsLbl') + ' ' + C.num(S.cleared) + ' · ' + C.t('bestLbl') + ' ' + C.num(Math.max(S.score, ctx.store.get('best', 0)));
+    else goalLine.textContent = C.t('rowsLbl') + ' ' + C.num(S.cleared) + ' · ' + C.t('bestLbl') + ' ' + C.num(Math.max(S.score, bestNow()));
   }
 
   function topBar() {
@@ -982,7 +1016,39 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
     if (S.mode === 'level') {
       topRow.appendChild(el('button', { class: 'ch-btn ch-btn--soft', type: 'button', text: C.t('levelN', { n: C.num(S.level) }), onclick: chooseLevel }));
     }
-    topRow.appendChild(goalLine);
+    // one item, so a narrow row breaks before the goal and the gear does not sit alone on a line
+    topRow.appendChild(el('span', { class: 'kj-tail' }, [goalLine, gear]));
+  }
+
+  // Either choice starts the round again: a field cannot change width under a pile, and a round
+  // played partly slow would count for neither best
+  function options() {
+    hold();
+    var fw = S.w, slow = S.slow;
+    function row(label, list, value, onPick) {
+      return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: label }), C.ui.segmented(list, value, onPick)]);
+    }
+    C.ui.modal({
+      title: C.t('settings'),
+      body: [el('div', { class: 'ch-list' }, [
+        row(C.t('fallLbl'), [{ value: false, label: C.t('fallNormal') }, { value: true, label: C.t('fallSlow') }], slow, function (v) { slow = v; }),
+        row(C.t('widthLbl'), [{ value: E.W, label: C.num(E.W) }, { value: E.WIDE, label: C.num(E.WIDE) }], fw, function (v) { fw = v; })
+      ])],
+      actions: [{ label: C.t('cancel') }, { label: C.t('done'), kind: 'primary', onClick: function () {
+        if (fw === S.w && slow === S.slow) return;
+        // after this dialog is gone, so the confirm is not opened under it
+        setTimeout(function () {
+          ask(function () { prefs.fw = fw; prefs.slow = slow; start(S.mode, S.level); });
+        }, 0);
+      } }]
+    });
+  }
+
+  // the field's shape follows the round: a resumed one may be wider than the last one drawn
+  function shape() {
+    lay(S.w);
+    wrap.classList.toggle('kj-wrap--wide', S.w === E.WIDE);
+    resize();
   }
 
   function chooseLevel() {
@@ -1007,19 +1073,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
   }
 
   function start(mode, level) {
-    S = E.create(mode, level, (Math.random() * 4294967296) | 0);
+    S = E.create(mode, level, (Math.random() * 4294967296) | 0, { w: prefs.fw, slow: prefs.slow });
     over = false; paused = false; started = false; bits = []; after = 0;
     prefs.mode = S.mode;
     if (S.mode === 'level') prefs.level = S.level;
     ctx.store.set('prefs', prefs);
-    topBar(); hud(); pauseIcon(); draw(); save();
+    topBar(); hud(); pauseIcon(); shape(); save();
   }
 
   function resume(restored) {
     S = restored;
     started = true; over = false; bits = []; after = 0;
     paused = true;                 // a resumed round waits for the player's tap
-    topBar(); hud(); pauseIcon(); draw();
+    topBar(); hud(); pauseIcon(); shape();
   }
 
   /* ------------------------------------------------------------ actions */
@@ -1150,7 +1216,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
       if (vy > 0.6 && dy > 50 && dy > Math.abs(dx) * 1.5) { if (S.fall && S.fall.body === tp.body) act('drop'); }
       else if (!tp.moved && now - tp.t0 < 350) {
         // the left third turns the other way, for players who want both
-        act(ev.clientX - canvas.getBoundingClientRect().left < E.W * scale / 3 ? 'ccw' : 'cw');
+        act(ev.clientX - canvas.getBoundingClientRect().left < S.w * scale / 3 ? 'ccw' : 'cw');
       }
     }
     tp = null;
@@ -1235,12 +1301,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = KajchinEng
       if (all) C.achievements.unlock('kj-all');
     }
     if (mode === 'endless') {
-      ctx.store.set('best', Math.max(score, ctx.store.get('best', 0)));
-      C.stats.best('kajchin', 'endless', score, false);
+      ctx.store.set('best' + variant(), Math.max(score, bestNow()));
+      C.stats.best('kajchin', 'endless' + variant(), score, false);
     }
     hud(); draw(); save();
     var lines = [{ label: C.t('score'), value: C.num(score) }, { label: C.t('rowsLbl'), value: C.num(rows) }];
-    if (mode === 'endless') lines.push({ label: C.t('bestLbl'), value: C.num(ctx.store.get('best', 0)) });
+    if (mode === 'endless') lines.push({ label: C.t('bestLbl'), value: C.num(bestNow()) });
     ctx.finish({
       won: won,
       title: all ? C.t('allWon') : won ? C.t('levelWon') : C.t('overTitle'),
