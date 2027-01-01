@@ -22,11 +22,11 @@ module.exports = function (T) {
     ok(whole(label) && label.fa === 'درنگ', 'so is the card label, «درنگ» in Persian');
     const twice = LOCALE_CODES.filter((c) => new Set(lines.map((l) => l[c])).size !== lines.length);
     ok(lines.length > 0 && !twice.length, 'no language says the same line twice (' + twice.join() + ')');
-    // the hash of the 38 approved Persian lines in card order, one per row: editing or reordering
-    // a published line changes what a past week showed. The issue's 37 and 38 say one idea, so
-    // the card keeps them apart (rows 33 and 37). Appended lines are outside the slice.
+    // the hash of the issue's 38 approved Persian lines, in the issue's order, one per row: editing
+    // or reordering a published line changes what a past week showed. Appended lines are outside
+    // the slice.
     const first = require('crypto').createHash('sha256').update(lines.slice(0, 38).map((l) => l.fa).join('\n')).digest('hex');
-    ok(first === '9fd9c0b8393add69d830945694d516a76f55bc351ac1102409b1a77989d0b5e3', 'the approved Persian lines are there, in card order');
+    ok(first === '58b1d552aa5c54e82cc2817a8a26001b82a0696f2f1185a00e9d769d2fb0a7fa', 'the approved Persian lines are there, in the issue\'s order');
 
     if (P.index) {
       const at = (y, m, d, n, h) => P.index(new Date(y, m - 1, d, h || 12), n);
@@ -60,6 +60,10 @@ module.exports = function (T) {
     ok(/assets\/public\/lib\/pause\.js/.test(read('.github/workflows/test.yml')), 'the APK check expects it');
     const css = read('www/lib/chogan.css');
     ok(/\.ch-pause \{[^}]*flex: 1 0 100%;[^}]*border-radius: 18px 4px;/.test(css), 'on a phone the framed card takes a row of its own');
+    // a row gap on the wrapping header made the old-WebView gap pass (#1313), which tells lines
+    // apart by offsetTop, push the coins down 12px: they sit lower than the title on one line
+    ok(/\.ch-head--pause \{ flex-wrap: wrap; row-gap: 0; \}/.test(css) && /\.ch-pause \{[^}]*margin-top: var\(--s-3\);/.test(css) &&
+      /\.ch-head--pause \.ch-pause \{[^}]*margin-top: 0;/.test(css), 'the space above the card is its own margin, not a row gap');
     ok(/@media \(min-width: 700px\) \{\s*\.ch-head--pause \{ display: grid; grid-template-columns: minmax\(150px, 1fr\) minmax\(0, 440px\) minmax\(150px, 1fr\); \}/.test(css),
       'from 700px it sits in the middle of the header, between two equal sides');
   }

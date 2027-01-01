@@ -115,7 +115,7 @@
       zh: '上一次只为做这件事本身而做，是什么时候？',
       de: 'Wann hast du zuletzt etwas nur um seiner selbst willen getan?',
       es: '¿Cuándo fue la última vez que hiciste algo solo por hacerlo?',
-      pl: 'Kiedy ostatnio robisz coś tylko dla samego robienia?',
+      pl: 'Kiedy ostatnio zdarzyło ci się zrobić coś tylko dla samego robienia?',
       fr: 'Quand as-tu fait quelque chose juste pour le faire, la dernière fois ?',
       ar: 'متى كانت آخر مرة فعلت فيها شيئًا لذاته فقط؟',
       hi: 'आख़िरी बार कोई काम बस उसी काम के लिए कब किया था?',
@@ -272,7 +272,7 @@
     { // 16
       fa: 'اولین حرکتی که دیدی خوب است؛ دنبال دومی هم بگرد.',
       en: 'The first move you saw is good; look for a second one too.',
-      zh: '第一眼看到的好棋之后，再找找第二步。',
+      zh: '第一眼看到的那步棋不错，也再找找别的走法。',
       de: 'Der erste gute Zug, den du siehst: Such auch nach einem zweiten.',
       es: 'La primera jugada que viste es buena; busca también una segunda.',
       pl: 'Pierwszy dobry ruch już widzisz; poszukaj też drugiego.',
@@ -542,22 +542,6 @@
       ca: 'El pas petit d’avui va per davant del gran pla de demà.'
     },
     { // 33
-      fa: 'زندگیِ بی‌نقص فقط توی قابِ تبلیغ‌ها و صفحه‌ها جا می‌شود.',
-      en: 'A flawless life only fits inside the frame of an advert or a screen.',
-      zh: '毫无瑕疵的生活，只装得进广告和屏幕的画框里。',
-      de: 'Ein makelloses Leben passt nur in den Rahmen von Werbung und Bildschirmen.',
-      es: 'Una vida sin defectos solo cabe en el marco de un anuncio o de una pantalla.',
-      pl: 'Życie bez skazy mieści się tylko w ramce reklamy i ekranu.',
-      fr: 'Une vie sans défaut ne tient que dans le cadre d’une publicité ou d’un écran.',
-      ar: 'الحياةُ الخالية من العيوب لا تتّسع لها إلا أُطُر الإعلانات والشاشات.',
-      hi: 'बिना किसी कमी वाली ज़िंदगी बस विज्ञापनों और स्क्रीन के चौखटे में ही समाती है।',
-      ru: 'Безупречная жизнь помещается только в рамку рекламы и экрана.',
-      pt: 'Uma vida sem defeitos só cabe na moldura de um anúncio ou de uma tela.',
-      it: 'Una vita senza difetti sta solo nella cornice di una pubblicità o di uno schermo.',
-      el: 'Η αψεγάδιαστη ζωή χωράει μόνο στο κάδρο μιας διαφήμισης ή μιας οθόνης.',
-      ca: 'Una vida sense defectes només cap dins el marc d’un anunci o d’una pantalla.'
-    },
-    { // 34
       fa: 'اگر امروز فقط یک کار را درست انجام بدهی، کدام باشد؟',
       en: 'If you did only one thing well today, which should it be?',
       zh: '如果今天只做好一件事，会是哪一件？',
@@ -573,7 +557,7 @@
       el: 'Αν σήμερα έκανες καλά μόνο ένα πράγμα, ποιο θα ήταν;',
       ca: 'Si avui només fessis bé una cosa, quina seria?'
     },
-    { // 35
+    { // 34
       fa: 'منتظرِ روزِ بی‌دردسر نمان؛ وسطِ همین شلوغی هم می‌شود شروع کرد.',
       en: 'Don’t wait for a trouble-free day; you can start right in the middle of the rush.',
       zh: '别等到万事顺当的那天；忙乱当中也可以开始。',
@@ -589,7 +573,7 @@
       el: 'Μην περιμένεις μια μέρα χωρίς μπελάδες· μπορείς να ξεκινήσεις και μέσα στον χαμό.',
       ca: 'No esperis un dia sense entrebancs; es pot començar enmig del tràfec.'
     },
-    { // 36
+    { // 35
       fa: 'صدای منتقدِ درونت را کمی کم کن؛ بیرون به اندازه‌ی کافی منتقد هست.',
       en: 'Turn your inner critic down a little; there are enough critics outside.',
       zh: '把心里那个挑刺的声音调小一点，外面挑刺的人已经够多了。',
@@ -605,23 +589,7 @@
       el: 'Χαμήλωσε λίγο τη φωνή του εσωτερικού σου κριτή· έξω υπάρχουν ήδη αρκετοί.',
       ca: 'Abaixa una mica la veu del teu crític interior; a fora ja n’hi ha prou.'
     },
-    { // 37
-      fa: 'کسی پشتِ صحنه‌ی زندگی‌اش را پست نمی‌کند؛ مالِ خودت را با ویترینِ دیگران نسنج.',
-      en: 'Nobody posts what goes on backstage; don’t measure your life against other people’s shop windows.',
-      zh: '没人会把生活的后台发出来；别拿自己的日子去比别人的橱窗。',
-      de: 'Niemand postet, was hinter den Kulissen passiert; miss dein Leben nicht an fremden Schaufenstern.',
-      es: 'Nadie publica lo que pasa entre bastidores; no midas tu vida con el escaparate de los demás.',
-      pl: 'Nikt nie wrzuca zdjęć zza kulis; nie porównuj swojego życia z cudzą wystawą.',
-      fr: 'Personne ne publie ses coulisses ; ne compare pas ta vie à la vitrine des autres.',
-      ar: 'لا أحد ينشر كواليس حياته؛ فلا تقِس حياتك بواجهات الآخرين.',
-      hi: 'कोई अपनी ज़िंदगी का पर्दे के पीछे वाला हिस्सा पोस्ट नहीं करता; अपनी ज़िंदगी को दूसरों की दुकान-सजावट से मत नापिए।',
-      ru: 'Закулисье своей жизни никто не выкладывает; не сравнивайте свою с чужими витринами.',
-      pt: 'Ninguém posta os bastidores; não meça a sua vida pela vitrine dos outros.',
-      it: 'Nessuno pubblica il dietro le quinte; non misurare la tua vita sulle vetrine degli altri.',
-      el: 'Κανείς δεν ανεβάζει τα παρασκήνιά του· μη μετράς τη ζωή σου με τις βιτρίνες των άλλων.',
-      ca: 'Ningú no publica el que passa entre bastidors; no mesuris la teva vida amb l’aparador dels altres.'
-    },
-    { // 38
+    { // 36
       fa: 'کدام عادتِ پارسالت ارزش دارد امسال هم با تو بیاید؟',
       en: 'Which of last year’s habits deserves to come with you this year?',
       zh: '去年的哪个习惯，值得今年继续带在身边？',
@@ -636,6 +604,38 @@
       it: 'Quale abitudine dell’anno scorso merita di venire con te anche quest’anno?',
       el: 'Ποια περσινή συνήθεια αξίζει να σε συνοδεύσει και φέτος;',
       ca: 'Quin costum de l’any passat mereix acompanyar-te també enguany?'
+    },
+    { // 37
+      fa: 'زندگیِ بی‌نقص فقط توی قابِ تبلیغ‌ها و صفحه‌ها جا می‌شود.',
+      en: 'A flawless life only fits inside the frame of an advert or a screen.',
+      zh: '毫无瑕疵的生活，只装得进广告和屏幕的画框里。',
+      de: 'Ein makelloses Leben passt nur in den Rahmen von Werbung und Bildschirmen.',
+      es: 'Una vida sin defectos solo cabe en el marco de un anuncio o de una pantalla.',
+      pl: 'Życie bez skazy mieści się tylko w ramce reklamy i ekranu.',
+      fr: 'Une vie sans défaut ne tient que dans le cadre d’une publicité ou d’un écran.',
+      ar: 'الحياةُ الخالية من العيوب لا تتّسع لها إلا أُطُر الإعلانات والشاشات.',
+      hi: 'बिना किसी कमी वाली ज़िंदगी बस विज्ञापनों और स्क्रीन के चौखटे में ही समाती है।',
+      ru: 'Безупречная жизнь помещается только в рамку рекламы и экрана.',
+      pt: 'Uma vida sem defeitos só cabe na moldura de um anúncio ou de uma tela.',
+      it: 'Una vita senza difetti sta solo nella cornice di una pubblicità o di uno schermo.',
+      el: 'Η αψεγάδιαστη ζωή χωράει μόνο στο κάδρο μιας διαφήμισης ή μιας οθόνης.',
+      ca: 'Una vida sense defectes només cap dins el marc d’un anunci o d’una pantalla.'
+    },
+    { // 38
+      fa: 'کسی پشتِ صحنه‌ی زندگی‌اش را پست نمی‌کند؛ مالِ خودت را با ویترینِ دیگران نسنج.',
+      en: 'Nobody posts what goes on backstage; don’t measure your life against other people’s shop windows.',
+      zh: '没人会把生活的后台发出来；别拿自己的日子去比别人的橱窗。',
+      de: 'Niemand postet, was hinter den Kulissen passiert; miss dein Leben nicht an fremden Schaufenstern.',
+      es: 'Nadie publica lo que pasa entre bastidores; no midas tu vida con el escaparate de los demás.',
+      pl: 'Nikt nie wrzuca zdjęć zza kulis; nie porównuj swojego życia z cudzą wystawą.',
+      fr: 'Personne ne publie ses coulisses ; ne compare pas ta vie à la vitrine des autres.',
+      ar: 'لا أحد ينشر كواليس حياته؛ فلا تقِس حياتك بواجهات الآخرين.',
+      hi: 'कोई अपनी ज़िंदगी का पर्दे के पीछे वाला हिस्सा पोस्ट नहीं करता; अपनी ज़िंदगी को दूसरों की दुकान-सजावट से मत नापिए।',
+      ru: 'Закулисье своей жизни никто не выкладывает; не сравнивайте свою с чужими витринами.',
+      pt: 'Ninguém posta os bastidores; não meça a sua vida pela vitrine dos outros.',
+      it: 'Nessuno pubblica il dietro le quinte; non misurare la tua vita sulle vetrine degli altri.',
+      el: 'Κανείς δεν ανεβάζει τα παρασκήνιά του· μη μετράς τη ζωή σου με τις βιτρίνες των άλλων.',
+      ca: 'Ningú no publica el que passa entre bastidors; no mesuris la teva vida amb l’aparador dels altres.'
     }
   ];
 
