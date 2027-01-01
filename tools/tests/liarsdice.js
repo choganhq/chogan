@@ -189,10 +189,11 @@ module.exports = function (T) {
       return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
     };
     const dE = (a, b) => { const P = lab(a), Q = lab(b); return Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]); };
-    // Colouring Book's pink-coral sits 9.7 from this red (a puzzle, so 8 is the floor between them) and no
-    // colour of that family is 15 from every game (searched 2027-01-01, #2113); it is still held to 8
-    const near = list.filter((g) => g.id !== 'liarsdice' && g.id !== 'colouring').map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
-    ok(dE(list.find((g) => g.id === 'colouring').color, gm.color) >= 8, 'and Colouring Book stays at least 8 away');
+    // Sky Ribbon's sky orange (8.6, #2104) and Colouring Book's pink-coral (9.7, #2113) sit nearer this red
+    // than 15: other categories, where 8 is the rule, and neither family has a colour 15 from every game
+    const close = ['skyribbon', 'colouring'];
+    const near = list.filter((g) => g.id !== 'liarsdice' && !close.includes(g.id)).map((g) => [g.id, dE(g.color, gm.color)]).sort((x, y) => x[1] - y[1])[0];
+    ok(close.every((id) => dE(list.find((g) => g.id === id).color, gm.color) >= 8), 'and Sky Ribbon and Colouring Book stay at least 8 away');
     ok(near[1] >= 15 && 1.05 / (lum(gm.color) + 0.05) >= 4.5 && html.indexOf("accent: ACCENT") > 0 && html.indexOf("ACCENT = '" + gm.color + "'") > 0,
       'the accent differs from every other game by ΔE ≥ 15 (nearest ' + near[0] + ', ' + near[1].toFixed(1) + '), keeps white text at 4.5:1 and matches the page');
     ok(Date.now() - t0 < 3000, 'the Liar\'s Dice tests finish in under 3 s (' + (Date.now() - t0) + ' ms)');

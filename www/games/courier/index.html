@@ -1,0 +1,1186 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/courier/">
+<meta name="theme-color" content="#FBF6EF">
+<title>پیکِ محله — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* swiping and holding on the map drive the car; without this the page scrolls or selects */
+  .ch-gamemain { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .cr-wrap > .ch-fit { --fit-ar: 0.75; }
+  .ch-fit > .cr-box { position: relative; aspect-ratio: var(--fit-ar); }
+  .cr-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; touch-action: none; border-radius: var(--r-md); }
+  /* two lines kept free, so the map never jumps when the message grows */
+  .cr-say { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 3em; color: var(--c-text-dim); font-weight: 700; }
+  .cr-tools { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
+  .cr-counts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
+  .cr-btns { display: flex; align-items: center; gap: var(--s-3); }
+  .cr-brake { min-width: 8.5rem; min-height: 3.25rem; touch-action: none; }
+  .cr-brake.is-down { transform: scale(0.96); filter: brightness(0.85); }
+  .cr-towns { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
+  .cr-town { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 3.5rem; padding: var(--s-1); }
+  .cr-town[aria-current="true"] { outline: 3px solid var(--c-accent); }
+  .cr-stars { font-size: 0.75em; white-space: nowrap; }
+  /* the core drops the name at 360px to make room for header stats; this header has none */
+  @media (max-width: 360px) { .ch-gamebar__title { display: block; } }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+<script>
+/* ==== ENGINE START ==== */
+function CourierEngineFactory() {
+  'use strict';
+
+  var UP = 0, RIGHT = 1, DOWN = 2, LEFT = 3;
+  var DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+  var VMAX = 1, ACCEL = 2.5, DECEL = 4, REACH = 0.6, BAY = 0.22, LINE = 0.3, ZLINE = 0.25, SERVE = 0.6;
+  var CYCLE = 7, AMBER = 0.9, EPS = 1e-6;
+  // other cars: slower than yours, the room one keeps to the next, how near a crossroads counts as
+  // being in it (just under LINE, or a car waiting at red would shut the green direction out)
+  var CRUISE = 0.6, GAP = 0.44, BOX = 0.29, PATIENCE = 4;
+
+  // W×H crossroads, errands, traffic lights, zebra crossings, closed streets, other cars
+  var LEVELS = [
+    [3, 4, 1, 0, 0, 0, 0], [3, 4, 2, 0, 0, 1, 1], [4, 4, 2, 1, 0, 1, 1], [4, 5, 2, 1, 1, 2, 2],
+    [4, 5, 3, 2, 1, 2, 2], [4, 5, 3, 2, 2, 4, 2], [4, 6, 3, 3, 2, 4, 3], [5, 5, 4, 3, 2, 5, 3],
+    [5, 6, 4, 4, 2, 6, 4], [5, 6, 4, 4, 3, 8, 4], [5, 6, 5, 5, 3, 8, 5], [5, 7, 5, 6, 4, 10, 5]
+  ];
+  var DAILY = [4, 6, 3, 3, 2, 4, 3];
+
+  function mulberry(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // a street is named by its middle point, so a bay or a crossing on it has the same name
+  function key(x, y) { return x + ',' + y; }
+  function opp(d) { return (d + 2) % 4; }
+  function exit(S, x, y, d) {
+    var nx = x + DX[d], ny = y + DY[d];
+    return nx >= 0 && ny >= 0 && nx < S.W && ny < S.H && S.closed.indexOf(key(x + DX[d] / 2, y + DY[d] / 2)) < 0;
+  }
+  function degree(S, x, y) { var n = 0; for (var d = 0; d < 4; d++) if (exit(S, x, y, d)) n++; return n; }
+
+  // shortest street distance from the two ends of the street under (bx, by) to every crossroads
+  function distances(S, bx, by) {
+    var dist = [], q = [], i, d, h;
+    for (i = 0; i < S.W * S.H; i++) dist[i] = Infinity;
+    var ends = bx % 1 ? [[bx - 0.5, by], [bx + 0.5, by]] : [[bx, by - 0.5], [bx, by + 0.5]];
+    ends.forEach(function (e) { dist[e[1] * S.W + e[0]] = 0.5; q.push(e); });
+    for (h = 0; h < q.length; h++) {
+      var x = q[h][0], y = q[h][1];
+      for (d = 0; d < 4; d++) {
+        if (!exit(S, x, y, d)) continue;
+        var j = (y + DY[d]) * S.W + x + DX[d];
+        if (dist[j] === Infinity) { dist[j] = dist[y * S.W + x] + 1; q.push([x + DX[d], y + DY[d]]); }
+      }
+    }
+    return dist;
+  }
+
+  function connected(S) {
+    var d = distances(S, 0.5, 0);
+    return S.closed.indexOf(key(0.5, 0)) < 0 && d.every(function (v) { return v < Infinity; });
+  }
+
+  function shuffle(list, rnd) {
+    for (var i = list.length - 1; i > 0; i--) {
+      var j = Math.floor(rnd() * (i + 1)), t = list[i]; list[i] = list[j]; list[j] = t;
+    }
+    return list;
+  }
+
+  function streets(W, H) {
+    var all = [], x, y;
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      if (x + 1 < W) all.push([x + 0.5, y]);
+      if (y + 1 < H) all.push([x, y + 0.5]);
+    }
+    return all;
+  }
+
+  // level 1..12 is the same town for everyone; level 0 is the daily town and takes its seed
+  function create(level, seed) {
+    var cfg = level ? LEVELS[level - 1] : DAILY;
+    var rnd = mulberry(level ? 2105 + level * 977 : seed);
+    var W = cfg[0], H = cfg[1];
+    var S = { v: 1, level: level, W: W, H: H, closed: [], lights: [], zebras: [], cars: [], stops: [], i: 0,
+      x: 0, y: 0, d: RIGHT, want: -1, spd: 0, t: 0, hold: 0, red: 0, idle: true, over: false };
+    var all = shuffle(streets(W, H), rnd), k, c;
+    // close streets only while the town stays in one piece and no street becomes a dead end
+    for (k = 0; k < all.length && S.closed.length < cfg[5]; k++) {
+      var m = all[k];
+      S.closed.push(key(m[0], m[1]));
+      var ok = degree(S, Math.floor(m[0]), Math.floor(m[1])) >= 2 && degree(S, Math.ceil(m[0]), Math.ceil(m[1])) >= 2 && connected(S);
+      if (!ok) S.closed.pop();
+    }
+    var open = shuffle(streets(W, H).filter(function (s) { return S.closed.indexOf(key(s[0], s[1])) < 0; }), rnd);
+    // stops first, each a fair drive from the one before
+    var home = open.shift(), last = home, jobs = cfg[2];
+    for (k = 0; k < jobs * 2; k++) {
+      var at = 0;
+      for (c = 0; c < open.length; c++) {
+        if (Math.abs(open[c][0] - last[0]) + Math.abs(open[c][1] - last[1]) >= 2) { at = c; break; }
+      }
+      last = open.splice(at, 1)[0];
+      S.stops.push({ x: last[0], y: last[1], kind: (k % 2 ? 'drop' : 'pick'), who: (Math.floor(k / 2) + (level || 0)) % 2 ? 'rider' : 'parcel' });
+    }
+    S.stops.push({ x: home[0], y: home[1], kind: 'home', who: 'home' });
+    for (k = 0; k < open.length && S.zebras.length < cfg[4]; k++) {
+      S.zebras.push({ x: open[k][0], y: open[k][1], wait: 1 + rnd() * 4, walk: 0 });
+    }
+    var nodes = [], x, y;
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) if (degree(S, x, y) >= 3) nodes.push([x, y]);
+    shuffle(nodes, rnd);
+    // the car sets off from a spot, half a street from its corners: a light right there was run
+    // on red before a hand could reach the brake, so those corners are the last to get one
+    var near = function (n) {
+      if (Math.abs(n[0] - home[0]) + Math.abs(n[1] - home[1]) <= 0.5) return 2;
+      return S.stops.some(function (s) { return Math.abs(n[0] - s.x) + Math.abs(n[1] - s.y) <= 0.5; }) ? 1 : 0;
+    };
+    nodes.sort(function (a, b) { return near(a) - near(b); });
+    for (k = 0; k < nodes.length && S.lights.length < cfg[3]; k++) S.lights.push({ x: nodes[k][0], y: nodes[k][1], off: rnd() * CYCLE });
+    S.x = home[0]; S.y = home[1];
+    S.d = home[0] % 1 ? RIGHT : DOWN;
+    // drawn last, so the streets, stops and lights of a town do not depend on its traffic
+    var spots = shuffle(streets(W, H).filter(function (s) {
+      return S.closed.indexOf(key(s[0], s[1])) < 0 && Math.abs(s[0] - home[0]) + Math.abs(s[1] - home[1]) >= 1.5 &&
+        !S.zebras.some(function (z) { return z.x === s[0] && z.y === s[1]; });
+    }), rnd);
+    for (k = 0; k < cfg[6] && k < spots.length; k++) {
+      var back = rnd() < 0.5;
+      S.cars.push({ x: spots[k][0], y: spots[k][1], d: spots[k][0] % 1 ? (back ? LEFT : RIGHT) : (back ? UP : DOWN),
+        r: (rnd() * 4294967296) >>> 0, wait: 0, go: false });
+    }
+    return S;
+  }
+
+  function lightAt(S, x, y) {
+    for (var i = 0; i < S.lights.length; i++) if (S.lights[i].x === x && S.lights[i].y === y) return S.lights[i];
+    return null;
+  }
+
+  // 'green', 'amber' or 'red' for cars driving across (axis 0) or up and down (axis 1)
+  function colour(S, light, axis) {
+    var half = CYCLE / 2, p = (S.t + light.off + (axis ? half : 0)) % CYCLE;
+    return p < half - AMBER ? 'green' : p < half ? 'amber' : 'red';
+  }
+
+  function atNode(S) { return Math.abs(S.x - Math.round(S.x)) < EPS && Math.abs(S.y - Math.round(S.y)) < EPS; }
+
+  // how far the next crossroads is, going the way the car faces
+  function toNode(S) {
+    var p = S.d % 2 ? S.x : S.y, s = DX[S.d] + DY[S.d];
+    var r = s > 0 ? Math.floor(p + EPS) + 1 - p : p - (Math.ceil(p - EPS) - 1);
+    return r;
+  }
+
+  // signed distance ahead to a point on the car's own street line, or null if it is not on it
+  function ahead(S, x, y) {
+    var horiz = S.d % 2;
+    if (Math.abs(horiz ? y - S.y : x - S.x) > EPS) return null;
+    var v = (horiz ? x - S.x : y - S.y) * (DX[S.d] + DY[S.d]);
+    return Math.abs(v) <= toNode(S) + EPS || (v < 0 && v > -0.5) ? v : null;
+  }
+
+  function target(S) { return S.stops[S.i]; }
+
+  function inBay(S) {
+    var t = target(S);
+    return !!t && Math.abs(t.x - S.x) + Math.abs(t.y - S.y) <= BAY;
+  }
+
+  function turn(S, d) {
+    if (S.over || d < 0) return;
+    S.idle = false;
+    S.want = d;
+    // a swipe that comes a moment late still takes the turn just passed
+    if (!atNode(S) && d % 2 !== S.d % 2) {
+      var passed = 1 - toNode(S);
+      var nx = Math.round(S.x - DX[S.d] * passed), ny = Math.round(S.y - DY[S.d] * passed);
+      if (passed <= 0.2 && exit(S, nx, ny, d)) { S.x = nx; S.y = ny; S.d = d; S.want = -1; }
+    }
+  }
+
+  function go(S) { if (!S.over) S.idle = false; }
+
+  function walkers(S, dt) {
+    for (var i = 0; i < S.zebras.length; i++) {
+      var z = S.zebras[i];
+      if (z.walk > 0) { z.walk = Math.max(0, z.walk - dt / 2.2); if (!z.walk) z.wait = 5; continue; }
+      z.wait -= dt;
+      // nobody steps out in front of a car that is already close
+      var near = function (c) { return Math.abs(z.x - c.x) + Math.abs(z.y - c.y) <= 0.6; };
+      if (z.wait <= 0 && Math.abs(z.x - S.x) + Math.abs(z.y - S.y) > 0.9 && !S.cars.some(near)) z.walk = 1;
+    }
+  }
+
+  // how far `o` is in front of `c` in the same lane, or null; the other direction has its own lane
+  function inLane(c, o) {
+    if (o.d !== c.d || Math.abs(c.d % 2 ? o.y - c.y : o.x - c.x) > EPS) return null;
+    return (c.d % 2 ? o.x - c.x : o.y - c.y) * (DX[c.d] + DY[c.d]);
+  }
+
+  // is somebody from the crossing street in the crossroads at (x, y)?
+  function crossed(S, me, x, y, axis) {
+    return [S].concat(S.cars).some(function (o) {
+      return o !== me && o.d % 2 !== axis && Math.abs(o.x - x) + Math.abs(o.y - y) < BOX;
+    });
+  }
+
+  // how much of `move` other vehicles leave to `me`, `rest` short of the crossroads (x, y)
+  function room(S, me, move, x, y, rest) {
+    var all = S.cars.concat([S]), mine = all.indexOf(me);
+    for (var i = 0; i < all.length; i++) {
+      var v = i === mine ? null : inLane(me, all[i]);
+      if (v === null) continue;
+      // two on the very same spot must not wait for each other: a car gives way to you, and to
+      // a car earlier in the list
+      if (v > EPS || (v > -EPS && me !== S && (all[i] === S || i < mine))) move = Math.min(move, Math.max(0, v - GAP));
+    }
+    var line = rest - LINE;
+    if (line >= -EPS && line - move < -EPS && crossed(S, me, x, y, me.d % 2)) move = Math.max(0, line);
+    return move;
+  }
+
+  function settle(c, move) {
+    c.x = Math.round((c.x + DX[c.d] * move) * 1e6) / 1e6;
+    c.y = Math.round((c.y + DY[c.d] * move) * 1e6) / 1e6;
+  }
+
+  // the next street at a crossroads, never `not` unless it is the only one
+  function choose(S, c, not) {
+    var ways = [0, 1, 2, 3].filter(function (d) { return d !== not && exit(S, c.x, c.y, d); });
+    c.r = (Math.imul(c.r, 1664525) + 1013904223) >>> 0;
+    c.d = ways.length ? ways[(c.r >>> 16) % ways.length] : not;
+    c.go = true;
+  }
+
+  function traffic(S, dt) {
+    for (var i = 0; i < S.cars.length; i++) {
+      var c = S.cars[i];
+      if (atNode(c)) {
+        c.x = Math.round(c.x); c.y = Math.round(c.y);
+        if (!c.go) choose(S, c, opp(c.d));
+      }
+      var rest = toNode(c), x = Math.round(c.x + DX[c.d] * rest), y = Math.round(c.y + DY[c.d] * rest);
+      var move = Math.min(CRUISE * dt, rest), light = lightAt(S, x, y), line = rest - LINE;
+      if (light && line >= -EPS && line - move < -EPS && colour(S, light, c.d % 2 ? 0 : 1) !== 'green') move = Math.max(0, line);
+      for (var k = 0; k < S.zebras.length; k++) {
+        var z = S.zebras[k];
+        if (z.walk <= 0 || Math.abs(c.d % 2 ? z.y - c.y : z.x - c.x) > EPS) continue;
+        var a = (c.d % 2 ? z.x - c.x : z.y - c.y) * (DX[c.d] + DY[c.d]) - ZLINE;
+        if (a >= -EPS) move = Math.min(move, Math.max(0, a));
+      }
+      var free = room(S, c, move, x, y, rest);
+      // only other vehicles wear out patience: then it turns back, so no queue can lock a town
+      if (free < move - EPS && free < EPS) {
+        c.wait += dt;
+        if (c.wait > PATIENCE + i * 0.7) {
+          c.wait = 0;
+          if (atNode(c)) choose(S, c, c.d); else c.d = opp(c.d);
+          continue;
+        }
+      }
+      // a red light in between does not give patience back, only driving on does
+      if (free > EPS) { settle(c, free); c.go = false; c.wait = 0; }
+    }
+  }
+
+  function drive(S, dt, brake, ev) {
+    if (S.idle) { S.spd = 0; serve(S, dt, ev); return; }
+    if (atNode(S)) {
+      S.x = Math.round(S.x); S.y = Math.round(S.y);
+      var turnBack = S.want >= 0 && S.want === opp(S.d);
+      if (S.want >= 0 && exit(S, S.x, S.y, S.want) && !(turnBack && S.spd > 0)) { S.d = S.want; S.want = -1; }
+      else if (!exit(S, S.x, S.y, S.d)) { S.spd = 0; return; }
+    }
+    if (S.want >= 0 && S.want === opp(S.d)) {
+      if (S.spd > 0) { brake = true; } else { S.d = S.want; S.want = -1; return; }
+    }
+    // parked in the marked bay: the car stays until the errand is done
+    if (S.spd === 0 && inBay(S)) { serve(S, dt, ev); return; }
+    S.hold = 0;
+
+    var rest = toNode(S), stop = null, walk = null, i;
+    function mark(v) { if (v !== null && v >= -EPS && v <= REACH && (stop === null || v < stop)) stop = Math.max(0, v); }
+    var nx = Math.round(S.x + DX[S.d] * rest), ny = Math.round(S.y + DY[S.d] * rest);
+    var light = lightAt(S, nx, ny);
+    if (brake) {
+      var t = target(S), bay = ahead(S, t.x, t.y);
+      mark(bay);
+      if (light && colour(S, light, S.d % 2 ? 0 : 1) !== 'green') mark(rest - LINE);
+    }
+    for (i = 0; i < S.zebras.length; i++) {
+      var z = S.zebras[i];
+      if (z.walk <= 0) continue;
+      var a = ahead(S, z.x, z.y);
+      if (a !== null && a - ZLINE >= -EPS && a - ZLINE <= REACH && (walk === null || a - ZLINE < walk)) walk = Math.max(0, a - ZLINE);
+    }
+    if (walk !== null) mark(walk);
+
+    var want = Math.min(VMAX, S.spd + ACCEL * dt);
+    if (stop !== null) want = Math.min(want, Math.sqrt(2 * DECEL * stop) * 0.7 + 0.08);
+    else if (brake) want = Math.max(0, S.spd - DECEL * dt);
+    S.spd = want;
+    var move = S.spd * dt, snap = false;
+    if (stop !== null && move >= stop) { move = stop; snap = true; }
+    if (move > rest) move = rest;
+    // a car in the way only holds you up: you queue behind it until it moves
+    var free = room(S, S, move, nx, ny, rest);
+    if (free < move) { move = free; S.spd = move / dt; snap = false; }
+    if (light) {
+      var line = rest - LINE;
+      if (line >= -EPS && line - move < -EPS && colour(S, light, S.d % 2 ? 0 : 1) === 'red') { S.red++; ev.push({ t: 'red' }); }
+    }
+    // snap away the rounding so a saved town and the crossroads test stay exact
+    settle(S, move);
+    if (snap) S.spd = 0;
+  }
+
+  function serve(S, dt, ev) {
+    // idle after an errand must not count the same bay again; the next stop is elsewhere
+    if (!inBay(S)) { S.hold = 0; return; }
+    S.hold += dt;
+    if (S.hold < SERVE) return;
+    S.hold = 0; S.idle = true; S.want = -1;
+    ev.push({ t: 'served', stop: S.stops[S.i] });
+    S.i++;
+    if (S.i >= S.stops.length) { S.over = true; ev.push({ t: 'done' }); }
+  }
+
+  // advance the town by dt seconds; `brake` is the pedal
+  function step(S, dt, brake) {
+    var ev = [];
+    while (dt > 1e-9 && !S.over) {
+      var h = Math.min(dt, 0.02);
+      dt -= h;
+      S.t += h;
+      walkers(S, h);
+      traffic(S, h);
+      drive(S, h, brake, ev);
+    }
+    return ev;
+  }
+
+  // length of the shortest tour through all the stops, in blocks
+  function tour(S) {
+    var total = 0, from = S.stops[S.stops.length - 1];
+    for (var i = 0; i < S.stops.length; i++) {
+      var s = S.stops[i], dist = distances(S, s.x, s.y);
+      var ends = from.x % 1 ? [[from.x - 0.5, from.y], [from.x + 0.5, from.y]] : [[from.x, from.y - 0.5], [from.x, from.y + 0.5]];
+      total += 0.5 + Math.min(dist[ends[0][1] * S.W + ends[0][0]], dist[ends[1][1] * S.W + ends[1][0]]);
+      from = s;
+    }
+    return total;
+  }
+  // seconds for the third star: a relaxed drive, waiting at a few lights
+  function par(S) { return Math.round(tour(S) * 1.6 + S.stops.length * 2.5 + S.lights.length * 2.5 + S.zebras.length * 2 + S.cars.length * 3); }
+  function stars(S) { return 1 + (S.red === 0 ? 1 : 0) + (S.t <= par(S) ? 1 : 0); }
+
+  // an autopilot that only uses turn() and the brake pedal: the proof that a town can be finished
+  function think(S) {
+    var out = { turn: -1, brake: false };
+    if (S.over) return out;
+    var t = target(S);
+    if (inBay(S) && (S.spd === 0 || S.idle)) { out.brake = true; if (S.idle) out.turn = -2; return out; }
+    var node = atNode(S), rest = node ? 0 : toNode(S);
+    var bay = node ? null : ahead(S, t.x, t.y);
+    var back = !node && Math.abs(t.x - (S.x - DX[S.d] * (1 - rest) + DX[S.d] / 2)) < EPS &&
+      Math.abs(t.y - (S.y - DY[S.d] * (1 - rest) + DY[S.d] / 2)) < EPS;
+    if (bay !== null && bay >= -BAY) { out.turn = S.d; out.brake = bay <= 0.55; return out; }
+    if (back) { out.turn = opp(S.d); return out; }
+    var dist = distances(S, t.x, t.y);
+    var x = Math.round(S.x + DX[S.d] * rest), y = Math.round(S.y + DY[S.d] * rest);
+    if (!node) {
+      var ux = x - DX[S.d], uy = y - DY[S.d];
+      if (1 - rest + dist[uy * S.W + ux] + 0.5 < rest + dist[y * S.W + x]) { out.turn = opp(S.d); return out; }
+    }
+    var best = -1, bestD = Infinity;
+    for (var d = 0; d < 4; d++) {
+      if (!exit(S, x, y, d)) continue;
+      var v = dist[(y + DY[d]) * S.W + x + DX[d]] + (!node && d === opp(S.d) ? 100 : 0);
+      // arriving at the street with the bay: take it
+      if (Math.abs(x + DX[d] / 2 - t.x) < EPS && Math.abs(y + DY[d] / 2 - t.y) < EPS) v = -1;
+      if (v < bestD) { bestD = v; best = d; }
+    }
+    // just past a crossroads a side swipe would turn back into it, so the pilot waits a little
+    if (node || rest <= 0.75) out.turn = best;
+    else out.turn = S.d;
+    var light = lightAt(S, x, y);
+    if (light && !node && rest - LINE >= -EPS && rest - LINE <= 0.5 && colour(S, light, S.d % 2 ? 0 : 1) !== 'green') out.brake = true;
+    return out;
+  }
+
+  var api = {
+    UP: UP, RIGHT: RIGHT, DOWN: DOWN, LEFT: LEFT, LEVELS: LEVELS, BAY: BAY, LINE: LINE,
+    GAP: GAP, create: create, turn: turn, go: go, step: step, think: think, exit: exit, degree: degree,
+    connected: connected, distances: distances, colour: colour, lightAt: lightAt, inBay: inBay,
+    toNode: toNode, tour: tour, par: par, stars: stars, key: key
+  };
+  if (typeof self !== 'undefined') self.CourierEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = CourierEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = CourierEngineFactory();
+  var TOWNS = E.LEVELS.length;
+
+  C.boot({});
+
+  var ctx = C.game({
+    id: 'courier',
+    name: { fa: 'پیکِ محله', en: 'Corner Courier', zh: '街角快递员', de: 'Kiezkurier', es: 'Mensajero del barrio', pl: 'Kurier z sąsiedztwa', fr: 'Coursier du quartier', ar: 'ساعي الحي', hi: 'मोहल्ले का कूरियर', ru: 'Курьер квартала', pt: 'Entregador do bairro', it: 'Corriere di quartiere', el: 'Κούριερ της γειτονιάς', ca: 'Missatger del barri' },
+    accent: '#0A8558',
+    mood: 'dots',
+    strings: {
+      fa: {
+        board: 'نقشه‌ی محله', brakeB: 'ترمز', townL: 'محله',
+        errandL: 'مأموریت', redL: 'چراغ قرمز', pauseKey: 'مکث',
+        settingsT: 'محله‌ها', goT: 'بکش تا راه بیفتی', pausedT: 'مکث — بکش تا ادامه بدهی',
+        pickP: 'بسته را بردار: در جای مشخص‌شده بایست', dropP: 'بسته را تحویل بده', pickR: 'مسافر منتظر است: کنارش بایست',
+        dropR: 'مسافر را به مقصد برسان', homeT: 'برگرد و در پارکینگ خانه پارک کن', walkT: 'عابر دارد رد می‌شود؛ ماشین خودش می‌ایستد',
+        lightT: 'چراغ قرمز! ترمز را نگه دار', doneT: 'همه‌ی کارها انجام شد!', nextB: 'محله‌ی بعد',
+        turnL: 'پیچیدن', lockedT: 'اول محله‌ی قبلی را تمام کن', txt1: 'ماشین خودش جلو می‌رود. انگشتت را به طرفی بکش تا سر چهارراه بعد همان طرف بپیچد.',
+        txt2: 'ترمز را نگه دار (دکمه، یا انگشت روی صفحه). نزدیک جای مشخص‌شده، ماشین خودش همان‌جا می‌ایستد.', txt3: 'پشت چراغ قرمز ترمز کن. عابرها همیشه حق تقدم دارند و ماشین برایشان می‌ایستد.', txt5: 'از محله‌ی دوم ماشین‌های دیگر هم در خیابان‌اند و چراغ را رعایت می‌کنند. تصادفی در کار نیست: پشتشان می‌ایستی تا راه باز شود.', txt4: 'سه ستاره: همه‌ی کارها را تمام کن، از چراغ قرمز رد نشو و زیاد معطل نکن. شکست خوردنی در کار نیست.',
+        tut1: 'فرمان بده', tut2: 'دقیق پارک کن', tut3: 'قانون خیابان',
+        tut4: 'سه ستاره بگیر', dailyT: 'محله‌ی امروز'
+      },
+      en: {
+        board: 'Town map', brakeB: 'Brake', townL: 'Town',
+        errandL: 'Errand', redL: 'Red lights run', pauseKey: 'Pause',
+        settingsT: 'Towns', goT: 'Swipe to set off', pausedT: 'Paused — swipe to go on',
+        pickP: 'Pick up the parcel: stop in the marked spot', dropP: 'Deliver the parcel', pickR: 'A rider is waiting: stop beside them',
+        dropR: 'Take your rider there', homeT: 'Drive home and park in your spot', walkT: 'Someone is crossing; the car waits by itself',
+        lightT: 'Red light! Hold the brake', doneT: 'Every errand done!', nextB: 'Next town',
+        turnL: 'Turn', lockedT: 'Finish the town before this one first', txt1: 'The car drives on by itself. Swipe the way you want to go and it turns at the next crossroads.',
+        txt2: 'Hold the brake (the button, or a finger on the map). Near the marked spot the car stops right in it.', txt3: 'Brake at a red light. People on crossings always go first, and the car waits for them.', txt5: 'From town 2 there are other cars, and they obey the lights. There are no crashes: you just wait behind them until the way is clear.', txt4: 'Three stars: finish every errand, run no red light and do not dawdle. There is no way to lose.',
+        tut1: 'Steer', tut2: 'Park on the spot', tut3: 'Rules of the road',
+        tut4: 'Earn three stars', dailyT: 'Today\'s town'
+      },
+      zh: {
+        board: '城区地图', brakeB: '刹车', townL: '城区',
+        errandL: '任务', redL: '闯红灯', pauseKey: '暂停',
+        settingsT: '城区列表', goT: '滑动出发', pausedT: '已暂停——滑动继续',
+        pickP: '取包裹：停在标记处', dropP: '把包裹送到', pickR: '有乘客在等：停在旁边',
+        dropR: '把乘客送到目的地', homeT: '开回家，停进车位', walkT: '有人过马路，车会自己等待',
+        lightT: '红灯！按住刹车', doneT: '任务全部完成！', nextB: '下一个城区',
+        turnL: '转向', lockedT: '请先完成上一个城区', txt1: '车会自己往前开。朝想去的方向滑动，它会在下一个路口转弯。',
+        txt2: '按住刹车（按钮，或手指按住地图）。靠近标记处时，车会正好停进去。', txt3: '红灯时刹车。斑马线上的行人永远优先，车会等他们。', txt5: '从第 2 个城区起，街上还有别的车，它们遵守红绿灯。不会撞车：你只需在后面等到路通。', txt4: '三颗星：完成全部任务、不闯红灯、别磨蹭。这里没有失败。',
+        tut1: '掌握方向', tut2: '停到位', tut3: '交通规则',
+        tut4: '拿三颗星', dailyT: '今日城区'
+      },
+      de: {
+        board: 'Stadtplan', brakeB: 'Bremse', townL: 'Viertel',
+        errandL: 'Auftrag', redL: 'Rote Ampeln überfahren', pauseKey: 'Pause',
+        settingsT: 'Viertel', goT: 'Wische, um loszufahren', pausedT: 'Pause – wische, um weiterzufahren',
+        pickP: 'Paket abholen: halte auf dem markierten Platz', dropP: 'Liefere das Paket ab', pickR: 'Ein Fahrgast wartet: halte daneben',
+        dropR: 'Bring den Fahrgast ans Ziel', homeT: 'Fahr heim und parke auf deinem Platz', walkT: 'Jemand geht über die Straße; das Auto wartet',
+        lightT: 'Rot! Halte die Bremse', doneT: 'Alle Aufträge erledigt!', nextB: 'Nächstes Viertel',
+        turnL: 'Abbiegen', lockedT: 'Schließe zuerst das vorige Viertel ab', txt1: 'Das Auto fährt von selbst. Wische in deine Richtung, und es biegt an der nächsten Kreuzung ab.',
+        txt2: 'Halte die Bremse (Knopf oder Finger auf dem Plan). Nahe am markierten Platz bleibt das Auto genau darin stehen.', txt3: 'Bremse bei Rot. Menschen am Zebrastreifen gehen immer zuerst, das Auto wartet auf sie.', txt5: 'Ab Viertel 2 sind andere Autos unterwegs, und sie halten sich an die Ampeln. Unfälle gibt es nicht: Du wartest dahinter, bis der Weg frei ist.', txt4: 'Drei Sterne: alle Aufträge, keine rote Ampel und nicht trödeln. Verlieren kann man nicht.',
+        tut1: 'Lenken', tut2: 'Genau parken', tut3: 'Verkehrsregeln',
+        tut4: 'Drei Sterne holen', dailyT: 'Viertel des Tages'
+      },
+      es: {
+        board: 'Plano del barrio', brakeB: 'Freno', townL: 'Barrio',
+        errandL: 'Encargo', redL: 'Semáforos saltados', pauseKey: 'Pausa',
+        settingsT: 'Barrios', goT: 'Desliza para salir', pausedT: 'En pausa: desliza para seguir',
+        pickP: 'Recoge el paquete: detente en el sitio marcado', dropP: 'Entrega el paquete', pickR: 'Un pasajero espera: para a su lado',
+        dropR: 'Lleva al pasajero a su destino', homeT: 'Vuelve a casa y aparca en tu plaza', walkT: 'Alguien cruza; el coche espera solo',
+        lightT: '¡Semáforo en rojo! Mantén el freno', doneT: '¡Todos los encargos hechos!', nextB: 'Siguiente barrio',
+        turnL: 'Girar', lockedT: 'Termina antes el barrio anterior', txt1: 'El coche avanza solo. Desliza hacia donde quieras ir y girará en el próximo cruce.',
+        txt2: 'Mantén el freno (el botón o un dedo en el plano). Cerca del sitio marcado, el coche se detiene justo en él.', txt3: 'Frena en rojo. Quien cruza por el paso siempre va primero y el coche le espera.', txt5: 'Desde el barrio 2 hay otros coches, y respetan los semáforos. No hay choques: esperas detrás hasta que el paso queda libre.', txt4: 'Tres estrellas: haz todos los encargos, no te saltes semáforos y no te entretengas. No se puede perder.',
+        tut1: 'Conduce', tut2: 'Aparca en el sitio', tut3: 'Normas de circulación',
+        tut4: 'Gana tres estrellas', dailyT: 'Barrio de hoy'
+      },
+      pl: {
+        board: 'Plan dzielnicy', brakeB: 'Hamulec', townL: 'Dzielnica',
+        errandL: 'Zlecenie', redL: 'Przejazdy na czerwonym', pauseKey: 'Pauza',
+        settingsT: 'Dzielnice', goT: 'Przesuń, aby ruszyć', pausedT: 'Pauza — przesuń, aby jechać dalej',
+        pickP: 'Odbierz paczkę: zatrzymaj się w zaznaczonym miejscu', dropP: 'Dostarcz paczkę', pickR: 'Pasażer czeka: zatrzymaj się obok',
+        dropR: 'Zawieź pasażera na miejsce', homeT: 'Wróć do domu i zaparkuj na swoim miejscu', walkT: 'Ktoś przechodzi; auto samo czeka',
+        lightT: 'Czerwone! Trzymaj hamulec', doneT: 'Wszystkie zlecenia zrobione!', nextB: 'Następna dzielnica',
+        turnL: 'Skręt', lockedT: 'Najpierw ukończ poprzednią dzielnicę', txt1: 'Auto jedzie samo. Przesuń palcem w wybraną stronę, a skręci na najbliższym skrzyżowaniu.',
+        txt2: 'Trzymaj hamulec (przycisk lub palec na planie). Blisko zaznaczonego miejsca auto staje dokładnie w nim.', txt3: 'Hamuj na czerwonym. Piesi na pasach zawsze mają pierwszeństwo, a auto na nich czeka.', txt5: 'Od dzielnicy 2 jeżdżą też inne auta i przestrzegają świateł. Kolizji nie ma: czekasz za nimi, aż droga się zwolni.', txt4: 'Trzy gwiazdki: zrób wszystkie zlecenia, nie przejeżdżaj na czerwonym i nie marudź. Nie da się przegrać.',
+        tut1: 'Kieruj', tut2: 'Parkuj w miejscu', tut3: 'Zasady ruchu',
+        tut4: 'Zdobądź trzy gwiazdki', dailyT: 'Dzielnica dnia'
+      },
+      fr: {
+        board: 'Plan du quartier', brakeB: 'Frein', townL: 'Quartier',
+        errandL: 'Course', redL: 'Feux rouges grillés', pauseKey: 'Pause',
+        settingsT: 'Quartiers', goT: 'Glissez pour partir', pausedT: 'En pause : glissez pour continuer',
+        pickP: 'Prenez le colis : arrêtez-vous sur la place marquée', dropP: 'Livrez le colis', pickR: 'Un passager attend : arrêtez-vous à côté',
+        dropR: 'Conduisez le passager à destination', homeT: 'Rentrez et garez-vous à votre place', walkT: 'Quelqu’un traverse ; la voiture attend seule',
+        lightT: 'Feu rouge ! Tenez le frein', doneT: 'Toutes les courses sont faites !', nextB: 'Quartier suivant',
+        turnL: 'Tourner', lockedT: 'Finissez d’abord le quartier précédent', txt1: 'La voiture avance toute seule. Glissez vers où aller et elle tourne au prochain carrefour.',
+        txt2: 'Tenez le frein (le bouton, ou un doigt sur le plan). Près de la place marquée, la voiture s’arrête pile dedans.', txt3: 'Freinez au rouge. Les piétons sur le passage sont toujours prioritaires et la voiture les attend.', txt5: 'À partir du quartier 2, d’autres voitures circulent et respectent les feux. Pas d’accident : vous attendez derrière que la voie se libère.', txt4: 'Trois étoiles : faites toutes les courses, sans griller de feu et sans traîner. On ne peut pas perdre.',
+        tut1: 'Dirigez', tut2: 'Garez-vous juste', tut3: 'Code de la route',
+        tut4: 'Gagnez trois étoiles', dailyT: 'Quartier du jour'
+      },
+      ar: {
+        board: 'خريطة الحي', brakeB: 'المكابح', townL: 'الحي',
+        errandL: 'المهمة', redL: 'إشارات حمراء متجاوزة', pauseKey: 'إيقاف مؤقت',
+        settingsT: 'الأحياء', goT: 'اسحب لتنطلق', pausedT: 'متوقفة مؤقتًا — اسحب للمتابعة',
+        pickP: 'استلم الطرد: توقف في المكان المحدد', dropP: 'سلّم الطرد', pickR: 'راكب ينتظر: توقف بجانبه',
+        dropR: 'أوصل الراكب إلى وجهته', homeT: 'عد إلى البيت واركن في موقفك', walkT: 'أحدهم يعبر؛ السيارة تنتظر من تلقاء نفسها',
+        lightT: 'إشارة حمراء! أبقِ المكابح', doneT: 'أُنجزت كل المهام!', nextB: 'الحي التالي',
+        turnL: 'الانعطاف', lockedT: 'أنهِ الحي السابق أولًا', txt1: 'السيارة تسير وحدها. اسحب نحو الجهة التي تريدها فتنعطف عند التقاطع التالي.',
+        txt2: 'أبقِ المكابح مضغوطة (الزر أو إصبعك على الخريطة). قرب المكان المحدد تتوقف السيارة داخله تمامًا.', txt3: 'توقف عند الإشارة الحمراء. المشاة على الممر لهم الأولوية دائمًا والسيارة تنتظرهم.', txt5: 'بدءًا من الحي 2 توجد سيارات أخرى تلتزم بالإشارات. لا حوادث: تنتظر خلفها حتى يخلو الطريق.', txt4: 'ثلاث نجوم: أنجز كل المهام ولا تتجاوز إشارة حمراء ولا تتباطأ. لا توجد خسارة.',
+        tut1: 'وجّه السيارة', tut2: 'اركن بدقة', tut3: 'قواعد الطريق',
+        tut4: 'اجمع ثلاث نجوم', dailyT: 'حي اليوم'
+      },
+      hi: {
+        board: 'मोहल्ले का नक्शा', brakeB: 'ब्रेक', townL: 'मोहल्ला',
+        errandL: 'काम', redL: 'लाल बत्ती पार', pauseKey: 'रोकें',
+        settingsT: 'मोहल्ले', goT: 'चलने के लिए स्वाइप करें', pausedT: 'रुका हुआ — आगे बढ़ने के लिए स्वाइप करें',
+        pickP: 'पार्सल उठाओ: निशान वाली जगह पर रुको', dropP: 'पार्सल पहुँचाओ', pickR: 'सवारी इंतज़ार में है: पास में रुको',
+        dropR: 'सवारी को मंज़िल तक ले जाओ', homeT: 'घर लौटो और अपनी जगह पर गाड़ी लगाओ', walkT: 'कोई सड़क पार कर रहा है; गाड़ी खुद रुकती है',
+        lightT: 'लाल बत्ती! ब्रेक दबाए रखो', doneT: 'सारे काम पूरे!', nextB: 'अगला मोहल्ला',
+        turnL: 'मुड़ना', lockedT: 'पहले पिछला मोहल्ला पूरा करो', txt1: 'गाड़ी अपने आप चलती है। जिधर जाना हो उधर स्वाइप करो, वह अगले चौराहे पर मुड़ेगी।',
+        txt2: 'ब्रेक दबाए रखो (बटन, या नक्शे पर उँगली)। निशान के पास गाड़ी ठीक उसी में रुक जाती है।', txt3: 'लाल बत्ती पर ब्रेक लगाओ। ज़ेब्रा पर पैदल लोग हमेशा पहले, गाड़ी उनका इंतज़ार करती है।', txt5: 'मोहल्ले 2 से सड़क पर दूसरी गाड़ियाँ भी हैं और वे बत्ती मानती हैं। टक्कर नहीं होती: रास्ता खुलने तक आप पीछे रुकते हैं।', txt4: 'तीन तारे: सारे काम करो, लाल बत्ती पार न करो और देर न लगाओ। हार होती ही नहीं।',
+        tut1: 'दिशा दो', tut2: 'सही जगह लगाओ', tut3: 'सड़क के नियम',
+        tut4: 'तीन तारे पाओ', dailyT: 'आज का मोहल्ला'
+      },
+      ru: {
+        board: 'План квартала', brakeB: 'Тормоз', townL: 'Квартал',
+        errandL: 'Поручение', redL: 'Проезды на красный', pauseKey: 'Пауза',
+        settingsT: 'Кварталы', goT: 'Проведите, чтобы тронуться', pausedT: 'Пауза — проведите, чтобы ехать дальше',
+        pickP: 'Заберите посылку: остановитесь на отмеченном месте', dropP: 'Доставьте посылку', pickR: 'Пассажир ждёт: остановитесь рядом',
+        dropR: 'Отвезите пассажира', homeT: 'Вернитесь домой и припаркуйтесь', walkT: 'Кто-то переходит; машина ждёт сама',
+        lightT: 'Красный! Держите тормоз', doneT: 'Все поручения выполнены!', nextB: 'Следующий квартал',
+        turnL: 'Поворот', lockedT: 'Сначала пройдите предыдущий квартал', txt1: 'Машина едет сама. Проведите в нужную сторону — она повернёт на следующем перекрёстке.',
+        txt2: 'Держите тормоз (кнопку или палец на плане). Рядом с отметкой машина встанет точно в неё.', txt3: 'Тормозите на красный. Пешеходы на переходе всегда первые, машина их ждёт.', txt5: 'Со 2-го квартала по улицам ездят другие машины и соблюдают светофоры. Аварий нет: вы просто ждёте за ними, пока путь не освободится.', txt4: 'Три звезды: выполните всё, не проезжайте на красный и не мешкайте. Проиграть нельзя.',
+        tut1: 'Рулите', tut2: 'Паркуйтесь точно', tut3: 'Правила дороги',
+        tut4: 'Три звезды', dailyT: 'Квартал дня'
+      },
+      pt: {
+        board: 'Mapa do bairro', brakeB: 'Freio', townL: 'Bairro',
+        errandL: 'Tarefa', redL: 'Sinais vermelhos furados', pauseKey: 'Pausa',
+        settingsT: 'Bairros', goT: 'Deslize para sair', pausedT: 'Pausado — deslize para continuar',
+        pickP: 'Pegue o pacote: pare na vaga marcada', dropP: 'Entregue o pacote', pickR: 'Um passageiro espera: pare ao lado',
+        dropR: 'Leve o passageiro ao destino', homeT: 'Volte para casa e estacione na sua vaga', walkT: 'Alguém atravessa; o carro espera sozinho',
+        lightT: 'Sinal vermelho! Segure o freio', doneT: 'Todas as tarefas feitas!', nextB: 'Próximo bairro',
+        turnL: 'Virar', lockedT: 'Termine antes o bairro anterior', txt1: 'O carro anda sozinho. Deslize para onde quer ir e ele vira no próximo cruzamento.',
+        txt2: 'Segure o freio (o botão ou um dedo no mapa). Perto da vaga marcada, o carro para bem nela.', txt3: 'Freie no vermelho. Quem está na faixa passa sempre primeiro, e o carro espera.', txt5: 'A partir do bairro 2 há outros carros, e eles respeitam os sinais. Não há batidas: você espera atrás até o caminho abrir.', txt4: 'Três estrelas: faça todas as tarefas, não fure sinal e não enrole. Não há como perder.',
+        tut1: 'Dirija', tut2: 'Estacione certo', tut3: 'Regras da rua',
+        tut4: 'Ganhe três estrelas', dailyT: 'Bairro de hoje'
+      },
+      it: {
+        board: 'Mappa del quartiere', brakeB: 'Freno', townL: 'Quartiere',
+        errandL: 'Commissione', redL: 'Semafori rossi bruciati', pauseKey: 'Pausa',
+        settingsT: 'Quartieri', goT: 'Scorri per partire', pausedT: 'In pausa — scorri per continuare',
+        pickP: 'Ritira il pacco: fermati nel posto segnato', dropP: 'Consegna il pacco', pickR: 'Un passeggero aspetta: fermati accanto',
+        dropR: 'Porta il passeggero a destinazione', homeT: 'Torna a casa e parcheggia al tuo posto', walkT: 'Qualcuno attraversa; l’auto aspetta da sola',
+        lightT: 'Rosso! Tieni il freno', doneT: 'Tutte le commissioni fatte!', nextB: 'Prossimo quartiere',
+        turnL: 'Svolta', lockedT: 'Finisci prima il quartiere precedente', txt1: 'L’auto va da sola. Scorri nella direzione voluta e svolterà al prossimo incrocio.',
+        txt2: 'Tieni il freno (il pulsante o un dito sulla mappa). Vicino al posto segnato l’auto si ferma proprio lì.', txt3: 'Frena col rosso. Chi è sulle strisce passa sempre per primo e l’auto aspetta.', txt5: 'Dal quartiere 2 ci sono altre auto, che rispettano i semafori. Niente incidenti: aspetti dietro finché la strada si libera.', txt4: 'Tre stelle: fai tutte le commissioni, non passare col rosso e non gingillarti. Non si può perdere.',
+        tut1: 'Guida', tut2: 'Parcheggia preciso', tut3: 'Regole della strada',
+        tut4: 'Prendi tre stelle', dailyT: 'Quartiere di oggi'
+      },
+      el: {
+        board: 'Χάρτης γειτονιάς', brakeB: 'Φρένο', townL: 'Γειτονιά',
+        errandL: 'Δουλειά', redL: 'Κόκκινα που πέρασες', pauseKey: 'Παύση',
+        settingsT: 'Γειτονιές', goT: 'Σύρε για να ξεκινήσεις', pausedT: 'Παύση — σύρε για να συνεχίσεις',
+        pickP: 'Πάρε το δέμα: σταμάτα στη σημειωμένη θέση', dropP: 'Παράδωσε το δέμα', pickR: 'Ένας επιβάτης περιμένει: σταμάτα δίπλα',
+        dropR: 'Πήγαινε τον επιβάτη στον προορισμό', homeT: 'Γύρνα σπίτι και πάρκαρε στη θέση σου', walkT: 'Κάποιος περνάει· το αμάξι περιμένει μόνο του',
+        lightT: 'Κόκκινο! Κράτα το φρένο', doneT: 'Όλες οι δουλειές έγιναν!', nextB: 'Επόμενη γειτονιά',
+        turnL: 'Στροφή', lockedT: 'Τελείωσε πρώτα την προηγούμενη γειτονιά', txt1: 'Το αμάξι προχωρά μόνο του. Σύρε προς τα εκεί που θες και θα στρίψει στην επόμενη διασταύρωση.',
+        txt2: 'Κράτα το φρένο (το κουμπί ή ένα δάχτυλο στον χάρτη). Κοντά στη θέση το αμάξι σταματά ακριβώς μέσα.', txt3: 'Φρέναρε στο κόκκινο. Οι πεζοί στη διάβαση περνούν πάντα πρώτοι και το αμάξι περιμένει.', txt5: 'Από τη γειτονιά 2 κυκλοφορούν και άλλα αμάξια, που τηρούν τα φανάρια. Τρακαρίσματα δεν υπάρχουν: περιμένεις πίσω τους ώσπου να ανοίξει ο δρόμος.', txt4: 'Τρία αστέρια: κάνε όλες τις δουλειές, χωρίς κόκκινα και χωρίς χασομέρι. Δεν χάνεις ποτέ.',
+        tut1: 'Οδήγησε', tut2: 'Πάρκαρε σωστά', tut3: 'Κανόνες του δρόμου',
+        tut4: 'Πάρε τρία αστέρια', dailyT: 'Γειτονιά της ημέρας'
+      },
+      ca: {
+        board: 'Plànol del barri', brakeB: 'Fre', townL: 'Barri',
+        errandL: 'Encàrrec', redL: 'Semàfors saltats', pauseKey: 'Pausa',
+        settingsT: 'Barris', goT: 'Llisca per sortir', pausedT: 'En pausa: llisca per continuar',
+        pickP: 'Recull el paquet: atura’t al lloc marcat', dropP: 'Lliura el paquet', pickR: 'Un passatger espera: para al seu costat',
+        dropR: 'Porta el passatger on va', homeT: 'Torna a casa i aparca a la teva plaça', walkT: 'Algú travessa; el cotxe espera sol',
+        lightT: 'Semàfor vermell! Aguanta el fre', doneT: 'Tots els encàrrecs fets!', nextB: 'Barri següent',
+        turnL: 'Gira', lockedT: 'Acaba abans el barri anterior', txt1: 'El cotxe avança sol. Llisca cap on vulguis anar i girarà a la cruïlla següent.',
+        txt2: 'Aguanta el fre (el botó o un dit al plànol). A prop del lloc marcat, el cotxe s’hi atura just dins.', txt3: 'Frena en vermell. Qui travessa pel pas sempre va primer i el cotxe l’espera.', txt5: 'A partir del barri 2 hi ha altres cotxes, i respecten els semàfors. No hi ha xocs: esperes darrere fins que el pas queda lliure.', txt4: 'Tres estrelles: fes tots els encàrrecs, no et saltis semàfors i no t’entretinguis. No es pot perdre.',
+        tut1: 'Condueix', tut2: 'Aparca al lloc', tut3: 'Normes de circulació',
+        tut4: 'Guanya tres estrelles', dailyT: 'Barri d’avui'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  // stars: best of each town that has been finished; a town opens when the one before it is done
+  var progress = ctx.store.get('progress', null) || { stars: {} };
+
+  var S = null, started = false, paused = false, lastT = 0, raf = null, daily = null, pad = false, press = false, keyed = false;
+
+  var cv = el('canvas', { class: 'cr-canvas', role: 'img', 'aria-label': C.t('board') });
+  var box = el('div', { class: 'cr-box' }, [cv]);
+  var fit = el('div', { class: 'ch-fit' }, [box]);
+  var status = el('div', { class: 'cr-say ch-above', role: 'status', 'aria-live': 'polite' });
+  var gearBtn = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settingsT'), title: C.t('settingsT'), onclick: function () { towns(); } }, [C.icon('gear', 20)]);
+  var pauseBtn = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('pauseKey'), title: C.t('pauseKey'), onclick: function () { C.feedback('tap'); togglePause(); } }, [C.icon('pause', 20)]);
+  var brakeBtn = el('button', { class: 'ch-btn cr-brake', type: 'button', text: C.t('brakeB') });
+  // counts sit here, not in the header: a stat there cut or hid the longer names (#2092)
+  var townB = el('span', { class: 'ch-badge' });
+  var jobB = el('span', { class: 'ch-badge' });
+  var redB = el('span', { class: 'ch-badge' });
+  var tools = el('div', { class: 'cr-tools' }, [
+    el('div', { class: 'cr-counts' }, [townB, jobB, redB]),
+    el('div', { class: 'cr-btns' }, [pauseBtn, brakeBtn, gearBtn])
+  ]);
+  var wrap = el('div', { class: 'cr-wrap ch-split' }, [fit, el('div', { class: 'ch-side' }, [status, tools])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------ colours */
+  // a little map of its own: grass, asphalt, roofs; greys on e-ink
+  var DAY = { grass: '#CFE8D4', road: '#8D939B', mark: '#F4F1E8', roofs: ['#E9A27C', '#F2CF7E', '#A9C7E8', '#D6B4DA'], tree: '#5FA97A', car: '#F2A33C', skin: '#7A4A2E', traffic: ['#5B7FB4', '#F4F1E8', '#8E6FAE', '#C65D55'] };
+  var NIGHT = { grass: '#1F3A2E', road: '#4A5058', mark: '#C9C6BC', roofs: ['#8A5642', '#8C7440', '#466184', '#6E5272'], tree: '#2F6B4A', car: '#F2A33C', skin: '#D9A57E', traffic: ['#7D9BC8', '#D9D6CC', '#A98CC6', '#D8776E'] };
+  var INK = { grass: '#FFFFFF', road: '#9A9A9A', mark: '#FFFFFF', roofs: ['#D0D0D0', '#E4E4E4', '#BDBDBD', '#EDEDED'], tree: '#777777', car: '#333333', skin: '#000000', traffic: ['#FFFFFF'] };
+  var CO = {};
+  function dark() {
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark' || t === 'light') return t === 'dark';
+    return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+  function readColors() {
+    var ink = !!(C.eink && C.eink());
+    var base = ink ? INK : dark() ? NIGHT : DAY;
+    CO = { ink: ink, grass: base.grass, road: base.road, mark: base.mark, roofs: base.roofs, tree: base.tree, car: base.car, skin: base.skin, traffic: base.traffic,
+      red: ink ? '#000000' : '#E5484D', amber: ink ? '#444444' : '#FFB224', green: ink ? '#FFFFFF' : '#30C466',
+      goal: ink ? '#000000' : '#0A8558', paper: '#FFFFFF', ink2: '#21302A' };
+  }
+  readColors();
+  function repaint() { readColors(); draw(); }
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(repaint, 60); });
+  }
+
+  /* ------------------------------------------------------------ drawing */
+  function resize() {
+    var w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
+    var r = Math.min(window.devicePixelRatio || 1, 2), pw = Math.round(w * r), ph = Math.round(h * r);
+    if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    draw();
+  }
+  window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(function () { resize(); }).observe(box);
+
+  function rr(g, x, y, w, h, r) {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.arcTo(x + w, y, x + w, y + h, r);
+    g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r);
+    g.arcTo(x, y, x + w, y, r);
+    g.closePath();
+  }
+  function dot(g, x, y, r, colour) { g.fillStyle = colour; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+
+  // blocks between the streets, drawn from their place alone so a town never reshuffles
+  function scenery(g, u) {
+    var x, y;
+    for (y = -1; y < S.H; y++) for (x = -1; x < S.W; x++) {
+      var n = ((x + 3) * 31 + (y + 5) * 17 + S.level * 7) % 12;
+      var px = (x + 0.5) * u + u * 0.24, py = (y + 0.5) * u + u * 0.24, s = u * 0.52;
+      if (n % 5 === 0) {
+        dot(g, px + s * 0.3, py + s * 0.32, s * 0.24, CO.tree);
+        dot(g, px + s * 0.7, py + s * 0.62, s * 0.28, CO.tree);
+        dot(g, px + s * 0.28, py + s * 0.76, s * 0.16, CO.tree);
+        continue;
+      }
+      g.fillStyle = CO.roofs[n % CO.roofs.length];
+      rr(g, px, py, s, n % 3 ? s : s * 0.62, u * 0.07); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.35)';
+      g.fillRect(px + s * 0.18, py + (n % 3 ? s : s * 0.62) * 0.46, s * 0.64, u * 0.03);
+      if (n % 3 === 0) dot(g, px + s * 0.5, py + s * 0.85, s * 0.15, CO.tree);
+    }
+  }
+
+  function roads(g, u) {
+    var x, y, w = u * 0.34;
+    function at(i) { return (i + 0.5) * u; }
+    g.lineCap = 'square';
+    for (y = 0; y < S.H; y++) for (x = 0; x < S.W; x++) {
+      [E.RIGHT, E.DOWN].forEach(function (d) {
+        var nx = x + (d === E.RIGHT ? 1 : 0), ny = y + (d === E.DOWN ? 1 : 0);
+        if (nx >= S.W || ny >= S.H) return;
+        if (E.exit(S, x, y, d)) {
+          g.strokeStyle = CO.road; g.lineWidth = w;
+          g.beginPath(); g.moveTo(at(x), at(y)); g.lineTo(at(nx), at(ny)); g.stroke();
+          g.strokeStyle = CO.mark; g.lineWidth = u * 0.02;
+          if (g.setLineDash) g.setLineDash([u * 0.08, u * 0.08]);
+          g.beginPath();
+          g.moveTo(at(x + (nx - x) * 0.22), at(y + (ny - y) * 0.22));
+          g.lineTo(at(x + (nx - x) * 0.78), at(y + (ny - y) * 0.78));
+          g.stroke();
+          if (g.setLineDash) g.setLineDash([]);
+        } else {
+          // road works: a striped barrier where the street would be
+          var mx = at((x + nx) / 2), my = at((y + ny) / 2), i;
+          for (i = -2; i <= 2; i++) {
+            g.fillStyle = i % 2 ? CO.paper : CO.car;
+            if (d === E.RIGHT) g.fillRect(mx - u * 0.04, my + i * u * 0.06 - u * 0.03, u * 0.08, u * 0.06);
+            else g.fillRect(mx + i * u * 0.06 - u * 0.03, my - u * 0.04, u * 0.06, u * 0.08);
+          }
+        }
+      });
+    }
+  }
+
+  function crossings(g, u) {
+    S.zebras.forEach(function (z) {
+      var across = z.x % 1 !== 0, cx = (z.x + 0.5) * u, cy = (z.y + 0.5) * u, i;
+      g.fillStyle = CO.paper;
+      for (i = -2; i <= 2; i++) {
+        if (across) g.fillRect(cx - u * 0.09, cy + i * u * 0.065 - u * 0.018, u * 0.18, u * 0.036);
+        else g.fillRect(cx + i * u * 0.065 - u * 0.018, cy - u * 0.09, u * 0.036, u * 0.18);
+      }
+      // the walker waits on the pavement, then strolls over
+      var t = z.walk > 0 ? 1 - z.walk : 0, off = (t - 0.5) * u * 0.46;
+      var px = across ? cx : cx + off, py = across ? cy + off : cy;
+      dot(g, px, py, u * 0.065, CO.ink2);
+      dot(g, px, py, u * 0.038, CO.skin);
+    });
+  }
+
+  function signals(g, u) {
+    S.lights.forEach(function (l) {
+      for (var d = 0; d < 4; d++) {
+        if (!E.exit(S, l.x, l.y, d)) continue;
+        var dx = d === 1 ? 1 : d === 3 ? -1 : 0, dy = d === 2 ? 1 : d === 0 ? -1 : 0;
+        var c = E.colour(S, l, d % 2 ? 0 : 1);
+        var cx = (l.x + 0.5 + dx * E.LINE) * u, cy = (l.y + 0.5 + dy * E.LINE) * u;
+        var w = u * 0.34, t = u * 0.065;
+        // shape as well as colour: a full bar for stop, a broken one for amber, two lamps for go
+        if (c === 'red') { g.fillStyle = CO.red; g.fillRect(cx - (dx ? t : w) / 2, cy - (dx ? w : t) / 2, dx ? t : w, dx ? w : t); }
+        else {
+          var k;
+          for (k = -1; k <= 1; k += (c === 'amber' ? 1 : 2)) {
+            dot(g, cx + (dx ? 0 : k * w * 0.4), cy + (dx ? k * w * 0.4 : 0), u * 0.05, CO.ink2);
+            dot(g, cx + (dx ? 0 : k * w * 0.4), cy + (dx ? k * w * 0.4 : 0), u * 0.035, CO[c]);
+          }
+        }
+      }
+    });
+  }
+
+  function house(g, x, y, s, colour) {
+    g.fillStyle = colour;
+    g.beginPath(); g.moveTo(x - s, y); g.lineTo(x, y - s); g.lineTo(x + s, y); g.closePath(); g.fill();
+    g.fillRect(x - s * 0.7, y - s * 0.1, s * 1.4, s * 0.9);
+  }
+  function parcel(g, x, y, s) {
+    g.fillStyle = '#C98A4B'; g.fillRect(x - s, y - s * 0.8, s * 2, s * 1.6);
+    g.fillStyle = '#F6E3C5'; g.fillRect(x - s * 0.2, y - s * 0.8, s * 0.4, s * 1.6);
+  }
+  function person(g, x, y, s) {
+    dot(g, x, y - s * 0.55, s * 0.45, CO.skin);
+    g.fillStyle = CO.goal; rr(g, x - s * 0.65, y - s * 0.05, s * 1.3, s * 1.05, s * 0.4); g.fill();
+  }
+
+  // the marked spot of the current errand
+  function bay(g, u) {
+    var t = S.stops[S.i];
+    if (!t) return;
+    var x = (t.x + 0.5) * u, y = (t.y + 0.5) * u, s = u * 0.22;
+    var beat = running() && !C.ui.reduceMotion() && !CO.ink ? 1 + Math.sin(S.t * 5) * 0.08 : 1;
+    g.fillStyle = CO.paper;
+    rr(g, x - s * beat, y - s * beat, s * 2 * beat, s * 2 * beat, u * 0.07); g.fill();
+    g.strokeStyle = CO.goal; g.lineWidth = u * 0.05;
+    if (g.setLineDash) g.setLineDash([u * 0.1, u * 0.05]);
+    g.stroke();
+    if (g.setLineDash) g.setLineDash([]);
+    if (t.kind === 'home') house(g, x, y, s * 0.62, CO.goal);
+    else if (t.who === 'parcel') parcel(g, x, y, s * 0.46);
+    else person(g, x, y, s * 0.6);
+    // the parking ring fills while the car stands in the spot
+    if (S.hold > 0) {
+      g.strokeStyle = CO.goal; g.lineWidth = u * 0.07;
+      g.beginPath(); g.arc(x, y, u * 0.34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, S.hold / 0.6)); g.stroke();
+    }
+  }
+
+  // with other cars about, everybody keeps to the right of the street
+  function lane(c, u) {
+    var off = S.cars.length ? u * 0.075 : 0;
+    return [(c.x + 0.5) * u + (c.d === 0 ? off : c.d === 2 ? -off : 0), (c.y + 0.5) * u + (c.d === 1 ? off : c.d === 3 ? -off : 0)];
+  }
+
+  function others(g, u) {
+    S.cars.forEach(function (c, i) {
+      var p = lane(c, u);
+      g.save();
+      g.translate(p[0], p[1]);
+      g.rotate((c.d - 1) * Math.PI / 2);
+      g.fillStyle = CO.traffic[i % CO.traffic.length];
+      rr(g, -u * 0.15, -u * 0.075, u * 0.3, u * 0.15, u * 0.05); g.fill();
+      g.strokeStyle = CO.ink2; g.lineWidth = u * 0.018; g.stroke();
+      g.fillStyle = '#CDEBFF';
+      rr(g, u * 0.025, -u * 0.055, u * 0.05, u * 0.11, u * 0.015); g.fill();
+      g.restore();
+    });
+  }
+
+  function car(g, u) {
+    var p = lane(S, u), x = p[0], y = p[1];
+    g.save();
+    g.translate(x, y);
+    g.rotate((S.d - 1) * Math.PI / 2);
+    g.fillStyle = CO.ink2;
+    [-1, 1].forEach(function (a) { [-1, 1].forEach(function (b) { g.fillRect(a * u * 0.11 - u * 0.045, b * u * 0.09 - u * 0.025, u * 0.09, u * 0.05); }); });
+    g.fillStyle = CO.car;
+    rr(g, -u * 0.18, -u * 0.095, u * 0.36, u * 0.19, u * 0.07); g.fill();
+    g.strokeStyle = CO.ink2; g.lineWidth = u * 0.018; g.stroke();
+    g.fillStyle = '#CDEBFF';
+    rr(g, u * 0.035, -u * 0.07, u * 0.065, u * 0.14, u * 0.02); g.fill();
+    // what the car is carrying rides on the roof
+    var job = S.stops[S.i];
+    if (job && job.kind === 'drop') {
+      if (job.who === 'parcel') parcel(g, -u * 0.055, 0, u * 0.055);
+      else dot(g, -u * 0.045, 0, u * 0.055, CO.skin);
+    }
+    g.fillStyle = '#FFF3B0';
+    g.fillRect(u * 0.15, -u * 0.07, u * 0.025, u * 0.04);
+    g.fillRect(u * 0.15, u * 0.03, u * 0.025, u * 0.04);
+    g.restore();
+    // the turn that is waiting for the next crossroads
+    if (S.want >= 0) {
+      g.save();
+      g.translate(x, y);
+      g.rotate((S.want - 1) * Math.PI / 2);
+      g.beginPath(); g.moveTo(u * 0.42, 0); g.lineTo(u * 0.27, -u * 0.11); g.lineTo(u * 0.27, u * 0.11); g.closePath();
+      g.fillStyle = CO.paper; g.strokeStyle = CO.ink2; g.lineWidth = u * 0.025; g.stroke(); g.fill();
+      g.restore();
+    }
+  }
+
+  function paintTown(g, w, h) {
+    var u = Math.min(w / S.W, h / S.H);
+    g.fillStyle = CO.grass;
+    g.fillRect(0, 0, w, h);
+    g.save();
+    g.translate((w - u * S.W) / 2, (h - u * S.H) / 2);
+    scenery(g, u);
+    roads(g, u);
+    crossings(g, u);
+    signals(g, u);
+    var home = S.stops[S.stops.length - 1];
+    if (S.i < S.stops.length - 1) house(g, (home.x + 0.5) * u, (home.y + 0.5) * u, u * 0.12, CO.paper);
+    bay(g, u);
+    others(g, u);
+    car(g, u);
+    g.restore();
+  }
+
+  function draw() {
+    if (!S || !cv.width) return;
+    paintTown(cv.getContext('2d'), cv.width, cv.height);
+  }
+
+  /* ------------------------------------------------------------ play */
+  function running() { return !!(S && started && !paused && !S.over); }
+  function braking() { return pad || press || keyed; }
+
+  function errand() {
+    var t = S.stops[S.i];
+    if (!t) return '';
+    if (t.kind === 'home') return C.t('homeT');
+    if (t.who === 'parcel') return C.t(t.kind === 'pick' ? 'pickP' : 'dropP');
+    return C.t(t.kind === 'pick' ? 'pickR' : 'dropR');
+  }
+
+  function say() {
+    if (S.over) return '';
+    if (paused) return C.t('pausedT');
+    if (!started) return errand() + ' — ' + C.t('goT');
+    var i, near = E.toNode(S);
+    for (i = 0; i < S.zebras.length; i++) {
+      var z = S.zebras[i];
+      if (z.walk > 0 && S.spd < 0.15 && !S.idle && Math.abs(z.x - S.x) + Math.abs(z.y - S.y) < 0.6) return C.t('walkT');
+    }
+    var nx = Math.round(S.x + (S.d === 1 ? near : S.d === 3 ? -near : 0)), ny = Math.round(S.y + (S.d === 2 ? near : S.d === 0 ? -near : 0));
+    var l = E.lightAt(S, nx, ny);
+    if (l && near > E.LINE - 0.02 && near < 0.85 && E.colour(S, l, S.d % 2 ? 0 : 1) !== 'green') return C.t('lightT');
+    return S.idle ? errand() + ' — ' + C.t('goT') : errand();
+  }
+
+  function set(node, text) { if (node.textContent !== text) node.textContent = text; }
+  function hud() {
+    set(townB, daily ? C.t('dailyT') : C.t('townL') + ': ' + C.num(S.level) + ' / ' + C.num(TOWNS));
+    set(jobB, C.t('errandL') + ': ' + C.num(Math.min(S.i + 1, S.stops.length)) + ' / ' + C.num(S.stops.length));
+    set(redB, C.t('redL') + ': ' + C.num(S.red));
+    set(status, say());
+    pauseBtn.disabled = !started || !!S.over;
+  }
+
+  function wake() { if (!raf && running()) raf = requestAnimationFrame(loop); }
+
+  function resume() {
+    if (!S || S.over) return;
+    if (!started || paused) { started = true; paused = false; lastT = C.now(); hud(); wake(); }
+  }
+
+  function steer(d) {
+    if (!S || S.over || document.querySelector('.ch-scrim')) return;
+    resume();
+    E.turn(S, d);
+    draw();
+  }
+
+  function hold() {
+    pad = press = keyed = false;
+    brakeBtn.classList.remove('is-down');
+    if (!running()) return;
+    paused = true;
+    hud(); draw(); save();
+  }
+
+  function togglePause() {
+    if (!S || S.over || !started) return;
+    if (paused) resume();
+    else hold();
+  }
+
+  function loop() {
+    var t = C.now();
+    raf = null;
+    if (!running()) return;
+    // a dialog from the header (Awards) does not call this page: the town waits behind it
+    if (document.querySelector('.ch-scrim')) { lastT = t; wake(); return; }
+    var dt = Math.max(0, Math.min(100, t - lastT)) / 1000;
+    lastT = t;
+    var ev = E.step(S, dt, braking()), i, served = false;
+    for (i = 0; i < ev.length; i++) {
+      if (ev[i].t === 'served') { served = true; C.audio.sfx('coin'); C.haptic('success'); }
+      if (ev[i].t === 'red') { C.audio.sfx('bad'); C.haptic('error'); }
+    }
+    hud();
+    draw();
+    if (S.over) finish();
+    // at once, not only on pause or hide: a phone may kill the page without either event
+    else if (served) save();
+    wake();
+  }
+
+  function start(level, date) {
+    var seed = 0;
+    daily = date || null;
+    if (daily) { seed = (C.daily('courier', daily).rng() * 4294967296) | 0; level = 0; }
+    S = E.create(level, seed);
+    started = false; paused = false; pad = press = keyed = false;
+    shape();
+    hud(); draw(); save();
+  }
+
+  // the town's shape decides the shape of the board
+  function shape() {
+    fit.style.setProperty('--fit-ar', String(S.W / S.H));
+    resize();
+  }
+
+  function opened() {
+    var n = 1;
+    while (n < TOWNS && progress.stars[n]) n++;
+    return n;
+  }
+
+  function towns() {
+    hold();
+    var top = opened(), m;
+    var grid = el('div', { class: 'cr-towns' });
+    for (var n = 1; n <= TOWNS; n++) {
+      (function (n) {
+        var got = progress.stars[n] || 0, locked = n > top;
+        var b = el('button', { class: 'ch-btn cr-town', type: 'button', 'aria-label': C.t('townL') + ' ' + C.num(n), 'aria-current': S.level === n ? 'true' : 'false', onclick: function () { m.close(); start(n, null); } }, [
+          el('span', { text: C.num(n) }),
+          el('span', { class: 'cr-stars', text: locked ? '🔒' : '★★★'.slice(0, got) + '☆☆☆'.slice(got) })
+        ]);
+        b.disabled = locked;
+        grid.appendChild(b);
+      })(n);
+    }
+    m = C.ui.modal({ title: C.t('settingsT'), closeButton: true, body: [el('p', { class: 'ch-dim', text: C.t('lockedT') }), grid] });
+  }
+
+  /* ------------------------------------------------------------ input */
+  var drag = null, timer = 0;
+  function release() { clearTimeout(timer); press = false; drag = null; }
+  box.addEventListener('pointerdown', function (e) {
+    release();
+    drag = { x: e.clientX, y: e.clientY, id: e.pointerId, swiped: false };
+    if (box.setPointerCapture) { try { box.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is already gone */ } }
+    // a finger that stays put is the brake; the short wait keeps a swipe from braking
+    timer = setTimeout(function () { if (drag && !drag.swiped) press = true; }, 170);
+    e.preventDefault();
+  });
+  box.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id || press) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) < 16 && Math.abs(dy) < 16) return;
+    drag.swiped = true;
+    clearTimeout(timer);
+    steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
+    // one long drag can turn several times
+    drag.x = e.clientX; drag.y = e.clientY;
+  });
+  box.addEventListener('pointerup', release);
+  box.addEventListener('pointercancel', release);
+  box.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  function pedal(down) { pad = down; brakeBtn.classList.toggle('is-down', down); }
+  brakeBtn.addEventListener('pointerdown', function (e) {
+    if (brakeBtn.setPointerCapture) { try { brakeBtn.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is already gone */ } }
+    pedal(true);
+    e.preventDefault();
+  });
+  brakeBtn.addEventListener('pointerup', function () { pedal(false); });
+  brakeBtn.addEventListener('pointercancel', function () { pedal(false); });
+  brakeBtn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key, d = -1;
+    if (k === 'ArrowUp' || C.keyIs(e, 'w')) d = 0;
+    else if (k === 'ArrowRight' || C.keyIs(e, 'd')) d = 1;
+    else if (k === 'ArrowDown' || C.keyIs(e, 's')) d = 2;
+    else if (k === 'ArrowLeft' || C.keyIs(e, 'a')) d = 3;
+    if (d >= 0) { e.preventDefault(); steer(d); }
+    else if (k === ' ') {
+      // a focused button keeps its Space; the brake button's own press is the pedal
+      var on = e.target && e.target.closest && e.target.closest('button, a');
+      if (on && on !== brakeBtn) return;
+      e.preventDefault(); keyed = true;
+    }
+    else if (C.keyIs(e, 'p') || k === 'Escape') { if (started) { e.preventDefault(); togglePause(); } }
+  });
+  window.addEventListener('keyup', function (e) { if (e.key === ' ') keyed = false; });
+  window.addEventListener('blur', hold);
+
+  /* ------------------------------------------------------------ end */
+  function finish() {
+    var got = E.stars(S), level = S.level;
+    var coins = 4 + got * 3, points = 20 + got * 10 + level * 2;
+    if (daily) { coins += 8; points += 25; }
+    var title = C.t('doneT');
+    C.achievements.unlock('cur-win');
+    if (got === 3) C.achievements.unlock('cur-clean');
+    if (daily) {
+      var first = C.stats.daily('courier', daily, { label: title, win: true });
+      if (!first) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
+    } else {
+      progress.stars[level] = Math.max(got, progress.stars[level] || 0);
+      ctx.store.set('progress', progress);
+      var all = true;
+      for (var n = 1; n <= TOWNS; n++) if (!progress.stars[n]) all = false;
+      if (all) C.achievements.unlock('cur-all');
+    }
+    ctx.clearSave();
+    var town = S, next = !daily && level < TOWNS ? level + 1 : 0;
+    setTimeout(function () {
+      if (S !== town) return;
+      ctx.finish({
+        won: true,
+        title: title,
+        stars: got,
+        timeMs: Math.round(town.t * 1000), coins: coins, points: points,
+        lines: [
+          { label: C.t('errandL'), value: C.num(town.stops.length) },
+          { label: C.t('redL'), value: C.num(town.red) }
+        ],
+        shareText: C.shareHead(daily) + '\n' + title + ' ' + '★★★'.slice(0, got),
+        paint: function (g, w, h) { if (S === town) paintTown(g, w, h); },
+        // the last town and the daily have no next one, so the same one can be driven again
+        againLabel: next ? C.t('nextB') : C.t('again'),
+        onAgain: function () { if (next) start(next, null); else start(level, daily); }
+      });
+    }, C.ui.reduceMotion() ? 150 : 600);
+  }
+
+  /* ------------------------------------------------------------ save */
+  ctx.autosave(function () {
+    // a town the car has not left yet is not worth a "continue" badge
+    if (!S || S.over || S.t < 1) return { inProgress: false };
+    return { s: S, daily: daily };
+  });
+  function save() { ctx.save(); }
+
+  function validSave(v) {
+    var s = v && v.s;
+    return !!(s && s.v === 1 && !s.over && s.level >= 0 && s.level <= TOWNS && s.W > 1 && s.H > 1 &&
+      s.stops && s.i >= 0 && s.i < s.stops.length && s.closed && s.lights && s.zebras && s.cars &&
+      s.x >= 0 && s.x <= s.W - 1 && s.y >= 0 && s.y <= s.H - 1);
+  }
+
+  /* ------------------------------------------------------------ help */
+  function showHelp() {
+    hold();
+    function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+    C.ui.modal({
+      title: C.t('help'),
+      body: [C.t('txt1'), C.t('txt2'), C.t('txt3'), C.t('txt5'), C.t('txt4')].map(function (s) { return el('p', { class: 'ch-dim', text: s }); }).concat([
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓ / WASD', C.t('turnL')), kb('Space', C.t('brakeB')), kb('P / Esc', C.t('pauseKey'))])
+      ]),
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // small pictures for the tutorial: a piece of street, the car and what the card is about
+  function art(more) {
+    return '<svg viewBox="0 0 200 110" width="100%"><rect x="10" y="10" width="180" height="90" rx="10" fill="#CFE8D4"/>' +
+      '<path d="M10 70H190M120 100V10" stroke="#8D939B" stroke-width="28"/>' +
+      '<rect x="36" y="61" width="34" height="18" rx="6" fill="#F2A33C" stroke="#21302A" stroke-width="2"/><rect x="58" y="64" width="6" height="12" rx="2" fill="#CDEBFF"/>' + more + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('tut1'), text: C.t('txt1'), art: art('<path d="M82 66q34 0 34-34" fill="none" stroke="#fff" stroke-width="5"/><path d="M106 34l10-16 10 16z" fill="#fff"/>') },
+    { title: C.t('tut2'), text: C.t('txt2'), art: art('<rect x="146" y="56" width="28" height="28" rx="6" fill="#fff" stroke="#0A8558" stroke-width="3" stroke-dasharray="7 4"/><rect x="153" y="64" width="14" height="12" fill="#C98A4B"/>') },
+    { title: C.t('tut3'), text: C.t('txt3'), art: art('<rect x="96" y="56" width="6" height="28" fill="#E5484D"/><path d="M144 58h18M144 66h18M144 74h18M144 82h18" stroke="#fff" stroke-width="4"/><circle cx="153" cy="46" r="7" fill="#7A4A2E" stroke="#21302A" stroke-width="3"/>') },
+    { title: C.t('tut4'), text: C.t('txt4'), art: art('<g fill="#FFB224" stroke="#21302A" stroke-width="2"><path d="M30 22l5 10 11 1-8 7 2 11-10-6-10 6 2-11-8-7 11-1z"/><path d="M66 22l5 10 11 1-8 7 2 11-10-6-10 6 2-11-8-7 11-1z"/></g>') }
+  ];
+
+  /* ------------------------------------------------------------ lifecycle */
+  C.onPause(function () {
+    hold();
+    save();
+    if (raf) { cancelAnimationFrame(raf); raf = null; }
+  });
+  C.onResume(function () { lastT = C.now(); repaint(); });
+
+  var saved = ctx.loadSave();
+  if (validSave(saved) && (saved.daily || null) === (dailyDate || null)) {
+    S = saved.s; daily = saved.daily || null;
+    started = true; paused = true;
+    shape(); hud();
+  } else start(opened(), dailyDate);
+  if (dailyDate && C.stats.dailyDone('courier', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).courier;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  ctx.tutorialIfNew(TUT);
+  resize();
+})();
+</script>
+</body>
+</html>
