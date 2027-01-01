@@ -34,7 +34,7 @@ Every game in Chogan with a line about it. Each one in `www/games.json` has a ro
 | Snooker | Snooker on the same table physics: a red, then a colour, then the colours in order, with 6, 10 or 15 reds, against three levels of AI or two players, and a daily three-red clearance |
 | Gridlock | Slide the cars out of the way and drive yours out of the lot, one drag a move, levels without end and a daily puzzle; by [@ggYasin](https://github.com/ggYasin) |
 | Chain Reaction | Add orbs until cells burst and chain across the board; the last colour left wins, 2 to 4 players on one phone or against bots, and a daily game |
-| Ludo | Roll, come out on a six, capture and race your tokens home; a quick game with two tokens each or the full one with four, 2 to 4 or 6 players, or against bots, and a daily game |
+| Ludo | Roll, come out on a six, capture and race your tokens home; a quick game with two tokens each or the full one with four, 2 to 4 or 6 players, or against bots, team play 2 vs 2, your own colour and each colour a person, a bot or empty, and a daily game |
 | Snakes and Ladders | Roll, climb the ladders, slide down the snakes and reach 100 first, on our own board; 2 to 4 players on one phone or against bots, with an optional exact finish |
 | Darts | 501 or 301 with three darts a turn and a double to finish; aim with a wobbling hand, against a bot at three levels or two players, and a daily 301 in as few darts as you can |
 | Bowling | Ten frames on a lane seen from behind: swipe to bowl, bend the swipe for spin, and pins that carry like real ones; alone, against a bot at three levels or two players, and a daily lane |
@@ -185,6 +185,7 @@ Every game in Chogan with a line about it. Each one in `www/games.json` has a ro
 | Word Table | Crossword tiles for 2–4 players on one phone: lay words on an 11×11 board, marked squares multiply letters and words, the tiles stay hidden while the phone changes hands. Short, normal or long game, saved between turns. Word lists in 12 languages. |
 | Land Lasso | A small square owns a patch of meadow. Send it out with a rope behind it and bring the rope home: everything enclosed is yours. Cross a rival’s rope to knock them out, and keep yours safe. Reach the goal share of the map; three difficulties and a daily round; swipe or arrow keys |
 | Corner Courier | A little car, a town of square streets and a few errands: collect parcels and riders, deliver them and park at home. Swipe to turn at the next crossroads, hold to brake; red lights, crossings and road works, nobody gets hurt. Twelve towns and a daily round; swipe, arrows or WASD. |
+| Sky Ribbon | A civil aerobatics show seen from the side. Steer a stunt plane through rings in order: loops, dips, figure eights and barrel-roll rings, with two wingmen and a ribbon of coloured smoke. Eight short routines with up to three stars each and a daily show; three hold buttons or arrow keys, no tilt |
 
 ## فارسی
 
@@ -222,7 +223,7 @@ Every game in Chogan with a line about it. Each one in `www/games.json` has a ro
 | اسنوکر | اسنوکر با همان فیزیک میز: یک سرخ، یک رنگی و آخر رنگی‌ها به ترتیب، با ۶، ۱۰ یا ۱۵ سرخ، با ربات در سه سطح یا دو نفره، و چالش روزانه‌ی پاک کردن میز سه‌سرخه |
 | راه‌بندان | ماشین‌ها را کنار بزن و ماشینت را از پارکینگ بیرون ببر، هر کشیدن یک حرکت، مرحله‌های بی‌پایان و بازی روزانه؛ ساخته‌ی [@ggYasin](https://github.com/ggYasin) |
 | واکنش زنجیره‌ای | گوی بگذار تا خانه‌ها بترکند و زنجیروار پخش شوند؛ آخرین رنگ برنده است، ۲ تا ۴ نفر روی یک گوشی یا با ربات، و بازی روزانه |
-| منچ | تاس بریز، با شش بیرون بیا، حریف را بزن و مهره‌هایت را به خانه برسان؛ بازی سریع با دو مهره یا کامل با چهار مهره، ۲ تا ۴ یا ۶ نفر، یا با ربات، و بازی روزانه |
+| منچ | تاس بریز، با شش بیرون بیا، حریف را بزن و مهره‌هایت را به خانه برسان؛ بازی سریع با دو مهره یا کامل با چهار مهره، ۲ تا ۴ یا ۶ نفر، یا با ربات، بازی تیمی ۲ به ۲، انتخاب رنگ خودت و آدم یا ربات یا خالی بودن هر رنگ، و بازی روزانه |
 | مار و پله | تاس بریز، از نردبان بالا برو، از مار پایین بیا و اول به ۱۰۰ برس، روی صفحه‌ی خود ما؛ ۲ تا ۴ نفر روی یک گوشی یا با ربات، با پایان دقیق به انتخاب |
 | دارت | ۵۰۱ یا ۳۰۱، سه دارت در هر نوبت و پایان روی دوبرابر؛ با دستی که کمی می‌لرزد نشانه بگیر، با ربات در سه سطح یا دو نفره، و چالش روزانه‌ی ۳۰۱ با کمترین دارت |
 | بولینگ | ده فریم روی مسیری که از پشت دیده می‌شود: انگشت بکش تا پرتاب کنی، کج بکش تا پیچ بخورد، و پین‌هایی که مثل واقعی می‌افتند؛ تنها، با ربات در سه سطح یا دو نفره، و مسیر روزانه |
@@ -373,5 +374,6 @@ Every game in Chogan with a line about it. Each one in `www/games.json` has a ro
 | سفره‌ی واژه | جدول واژه‌سازی برای ۲ تا ۴ نفر با یک گوشی: روی صفحه‌ی ۱۱×۱۱ واژه بچین، خانه‌های ویژه امتیاز حرف یا واژه را چند برابر می‌کنند و کاشی‌ها موقع دست‌به‌دست شدن گوشی پنهان‌اند. بازی کوتاه، معمولی یا بلند با ذخیره. فهرست واژه به ۱۲ زبان. |
 | کمندِ زمین | مربع کوچکی یک تکه چمن دارد. با طنابی پشت سرش بفرستش بیرون و طناب را به خانه برگردان: هرچه دورش گرفته شود مال توست. طناب حریف را قطع کن تا حذف شود و مراقب طناب خودت باش. به سهم هدف از نقشه برس؛ سه سختی و دور روزانه؛ با کشیدن انگشت یا کلیدهای جهت |
 | پیکِ محله | ماشینی کوچک، محله‌ای با خیابان‌های شطرنجی و چند مأموریت: بسته و مسافر را بردار، برسان و در خانه پارک کن. بکش تا سر چهارراه بپیچد و نگه دار تا ترمز کند؛ چراغ قرمز، خط عابر و خیابان بسته دارد و کسی آسیب نمی‌بیند. دوازده محله و چالش روزانه. |
+| روبانِ آسمان | نمایش هوایی غیرنظامی از نمای کنار. هواپیمای نمایشی را به ترتیب از حلقه‌ها رد کن: دور کامل، دور رو به پایین، هشتِ انگلیسی و حلقه‌هایی که فقط با چرخش رد می‌شوند، همراه دو هم‌پرواز و روبانی از دود رنگی. هشت برنامهٔ کوتاه با سه ستاره و یک نمایش روزانه؛ سه دکمهٔ نگه‌داشتنی یا کلیدهای جهت، بدون کج‌کردن گوشی |
 
 </div>
