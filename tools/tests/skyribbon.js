@@ -78,6 +78,55 @@ module.exports = function (T) {
     ok(g.pts.length > 100 && g.at.length === E.routine(4).gates.length && g.at.every((v, i) => !i || v >= g.at[i - 1]), 'the dotted line reaches every ring');
   }
 
+  function testSkyRibbonFormation() {
+    head('Sky Ribbon: formation flying along the dotted line');
+    const tol = [1, 2, 3, 4, 5, 6, 7, 8].map(n => E.routine(n).tol);
+    ok(tol.every((t, i) => t > 0 && (!i || t < tol[i - 1])), `the band gets narrower (${tol.join(' ')})`);
+    let full = 0, flights = 0;
+    const levels = [1, 2, 3, 4, 5, 6, 7, 8].map(n => E.routine(n));
+    for (let s = 1; s <= 120; s++) levels.push(E.daily(s * 7919));
+    levels.forEach(L => {
+      const { S } = fly(L, E.bot);
+      flights++;
+      if (S.form === L.gates.length && S.score >= (10 + E.FORM) * L.gates.length) full++;
+    });
+    ok(flights === 128 && full === flights, `the test pilot stays in formation to every ring (${full}/${flights})`);
+    // the same flight beside a line moved far away: every ring, no bonus
+    const L = E.routine(1), near = fly(L, E.bot);
+    const F = E.routine(1);
+    F.path.pts = F.path.pts.map(p => [p[0], p[1] + 30]);
+    const far = fly(F, E.bot);
+    ok(far.S.hits === F.gates.length && far.S.form === 0 && near.S.score - far.S.score === E.FORM * F.gates.length, 'away from the line the rings pay no bonus');
+    // a line a little to the side is fine early on and too far on the last routine
+    const shifted = n => {
+      const R = E.routine(n);
+      R.path.pts = R.path.pts.map(p => [p[0], p[1] + 7]);
+      return fly(R, E.bot).S.form / R.gates.length;
+    };
+    ok(shifted(1) > 0.8 && shifted(8) < 0.5, `7 m off: ${shifted(1).toFixed(2)} on the first, ${shifted(8).toFixed(2)} on the last`);
+    // a saved flight keeps its bonus, and one saved before there was a bonus still loads
+    const M = E.routine(2), mid = E.start(M);
+    for (let i = 0; i < 600; i++) { const c = E.bot(mid, M); E.step(mid, M, c.pitch, c.roll); }
+    const back = E.restore(JSON.parse(JSON.stringify(mid)), M);
+    ok(mid.form > 0 && back.form === mid.form && back.gi === mid.gi && back.near === mid.near, 'a saved flight keeps its formation count');
+    const old = JSON.parse(JSON.stringify(mid));
+    ['gi', 'gf', 'on', 'near', 'span', 'form'].forEach(k => delete old[k]);
+    const o = E.restore(old, M);
+    ok(o && o.form === 0 && o.gi === 0 && o.span === 0, 'an older save still loads');
+    const html = read('www/games/skyribbon/index.html');
+    ok(html.includes("C.t('srbFormation')") && html.includes("srbFormHit"), 'formation is shown on screen and in the result');
+  }
+
+  function testSkyRibbonTime() {
+    head('Sky Ribbon: only flying time is counted');
+    const L = E.routine(1), S = E.start(L);
+    ok(E.flightMs(S) === 0, 'nothing before take-off');
+    for (let i = 0; i < 90; i++) E.step(S, L, 0, false);
+    ok(E.flightMs(S) === 1500, `90 steps are a second and a half (${E.flightMs(S)})`);
+    const html = read('www/games/skyribbon/index.html');
+    ok(html.includes('timeMs: E.flightMs(S)') && !html.includes('startedAt'), 'the result takes its time from the flight, not the clock');
+  }
+
   function testSkyRibbonPage() {
     head('Sky Ribbon: page, catalogue and awards');
     const html = read('www/games/skyribbon/index.html');
@@ -99,5 +148,5 @@ module.exports = function (T) {
     ok(!/deviceorientation|devicemotion/.test(html), 'no tilt control');
   }
 
-  return { testSkyRibbonRoutines, testSkyRibbonDaily, testSkyRibbonRules, testSkyRibbonPage };
+  return { testSkyRibbonRoutines, testSkyRibbonDaily, testSkyRibbonRules, testSkyRibbonFormation, testSkyRibbonTime, testSkyRibbonPage };
 };
