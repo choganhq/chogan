@@ -26,6 +26,7 @@ Chogan.originsLoaded('zh', {
   "chess": ["国际象棋有记载的历史可追溯到7世纪印度出现的恰图兰加。此后它从印度传入波斯。", "https://zh.wikipedia.org/wiki/%E5%9C%8B%E9%9A%9B%E8%B1%A1%E6%A3%8B"],
   "circuit": ["本作为 Chogan 制作，取材于赛车游戏；这一类型源自游乐厅里的机电式驾驶游戏机。", "https://zh.wikipedia.org/wiki/%E7%AB%9E%E9%80%9F%E6%B8%B8%E6%88%8F"],
   "claw": ["一般认为最早的抓娃娃机出现于19世纪末，灵感来自开凿巴拿马运河的机械。", "https://zh.wikipedia.org/wiki/%E6%8A%93%E7%89%A9%E6%A9%9F"],
+  "colouring": ["根据玩家的建议为 Chogan 制作：屏幕上的涂色本。纸上涂色从 19 世纪起就很受欢迎。图画都是我们自己画的。", "https://zh.wikipedia.org/wiki/%E6%B6%82%E8%89%B2%E4%B9%A6"],
   "corners": ["棋子是多联骨牌，即由若干正方形边对边拼成的图形。它们至少自1907年起就用于益智题，1953年由所罗门·戈隆布命名。", "https://zh.wikipedia.org/wiki/%E5%A4%9A%E6%A0%BC%E9%AA%A8%E7%89%8C"],
   "corridor": ["这类筑墙竞速游戏可追溯到菲利普·斯莱特1975年发明的Blockade。米尔科·马尔凯西在1990年代设计了后来的版本。", "https://zh.wikipedia.org/wiki/%E7%89%86%E6%A3%8B"],
   "courier": ["应玩家建议为 Chogan 制作：在棋盘式街道上俯视驾驶，这里做成温和的跑腿任务。城区、小车和任务都是我们自己的设计。"],

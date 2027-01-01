@@ -26,6 +26,7 @@ Chogan.originsLoaded('pt', {
   "chess": ["A sua história registrada remonta ao chaturanga, surgido na Índia no século VII. Da Índia o jogo chegou à Pérsia.", "https://pt.wikipedia.org/wiki/Xadrez"],
   "circuit": ["Feito para o Chogan, inspira-se nos jogos de corrida, um gênero nascido das máquinas eletromecânicas de direção dos fliperamas.", "https://pt.wikipedia.org/wiki/Jogo_eletr%C3%B4nico_de_corrida"],
   "claw": ["Acredita-se que as primeiras máquinas de garra surgiram no fim do século XIX, inspiradas nas que construíam o Canal do Panamá.", "https://en.wikipedia.org/wiki/Claw_machine"],
+  "colouring": ["Feito para o Chogan a partir da sugestão de um jogador: um livro de colorir na tela, um passatempo conhecido no papel desde o século XIX. Os desenhos são nossos.", "https://pt.wikipedia.org/wiki/Livro_para_colorir"],
   "corners": ["As peças são poliominós, formas de quadrados unidos pelos lados. Surgem em quebra-cabeças pelo menos desde 1907; Solomon W. Golomb deu-lhes o nome em 1953.", "https://pt.wikipedia.org/wiki/Polimin%C3%B3"],
   "corridor": ["Corridas com muros como esta remontam a Blockade, inventado por Philip Slater em 1975. Mirko Marchesi criou versões posteriores da ideia nos anos 1990.", "https://pt.wikipedia.org/wiki/Quoridor"],
   "courier": ["Feito para o Chogan por sugestão de um jogador: dirigir visto de cima numa grade de ruas, aqui em tarefas tranquilas. Os bairros, o carro e as tarefas são nossos."],

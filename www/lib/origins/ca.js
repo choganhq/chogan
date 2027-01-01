@@ -26,6 +26,7 @@ Chogan.originsLoaded('ca', {
   "chess": ["La seva història documentada es remunta al chaturanga, aparegut a l'Índia al segle VII. De l'Índia el joc va arribar a Pèrsia.", "https://ca.wikipedia.org/wiki/Escacs"],
   "circuit": ["Creat per a Chogan, s'inspira en els jocs de curses, un gènere nascut de les màquines electromecàniques de conducció dels salons recreatius.", "https://ca.wikipedia.org/wiki/Videojoc_de_curses"],
   "claw": ["Es creu que les primeres màquines de ganxo són de finals del segle XIX, inspirades en les que construïen el canal de Panamà.", "https://en.wikipedia.org/wiki/Claw_machine"],
+  "colouring": ["Fet per a Chogan a partir del suggeriment d’un jugador: un llibre per pintar a la pantalla, un passatemps conegut en paper des del segle XIX. Els dibuixos són nostres.", "https://en.wikipedia.org/wiki/Coloring_book"],
   "corners": ["Les peces són poliòminos, formes de quadrats units pels costats. Apareixen en trencaclosques almenys des del 1907; Solomon W. Golomb els va batejar el 1953.", "https://ca.wikipedia.org/wiki/Poli%C3%B2mino"],
   "corridor": ["Les curses amb murs com aquesta es remunten a Blockade, inventat per Philip Slater el 1975. Mirko Marchesi en va dissenyar versions posteriors als anys noranta.", "https://en.wikipedia.org/wiki/Quoridor"],
   "courier": ["Fet per a Chogan a proposta d’un jugador: conduir vist des de dalt per una quadrícula de carrers, aquí amb encàrrecs tranquils. Els barris, el cotxe i les feines són nostres."],

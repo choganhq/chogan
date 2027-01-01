@@ -26,6 +26,7 @@ Chogan.originsLoaded('en', {
   "chess": ["Its recorded history goes back to chaturanga, which appeared in India in the 7th century. From India it reached Persia.", "https://en.wikipedia.org/wiki/Chess"],
   "circuit": ["Made for Chogan. It draws on racing video games, a genre that grew out of electro-mechanical driving machines in amusement arcades.", "https://en.wikipedia.org/wiki/Racing_video_game"],
   "claw": ["The earliest claw machines are believed to date from the late 19th century, inspired by the machines used to build the Panama Canal.", "https://en.wikipedia.org/wiki/Claw_machine"],
+  "colouring": ["Made for Chogan from a player’s suggestion: a colouring book on a screen, a pastime enjoyed on paper since the 19th century. The drawings are our own.", "https://en.wikipedia.org/wiki/Coloring_book"],
   "corners": ["Its pieces are polyominoes, shapes made of squares joined edge to edge. They have appeared in puzzles since at least 1907; Solomon W. Golomb named them in 1953.", "https://en.wikipedia.org/wiki/Polyomino"],
   "corridor": ["Wall-building race games like this go back to Blockade, invented by Philip Slater in 1975. Mirko Marchesi designed later versions of the idea in the 1990s.", "https://en.wikipedia.org/wiki/Quoridor"],
   "courier": ["Made for Chogan from a player’s suggestion: top-down driving on a grid of streets, here as gentle errands. The towns, the car and the errands are our own."],
