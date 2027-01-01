@@ -28,6 +28,7 @@ Chogan.originsLoaded('fr', {
   "claw": ["Les premières machines à pince dateraient de la fin du XIXe siècle, inspirées des engins qui creusaient le canal de Panama.", "https://fr.wikipedia.org/wiki/Machine_attrape-peluche"],
   "corners": ["Ses pièces sont des polyominos, formés de carrés accolés. On les trouve dans des casse-tête depuis au moins 1907 ; Solomon W. Golomb les a nommés en 1953.", "https://fr.wikipedia.org/wiki/Polyomino"],
   "corridor": ["Ce genre de course avec pose de murs remonte à Blockade, inventé par Philip Slater en 1975. Mirko Marchesi en a conçu d'autres versions dans les années 1990.", "https://fr.wikipedia.org/wiki/Quoridor"],
+  "courier": ["Créé pour Chogan à la suggestion d’un joueur : la conduite vue de dessus dans un quadrillage de rues, ici en courses paisibles. Les quartiers, la voiture et les missions sont les nôtres."],
   "crazyeights": ["Apparu dans les années 1930 sous le nom « Eights », le nom Crazy Eights datant des années 1940. Il dérive peut-être du jeu allemand Mau-Mau.", "https://fr.wikipedia.org/wiki/8_am%C3%A9ricain"],
   "cricket": ["Le cricket serait né comme jeu d'enfants dans le sud-est de l'Angleterre au Moyen Âge ; sa première mention certaine date du XVIe siècle.", "https://fr.wikipedia.org/wiki/Cricket"],
   "critterhop": ["Créé pour Chogan en s'inspirant des jeux de plateforme, un genre fondé sur le déplacement et le saut, né au début des années 1980.", "https://fr.wikipedia.org/wiki/Jeu_de_plateforme"],

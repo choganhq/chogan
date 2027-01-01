@@ -28,6 +28,7 @@ Chogan.originsLoaded('it', {
   "claw": ["Si ritiene che le prime macchine a gru risalgano alla fine dell'Ottocento, ispirate ai mezzi usati per il canale di Panama.", "https://it.wikipedia.org/wiki/Claw_crane"],
   "corners": ["I pezzi sono polimini, forme di quadrati uniti per i lati. Compaiono nei rompicapi almeno dal 1907; Solomon W. Golomb diede loro il nome nel 1953.", "https://it.wikipedia.org/wiki/Polimino"],
   "corridor": ["Le corse con muri come questa risalgono a Blockade, inventato da Philip Slater nel 1975. Mirko Marchesi ne ideò versioni successive negli anni Novanta.", "https://it.wikipedia.org/wiki/Quoridor"],
+  "courier": ["Creato per Chogan su proposta di un giocatore: guida vista dall’alto in una griglia di strade, qui con commissioni tranquille. Quartieri, auto e incarichi sono nostri."],
   "crazyeights": ["Comparve negli anni ’30 come Eights; il nome Crazy Eights risale agli anni ’40. Potrebbe derivare dal gioco tedesco Mau-Mau.", "https://it.wikipedia.org/wiki/Otto_americano"],
   "cricket": ["Si ritiene che il cricket sia nato come gioco di bambini nell'Inghilterra sud-orientale nel Medioevo; la prima menzione certa è del Cinquecento.", "https://it.wikipedia.org/wiki/Cricket"],
   "critterhop": ["Creato per Chogan ispirandosi ai giochi a piattaforme, un genere basato su movimento e salti nato nei primi anni '80.", "https://it.wikipedia.org/wiki/Videogioco_a_piattaforme"],

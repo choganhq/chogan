@@ -28,6 +28,7 @@ Chogan.originsLoaded('ca', {
   "claw": ["Es creu que les primeres màquines de ganxo són de finals del segle XIX, inspirades en les que construïen el canal de Panamà.", "https://en.wikipedia.org/wiki/Claw_machine"],
   "corners": ["Les peces són poliòminos, formes de quadrats units pels costats. Apareixen en trencaclosques almenys des del 1907; Solomon W. Golomb els va batejar el 1953.", "https://ca.wikipedia.org/wiki/Poli%C3%B2mino"],
   "corridor": ["Les curses amb murs com aquesta es remunten a Blockade, inventat per Philip Slater el 1975. Mirko Marchesi en va dissenyar versions posteriors als anys noranta.", "https://en.wikipedia.org/wiki/Quoridor"],
+  "courier": ["Fet per a Chogan a proposta d’un jugador: conduir vist des de dalt per una quadrícula de carrers, aquí amb encàrrecs tranquils. Els barris, el cotxe i les feines són nostres."],
   "crazyeights": ["Va aparèixer els anys 30 com a Eights; el nom Crazy Eights data dels anys 40. Potser deriva del joc alemany Mau-Mau.", "https://en.wikipedia.org/wiki/Crazy_Eights"],
   "cricket": ["Es creu que el criquet va néixer com a joc d'infants al sud-est d'Anglaterra a l'edat mitjana; la primera menció segura és del segle XVI.", "https://ca.wikipedia.org/wiki/Criquet"],
   "critterhop": ["Creat per a Chogan, inspirat en els jocs de plataformes, un gènere basat a moure's i saltar, nascut a principis dels anys vuitanta.", "https://ca.wikipedia.org/wiki/Videojoc_de_plataformes"],
