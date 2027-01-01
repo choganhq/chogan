@@ -172,6 +172,7 @@ Chogan.originsLoaded('pt', {
   "wordmill": ["Feito para o Chogan, da família dos jogos de adivinhar letras, como a forca. A origem é desconhecida; uma variante aparece num livro de jogos infantis de 1894.", "https://pt.wikipedia.org/wiki/Jogo_da_forca"],
   "wordorbit": ["Feito para o Chogan, da família dos jogos de anagramas, como as rodas de letras publicadas em muitos jornais.", "https://pt.wikipedia.org/wiki/Anagrama"],
   "wordsearch": ["Norman E. Gibat publicou-o em Oklahoma, EUA, em 1968, embora o espanhol Pedro Ocón de Oro já publicasse passatempos semelhantes antes.", "https://pt.wikipedia.org/wiki/Ca%C3%A7a-palavras"],
+  "wordtable": ["Feito para o Chogan, da família dos jogos de letras em peças que nasceram das palavras cruzadas dos anos 1910. O tabuleiro, as casas especiais e as peças são desenho nosso.", "https://pt.wikipedia.org/wiki/Palavras_cruzadas"],
   "wrigglers": ["Pertence ao género “snake”, que começou com o jogo de arcada Blockade, da Gremlin Industries, em 1976.", "https://en.wikipedia.org/wiki/Snake_(video_game_genre)"],
   "xiangqi": ["Teve origem na China e pertence à mesma família do xadrez e do chaturanga. É muito jogado na China e no Vietname.", "https://pt.wikipedia.org/wiki/Xiangqi"],
   "yote": ["Um jogo de estratégia tradicional da África Ocidental, popular lá pelo ritmo rápido e pelas reviravoltas surpreendentes.", "https://pt.wikipedia.org/wiki/Yot%C3%A9"],

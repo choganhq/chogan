@@ -172,6 +172,7 @@ Chogan.originsLoaded('fr', {
   "wordmill": ["Créé pour Chogan, dans la famille des jeux où l'on devine des lettres, comme le pendu. Leur origine est inconnue ; une variante figure dans un livre de jeux d'enfants de 1894.", "https://fr.wikipedia.org/wiki/Pendu_(jeu)"],
   "wordorbit": ["Créé pour Chogan, dans la famille des jeux d'anagrammes, comme les roues de lettres publiées dans de nombreux journaux.", "https://fr.wikipedia.org/wiki/Anagramme"],
   "wordsearch": ["Norman E. Gibat l’a publié dans l’Oklahoma en 1968, bien que l’Espagnol Pedro Ocón de Oro ait publié des grilles semblables auparavant.", "https://fr.wikipedia.org/wiki/Mots_m%C3%AAl%C3%A9s"],
+  "wordtable": ["Créé pour Chogan, dans la famille des jeux de lettres à poser issus des mots croisés des années 1910. Le plateau, ses cases marquées et les lettres sont de notre conception.", "https://fr.wikipedia.org/wiki/Mots_crois%C3%A9s"],
   "wrigglers": ["Il appartient au genre du « snake », né avec le jeu d'arcade Blockade de Gremlin Industries en 1976.", "https://fr.wikipedia.org/wiki/Snake_(genre_de_jeu_vid%C3%A9o)"],
   "xiangqi": ["Né en Chine, il appartient à la même famille que les échecs et le chaturanga. Il est très pratiqué en Chine et au Vietnam.", "https://fr.wikipedia.org/wiki/Xiangqi"],
   "yote": ["Un jeu de stratégie traditionnel d’Afrique de l’Ouest, apprécié pour son rythme rapide et ses retournements surprenants.", "https://fr.wikipedia.org/wiki/Yot%C3%A9"],
