@@ -74,6 +74,7 @@ function ReboundEngineFactory() {
   var BASE_V = 215, V_PER = 0.45, DOWN_V = 150, MAX_V = 400;   // bounce speed: base, per unit of forward speed, per unit of downhill slope, top
   var SPRING_V = 400, SPRING_VX = 40, SPRING_W = 13;    // a spring's launch, its forward kick, half its width
   var CRUMBLE = 0.5, EXT = 4, STALL_V = 14, STALL_T = 1.1;   // a crumbling slab's life after the first landing, edge slack, stall limits
+  var OPEN_S = 0.34, OPEN_RISE = 32;                    // an opening climb steeper than this is cut to this rise
   var DEAD = { spike: 1, water: 1, fell: 1, block: 1, rotor: 1, stall: 1, locked: 1, wall: 1 };
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -97,7 +98,7 @@ function ReboundEngineFactory() {
   function buildLevel(n) {
     var r = rng(n * 7919 + 13), d = (n - 1) / (LEVELS - 1), len = 2300 + 85 * n;
     var L = { n: n, w: 0, need: 0, total: 0, segs: [], gaps: [], spikes: [], springs: [], blocks: [], rotors: [], orbs: [] };
-    var x = 0, y = 215, en = 105, forced = FEATURE[n] || null, madeForced = false;
+    var x = 0, y = 215, en = 105, forced = FEATURE[n] || null, madeForced = false, fresh = true, sunk = 0;
     function seg(l, dy, c) {
       var s = { x0: x, x1: x + l, y0: y, y1: y + dy, s: dy / l, c: c ? 1 : 0 };
       L.segs.push(s); x += l; y += dy; return s;
@@ -113,10 +114,16 @@ function ReboundEngineFactory() {
       clusters--;
       for (var i = 0; i < count; i++) { var ox = x0 + i * (step || 22); L.orbs.push({ x: Math.round(ox), y: Math.round(yAt(ox) - (hi ? 46 : 26)) }); }
     }
-    function room(dy) { return y + dy < 120 ? 0 : y + dy > 245 ? 0 : 1; }
+    function room(dy) { var to = y - sunk + dy; return to < 120 ? 0 : to > 245 ? 0 : 1; }
     function flat(l) { var s = x; seg(l, 0); return s; }
     function up(l, rise) { if (!room(-rise)) rise = 0; var s = x; seg(l, -rise); en += (15 - rise / l * SLOPE_K) * l / 58; return s; }
-    function down(l, drop) { if (!room(drop)) drop = 0; var s = x; seg(l, drop); en += (15 + drop / l * SLOPE_K) * l / 58; return s; }
+    function down(l, drop) { if (!room(drop)) drop = 0; if (drop > 0) fresh = false; var s = x; seg(l, drop); en += (15 + drop / l * SLOPE_K) * l / 58; return s; }
+
+    // Until a slope down or a spring has given speed back, the ball has only its starting speed, and `en`
+    // does not see that: it lets any hill through, and counts a dip flattened by room() as a gain. Levels
+    // 1, 2 and 18 opened with a climb that stopped the ball there (#2116). Only a steep opening climb is
+    // eased, and no random draw is added, so every other level keeps the layout its records were made on.
+    function climb(l, rise) { return fresh && rise / l > OPEN_S ? Math.min(rise, OPEN_RISE) : rise; }
 
     flat(110);
     var guard = 0;
@@ -137,14 +144,17 @@ function ReboundEngineFactory() {
       if (k === 'flat') { l = 60 + Math.floor(r() * 5) * 20; flat(l); en -= 9 * l / 58; if (r() < 0.5) orbs(s0 + 14, 3, r() < d + 0.2); }
       else if (k === 'hill') {
         rise = 30 + Math.floor(r() * 4) * 8; l = 90 + Math.floor(r() * 3) * 20;
-        up(l, rise); flat(24); down(l, rise); orbs(s0 + l - 10, 3, true, 24);
+        rise = climb(l, rise); up(l, rise); flat(24); down(l, rise); orbs(s0 + l - 10, 3, true, 24);
       } else if (k === 'valley') {
         rise = 28 + Math.floor(r() * 4) * 8; l = 80 + Math.floor(r() * 3) * 20;
-        down(l, rise); flat(30); up(l, rise); if (r() < 0.6) orbs(s0 + l - 12, 3, false);
+        down(l, rise); flat(30);
+        // `en` and room() go on as if the climb were uneased, or the pieces after it would be chosen anew
+        var eased = climb(l, rise); up(l, eased); en -= (rise - eased) * SLOPE_K / 58; sunk += rise - eased;
+        if (r() < 0.6) orbs(s0 + l - 12, 3, false);
       } else if (k === 'down') {
         l = 100 + Math.floor(r() * 4) * 20; down(l, Math.round(l * (0.22 + 0.1 * r()))); if (r() < 0.5) orbs(s0 + 20, 3, true, 26);
       } else if (k === 'spring') {
-        flat(40); L.springs.push({ x: x + 12 }); flat(70); en += 40; orbs(s0 + 36, 3, true, 20);
+        fresh = false; flat(40); L.springs.push({ x: x + 12 }); flat(70); en += 40; orbs(s0 + 36, 3, true, 20);
       } else if (k === 'pit') {
         flat(30); gap(34 + Math.round(8 * d) + Math.floor(r() * 3) * 6, 0); flat(70); en -= 12; hz = 1;
         orbs(s0 + 30, 3, true, 22);
