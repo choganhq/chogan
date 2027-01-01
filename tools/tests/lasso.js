@@ -105,6 +105,81 @@ module.exports = function (T) {
     ok(JSON.stringify(c) === JSON.stringify(d2), 'a saved and restored round continues the same way');
   }
 
+  // the shipped page script over a fake screen: frames are run by hand and `env.scrim` stands
+  // for any open dialog
+  function bootPage() {
+    const vm = require('vm');
+    const src = page().match(/<script>([\s\S]*?)<\/script>/g).map((x) => x.slice(8, -9)).join('\n');
+    const env = { now: 0, frames: [], keys: [], saves: [], saveFn: null, scrim: false };
+    const node = () => ({ appendChild() {}, addEventListener() {}, clientWidth: 0, width: 0, getContext: () => new Proxy({}, { get: () => () => {} }) });
+    const nothing = () => {};
+    const ctx = {
+      store: { get: () => null, set: nothing }, firstLevel: () => 'easy', stat: nothing, setStat: nothing, mount: nothing,
+      button: node, main: node(), autosave: (fn) => { env.saveFn = fn; }, save: () => { env.saves.push(JSON.parse(JSON.stringify(env.saveFn()))); },
+      loadSave: () => null, clearSave: nothing, tutorialIfNew: nothing, finish: nothing
+    };
+    const C = {
+      el: node, boot: nothing, game: () => ctx, t: (k) => k, num: String, icon: node, keyIs: () => false, onPause: nothing, onResume: nothing,
+      haptic: nothing, feedback: nothing, audio: { sfx: nothing }, achievements: { unlock: nothing }, ui: { reduceMotion: () => true }
+    };
+    const sandbox = {
+      window: { Chogan: C, addEventListener: (type, fn) => { if (type === 'keydown') env.keys.push(fn); } },
+      document: { querySelector: (q) => (q === '.ch-scrim' && env.scrim ? {} : null), documentElement: { getAttribute: () => null } },
+      location: { search: '' }, URLSearchParams, getComputedStyle: () => ({ getPropertyValue: () => '' }),
+      performance: { now: () => env.now }, setTimeout: nothing,
+      requestAnimationFrame: (fn) => env.frames.push(fn), cancelAnimationFrame: nothing
+    };
+    vm.createContext(sandbox);
+    vm.runInContext('Math.random = function () { return 0.5; };\n' + src, sandbox);
+    env.press = (key) => env.keys.forEach((fn) => fn({ key, preventDefault: nothing }));
+    env.frame = (ms) => { env.now += ms; const due = env.frames.splice(0); due.forEach((fn) => fn(env.now)); };
+    env.state = () => env.saveFn().s;
+    return env;
+  }
+  const KEYS = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'];
+  // the live state, with the bots taken off the map so only the page is on trial
+  function solo(env, dirs) {
+    env.press(KEYS[dirs[0]]);
+    env.frame(0);
+    for (let i = 0; i < 4; i++) env.frame(175);
+    const S = env.state();
+    for (let p = 1; p < S.pl.length; p++) { S.pl[p].alive = false; S.pl[p].wait = 1e9; }
+    return S;
+  }
+
+  function testLassoDialog() {
+    head('Land Lasso: the round stands still behind any dialog (#2092)');
+    const env = bootPage();
+    env.press('ArrowRight');
+    env.frame(0);
+    for (let i = 0; i < 6; i++) env.frame(175);
+    const before = env.state().tick;
+    ok(before >= 5, 'the round is running (' + before + ' ticks)');
+    env.scrim = true;
+    const where = env.state().pl.map((p) => p.at).join();
+    for (let i = 0; i < 30; i++) env.frame(175);
+    ok(env.state().tick === before && env.state().pl.map((p) => p.at).join() === where, 'nobody moves while the Awards dialog is open (' + env.state().tick + ' ticks, was ' + before + ')');
+    env.scrim = false;
+    env.frame(175);
+    const after = env.state().tick;
+    ok(after === before + 1, 'closing it goes on at the same pace, with no burst of missed ticks (' + (after - before) + ')');
+  }
+
+  function testLassoSaveOnClaim() {
+    head('Land Lasso: a claim is saved at once (#2092)');
+    const env = bootPage();
+    const S = solo(env, [RIGHT]);
+    const had = env.saves.length, land = S.own.filter((v) => v === 1).length;
+    for (const d of [RIGHT, UP, UP, UP, LEFT, LEFT, LEFT, LEFT, LEFT, LEFT, DOWN, DOWN, DOWN]) {
+      env.press(KEYS[d]);
+      env.frame(175);
+    }
+    const now = env.state().own.filter((v) => v === 1).length;
+    ok(now > land, 'the loop claimed land (' + land + ' → ' + now + ')');
+    const last = env.saves[env.saves.length - 1];
+    ok(env.saves.length > had && last.s.own.filter((v) => v === 1).length === now, 'the claimed land is in the save without pausing or leaving the page');
+  }
+
   function testLassoPage() {
     head('Land Lasso: listed, translated, with its awards and its own colour');
     const html = page();
@@ -128,5 +203,5 @@ module.exports = function (T) {
     ok(/lso: 'lasso'/.test(fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8')), 'the awards belong to this game');
   }
 
-  return { testLassoCapture, testLassoRope, testLassoWins, testLassoPage };
+  return { testLassoCapture, testLassoRope, testLassoWins, testLassoDialog, testLassoSaveOnClaim, testLassoPage };
 };
