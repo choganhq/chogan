@@ -42,14 +42,17 @@ function CourierEngineFactory() {
   var DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
   var VMAX = 1, ACCEL = 2.5, DECEL = 4, REACH = 0.6, BAY = 0.22, LINE = 0.3, ZLINE = 0.25, SERVE = 0.6;
   var CYCLE = 7, AMBER = 0.9, EPS = 1e-6;
+  // other cars: slower than yours, the room one keeps to the next, how near a crossroads counts as
+  // being in it (just under LINE, or a car waiting at red would shut the green direction out)
+  var CRUISE = 0.6, GAP = 0.44, BOX = 0.29, PATIENCE = 4;
 
-  // W×H crossroads, errands, traffic lights, zebra crossings, closed streets
+  // W×H crossroads, errands, traffic lights, zebra crossings, closed streets, other cars
   var LEVELS = [
-    [3, 4, 1, 0, 0, 0], [3, 4, 2, 0, 0, 1], [4, 4, 2, 1, 0, 1], [4, 5, 2, 1, 1, 2],
-    [4, 5, 3, 2, 1, 2], [4, 5, 3, 2, 2, 4], [4, 6, 3, 3, 2, 4], [5, 5, 4, 3, 2, 5],
-    [5, 6, 4, 4, 2, 6], [5, 6, 4, 4, 3, 8], [5, 6, 5, 5, 3, 8], [5, 7, 5, 6, 4, 10]
+    [3, 4, 1, 0, 0, 0, 0], [3, 4, 2, 0, 0, 1, 1], [4, 4, 2, 1, 0, 1, 1], [4, 5, 2, 1, 1, 2, 2],
+    [4, 5, 3, 2, 1, 2, 2], [4, 5, 3, 2, 2, 4, 2], [4, 6, 3, 3, 2, 4, 3], [5, 5, 4, 3, 2, 5, 3],
+    [5, 6, 4, 4, 2, 6, 4], [5, 6, 4, 4, 3, 8, 4], [5, 6, 5, 5, 3, 8, 5], [5, 7, 5, 6, 4, 10, 5]
   ];
-  var DAILY = [4, 6, 3, 3, 2, 4];
+  var DAILY = [4, 6, 3, 3, 2, 4, 3];
 
   function mulberry(seed) {
     var a = seed >>> 0;
@@ -113,7 +116,7 @@ function CourierEngineFactory() {
     var cfg = level ? LEVELS[level - 1] : DAILY;
     var rnd = mulberry(level ? 2105 + level * 977 : seed);
     var W = cfg[0], H = cfg[1];
-    var S = { v: 1, level: level, W: W, H: H, closed: [], lights: [], zebras: [], stops: [], i: 0,
+    var S = { v: 1, level: level, W: W, H: H, closed: [], lights: [], zebras: [], cars: [], stops: [], i: 0,
       x: 0, y: 0, d: RIGHT, want: -1, spd: 0, t: 0, hold: 0, red: 0, idle: true, over: false };
     var all = shuffle(streets(W, H), rnd), k, c;
     // close streets only while the town stays in one piece and no street becomes a dead end
@@ -151,6 +154,16 @@ function CourierEngineFactory() {
     for (k = 0; k < nodes.length && S.lights.length < cfg[3]; k++) S.lights.push({ x: nodes[k][0], y: nodes[k][1], off: rnd() * CYCLE });
     S.x = home[0]; S.y = home[1];
     S.d = home[0] % 1 ? RIGHT : DOWN;
+    // drawn last, so the streets, stops and lights of a town do not depend on its traffic
+    var spots = shuffle(streets(W, H).filter(function (s) {
+      return S.closed.indexOf(key(s[0], s[1])) < 0 && Math.abs(s[0] - home[0]) + Math.abs(s[1] - home[1]) >= 1.5 &&
+        !S.zebras.some(function (z) { return z.x === s[0] && z.y === s[1]; });
+    }), rnd);
+    for (k = 0; k < cfg[6] && k < spots.length; k++) {
+      var back = rnd() < 0.5;
+      S.cars.push({ x: spots[k][0], y: spots[k][1], d: spots[k][0] % 1 ? (back ? LEFT : RIGHT) : (back ? UP : DOWN),
+        r: (rnd() * 4294967296) >>> 0, wait: 0, go: false });
+    }
     return S;
   }
 
@@ -209,7 +222,80 @@ function CourierEngineFactory() {
       if (z.walk > 0) { z.walk = Math.max(0, z.walk - dt / 2.2); if (!z.walk) z.wait = 5; continue; }
       z.wait -= dt;
       // nobody steps out in front of a car that is already close
-      if (z.wait <= 0 && Math.abs(z.x - S.x) + Math.abs(z.y - S.y) > 0.9) z.walk = 1;
+      var near = function (c) { return Math.abs(z.x - c.x) + Math.abs(z.y - c.y) <= 0.6; };
+      if (z.wait <= 0 && Math.abs(z.x - S.x) + Math.abs(z.y - S.y) > 0.9 && !S.cars.some(near)) z.walk = 1;
+    }
+  }
+
+  // how far `o` is in front of `c` in the same lane, or null; the other direction has its own lane
+  function inLane(c, o) {
+    if (o.d !== c.d || Math.abs(c.d % 2 ? o.y - c.y : o.x - c.x) > EPS) return null;
+    return (c.d % 2 ? o.x - c.x : o.y - c.y) * (DX[c.d] + DY[c.d]);
+  }
+
+  // is somebody from the crossing street in the crossroads at (x, y)?
+  function crossed(S, me, x, y, axis) {
+    return [S].concat(S.cars).some(function (o) {
+      return o !== me && o.d % 2 !== axis && Math.abs(o.x - x) + Math.abs(o.y - y) < BOX;
+    });
+  }
+
+  // how much of `move` other vehicles leave to `me`, `rest` short of the crossroads (x, y)
+  function room(S, me, move, x, y, rest) {
+    var all = S.cars.concat([S]), mine = all.indexOf(me);
+    for (var i = 0; i < all.length; i++) {
+      var v = i === mine ? null : inLane(me, all[i]);
+      if (v === null) continue;
+      // two on the very same spot must not wait for each other: a car gives way to you, and to
+      // a car earlier in the list
+      if (v > EPS || (v > -EPS && me !== S && (all[i] === S || i < mine))) move = Math.min(move, Math.max(0, v - GAP));
+    }
+    var line = rest - LINE;
+    if (line >= -EPS && line - move < -EPS && crossed(S, me, x, y, me.d % 2)) move = Math.max(0, line);
+    return move;
+  }
+
+  function settle(c, move) {
+    c.x = Math.round((c.x + DX[c.d] * move) * 1e6) / 1e6;
+    c.y = Math.round((c.y + DY[c.d] * move) * 1e6) / 1e6;
+  }
+
+  // the next street at a crossroads, never `not` unless it is the only one
+  function choose(S, c, not) {
+    var ways = [0, 1, 2, 3].filter(function (d) { return d !== not && exit(S, c.x, c.y, d); });
+    c.r = (Math.imul(c.r, 1664525) + 1013904223) >>> 0;
+    c.d = ways.length ? ways[(c.r >>> 16) % ways.length] : not;
+    c.go = true;
+  }
+
+  function traffic(S, dt) {
+    for (var i = 0; i < S.cars.length; i++) {
+      var c = S.cars[i];
+      if (atNode(c)) {
+        c.x = Math.round(c.x); c.y = Math.round(c.y);
+        if (!c.go) choose(S, c, opp(c.d));
+      }
+      var rest = toNode(c), x = Math.round(c.x + DX[c.d] * rest), y = Math.round(c.y + DY[c.d] * rest);
+      var move = Math.min(CRUISE * dt, rest), light = lightAt(S, x, y), line = rest - LINE;
+      if (light && line >= -EPS && line - move < -EPS && colour(S, light, c.d % 2 ? 0 : 1) !== 'green') move = Math.max(0, line);
+      for (var k = 0; k < S.zebras.length; k++) {
+        var z = S.zebras[k];
+        if (z.walk <= 0 || Math.abs(c.d % 2 ? z.y - c.y : z.x - c.x) > EPS) continue;
+        var a = (c.d % 2 ? z.x - c.x : z.y - c.y) * (DX[c.d] + DY[c.d]) - ZLINE;
+        if (a >= -EPS) move = Math.min(move, Math.max(0, a));
+      }
+      var free = room(S, c, move, x, y, rest);
+      // only other vehicles wear out patience: then it turns back, so no queue can lock a town
+      if (free < move - EPS && free < EPS) {
+        c.wait += dt;
+        if (c.wait > PATIENCE + i * 0.7) {
+          c.wait = 0;
+          if (atNode(c)) choose(S, c, c.d); else c.d = opp(c.d);
+          continue;
+        }
+      }
+      // a red light in between does not give patience back, only driving on does
+      if (free > EPS) { settle(c, free); c.go = false; c.wait = 0; }
     }
   }
 
@@ -252,13 +338,15 @@ function CourierEngineFactory() {
     var move = S.spd * dt, snap = false;
     if (stop !== null && move >= stop) { move = stop; snap = true; }
     if (move > rest) move = rest;
+    // a car in the way only holds you up: you queue behind it until it moves
+    var free = room(S, S, move, nx, ny, rest);
+    if (free < move) { move = free; S.spd = move / dt; snap = false; }
     if (light) {
       var line = rest - LINE;
       if (line >= -EPS && line - move < -EPS && colour(S, light, S.d % 2 ? 0 : 1) === 'red') { S.red++; ev.push({ t: 'red' }); }
     }
-    S.x += DX[S.d] * move; S.y += DY[S.d] * move;
     // snap away the rounding so a saved town and the crossroads test stay exact
-    S.x = Math.round(S.x * 1e6) / 1e6; S.y = Math.round(S.y * 1e6) / 1e6;
+    settle(S, move);
     if (snap) S.spd = 0;
   }
 
@@ -281,6 +369,7 @@ function CourierEngineFactory() {
       dt -= h;
       S.t += h;
       walkers(S, h);
+      traffic(S, h);
       drive(S, h, brake, ev);
     }
     return ev;
@@ -298,7 +387,7 @@ function CourierEngineFactory() {
     return total;
   }
   // seconds for the third star: a relaxed drive, waiting at a few lights
-  function par(S) { return Math.round(tour(S) * 1.6 + S.stops.length * 2.5 + S.lights.length * 2.5 + S.zebras.length * 2); }
+  function par(S) { return Math.round(tour(S) * 1.6 + S.stops.length * 2.5 + S.lights.length * 2.5 + S.zebras.length * 2 + S.cars.length * 3); }
   function stars(S) { return 1 + (S.red === 0 ? 1 : 0) + (S.t <= par(S) ? 1 : 0); }
 
   // an autopilot that only uses turn() and the brake pedal: the proof that a town can be finished
@@ -337,7 +426,7 @@ function CourierEngineFactory() {
 
   var api = {
     UP: UP, RIGHT: RIGHT, DOWN: DOWN, LEFT: LEFT, LEVELS: LEVELS, BAY: BAY, LINE: LINE,
-    create: create, turn: turn, go: go, step: step, think: think, exit: exit, degree: degree,
+    GAP: GAP, create: create, turn: turn, go: go, step: step, think: think, exit: exit, degree: degree,
     connected: connected, distances: distances, colour: colour, lightAt: lightAt, inBay: inBay,
     toNode: toNode, tour: tour, par: par, stars: stars, key: key
   };
@@ -371,7 +460,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'مسافر را به مقصد برسان', homeT: 'برگرد و در پارکینگ خانه پارک کن', walkT: 'عابر دارد رد می‌شود؛ ماشین خودش می‌ایستد',
         lightT: 'چراغ قرمز! ترمز را نگه دار', doneT: 'همه‌ی کارها انجام شد!', nextB: 'محله‌ی بعد',
         turnL: 'پیچیدن', lockedT: 'اول محله‌ی قبلی را تمام کن', txt1: 'ماشین خودش جلو می‌رود. انگشتت را به طرفی بکش تا سر چهارراه بعد همان طرف بپیچد.',
-        txt2: 'ترمز را نگه دار (دکمه، یا انگشت روی صفحه). نزدیک جای مشخص‌شده، ماشین خودش همان‌جا می‌ایستد.', txt3: 'پشت چراغ قرمز ترمز کن. عابرها همیشه حق تقدم دارند و ماشین برایشان می‌ایستد.', txt4: 'سه ستاره: همه‌ی کارها را تمام کن، از چراغ قرمز رد نشو و زیاد معطل نکن. شکست خوردنی در کار نیست.',
+        txt2: 'ترمز را نگه دار (دکمه، یا انگشت روی صفحه). نزدیک جای مشخص‌شده، ماشین خودش همان‌جا می‌ایستد.', txt3: 'پشت چراغ قرمز ترمز کن. عابرها همیشه حق تقدم دارند و ماشین برایشان می‌ایستد.', txt5: 'از محله‌ی دوم ماشین‌های دیگر هم در خیابان‌اند و چراغ را رعایت می‌کنند. تصادفی در کار نیست: پشتشان می‌ایستی تا راه باز شود.', txt4: 'سه ستاره: همه‌ی کارها را تمام کن، از چراغ قرمز رد نشو و زیاد معطل نکن. شکست خوردنی در کار نیست.',
         tut1: 'فرمان بده', tut2: 'دقیق پارک کن', tut3: 'قانون خیابان',
         tut4: 'سه ستاره بگیر', dailyT: 'محله‌ی امروز'
       },
@@ -383,7 +472,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'Take your rider there', homeT: 'Drive home and park in your spot', walkT: 'Someone is crossing; the car waits by itself',
         lightT: 'Red light! Hold the brake', doneT: 'Every errand done!', nextB: 'Next town',
         turnL: 'Turn', lockedT: 'Finish the town before this one first', txt1: 'The car drives on by itself. Swipe the way you want to go and it turns at the next crossroads.',
-        txt2: 'Hold the brake (the button, or a finger on the map). Near the marked spot the car stops right in it.', txt3: 'Brake at a red light. People on crossings always go first, and the car waits for them.', txt4: 'Three stars: finish every errand, run no red light and do not dawdle. There is no way to lose.',
+        txt2: 'Hold the brake (the button, or a finger on the map). Near the marked spot the car stops right in it.', txt3: 'Brake at a red light. People on crossings always go first, and the car waits for them.', txt5: 'From town 2 there are other cars, and they obey the lights. There are no crashes: you just wait behind them until the way is clear.', txt4: 'Three stars: finish every errand, run no red light and do not dawdle. There is no way to lose.',
         tut1: 'Steer', tut2: 'Park on the spot', tut3: 'Rules of the road',
         tut4: 'Earn three stars', dailyT: 'Today\'s town'
       },
@@ -395,7 +484,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: '把乘客送到目的地', homeT: '开回家，停进车位', walkT: '有人过马路，车会自己等待',
         lightT: '红灯！按住刹车', doneT: '任务全部完成！', nextB: '下一个城区',
         turnL: '转向', lockedT: '请先完成上一个城区', txt1: '车会自己往前开。朝想去的方向滑动，它会在下一个路口转弯。',
-        txt2: '按住刹车（按钮，或手指按住地图）。靠近标记处时，车会正好停进去。', txt3: '红灯时刹车。斑马线上的行人永远优先，车会等他们。', txt4: '三颗星：完成全部任务、不闯红灯、别磨蹭。这里没有失败。',
+        txt2: '按住刹车（按钮，或手指按住地图）。靠近标记处时，车会正好停进去。', txt3: '红灯时刹车。斑马线上的行人永远优先，车会等他们。', txt5: '从第 2 个城区起，街上还有别的车，它们遵守红绿灯。不会撞车：你只需在后面等到路通。', txt4: '三颗星：完成全部任务、不闯红灯、别磨蹭。这里没有失败。',
         tut1: '掌握方向', tut2: '停到位', tut3: '交通规则',
         tut4: '拿三颗星', dailyT: '今日城区'
       },
@@ -407,7 +496,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'Bring den Fahrgast ans Ziel', homeT: 'Fahr heim und parke auf deinem Platz', walkT: 'Jemand geht über die Straße; das Auto wartet',
         lightT: 'Rot! Halte die Bremse', doneT: 'Alle Aufträge erledigt!', nextB: 'Nächstes Viertel',
         turnL: 'Abbiegen', lockedT: 'Schließe zuerst das vorige Viertel ab', txt1: 'Das Auto fährt von selbst. Wische in deine Richtung, und es biegt an der nächsten Kreuzung ab.',
-        txt2: 'Halte die Bremse (Knopf oder Finger auf dem Plan). Nahe am markierten Platz bleibt das Auto genau darin stehen.', txt3: 'Bremse bei Rot. Menschen am Zebrastreifen gehen immer zuerst, das Auto wartet auf sie.', txt4: 'Drei Sterne: alle Aufträge, keine rote Ampel und nicht trödeln. Verlieren kann man nicht.',
+        txt2: 'Halte die Bremse (Knopf oder Finger auf dem Plan). Nahe am markierten Platz bleibt das Auto genau darin stehen.', txt3: 'Bremse bei Rot. Menschen am Zebrastreifen gehen immer zuerst, das Auto wartet auf sie.', txt5: 'Ab Viertel 2 sind andere Autos unterwegs, und sie halten sich an die Ampeln. Unfälle gibt es nicht: Du wartest dahinter, bis der Weg frei ist.', txt4: 'Drei Sterne: alle Aufträge, keine rote Ampel und nicht trödeln. Verlieren kann man nicht.',
         tut1: 'Lenken', tut2: 'Genau parken', tut3: 'Verkehrsregeln',
         tut4: 'Drei Sterne holen', dailyT: 'Viertel des Tages'
       },
@@ -419,7 +508,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'Lleva al pasajero a su destino', homeT: 'Vuelve a casa y aparca en tu plaza', walkT: 'Alguien cruza; el coche espera solo',
         lightT: '¡Semáforo en rojo! Mantén el freno', doneT: '¡Todos los encargos hechos!', nextB: 'Siguiente barrio',
         turnL: 'Girar', lockedT: 'Termina antes el barrio anterior', txt1: 'El coche avanza solo. Desliza hacia donde quieras ir y girará en el próximo cruce.',
-        txt2: 'Mantén el freno (el botón o un dedo en el plano). Cerca del sitio marcado, el coche se detiene justo en él.', txt3: 'Frena en rojo. Quien cruza por el paso siempre va primero y el coche le espera.', txt4: 'Tres estrellas: haz todos los encargos, no te saltes semáforos y no te entretengas. No se puede perder.',
+        txt2: 'Mantén el freno (el botón o un dedo en el plano). Cerca del sitio marcado, el coche se detiene justo en él.', txt3: 'Frena en rojo. Quien cruza por el paso siempre va primero y el coche le espera.', txt5: 'Desde el barrio 2 hay otros coches, y respetan los semáforos. No hay choques: esperas detrás hasta que el paso queda libre.', txt4: 'Tres estrellas: haz todos los encargos, no te saltes semáforos y no te entretengas. No se puede perder.',
         tut1: 'Conduce', tut2: 'Aparca en el sitio', tut3: 'Normas de circulación',
         tut4: 'Gana tres estrellas', dailyT: 'Barrio de hoy'
       },
@@ -431,7 +520,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'Zawieź pasażera na miejsce', homeT: 'Wróć do domu i zaparkuj na swoim miejscu', walkT: 'Ktoś przechodzi; auto samo czeka',
         lightT: 'Czerwone! Trzymaj hamulec', doneT: 'Wszystkie zlecenia zrobione!', nextB: 'Następna dzielnica',
         turnL: 'Skręt', lockedT: 'Najpierw ukończ poprzednią dzielnicę', txt1: 'Auto jedzie samo. Przesuń palcem w wybraną stronę, a skręci na najbliższym skrzyżowaniu.',
-        txt2: 'Trzymaj hamulec (przycisk lub palec na planie). Blisko zaznaczonego miejsca auto staje dokładnie w nim.', txt3: 'Hamuj na czerwonym. Piesi na pasach zawsze mają pierwszeństwo, a auto na nich czeka.', txt4: 'Trzy gwiazdki: zrób wszystkie zlecenia, nie przejeżdżaj na czerwonym i nie marudź. Nie da się przegrać.',
+        txt2: 'Trzymaj hamulec (przycisk lub palec na planie). Blisko zaznaczonego miejsca auto staje dokładnie w nim.', txt3: 'Hamuj na czerwonym. Piesi na pasach zawsze mają pierwszeństwo, a auto na nich czeka.', txt5: 'Od dzielnicy 2 jeżdżą też inne auta i przestrzegają świateł. Kolizji nie ma: czekasz za nimi, aż droga się zwolni.', txt4: 'Trzy gwiazdki: zrób wszystkie zlecenia, nie przejeżdżaj na czerwonym i nie marudź. Nie da się przegrać.',
         tut1: 'Kieruj', tut2: 'Parkuj w miejscu', tut3: 'Zasady ruchu',
         tut4: 'Zdobądź trzy gwiazdki', dailyT: 'Dzielnica dnia'
       },
@@ -443,7 +532,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'Conduisez le passager à destination', homeT: 'Rentrez et garez-vous à votre place', walkT: 'Quelqu’un traverse ; la voiture attend seule',
         lightT: 'Feu rouge ! Tenez le frein', doneT: 'Toutes les courses sont faites !', nextB: 'Quartier suivant',
         turnL: 'Tourner', lockedT: 'Finissez d’abord le quartier précédent', txt1: 'La voiture avance toute seule. Glissez vers où aller et elle tourne au prochain carrefour.',
-        txt2: 'Tenez le frein (le bouton, ou un doigt sur le plan). Près de la place marquée, la voiture s’arrête pile dedans.', txt3: 'Freinez au rouge. Les piétons sur le passage sont toujours prioritaires et la voiture les attend.', txt4: 'Trois étoiles : faites toutes les courses, sans griller de feu et sans traîner. On ne peut pas perdre.',
+        txt2: 'Tenez le frein (le bouton, ou un doigt sur le plan). Près de la place marquée, la voiture s’arrête pile dedans.', txt3: 'Freinez au rouge. Les piétons sur le passage sont toujours prioritaires et la voiture les attend.', txt5: 'À partir du quartier 2, d’autres voitures circulent et respectent les feux. Pas d’accident : vous attendez derrière que la voie se libère.', txt4: 'Trois étoiles : faites toutes les courses, sans griller de feu et sans traîner. On ne peut pas perdre.',
         tut1: 'Dirigez', tut2: 'Garez-vous juste', tut3: 'Code de la route',
         tut4: 'Gagnez trois étoiles', dailyT: 'Quartier du jour'
       },
@@ -455,7 +544,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'أوصل الراكب إلى وجهته', homeT: 'عد إلى البيت واركن في موقفك', walkT: 'أحدهم يعبر؛ السيارة تنتظر من تلقاء نفسها',
         lightT: 'إشارة حمراء! أبقِ المكابح', doneT: 'أُنجزت كل المهام!', nextB: 'الحي التالي',
         turnL: 'الانعطاف', lockedT: 'أنهِ الحي السابق أولًا', txt1: 'السيارة تسير وحدها. اسحب نحو الجهة التي تريدها فتنعطف عند التقاطع التالي.',
-        txt2: 'أبقِ المكابح مضغوطة (الزر أو إصبعك على الخريطة). قرب المكان المحدد تتوقف السيارة داخله تمامًا.', txt3: 'توقف عند الإشارة الحمراء. المشاة على الممر لهم الأولوية دائمًا والسيارة تنتظرهم.', txt4: 'ثلاث نجوم: أنجز كل المهام ولا تتجاوز إشارة حمراء ولا تتباطأ. لا توجد خسارة.',
+        txt2: 'أبقِ المكابح مضغوطة (الزر أو إصبعك على الخريطة). قرب المكان المحدد تتوقف السيارة داخله تمامًا.', txt3: 'توقف عند الإشارة الحمراء. المشاة على الممر لهم الأولوية دائمًا والسيارة تنتظرهم.', txt5: 'بدءًا من الحي 2 توجد سيارات أخرى تلتزم بالإشارات. لا حوادث: تنتظر خلفها حتى يخلو الطريق.', txt4: 'ثلاث نجوم: أنجز كل المهام ولا تتجاوز إشارة حمراء ولا تتباطأ. لا توجد خسارة.',
         tut1: 'وجّه السيارة', tut2: 'اركن بدقة', tut3: 'قواعد الطريق',
         tut4: 'اجمع ثلاث نجوم', dailyT: 'حي اليوم'
       },
@@ -467,7 +556,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'सवारी को मंज़िल तक ले जाओ', homeT: 'घर लौटो और अपनी जगह पर गाड़ी लगाओ', walkT: 'कोई सड़क पार कर रहा है; गाड़ी खुद रुकती है',
         lightT: 'लाल बत्ती! ब्रेक दबाए रखो', doneT: 'सारे काम पूरे!', nextB: 'अगला मोहल्ला',
         turnL: 'मुड़ना', lockedT: 'पहले पिछला मोहल्ला पूरा करो', txt1: 'गाड़ी अपने आप चलती है। जिधर जाना हो उधर स्वाइप करो, वह अगले चौराहे पर मुड़ेगी।',
-        txt2: 'ब्रेक दबाए रखो (बटन, या नक्शे पर उँगली)। निशान के पास गाड़ी ठीक उसी में रुक जाती है।', txt3: 'लाल बत्ती पर ब्रेक लगाओ। ज़ेब्रा पर पैदल लोग हमेशा पहले, गाड़ी उनका इंतज़ार करती है।', txt4: 'तीन तारे: सारे काम करो, लाल बत्ती पार न करो और देर न लगाओ। हार होती ही नहीं।',
+        txt2: 'ब्रेक दबाए रखो (बटन, या नक्शे पर उँगली)। निशान के पास गाड़ी ठीक उसी में रुक जाती है।', txt3: 'लाल बत्ती पर ब्रेक लगाओ। ज़ेब्रा पर पैदल लोग हमेशा पहले, गाड़ी उनका इंतज़ार करती है।', txt5: 'मोहल्ले 2 से सड़क पर दूसरी गाड़ियाँ भी हैं और वे बत्ती मानती हैं। टक्कर नहीं होती: रास्ता खुलने तक आप पीछे रुकते हैं।', txt4: 'तीन तारे: सारे काम करो, लाल बत्ती पार न करो और देर न लगाओ। हार होती ही नहीं।',
         tut1: 'दिशा दो', tut2: 'सही जगह लगाओ', tut3: 'सड़क के नियम',
         tut4: 'तीन तारे पाओ', dailyT: 'आज का मोहल्ला'
       },
@@ -479,7 +568,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'Отвезите пассажира', homeT: 'Вернитесь домой и припаркуйтесь', walkT: 'Кто-то переходит; машина ждёт сама',
         lightT: 'Красный! Держите тормоз', doneT: 'Все поручения выполнены!', nextB: 'Следующий квартал',
         turnL: 'Поворот', lockedT: 'Сначала пройдите предыдущий квартал', txt1: 'Машина едет сама. Проведите в нужную сторону — она повернёт на следующем перекрёстке.',
-        txt2: 'Держите тормоз (кнопку или палец на плане). Рядом с отметкой машина встанет точно в неё.', txt3: 'Тормозите на красный. Пешеходы на переходе всегда первые, машина их ждёт.', txt4: 'Три звезды: выполните всё, не проезжайте на красный и не мешкайте. Проиграть нельзя.',
+        txt2: 'Держите тормоз (кнопку или палец на плане). Рядом с отметкой машина встанет точно в неё.', txt3: 'Тормозите на красный. Пешеходы на переходе всегда первые, машина их ждёт.', txt5: 'Со 2-го квартала по улицам ездят другие машины и соблюдают светофоры. Аварий нет: вы просто ждёте за ними, пока путь не освободится.', txt4: 'Три звезды: выполните всё, не проезжайте на красный и не мешкайте. Проиграть нельзя.',
         tut1: 'Рулите', tut2: 'Паркуйтесь точно', tut3: 'Правила дороги',
         tut4: 'Три звезды', dailyT: 'Квартал дня'
       },
@@ -491,7 +580,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'Leve o passageiro ao destino', homeT: 'Volte para casa e estacione na sua vaga', walkT: 'Alguém atravessa; o carro espera sozinho',
         lightT: 'Sinal vermelho! Segure o freio', doneT: 'Todas as tarefas feitas!', nextB: 'Próximo bairro',
         turnL: 'Virar', lockedT: 'Termine antes o bairro anterior', txt1: 'O carro anda sozinho. Deslize para onde quer ir e ele vira no próximo cruzamento.',
-        txt2: 'Segure o freio (o botão ou um dedo no mapa). Perto da vaga marcada, o carro para bem nela.', txt3: 'Freie no vermelho. Quem está na faixa passa sempre primeiro, e o carro espera.', txt4: 'Três estrelas: faça todas as tarefas, não fure sinal e não enrole. Não há como perder.',
+        txt2: 'Segure o freio (o botão ou um dedo no mapa). Perto da vaga marcada, o carro para bem nela.', txt3: 'Freie no vermelho. Quem está na faixa passa sempre primeiro, e o carro espera.', txt5: 'A partir do bairro 2 há outros carros, e eles respeitam os sinais. Não há batidas: você espera atrás até o caminho abrir.', txt4: 'Três estrelas: faça todas as tarefas, não fure sinal e não enrole. Não há como perder.',
         tut1: 'Dirija', tut2: 'Estacione certo', tut3: 'Regras da rua',
         tut4: 'Ganhe três estrelas', dailyT: 'Bairro de hoje'
       },
@@ -503,7 +592,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'Porta il passeggero a destinazione', homeT: 'Torna a casa e parcheggia al tuo posto', walkT: 'Qualcuno attraversa; l’auto aspetta da sola',
         lightT: 'Rosso! Tieni il freno', doneT: 'Tutte le commissioni fatte!', nextB: 'Prossimo quartiere',
         turnL: 'Svolta', lockedT: 'Finisci prima il quartiere precedente', txt1: 'L’auto va da sola. Scorri nella direzione voluta e svolterà al prossimo incrocio.',
-        txt2: 'Tieni il freno (il pulsante o un dito sulla mappa). Vicino al posto segnato l’auto si ferma proprio lì.', txt3: 'Frena col rosso. Chi è sulle strisce passa sempre per primo e l’auto aspetta.', txt4: 'Tre stelle: fai tutte le commissioni, non passare col rosso e non gingillarti. Non si può perdere.',
+        txt2: 'Tieni il freno (il pulsante o un dito sulla mappa). Vicino al posto segnato l’auto si ferma proprio lì.', txt3: 'Frena col rosso. Chi è sulle strisce passa sempre per primo e l’auto aspetta.', txt5: 'Dal quartiere 2 ci sono altre auto, che rispettano i semafori. Niente incidenti: aspetti dietro finché la strada si libera.', txt4: 'Tre stelle: fai tutte le commissioni, non passare col rosso e non gingillarti. Non si può perdere.',
         tut1: 'Guida', tut2: 'Parcheggia preciso', tut3: 'Regole della strada',
         tut4: 'Prendi tre stelle', dailyT: 'Quartiere di oggi'
       },
@@ -515,7 +604,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'Πήγαινε τον επιβάτη στον προορισμό', homeT: 'Γύρνα σπίτι και πάρκαρε στη θέση σου', walkT: 'Κάποιος περνάει· το αμάξι περιμένει μόνο του',
         lightT: 'Κόκκινο! Κράτα το φρένο', doneT: 'Όλες οι δουλειές έγιναν!', nextB: 'Επόμενη γειτονιά',
         turnL: 'Στροφή', lockedT: 'Τελείωσε πρώτα την προηγούμενη γειτονιά', txt1: 'Το αμάξι προχωρά μόνο του. Σύρε προς τα εκεί που θες και θα στρίψει στην επόμενη διασταύρωση.',
-        txt2: 'Κράτα το φρένο (το κουμπί ή ένα δάχτυλο στον χάρτη). Κοντά στη θέση το αμάξι σταματά ακριβώς μέσα.', txt3: 'Φρέναρε στο κόκκινο. Οι πεζοί στη διάβαση περνούν πάντα πρώτοι και το αμάξι περιμένει.', txt4: 'Τρία αστέρια: κάνε όλες τις δουλειές, χωρίς κόκκινα και χωρίς χασομέρι. Δεν χάνεις ποτέ.',
+        txt2: 'Κράτα το φρένο (το κουμπί ή ένα δάχτυλο στον χάρτη). Κοντά στη θέση το αμάξι σταματά ακριβώς μέσα.', txt3: 'Φρέναρε στο κόκκινο. Οι πεζοί στη διάβαση περνούν πάντα πρώτοι και το αμάξι περιμένει.', txt5: 'Από τη γειτονιά 2 κυκλοφορούν και άλλα αμάξια, που τηρούν τα φανάρια. Τρακαρίσματα δεν υπάρχουν: περιμένεις πίσω τους ώσπου να ανοίξει ο δρόμος.', txt4: 'Τρία αστέρια: κάνε όλες τις δουλειές, χωρίς κόκκινα και χωρίς χασομέρι. Δεν χάνεις ποτέ.',
         tut1: 'Οδήγησε', tut2: 'Πάρκαρε σωστά', tut3: 'Κανόνες του δρόμου',
         tut4: 'Πάρε τρία αστέρια', dailyT: 'Γειτονιά της ημέρας'
       },
@@ -527,7 +616,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         dropR: 'Porta el passatger on va', homeT: 'Torna a casa i aparca a la teva plaça', walkT: 'Algú travessa; el cotxe espera sol',
         lightT: 'Semàfor vermell! Aguanta el fre', doneT: 'Tots els encàrrecs fets!', nextB: 'Barri següent',
         turnL: 'Gira', lockedT: 'Acaba abans el barri anterior', txt1: 'El cotxe avança sol. Llisca cap on vulguis anar i girarà a la cruïlla següent.',
-        txt2: 'Aguanta el fre (el botó o un dit al plànol). A prop del lloc marcat, el cotxe s’hi atura just dins.', txt3: 'Frena en vermell. Qui travessa pel pas sempre va primer i el cotxe l’espera.', txt4: 'Tres estrelles: fes tots els encàrrecs, no et saltis semàfors i no t’entretinguis. No es pot perdre.',
+        txt2: 'Aguanta el fre (el botó o un dit al plànol). A prop del lloc marcat, el cotxe s’hi atura just dins.', txt3: 'Frena en vermell. Qui travessa pel pas sempre va primer i el cotxe l’espera.', txt5: 'A partir del barri 2 hi ha altres cotxes, i respecten els semàfors. No hi ha xocs: esperes darrere fins que el pas queda lliure.', txt4: 'Tres estrelles: fes tots els encàrrecs, no et saltis semàfors i no t’entretinguis. No es pot perdre.',
         tut1: 'Condueix', tut2: 'Aparca al lloc', tut3: 'Normes de circulació',
         tut4: 'Guanya tres estrelles', dailyT: 'Barri d’avui'
       }
@@ -564,9 +653,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
 
   /* ------------------------------------------------------------ colours */
   // a little map of its own: grass, asphalt, roofs; greys on e-ink
-  var DAY = { grass: '#CFE8D4', road: '#8D939B', mark: '#F4F1E8', roofs: ['#E9A27C', '#F2CF7E', '#A9C7E8', '#D6B4DA'], tree: '#5FA97A', car: '#F2A33C', skin: '#7A4A2E' };
-  var NIGHT = { grass: '#1F3A2E', road: '#4A5058', mark: '#C9C6BC', roofs: ['#8A5642', '#8C7440', '#466184', '#6E5272'], tree: '#2F6B4A', car: '#F2A33C', skin: '#D9A57E' };
-  var INK = { grass: '#FFFFFF', road: '#9A9A9A', mark: '#FFFFFF', roofs: ['#D0D0D0', '#E4E4E4', '#BDBDBD', '#EDEDED'], tree: '#777777', car: '#333333', skin: '#000000' };
+  var DAY = { grass: '#CFE8D4', road: '#8D939B', mark: '#F4F1E8', roofs: ['#E9A27C', '#F2CF7E', '#A9C7E8', '#D6B4DA'], tree: '#5FA97A', car: '#F2A33C', skin: '#7A4A2E', traffic: ['#5B7FB4', '#F4F1E8', '#8E6FAE', '#C65D55'] };
+  var NIGHT = { grass: '#1F3A2E', road: '#4A5058', mark: '#C9C6BC', roofs: ['#8A5642', '#8C7440', '#466184', '#6E5272'], tree: '#2F6B4A', car: '#F2A33C', skin: '#D9A57E', traffic: ['#7D9BC8', '#D9D6CC', '#A98CC6', '#D8776E'] };
+  var INK = { grass: '#FFFFFF', road: '#9A9A9A', mark: '#FFFFFF', roofs: ['#D0D0D0', '#E4E4E4', '#BDBDBD', '#EDEDED'], tree: '#777777', car: '#333333', skin: '#000000', traffic: ['#FFFFFF'] };
   var CO = {};
   function dark() {
     var t = document.documentElement.getAttribute('data-theme');
@@ -576,7 +665,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
   function readColors() {
     var ink = !!(C.eink && C.eink());
     var base = ink ? INK : dark() ? NIGHT : DAY;
-    CO = { ink: ink, grass: base.grass, road: base.road, mark: base.mark, roofs: base.roofs, tree: base.tree, car: base.car, skin: base.skin,
+    CO = { ink: ink, grass: base.grass, road: base.road, mark: base.mark, roofs: base.roofs, tree: base.tree, car: base.car, skin: base.skin, traffic: base.traffic,
       red: ink ? '#000000' : '#E5484D', amber: ink ? '#444444' : '#FFB224', green: ink ? '#FFFFFF' : '#30C466',
       goal: ink ? '#000000' : '#0A8558', paper: '#FFFFFF', ink2: '#21302A' };
   }
@@ -733,8 +822,29 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
     }
   }
 
+  // with other cars about, everybody keeps to the right of the street
+  function lane(c, u) {
+    var off = S.cars.length ? u * 0.075 : 0;
+    return [(c.x + 0.5) * u + (c.d === 0 ? off : c.d === 2 ? -off : 0), (c.y + 0.5) * u + (c.d === 1 ? off : c.d === 3 ? -off : 0)];
+  }
+
+  function others(g, u) {
+    S.cars.forEach(function (c, i) {
+      var p = lane(c, u);
+      g.save();
+      g.translate(p[0], p[1]);
+      g.rotate((c.d - 1) * Math.PI / 2);
+      g.fillStyle = CO.traffic[i % CO.traffic.length];
+      rr(g, -u * 0.15, -u * 0.075, u * 0.3, u * 0.15, u * 0.05); g.fill();
+      g.strokeStyle = CO.ink2; g.lineWidth = u * 0.018; g.stroke();
+      g.fillStyle = '#CDEBFF';
+      rr(g, u * 0.025, -u * 0.055, u * 0.05, u * 0.11, u * 0.015); g.fill();
+      g.restore();
+    });
+  }
+
   function car(g, u) {
-    var x = (S.x + 0.5) * u, y = (S.y + 0.5) * u;
+    var p = lane(S, u), x = p[0], y = p[1];
     g.save();
     g.translate(x, y);
     g.rotate((S.d - 1) * Math.PI / 2);
@@ -779,6 +889,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
     var home = S.stops[S.stops.length - 1];
     if (S.i < S.stops.length - 1) house(g, (home.x + 0.5) * u, (home.y + 0.5) * u, u * 0.12, CO.paper);
     bay(g, u);
+    others(g, u);
     car(g, u);
     g.restore();
   }
@@ -956,7 +1067,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
     else if (k === 'ArrowDown' || C.keyIs(e, 's')) d = 2;
     else if (k === 'ArrowLeft' || C.keyIs(e, 'a')) d = 3;
     if (d >= 0) { e.preventDefault(); steer(d); }
-    else if (k === ' ') { e.preventDefault(); keyed = true; }
+    else if (k === ' ') {
+      // a focused button keeps its Space; the brake button's own press is the pedal
+      var on = e.target && e.target.closest && e.target.closest('button, a');
+      if (on && on !== brakeBtn) return;
+      e.preventDefault(); keyed = true;
+    }
     else if (C.keyIs(e, 'p') || k === 'Escape') { if (started) { e.preventDefault(); togglePause(); } }
   });
   window.addEventListener('keyup', function (e) { if (e.key === ' ') keyed = false; });
@@ -995,8 +1111,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         ],
         shareText: C.shareHead(daily) + '\n' + title + ' ' + '★★★'.slice(0, got),
         paint: function (g, w, h) { if (S === town) paintTown(g, w, h); },
-        againLabel: C.t('nextB'),
-        onAgain: next ? function () { start(next, null); } : null
+        // the last town and the daily have no next one, so the same one can be driven again
+        againLabel: next ? C.t('nextB') : C.t('again'),
+        onAgain: function () { if (next) start(next, null); else start(level, daily); }
       });
     }, C.ui.reduceMotion() ? 150 : 600);
   }
@@ -1012,7 +1129,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
   function validSave(v) {
     var s = v && v.s;
     return !!(s && s.v === 1 && !s.over && s.level >= 0 && s.level <= TOWNS && s.W > 1 && s.H > 1 &&
-      s.stops && s.i >= 0 && s.i < s.stops.length && s.closed && s.lights && s.zebras &&
+      s.stops && s.i >= 0 && s.i < s.stops.length && s.closed && s.lights && s.zebras && s.cars &&
       s.x >= 0 && s.x <= s.W - 1 && s.y >= 0 && s.y <= s.H - 1);
   }
 
@@ -1022,7 +1139,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
     function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
     C.ui.modal({
       title: C.t('help'),
-      body: [C.t('txt1'), C.t('txt2'), C.t('txt3'), C.t('txt4')].map(function (s) { return el('p', { class: 'ch-dim', text: s }); }).concat([
+      body: [C.t('txt1'), C.t('txt2'), C.t('txt3'), C.t('txt5'), C.t('txt4')].map(function (s) { return el('p', { class: 'ch-dim', text: s }); }).concat([
         el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
         el('div', { class: 'ch-list' }, [kb('← ↑ → ↓ / WASD', C.t('turnL')), kb('Space', C.t('brakeB')), kb('P / Esc', C.t('pauseKey'))])
       ]),

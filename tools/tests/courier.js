@@ -161,20 +161,143 @@ module.exports = function (T) {
     ok(/cur: 'courier'/.test(fs.readFileSync(path.join(ROOT, 'www/lib/chogan.js'), 'utf8')), 'the awards belong to this game');
   }
 
+  // a bare town with streets only, for one car at a time
+  const bare = (E, cars) => {
+    const S = E.create(1);
+    Object.assign(S, { W: 3, H: 3, closed: [], lights: [], zebras: [], x: 0, y: 0, d: E.RIGHT, i: 0 });
+    S.stops = [{ x: 1.5, y: 2, kind: 'pick', who: 'parcel' }, { x: 0, y: 1.5, kind: 'home', who: 'home' }];
+    S.cars = cars.map((c) => Object.assign({ r: 1, wait: 0, go: false }, c));
+    return S;
+  };
+
+  function testCourierTraffic() {
+    head('Corner Courier: other traffic queues, gives way and never locks a town (#2105)');
+    const E = load();
+    const counts = E.LEVELS.map((_, i) => (E.create(i + 1).cars || []).length);
+    ok(counts[0] === 0 && counts.slice(1).every((n, i) => n >= 1 && n >= counts[i]) && counts[11] > counts[1],
+      'none in the first town, more in later ones (' + counts.join(' ') + ')');
+    ok((E.create(0, 7919).cars || []).length >= 2, 'and some in the daily town');
+
+    // a car ahead waits at a red light: you end up behind it, not on or past it
+    let S = bare(E, [{ x: 0.5, y: 0, d: E.RIGHT }]);
+    S.lights = [{ x: 1, y: 0, off: 3.5 }];
+    E.turn(S, E.RIGHT);
+    E.step(S, 2, false);
+    const c = S.cars[0] || {};
+    ok(c.x <= 1 - E.LINE + 1e-6 && c.x - S.x >= E.GAP - 1e-6 && S.spd === 0 && S.red === 0 && !S.over,
+      'you queue behind a car at a red light (' + S.x + ' behind ' + c.x + ')');
+
+    S = bare(E, [{ x: 1.5, y: 0, d: E.LEFT }]);
+    S.closed = ['1,0.5'];
+    E.turn(S, E.RIGHT);
+    E.step(S, 1.5, false);
+    ok(S.x > 1.2, 'a car coming the other way has its own lane (' + S.x + ')');
+
+    // one caught in the crossroads from the side: you wait short of it
+    S = bare(E, [{ x: 1, y: 0.1, d: E.DOWN }]);
+    S.zebras = [{ x: 1, y: 0.5, wait: 99, walk: 1 }];
+    S.x = 0.5; E.turn(S, E.RIGHT);
+    E.step(S, 0.6, false);
+    ok(S.x <= 1 - E.LINE + 1e-6, 'no driving through a car on the crossroads (' + S.x + ')');
+
+    // traffic obeys the lights: watch a car for a long time
+    S = bare(E, [{ x: 0.5, y: 0, d: E.RIGHT }]);
+    S.lights = [{ x: 1, y: 0, off: 0 }, { x: 1, y: 1, off: 2 }];
+    let ran = 0;
+    for (let n = 0; n < 4000; n++) {
+      const car = S.cars[0];
+      if (!car) break;
+      const was = S.lights.map((l) => Math.abs(car.x - l.x) + Math.abs(car.y - l.y));
+      E.step(S, 0.02, false);
+      S.lights.forEach((l, i) => {
+        const now = Math.abs(car.x - l.x) + Math.abs(car.y - l.y);
+        if (was[i] >= E.LINE - 1e-6 && now < E.LINE - 1e-6 && E.colour(S, l, car.d % 2 ? 0 : 1) === 'red') ran++;
+      });
+    }
+    ok(S.cars.length === 1 && !ran, 'no other car runs a red (' + ran + ')');
+
+    // a player who wanders off at random and then sits still for two minutes
+    let stuck = 0, frozen = 0, towns = 0;
+    for (let n = 0; n < 60; n++) {
+      const T2 = n < 12 ? E.create(n + 1) : E.create(0, n * 104729);
+      let r = n + 1;
+      const rnd = () => (r = (r * 48271) % 2147483647) / 2147483647;
+      for (let k = 0; k < 600 && !T2.over; k++) { if (rnd() < 0.08) E.turn(T2, Math.floor(rnd() * 4)); E.step(T2, 0.05, rnd() < 0.3); }
+      T2.idle = true; T2.want = -1;
+      const cars = T2.cars || [], still = cars.map(() => 0);
+      for (let k = 0; k < 2400; k++) {
+        const before = cars.map((a) => a.x + ',' + a.y);
+        E.step(T2, 0.05, false);
+        cars.forEach((a, i) => { still[i] = before[i] === a.x + ',' + a.y ? still[i] + 1 : 0; if (still[i] === 600) frozen++; });
+      }
+      drive(E, T2);
+      towns++;
+      if (!T2.over) stuck++;
+    }
+    ok(towns === 60 && !stuck && !frozen, 'every town still finishes and no car stands for good (' + stuck + ', ' + frozen + ')');
+  }
+
+  function testCourierKeys() {
+    head('Corner Courier: Space still presses a focused button (#2105)');
+    const src = page();
+    const handler = (/window\.addEventListener\('keydown', (function \(e\) \{\n[^]*?\n  \})\);/.exec(src) || [])[1];
+    ok(!!handler, 'the page has one key handler');
+    if (!handler) return;
+    const brakeBtn = {}, other = {};
+    const press = (target) => {
+      const sb = { document: { querySelector: () => null }, C: { keyIs: () => false }, brakeBtn, steer: () => {}, togglePause: () => {}, started: true, keyed: false };
+      let stopped = false;
+      vm.runInNewContext('(' + handler + ')', sb)({ key: ' ', target, preventDefault: () => { stopped = true; } });
+      return { stopped, keyed: sb.keyed };
+    };
+    const button = press({ closest: () => other });
+    ok(!button.stopped && !button.keyed, 'left to the button');
+    const pedal = press({ closest: () => brakeBtn });
+    ok(pedal.stopped && pedal.keyed, 'the pedal button brakes');
+    const map = press({ closest: () => null });
+    ok(map.stopped && map.keyed, 'and so does Space anywhere else');
+  }
+
+  function testCourierReplay() {
+    head('Corner Courier: the last town and the daily can be driven again (#2105)');
+    const src = page(), E = load();
+    const finish = (/\n  function finish\(\) \{\n[^]*?\n  \}\n/.exec(src) || [''])[0];
+    ok(finish.length > 0, 'the page ends a town in one function');
+    const end = (level, daily) => {
+      let result = null, again = null;
+      const sb = {
+        S: drive(E, E.create(level, 7919)), E, daily, TOWNS: E.LEVELS.length, progress: { stars: {} },
+        C: { t: (k) => k, num: String, achievements: { unlock: () => {} }, stats: { daily: () => true }, shareHead: () => '', ui: { reduceMotion: () => true } },
+        ctx: { store: { set: () => {} }, clearSave: () => {}, finish: (o) => { result = o; } },
+        start: (l, d) => { again = [l, d]; }, paintTown: () => {}, setTimeout: (f) => f()
+      };
+      vm.runInNewContext(finish + '\nfinish();', sb);
+      if (result && result.onAgain) result.onAgain();
+      return { label: result && result.againLabel, again: String(again) };
+    };
+    let r = end(1, null);
+    ok(r.label === 'nextB' && r.again === '2,', 'town 1 goes on to town 2 (' + r.again + ')');
+    r = end(12, null);
+    ok(r.label === 'again' && r.again === '12,', 'town 12 can be played again (' + r.again + ')');
+    r = end(0, '2027-01-01');
+    ok(r.label === 'again' && r.again === '0,2027-01-01', 'and so can the daily (' + r.again + ')');
+  }
+
   // the town is painted once more behind the finish window; the car asked the errand after
   // the last one what it carried and threw, so the frame stopped there
   function testCourierLastFrame() {
     head('Corner Courier: the finished town still paints (#2105)');
     const src = page(), E = load();
+    const lane = (/\n  function lane\(c, u\) \{\n[^]*?\n  \}\n/.exec(src) || [''])[0];
     const car = (/\n  function car\(g, u\) \{\n[^]*?\n  \}\n/.exec(src) || [''])[0];
     ok(car.length > 0, 'the page draws its car in one function');
     const S = drive(E, E.create(3));
     const g = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
-    const sb = { S, g, CO: {}, rr: () => {}, dot: () => {}, parcel: () => {} };
+    const sb = { S, g, CO: { traffic: [''] }, rr: () => {}, dot: () => {}, parcel: () => {} };
     let thrown = '';
-    try { vm.runInNewContext(car + '\ncar(g, 40);', sb); } catch (e) { thrown = e.message; }
+    try { vm.runInNewContext(lane + car + '\ncar(g, 40);', sb); } catch (e) { thrown = e.message; }
     ok(S.over && !thrown, 'no error with every errand done' + (thrown ? ' (' + thrown + ')' : ''));
   }
 
-  return { testCourierLastFrame, testCourierTowns, testCourierDaily, testCourierRules, testCourierSave, testCourierPage };
+  return { testCourierTraffic, testCourierKeys, testCourierReplay, testCourierLastFrame, testCourierTowns, testCourierDaily, testCourierRules, testCourierSave, testCourierPage };
 };
