@@ -21,6 +21,12 @@
 #       completed, with release notes from <dir>/<lang>/changelogs/<versionCode>.txt,
 #       and commits. No bundle is uploaded: production gets exactly what was tested.
 #
+#   tools/play-api.sh reviews
+#       Prints the reviews with text that Play still offers (created or changed in the
+#       last week). No author names or devices: the Actions log is public.
+#   tools/play-api.sh reply <reviewId> <text>
+#       Answers one review (at most 350 characters). Send only a text the owner approved.
+#
 # Env: PLAY_SERVICE_ACCOUNT_JSON (the key file's content), PLAY_PACKAGE
 #   (default io.github.choganhq.chogan), PLAY_API (base URL, overridable for tests),
 #   PLAY_TOKEN (skip the OAuth exchange; tests only).
@@ -36,7 +42,7 @@ fail() { echo "play-api: $1" >&2; exit 1; }
 PKG="${PLAY_PACKAGE:-io.github.choganhq.chogan}"
 API="${PLAY_API:-https://androidpublisher.googleapis.com}"
 mode="${1:-}"
-case "$mode" in check|upload|listing|promote) ;; *) cannot "mode must be check, upload, listing or promote, got '${mode}'" ;; esac
+case "$mode" in check|upload|listing|promote|reviews|reply) ;; *) cannot "mode must be check, upload, listing, promote, reviews or reply, got '${mode}'" ;; esac
 for t in curl openssl python3; do command -v "$t" >/dev/null 2>&1 || cannot "$t is missing"; done
 [[ "$PKG" =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]] || cannot "invalid package name '$PKG'"
 
@@ -77,8 +83,42 @@ call() {
   case "$code" in 2??) cat "$WORK/body" ;; *) fail "$method $path → HTTP $code: $(head -c 500 "$WORK/body")" ;; esac
 }
 
+# Refused before the token: a bad reply must not reach Play at all
+if [ "$mode" = reply ]; then
+  rid="${2:-}"; text="${3:-}"
+  [[ "$rid" =~ ^[A-Za-z0-9_:.=-]+$ ]] && [[ "$rid" != *..* ]] || cannot "invalid review id"
+  python3 -c 'import sys; sys.exit(0 if 0 < len(sys.argv[1].strip()) <= 350 else 1)' "$text" \
+    || cannot "the reply must be 1 to 350 characters"
+fi
+
 TOKEN=$(token)
 BASE="/androidpublisher/v3/applications/$PKG"
+
+# Reviews are not part of an edit
+if [ "$mode" = reviews ]; then
+  call GET "$BASE/reviews?maxResults=100&translationLanguage=en" | python3 -c '
+import json,sys,datetime
+rs=json.load(sys.stdin).get("reviews",[])
+print("%d review(s) with text from the last week" % len(rs))
+for r in rs:
+    cs=r.get("comments",[])
+    u=next((c["userComment"] for c in cs if "userComment" in c),{})
+    d=next((c["developerComment"] for c in cs if "developerComment" in c),None)
+    when=datetime.datetime.fromtimestamp(int(u.get("lastModified",{}).get("seconds",0)),datetime.timezone.utc).date()
+    print("--- %s  %s★  %s  v%s  %s" % (r.get("reviewId"), u.get("starRating"), u.get("reviewerLanguage"), u.get("appVersionName"), when))
+    print("original: %s" % json.dumps((u.get("originalText") or u.get("text") or "").strip(), ensure_ascii=False))
+    if u.get("originalText"): print("english:  %s" % json.dumps(u.get("text","").strip(), ensure_ascii=False))
+    print("reply:    %s" % json.dumps(d["text"], ensure_ascii=False) if d else "no reply yet")' \
+    | sed 's/##\[/## [/g'   # the runner obeys "##[command]" anywhere in a line, and strangers write reviews
+  exit 0
+fi
+if [ "$mode" = reply ]; then
+  body=$(python3 -c 'import json,sys; print(json.dumps({"replyText": sys.argv[1].strip()}, ensure_ascii=False))' "$text")
+  call POST "$BASE/reviews/$rid:reply" -H 'Content-Type: application/json; charset=utf-8' --data-binary "$body" >/dev/null
+  echo "Replied to review $rid"
+  exit 0
+fi
+
 EDIT=$(call POST "$BASE/edits" -H 'Content-Type: application/json' -d '{}' | json "['id']") || fail "no edit id"
 echo "Edit $EDIT opened for $PKG"
 
