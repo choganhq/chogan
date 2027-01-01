@@ -28,6 +28,7 @@ Chogan.originsLoaded('zh', {
   "claw": ["一般认为最早的抓娃娃机出现于19世纪末，灵感来自开凿巴拿马运河的机械。", "https://zh.wikipedia.org/wiki/%E6%8A%93%E7%89%A9%E6%A9%9F"],
   "corners": ["棋子是多联骨牌，即由若干正方形边对边拼成的图形。它们至少自1907年起就用于益智题，1953年由所罗门·戈隆布命名。", "https://zh.wikipedia.org/wiki/%E5%A4%9A%E6%A0%BC%E9%AA%A8%E7%89%8C"],
   "corridor": ["这类筑墙竞速游戏可追溯到菲利普·斯莱特1975年发明的Blockade。米尔科·马尔凯西在1990年代设计了后来的版本。", "https://zh.wikipedia.org/wiki/%E7%89%86%E6%A3%8B"],
+  "courier": ["应玩家建议为 Chogan 制作：在棋盘式街道上俯视驾驶，这里做成温和的跑腿任务。城区、小车和任务都是我们自己的设计。"],
   "crazyeights": ["20世纪30年代以“Eights”之名出现，“Crazy Eights”这一名称始于40年代，可能源自德国的Mau-Mau。", "https://zh.wikipedia.org/wiki/%E7%96%AF%E7%8B%82%E5%85%AB%E5%88%86%E7%89%8C"],
   "cricket": ["一般认为板球起源于中世纪英格兰东南部的儿童游戏；最早的确切记载出现在16世纪。", "https://zh.wikipedia.org/wiki/%E6%9D%BF%E7%90%83"],
   "critterhop": ["为Chogan制作，借鉴了平台游戏——一种以移动和跳跃为核心、始于20世纪80年代初的类型。", "https://zh.wikipedia.org/wiki/%E5%B9%B3%E5%8F%B0%E6%B8%B8%E6%88%8F"],

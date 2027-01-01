@@ -28,6 +28,7 @@ Chogan.originsLoaded('en', {
   "claw": ["The earliest claw machines are believed to date from the late 19th century, inspired by the machines used to build the Panama Canal.", "https://en.wikipedia.org/wiki/Claw_machine"],
   "corners": ["Its pieces are polyominoes, shapes made of squares joined edge to edge. They have appeared in puzzles since at least 1907; Solomon W. Golomb named them in 1953.", "https://en.wikipedia.org/wiki/Polyomino"],
   "corridor": ["Wall-building race games like this go back to Blockade, invented by Philip Slater in 1975. Mirko Marchesi designed later versions of the idea in the 1990s.", "https://en.wikipedia.org/wiki/Quoridor"],
+  "courier": ["Made for Chogan from a player’s suggestion: top-down driving on a grid of streets, here as gentle errands. The towns, the car and the errands are our own."],
   "crazyeights": ["It first appeared as Eights in the 1930s; the name Crazy Eights dates to the 1940s. It may derive from the German game Mau-Mau.", "https://en.wikipedia.org/wiki/Crazy_Eights"],
   "cricket": ["Cricket is generally believed to have begun as a children's game in south-east England in medieval times; it is first definitely recorded in the 16th century.", "https://en.wikipedia.org/wiki/Cricket"],
   "critterhop": ["Made for Chogan, drawing on platform games, a genre built around moving and jumping that began in the early 1980s.", "https://en.wikipedia.org/wiki/Platformer"],

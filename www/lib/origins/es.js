@@ -28,6 +28,7 @@ Chogan.originsLoaded('es', {
   "claw": ["Se cree que las primeras máquinas de gancho datan de finales del siglo XIX, inspiradas en las que construían el canal de Panamá.", "https://es.wikipedia.org/wiki/M%C3%A1quina_de_garra"],
   "corners": ["Sus piezas son poliominós, formas de cuadrados unidos por los lados. Aparecen en rompecabezas al menos desde 1907; Solomon W. Golomb les dio nombre en 1953.", "https://es.wikipedia.org/wiki/Poliomin%C3%B3"],
   "corridor": ["Las carreras con muros como esta se remontan a Blockade, inventado por Philip Slater en 1975. Mirko Marchesi diseñó versiones posteriores en los años noventa.", "https://es.wikipedia.org/wiki/Quoridor"],
+  "courier": ["Hecho para Chogan a propuesta de un jugador: conducir visto desde arriba por una cuadrícula de calles, aquí con recados tranquilos. Los barrios, el coche y los encargos son nuestros."],
   "crazyeights": ["Apareció en los años treinta como Eights; el nombre Crazy Eights data de los cuarenta. Puede derivar del juego alemán Mau-Mau.", "https://es.wikipedia.org/wiki/Ocho_loco"],
   "cricket": ["Se cree que el críquet nació como juego infantil en el sureste de Inglaterra en la Edad Media; la primera mención segura es del siglo XVI.", "https://es.wikipedia.org/wiki/Cr%C3%ADquet"],
   "critterhop": ["Creado para Chogan, inspirado en los juegos de plataformas, un género basado en moverse y saltar, nacido a principios de los años ochenta.", "https://es.wikipedia.org/wiki/Videojuego_de_plataformas"],

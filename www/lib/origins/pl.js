@@ -28,6 +28,7 @@ Chogan.originsLoaded('pl', {
   "claw": ["Uważa się, że pierwsze automaty z chwytakiem powstały pod koniec XIX wieku, inspirowane maszynami budującymi Kanał Panamski.", "https://en.wikipedia.org/wiki/Claw_machine"],
   "corners": ["Klocki to poliomina, czyli figury z kwadratów połączonych bokami. Występują w łamigłówkach co najmniej od 1907 roku; nazwę nadał im Solomon W. Golomb w 1953.", "https://pl.wikipedia.org/wiki/Poliomino"],
   "corridor": ["Takie wyścigi ze stawianiem ścianek wywodzą się z gry Blockade, wymyślonej przez Philipa Slatera w 1975 roku. W latach 90. Mirko Marchesi opracował jej kolejne wersje.", "https://pl.wikipedia.org/wiki/Quoridor"],
+  "courier": ["Powstało dla Chogan z pomysłu gracza: jazda widziana z góry po siatce ulic, tu jako spokojne zlecenia. Dzielnice, auto i zadania są nasze."],
   "crazyeights": ["Pojawiła się w latach 30. XX wieku jako „Eights”; nazwa Crazy Eights pochodzi z lat 40. Być może wywodzi się z niemieckiej gry mau-mau.", "https://en.wikipedia.org/wiki/Crazy_Eights"],
   "cricket": ["Uważa się, że krykiet powstał jako zabawa dzieci w południowo-wschodniej Anglii w średniowieczu; pierwsze pewne wzmianki pochodzą z XVI wieku.", "https://pl.wikipedia.org/wiki/Krykiet"],
   "critterhop": ["Gra stworzona dla Chogan, czerpiąca z platformówek — gatunku opartego na ruchu i skakaniu, który powstał na początku lat 80.", "https://pl.wikipedia.org/wiki/Komputerowa_gra_platformowa"],

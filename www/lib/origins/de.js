@@ -28,6 +28,7 @@ Chogan.originsLoaded('de', {
   "claw": ["Die ersten Greifautomaten entstanden vermutlich im späten 19. Jahrhundert, angeregt von den Maschinen zum Bau des Panamakanals.", "https://de.wikipedia.org/wiki/Greifautomat"],
   "corners": ["Die Steine sind Polyominos, Formen aus kantenweise verbundenen Quadraten. Sie kommen seit mindestens 1907 in Puzzles vor; Solomon W. Golomb benannte sie 1953.", "https://de.wikipedia.org/wiki/Polyomino"],
   "corridor": ["Solche Wettläufe mit Mauern gehen auf Blockade zurück, das Philip Slater 1975 erfand. Mirko Marchesi entwarf in den 1990er-Jahren spätere Fassungen der Idee.", "https://de.wikipedia.org/wiki/Quoridor"],
+  "courier": ["Auf Vorschlag eines Spielers für Chogan gemacht: Fahren von oben durch ein Straßenraster, hier als friedliche Botenfahrten. Viertel, Auto und Aufträge sind von uns."],
   "crazyeights": ["Tauchte in den 1930er-Jahren als „Eights“ auf; der Name Crazy Eights stammt aus den 1940ern. Vielleicht geht es auf das deutsche Mau-Mau zurück.", "https://en.wikipedia.org/wiki/Crazy_Eights"],
   "cricket": ["Kricket entstand vermutlich im Mittelalter als Kinderspiel in Südostengland; sicher belegt ist es erstmals im 16. Jahrhundert.", "https://de.wikipedia.org/wiki/Cricket"],
   "critterhop": ["Für Chogan entwickelt, angelehnt an Plattformspiele, ein Genre rund ums Laufen und Springen, das Anfang der 1980er Jahre entstand.", "https://de.wikipedia.org/wiki/Jump_%E2%80%99n%E2%80%99_Run"],
