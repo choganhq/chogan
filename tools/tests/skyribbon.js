@@ -117,6 +117,53 @@ module.exports = function (T) {
     ok(html.includes("C.t('srbFormation')") && html.includes("srbFormHit"), 'formation is shown on screen and in the result');
   }
 
+  function testSkyRibbonWingmen() {
+    head('Sky Ribbon: formation is measured from the wingmen');
+    const L = E.routine(1);
+    // on the dotted line all the way, but the wingmen trail further back than they should
+    const S = E.start(L);
+    let most = 0;
+    for (let i = 0; i < 60 * 400 && !S.over; i++) {
+      S.wu = S.gi + S.gf - 9;
+      const c = E.bot(S, L);
+      E.step(S, L, c.pitch, c.roll);
+      most = Math.max(most, E.drift(S, L));
+    }
+    ok(S.hits === L.gates.length && S.form === 0 && most > L.tol, `on the line but far from the wingmen pays nothing (${S.form} bonuses, ${most.toFixed(1)} m)`);
+    const T = E.start(L);
+    let worst = 0;
+    for (let i = 0; i < 60 * 400 && !T.over; i++) { const c = E.bot(T, L); E.step(T, L, c.pitch, c.roll); worst = Math.max(worst, E.drift(T, L)); }
+    ok(T.over && worst < 2, `the test pilot keeps its spacing (${worst.toFixed(2)} m at worst)`);
+    const w = E.wings(E.start(L), L);
+    ok(w.length === 2 && w.every(p => p.x < 0) && w[0].y > L.startY && w[1].y < L.startY, 'one wingman behind on each side');
+    ok(read('www/games/skyribbon/index.html').includes('E.wings(S, L).forEach'), 'the page draws the wingmen the score measures');
+  }
+
+  function testSkyRibbonSplitS() {
+    head('Sky Ribbon: the split S');
+    const has = g => g.some(x => x.half === 1);
+    const fixed = [1, 2, 3, 4, 5, 6, 7, 8].filter(n => has(E.routine(n).gates));
+    ok(fixed.length >= 1, `in a fixed routine (${fixed.join(' ')})`);
+    let days = 0;
+    for (let s = 1; s <= 120; s++) if (has(E.daily(s * 7919).gates)) days++;
+    ok(days > 0 && days < 120, `in some daily shows (${days} of 120)`);
+    if (!fixed.length) return;
+    const L = E.routine(fixed[0]), at = L.gates.findIndex(x => x.half === 1);
+    const [a, b, c] = L.gates.slice(at, at + 3);
+    ok(a.roll && b.dir === -1 && b.y < a.y && b.x === a.x && c.half === 2 && c.roll && c.y === a.y, 'half roll, half a loop down, and the way back up');
+    const S = E.start(L), seen = [];
+    for (let i = 0; i < 60 * 400 && !S.over; i++) {
+      const p = E.bot(S, L), was = S.next;
+      E.step(S, L, p.pitch, p.roll);
+      if (S.next !== was && was >= at && was <= at + 2) seen.push({ inv: S.inv, left: Math.cos(S.h) < 0, hit: S.marks[was] });
+    }
+    ok(seen.length === 3 && seen.every(x => x.hit) && seen[1].inv === 1 && seen[1].left && !seen[2].left && S.inv === 0, `on its back going down and back, upright at the end (${JSON.stringify(seen)})`);
+    // without the roll the first ring of it does not count and the plane stays upright
+    const N = E.start(L);
+    for (let i = 0; i < 60 * 400 && !N.over; i++) { const p = E.bot(N, L); E.step(N, L, p.pitch, p.roll && L.gates[N.next].half !== 1); }
+    ok(N.over && N.marks[at] === 0, 'it needs the half roll');
+  }
+
   function testSkyRibbonTime() {
     head('Sky Ribbon: only flying time is counted');
     const L = E.routine(1), S = E.start(L);
@@ -148,5 +195,5 @@ module.exports = function (T) {
     ok(!/deviceorientation|devicemotion/.test(html), 'no tilt control');
   }
 
-  return { testSkyRibbonRoutines, testSkyRibbonDaily, testSkyRibbonRules, testSkyRibbonFormation, testSkyRibbonTime, testSkyRibbonPage };
+  return { testSkyRibbonRoutines, testSkyRibbonDaily, testSkyRibbonRules, testSkyRibbonFormation, testSkyRibbonWingmen, testSkyRibbonSplitS, testSkyRibbonTime, testSkyRibbonPage };
 };
