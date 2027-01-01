@@ -114,6 +114,7 @@ Chogan.originsLoaded('it', {
   "passit": ["Un gioco di carte con un mazzo numerato proprio. Le carte furono probabilmente inventate in Cina sotto la dinastia Tang, verso il IX secolo.", "https://it.wikipedia.org/wiki/Gioco_di_carte"],
   "pasur": ["Il pasur, detto anche chahar barg (\"quattro carte\"), è un gioco di carte di origine persiana, molto diffuso in Iran e simile al gioco egiziano bastra.", "https://en.wikipedia.org/wiki/Pasur_(card_game)"],
   "peak": ["Un solitario di carte inventato da Robert Hogue nel 1989.", "https://it.wikipedia.org/wiki/TriPeaks"],
+  "pearlreef": ["Creato per Chogan con le regole del luzhanqi, un gioco da tavolo cinese a pezzi nascosti imparentato con Stratego; qui tutti i pezzi sono creature marine.", "https://en.wikipedia.org/wiki/Luzhanqi"],
   "peg": ["Le prime testimonianze di questo rompicapo risalgono alla corte di Luigi XIV in Francia; nel 1697 una rivista francese ne descrisse il tavoliere e le regole.", "https://it.wikipedia.org/wiki/Solitario_della_Bastiglia"],
   "pegfall": ["Creato per Chogan, ispirato alla bagatelle, un gioco da tavolo con palline, pioli e buche. Una variante con chiodi di metallo portò al pachinko e al flipper.", "https://it.wikipedia.org/wiki/Bagatelle"],
   "petals": ["Una versione gentile dell'impiccato, gioco di parole con carta e penna. Le origini sono ignote; una variante compare in un libro di giochi per bambini del 1894.", "https://it.wikipedia.org/wiki/L%27impiccato"],

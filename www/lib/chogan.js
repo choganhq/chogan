@@ -2716,6 +2716,9 @@
     { id: 'jc-rat', icon: 'bolt' },
     { id: 'jc-leap', icon: 'star' },
     { id: 'jc-hard', icon: 'crown' },
+    { id: 'prf-win', icon: 'medal' },
+    { id: 'prf-urchin', icon: 'bolt' },
+    { id: 'prf-hard', icon: 'crown' },
     { id: 'egg-win', icon: 'medal' },
     { id: 'egg-stars3', icon: 'star' },
     { id: 'egg-gold', icon: 'gem' },
@@ -3254,6 +3257,7 @@
     sw: 'snowrun', bn: 'carrotcode', wu: 'wireup', hl: 'halma', sx: 'signalbox', ol: 'orchard', wm: 'wordmill', lh: 'longhound', lx: 'lasttile', ddz: 'doudizhu', lmp: 'lamplight', sus: 'suspects', fgt: 'fourgates', bed: 'gardenbeds', sa: 'sandpour', swl: 'sweepline', orb: 'wordorbit', hat: 'hatchling', kj: 'kajchin', wfd: 'wordfold',
     nr: 'sideshooter', tmb: 'tumble', nmb: 'nimble', rb: 'rebound', gfl: 'gemrows', bm: 'bendmatch', hp: 'hoops', ac: 'acorn', bl: 'ballpit', bub: 'bubbles', kak: 'kakuro', hr: 'hillrider', fl: 'flood', mo: 'motorush', mu: 'muncher', ft: 'fitten', fd: 'fivedice', hx: 'hex', ln: 'lander', gs: 'goose', dl: 'dicelands', cn: 'corners', fo: 'fourfold', snt: 'senet', ttt: 'tictactoe', pet: 'petgame', hc: 'honeycomb', nj: 'nainjaune', hm: 'hamlet', po: 'pushout', sg: 'shogi', pf: 'pegfall', ld: 'liarsdice', cw: 'claw', mz: 'maze', spd: 'speed', pc: 'pachinko', pn: 'piano', hu: 'hues', wf: 'wordfall', dk: 'durak', ap: 'apiary', hs: 'hillside', kk: 'koikoi', ql: 'quilt', wp: 'petals', fw: 'fiveletters', trl: 'trails', tl: 'twinlanes', tt: 'tiletunes', pi: 'passit', py: 'pyramid', wd: 'wordsearch', lt: 'latrunculi', hd: 'hoopoe', md: 'mathdoku', tb: 'tilebox', hn: 'hanoi', tk: 'takuzu', ur: 'ur', bdg: 'beadgate', gmr: 'gemrows', mrs: 'morse', xw: 'crossword', tg: 'tangram', al: 'alley', hnf: 'hnefatafl', adp: 'aadupuli', pa: 'pachisi', yu: 'yut', lm: 'lantern', gcv: 'gemcave', egg: 'eggs', st: 'sittuyin', yo: 'yote', arc: 'archery', bsr: 'basra', crk: 'cricket', mgf: 'minigolf', slk: 'slitherlink', tn: 'tents', stk: 'stacker', jc: 'junglechess',
     sw: 'snowrun', bn: 'carrotcode', wu: 'wireup',
+    prf: 'pearlreef',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };

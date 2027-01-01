@@ -114,6 +114,7 @@ Chogan.originsLoaded('en', {
   "passit": ["A card game with its own numbered deck. Playing cards were likely invented in China during the Tang dynasty, around the 9th century.", "https://en.wikipedia.org/wiki/Card_game"],
   "pasur": ["Pasur, also called chahar barg (\"four cards\"), is a card game of Persian origin, widely played in Iran and similar to the Egyptian game Bastra.", "https://en.wikipedia.org/wiki/Pasur_(card_game)"],
   "peak": ["A solitaire card game invented by Robert Hogue in 1989.", "https://en.wikipedia.org/wiki/Tri_Peaks_(game)"],
+  "pearlreef": ["Made for Chogan with the rules of Luzhanqi, a Chinese board game of hidden pieces related to Stratego; here every piece is a creature of the sea.", "https://en.wikipedia.org/wiki/Luzhanqi"],
   "peg": ["The first evidence of this puzzle comes from the French court of Louis XIV; in 1697 a French magazine described its board and rules.", "https://en.wikipedia.org/wiki/Peg_solitaire"],
   "pegfall": ["Made for Chogan, drawing on bagatelle, a table game of balls, pins and holes. A variant with fixed metal pins eventually led to pachinko and pinball.", "https://en.wikipedia.org/wiki/Bagatelle"],
   "petals": ["A gentle take on the pencil-and-paper word game hangman. Its origins are unknown; a variant appears in an 1894 book of children's games.", "https://en.wikipedia.org/wiki/Hangman_(game)"],
