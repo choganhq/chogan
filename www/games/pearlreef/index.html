@@ -169,14 +169,15 @@ function ReefEngineFactory() {
     return out;
   }
 
-  function blank(mode) {
-    var S = { mode: mode, board: [], down: [], floor: [], moved: [], turn: 1, quiet: 0, plies: 0, swap: false, first: true, shown: [false, false, false], result: null, history: [], last: null };
+  // open: every creature lies face up for both sides from the first move
+  function blank(mode, open) {
+    var S = { mode: mode, open: !!open, board: [], down: [], floor: [], moved: [], turn: 1, quiet: 0, plies: 0, swap: false, first: true, shown: [false, false, false], result: null, history: [], last: null };
     for (var i = 0; i < CELLS; i++) { S.board.push(0); S.down.push(false); S.floor.push(0); S.moved.push(false); }
     return S;
   }
-  function newSetup(one, two) {
+  function newSetup(one, two, open) {
     if (!layoutOk(one, 1) || !layoutOk(two, 2)) return null;
-    var S = blank('setup'), p;
+    var S = blank('setup', open), p;
     for (p in one) S.board[+p] = 100 + one[p];
     for (p in two) S.board[+p] = 200 + two[p];
     S.start = [one, two];
@@ -188,13 +189,15 @@ function ReefEngineFactory() {
     bag().forEach(function (k) { a.push(100 + k, 200 + k); });
     return shuffle(a, rnd);
   }
-  function newFlip(shells) {
+  function newFlip(shells, open) {
     if (!Array.isArray(shells) || shells.length !== 50) return null;
     var seen = shells.slice().sort(function (a, b) { return a - b; }).join(','), want = [];
     bag().forEach(function (k) { want.push(100 + k, 200 + k); });
     if (seen !== want.sort(function (a, b) { return a - b; }).join(',')) return null;
-    var S = blank('flip'), n = 0;
-    for (var p = 0; p < CELLS; p++) if (!SHELTER[p]) { S.board[p] = shells[n++]; S.down[p] = true; }
+    var S = blank('flip', open), n = 0;
+    for (var p = 0; p < CELLS; p++) if (!SHELTER[p]) { S.board[p] = shells[n++]; S.down[p] = !S.open; }
+    // with nothing to turn over, no first shell can name the colours: player 1 is side 1
+    if (S.open) S.first = false;
     S.start = shells.slice();
     return S;
   }
@@ -311,7 +314,7 @@ function ReefEngineFactory() {
       // a side that loses its whale has to show where its pearl lies
       if (b) {
         [[a, res.out !== 'win'], [b, res.out !== 'lose']].forEach(function (x) {
-          if (x[1] && kindOf(x[0]) === WHALE && S.mode === 'setup') { S.shown[sideOf(x[0])] = true; res.revealed = sideOf(x[0]); }
+          if (x[1] && kindOf(x[0]) === WHALE && S.mode === 'setup' && !S.open) { S.shown[sideOf(x[0])] = true; res.revealed = sideOf(x[0]); }
         });
         if (kindOf(b) === PEARL) S.result = { winner: side, why: 'pearl' };
       }
@@ -348,7 +351,7 @@ function ReefEngineFactory() {
     for (k = 1; k <= 12; k++) odds[k] = total ? odds[k] / total : 0;
     return odds;
   }
-  function known(S, p, me) { return S.mode === 'flip' || sideOf(S.board[p]) === me; }
+  function known(S, p, me) { return S.open || S.mode === 'flip' || sideOf(S.board[p]) === me; }
   // what the post would be worth to challenge with this kind, as the mover sees it
   function worth(S, kind, p, me) {
     var odds;
@@ -392,7 +395,7 @@ function ReefEngineFactory() {
     var goals = [], p;
     for (p = 0; p < CELLS; p++) {
       if (sideOf(S.board[p]) !== 3 - me || S.down[p]) continue;
-      if (S.mode === 'flip' || GROTTO[p]) goals.push(p);
+      if (S.mode === 'flip' || (S.open ? kindOf(S.board[p]) === PEARL : GROTTO[p])) goals.push(p);
     }
     if (!goals.length) for (p = 0; p < CELLS; p++) if (sideOf(S.board[p]) === 3 - me && !S.down[p]) goals.push(p);
     var dist = [], queue = [];
@@ -406,7 +409,7 @@ function ReefEngineFactory() {
   }
   // a copy of the board with one creature stepped aside, to ask what could then reach it
   function after(S, from, to) {
-    var T = { mode: S.mode, board: S.board.slice(), down: S.down, floor: S.floor, moved: S.moved, shown: S.shown };
+    var T = { mode: S.mode, open: S.open, board: S.board.slice(), down: S.down, floor: S.floor, moved: S.moved, shown: S.shown };
     T.board[to] = T.board[from]; T.board[from] = 0;
     return T;
   }
@@ -417,7 +420,7 @@ function ReefEngineFactory() {
     var care = level === 'easy' ? 0.2 : level === 'medium' ? 0.7 : 1;
     // hidden water: a bot that only took good odds never dared an unseen creature and lost to
     // plain random play, so the two upper levels lean towards challenging
-    var dare = S.mode === 'setup' && level !== 'easy' ? 3 : 0;
+    var dare = S.mode === 'setup' && !S.open && level !== 'easy' ? 3 : 0;
     var dist = distances(S, me), best = null, bestScore = -1e9;
     var mine = [], p;
     for (p = 0; p < CELLS; p++) if (sideOf(S.board[p]) === me && !S.down[p] && kindOf(S.board[p]) !== URCHIN) mine.push(p);
@@ -488,7 +491,7 @@ var W = E.W, CELLS = E.CELLS;
     mood: 'dots',
     strings: {
       fa: {
-        vsBot: 'با حریف', two: 'دو نفره', modeT: 'حریف', gameT: 'نوع بازی', gSetup: 'چیدن پنهان', gFlip: 'صدف‌های وارونه', levelT: 'سختی',
+        vsBot: 'با حریف', two: 'دو نفره', modeT: 'حریف', gameT: 'نوع بازی', gSetup: 'چیدن مهره‌ها', gFlip: 'پخش تصادفی', piecesT: 'مهره‌ها', pHidden: 'پنهان', pOpen: 'آشکار', levelT: 'سختی',
         settingsT: 'تنظیم بازی', begin: 'شروع بازی', bot: 'حریف', playerN: 'بازیکن {n}', thinking: 'فکر می‌کند…', yourMove: 'نوبت توست', turnOf: 'نوبت {n}',
         newMatch: 'بازی تازه', draw: 'مساوی', playerWon: 'برنده: {n}', movesL: 'حرکت', shuffle: 'چیدن دوباره', ready: 'آماده‌ام',
         arrange: 'برای جابه‌جایی، دو جانور خودت را بزن', badSpot: '{a} آنجا نمی‌تواند باشد', passTo: 'گوشی را به {n} بده و بزن', passTap: 'گوشی را دست‌به‌دست کنید',
@@ -496,7 +499,8 @@ var W = E.W, CELLS = E.CELLS;
         first: 'یک صدف را برگردان؛ رنگش مال تو می‌شود', rWin: 'حمله گرفت', rLose: 'حمله ناکام ماند', rBoth: 'هر دو از آب بیرون رفتند', rShown: 'مروارید {n} آشکار شد',
         whyPearl: 'مروارید به دست آمد', whyStuck: 'راه حرکتی نماند', whyQuiet: 'سی حرکت برای هر طرف بدون گرفتن: قوّت‌ها سنجیده شد', boardL: 'صفحه‌ی صخره‌ی مروارید',
         rules: 'مروارید طرف مقابل را به دست بیاور. هر طرف ۲۵ مهره دارد و کسی مهره‌های دیگری را نمی‌شناسد. قوی‌تر ضعیف‌تر را می‌گیرد (نهنگ ۹ تا خرچنگ ۱) و دو هم‌قوّت هر دو بیرون می‌روند. بادکنک‌ماهی هرچه به آن برخورد کند با خودش می‌برد. توتیا تکان نمی‌خورد و جلوی همه را می‌گیرد، جز خرچنگ که برش می‌دارد و بادکنک‌ماهی که هر دو می‌روند. مروارید، توتیا و هر مهره‌ای که در غار باشد جابه‌جا نمی‌شود. هر بار یک قدم روی خط؛ روی جریان‌های راه‌راه هر چقدر در خط راست، و فقط خرچنگ می‌پیچد. مهره‌ی داخل پناهگاه مرجانی امن است. اگر نهنگت برود جای مرواریدت آشکار می‌شود. کسی که حرکتی نداشته باشد می‌بازد، و اگر سی حرکت برای هر طرف چیزی گرفته نشود طرف قوی‌تر می‌برد.',
-        rulesFlip: 'در صدف‌های وارونه هر پنجاه جانور رو به پایین‌اند. نوبتت یک صدف را برگردان یا یکی از جانورهای خودت را حرکت بده؛ اولین صدف رنگ تو را تعیین می‌کند. به صدف برنگشته نمی‌شود حمله کرد. مروارید وقتی گرفته می‌شود که هر سه توتیای صاحبش رفته باشند.',
+        rulesFlip: 'در «پخش تصادفی» هر پنجاه جانور درهم و رو به پایین‌اند. نوبتت یک صدف را برگردان یا یکی از جانورهای خودت را حرکت بده؛ اولین صدف رنگ تو را تعیین می‌کند. به صدف برنگشته نمی‌شود حمله کرد. مروارید وقتی گرفته می‌شود که هر سه توتیای صاحبش رفته باشند.',
+        rulesOpen: 'با مهره‌های آشکار، هر دو نفر می‌بینند هر مهره چیست: در «چیدن مهره‌ها» از وقتی هر دو طرف آماده شدند، و در «پخش تصادفی» از همان اول، بی‌آنکه صدفی برای برگرداندن باشد. بقیه‌ی قانون‌ها همان است.',
         kCursor: 'جابه‌جایی نشانگر', kGo: 'انتخاب و حرکت', kCancel: 'لغو انتخاب',
         tutTitle1: 'مروارید را پیدا کن', tutText1: 'مروارید در یکی از دو غار انتهای آب است. توتیاها و بادکنک‌ماهی‌ها سر راه‌اند.',
         tutTitle2: 'قوی‌تر می‌برد', tutText2: 'عدد هر جانور قوّتش است. بیشتر، کمتر را می‌گیرد و دو عدد برابر هر دو می‌روند.',
@@ -506,7 +510,7 @@ var W = E.W, CELLS = E.CELLS;
         n1: 'خرچنگ', n2: 'ماهی', n3: 'ماهی مرکب', n4: 'هشت‌پا', n5: 'لاک‌پشت', n6: 'فک', n7: 'دلفین', n8: 'کوسه', n9: 'نهنگ', n10: 'بادکنک‌ماهی', n11: 'توتیا', n12: 'مروارید'
       },
       en: {
-        vsBot: 'Computer', two: 'Two players', modeT: 'Opponent', gameT: 'Game', gSetup: 'Hidden setup', gFlip: 'Turned shells', levelT: 'Difficulty',
+        vsBot: 'Computer', two: 'Two players', modeT: 'Opponent', gameT: 'Game', gSetup: 'Arranged', gFlip: 'Shuffled', piecesT: 'Pieces', pHidden: 'Hidden', pOpen: 'Open', levelT: 'Difficulty',
         settingsT: 'Game options', begin: 'Start game', bot: 'Computer', playerN: 'Player {n}', thinking: 'Thinking…', yourMove: 'Your move', turnOf: 'Turn: {n}',
         newMatch: 'New game', draw: 'Draw', playerWon: 'Winner: {n}', movesL: 'Moves', shuffle: 'Rearrange', ready: 'Ready',
         arrange: 'Tap two of your creatures to swap them', badSpot: '{a} cannot go there', passTo: 'Pass to {n}, then tap', passTap: 'Hand over the phone',
@@ -514,7 +518,8 @@ var W = E.W, CELLS = E.CELLS;
         first: 'Turn over a shell: its colour becomes yours', rWin: 'The challenge succeeded', rLose: 'The challenge failed', rBoth: 'Both left the water', rShown: '{n}’s pearl is now in the open',
         whyPearl: 'The pearl was taken', whyStuck: 'No move was left', whyQuiet: '30 moves each with no capture: the strengths were weighed', boardL: 'Pearl Reef board',
         rules: 'Take the other side’s pearl. Each side has 25 pieces and neither sees what the other’s are. Stronger takes weaker (whale 9 down to crab 1); equals both leave. A pufferfish takes whatever it meets with it. A sea urchin never moves and stops everyone, except the crab, which clears it, and the pufferfish, which leaves with it. The pearl, the urchins and anything standing in a grotto never move. Move one step along a line; on the striped currents go any distance in a straight line, and only the crab may turn corners. A creature in a coral shelter cannot be challenged. Lose your whale and your pearl is shown. Having no move loses, and after 30 moves each with no capture the stronger side wins.',
-        rulesFlip: 'In Turned shells all fifty creatures lie face down. On your turn turn one over or move one of yours; the first shell turned names your colour. A face-down shell cannot be challenged. A pearl can be taken only after all three urchins of its side are gone.',
+        rulesFlip: 'In a Shuffled game all fifty creatures lie mixed and face down. On your turn turn one over or move one of yours; the first shell turned names your colour. A face-down shell cannot be challenged. A pearl can be taken only after all three urchins of its side are gone.',
+        rulesOpen: 'With open pieces both players see what every piece is: in an Arranged game once both sides are ready, in a Shuffled game from the start, with no shells to turn. All other rules stay the same.',
         kCursor: 'Move the cursor', kGo: 'Choose and move', kCancel: 'Drop the choice',
         tutTitle1: 'Find the pearl', tutText1: 'The pearl lies in one of the two grottos at the far end. Urchins and pufferfish are in the way.',
         tutTitle2: 'The stronger wins', tutText2: 'The number is a creature’s strength. Higher takes lower; equal numbers both leave.',
@@ -524,7 +529,7 @@ var W = E.W, CELLS = E.CELLS;
         n1: 'Crab', n2: 'Fish', n3: 'Squid', n4: 'Octopus', n5: 'Turtle', n6: 'Seal', n7: 'Dolphin', n8: 'Shark', n9: 'Whale', n10: 'Pufferfish', n11: 'Sea urchin', n12: 'Pearl'
       },
       zh: {
-        vsBot: '对电脑', two: '双人', modeT: '对手', gameT: '玩法', gSetup: '暗中布阵', gFlip: '翻贝壳', levelT: '难度',
+        vsBot: '对电脑', two: '双人', modeT: '对手', gameT: '玩法', gSetup: '自行布阵', gFlip: '随机摆放', piecesT: '棋子', pHidden: '暗棋', pOpen: '明棋', levelT: '难度',
         settingsT: '对局设置', begin: '开始对局', bot: '电脑', playerN: '玩家 {n}', thinking: '思考中…', yourMove: '轮到你了', turnOf: '轮到：{n}',
         newMatch: '新对局', draw: '平局', playerWon: '胜者：{n}', movesL: '步数', shuffle: '重新布置', ready: '准备好了',
         arrange: '点两只自己的动物即可交换位置', badSpot: '{a}不能放在那里', passTo: '交给 {n} 后点击', passTap: '请把手机交给对方',
@@ -532,7 +537,8 @@ var W = E.W, CELLS = E.CELLS;
         first: '翻开一个贝壳：它的颜色就是你的', rWin: '挑战成功', rLose: '挑战失败', rBoth: '双双离场', rShown: '{n}的珍珠暴露了',
         whyPearl: '珍珠被取走', whyStuck: '无子可动', whyQuiet: '双方各 30 步没有吃子：按实力总和判定', boardL: '珍珠礁棋盘',
         rules: '夺取对方的珍珠。每方 25 枚棋子，彼此看不到对方是什么。强者吃弱者（鲸 9 到蟹 1），同级则双双离场。河豚与碰到的任何对象一起离场。海胆不能移动，挡住所有动物，只有蟹能清除它，河豚则与它同归于尽。珍珠、海胆和停在洞穴里的棋子不能移动。沿线走一步；在条纹水流上可直线走任意远，只有蟹能转弯。珊瑚避难处里的动物不能被挑战。失去鲸，珍珠位置就会公开。无棋可走者负；双方各 30 步没有吃子时，实力较强的一方胜。',
-        rulesFlip: '翻贝壳玩法中，五十只动物全部扣着放。每回合翻开一个，或移动一只自己的动物；翻开的第一个贝壳决定你的颜色。扣着的贝壳不能被挑战。只有当对方的三个海胆都没了，才能取走它的珍珠。',
+        rulesFlip: '“随机摆放”玩法中，五十只动物打乱后全部扣着放。每回合翻开一个，或移动一只自己的动物；翻开的第一个贝壳决定你的颜色。扣着的贝壳不能被挑战。只有当对方的三个海胆都没了，才能取走它的珍珠。',
+        rulesOpen: '明棋时，双方都能看到每枚棋子是什么：“自行布阵”在双方都准备好后公开，“随机摆放”一开始就全部翻开，不用翻贝壳。其他规则不变。',
         kCursor: '移动光标', kGo: '选子和落子', kCancel: '取消选择',
         tutTitle1: '找到珍珠', tutText1: '珍珠藏在对面两个洞穴之一。路上有海胆和河豚。',
         tutTitle2: '强者胜', tutText2: '数字就是实力。大吃小；数字相同则一起离场。',
@@ -542,7 +548,7 @@ var W = E.W, CELLS = E.CELLS;
         n1: '蟹', n2: '鱼', n3: '鱿鱼', n4: '章鱼', n5: '海龟', n6: '海豹', n7: '海豚', n8: '鲨鱼', n9: '鲸', n10: '河豚', n11: '海胆', n12: '珍珠'
       },
       de: {
-        vsBot: 'Computer', two: 'Zwei Spieler', modeT: 'Gegner', gameT: 'Spielart', gSetup: 'Verdeckt aufstellen', gFlip: 'Muscheln wenden', levelT: 'Stufe',
+        vsBot: 'Computer', two: 'Zwei Spieler', modeT: 'Gegner', gameT: 'Spielart', gSetup: 'Aufstellen', gFlip: 'Gemischt', piecesT: 'Steine', pHidden: 'Verdeckt', pOpen: 'Offen', levelT: 'Stufe',
         settingsT: 'Spieloptionen', begin: 'Spiel starten', bot: 'Computer', playerN: 'Spieler {n}', thinking: 'Denkt nach…', yourMove: 'Du bist dran', turnOf: 'Am Zug: {n}',
         newMatch: 'Neues Spiel', draw: 'Unentschieden', playerWon: 'Sieger: {n}', movesL: 'Züge', shuffle: 'Neu aufstellen', ready: 'Fertig',
         arrange: 'Tippe zwei deiner Tiere an, um sie zu tauschen', badSpot: '{a} darf dort nicht stehen', passTo: 'An {n} geben, dann tippen', passTap: 'Gib das Telefon weiter',
@@ -550,7 +556,8 @@ var W = E.W, CELLS = E.CELLS;
         first: 'Wende eine Muschel: Ihre Farbe ist deine', rWin: 'Die Herausforderung gelang', rLose: 'Die Herausforderung scheiterte', rBoth: 'Beide verlassen das Wasser', rShown: 'Die Perle von {n} liegt nun offen',
         whyPearl: 'Die Perle wurde geholt', whyStuck: 'Kein Zug war mehr möglich', whyQuiet: 'Je 30 Züge ohne Schlagen: Die Stärken wurden gewogen', boardL: 'Spielfeld Perlenriff',
         rules: 'Hole die Perle der anderen Seite. Jede Seite hat 25 Steine, und keiner sieht, was die des anderen sind. Stärker schlägt schwächer (Wal 9 bis Krabbe 1); bei Gleichstand gehen beide. Der Kugelfisch nimmt alles mit, worauf er trifft. Der Seeigel bewegt sich nie und hält alle auf – nur die Krabbe räumt ihn weg, und der Kugelfisch geht mit ihm. Perle, Seeigel und alles in einer Grotte bleiben stehen. Ein Schritt entlang einer Linie; auf den gestreiften Strömungen beliebig weit geradeaus, nur die Krabbe biegt ab. Ein Tier in einem Korallenversteck kann nicht angegriffen werden. Wer den Wal verliert, zeigt seine Perle. Wer nicht ziehen kann, verliert; nach je 30 Zügen ohne Schlagen gewinnt die stärkere Seite.',
-        rulesFlip: 'Beim Muschelwenden liegen alle fünfzig Tiere verdeckt. Wer dran ist, wendet eine Muschel oder zieht ein eigenes Tier; die erste gewendete bestimmt deine Farbe. Verdeckte Muscheln sind sicher. Eine Perle kann erst geholt werden, wenn alle drei Seeigel ihrer Seite weg sind.',
+        rulesFlip: 'Bei „Gemischt“ liegen alle fünfzig Tiere durcheinander und verdeckt. Wer dran ist, wendet eine Muschel oder zieht ein eigenes Tier; die erste gewendete bestimmt deine Farbe. Verdeckte Muscheln sind sicher. Eine Perle kann erst geholt werden, wenn alle drei Seeigel ihrer Seite weg sind.',
+        rulesOpen: 'Mit offenen Steinen sehen beide, was jeder Stein ist: bei „Aufstellen“, sobald beide Seiten fertig sind, bei „Gemischt“ von Anfang an, ganz ohne Muscheln zum Wenden. Alle anderen Regeln bleiben gleich.',
         kCursor: 'Zeiger bewegen', kGo: 'Wählen und ziehen', kCancel: 'Auswahl aufheben',
         tutTitle1: 'Finde die Perle', tutText1: 'Die Perle liegt in einer der zwei Grotten am anderen Ende. Seeigel und Kugelfische sind im Weg.',
         tutTitle2: 'Der Stärkere gewinnt', tutText2: 'Die Zahl ist die Stärke. Höher schlägt niedriger; gleiche Zahlen gehen beide.',
@@ -560,7 +567,7 @@ var W = E.W, CELLS = E.CELLS;
         n1: 'Krabbe', n2: 'Fisch', n3: 'Tintenfisch', n4: 'Krake', n5: 'Schildkröte', n6: 'Robbe', n7: 'Delfin', n8: 'Hai', n9: 'Wal', n10: 'Kugelfisch', n11: 'Seeigel', n12: 'Perle'
       },
       es: {
-        vsBot: 'Ordenador', two: 'Dos jugadores', modeT: 'Rival', gameT: 'Modalidad', gSetup: 'Colocación oculta', gFlip: 'Conchas boca abajo', levelT: 'Dificultad',
+        vsBot: 'Ordenador', two: 'Dos jugadores', modeT: 'Rival', gameT: 'Modalidad', gSetup: 'Colocadas', gFlip: 'Mezcladas', piecesT: 'Fichas', pHidden: 'Ocultas', pOpen: 'A la vista', levelT: 'Dificultad',
         settingsT: 'Opciones', begin: 'Empezar', bot: 'Ordenador', playerN: 'Jugador {n}', thinking: 'Pensando…', yourMove: 'Tu turno', turnOf: 'Turno: {n}',
         newMatch: 'Partida nueva', draw: 'Empate', playerWon: 'Gana: {n}', movesL: 'Jugadas', shuffle: 'Recolocar', ready: 'Listo',
         arrange: 'Toca dos de tus animales para cambiarlos', badSpot: '{a} no puede ir ahí', passTo: 'Pasa a {n} y toca', passTap: 'Entrega el teléfono',
@@ -568,7 +575,8 @@ var W = E.W, CELLS = E.CELLS;
         first: 'Destapa una concha: su color será el tuyo', rWin: 'El desafío tuvo éxito', rLose: 'El desafío fracasó', rBoth: 'Los dos salen del agua', rShown: 'La perla de {n} queda a la vista',
         whyPearl: 'Se llevaron la perla', whyStuck: 'No quedaba ninguna jugada', whyQuiet: '30 jugadas cada uno sin capturas: se pesaron las fuerzas', boardL: 'Tablero del Arrecife de la perla',
         rules: 'Llévate la perla del otro bando. Cada bando tiene 25 fichas y ninguno ve cuáles son las del otro. La más fuerte captura a la más débil (ballena 9 hasta cangrejo 1); si son iguales salen las dos. El pez globo se lleva consigo aquello que toca. El erizo no se mueve y detiene a todos, salvo al cangrejo, que lo retira, y al pez globo, que se va con él. La perla, los erizos y lo que esté en una gruta no se mueven. Un paso por una línea; en las corrientes rayadas, cualquier distancia en línea recta, y solo el cangrejo dobla esquinas. Un animal en un refugio de coral no puede ser desafiado. Si pierdes la ballena, tu perla queda a la vista. Quien no puede mover pierde, y tras 30 jugadas cada uno sin capturas gana el bando más fuerte.',
-        rulesFlip: 'Con las conchas boca abajo, los cincuenta animales están tapados. En tu turno destapa una o mueve uno tuyo; la primera concha destapada decide tu color. Una concha tapada no puede ser desafiada. La perla solo se puede tomar cuando ya no quedan los tres erizos de su bando.',
+        rulesFlip: 'En «Mezcladas», los cincuenta animales están revueltos y tapados. En tu turno destapa una o mueve uno tuyo; la primera concha destapada decide tu color. Una concha tapada no puede ser desafiada. La perla solo se puede tomar cuando ya no quedan los tres erizos de su bando.',
+        rulesOpen: 'Con las fichas a la vista, los dos ven qué es cada una: en «Colocadas», cuando ambos bandos están listos; en «Mezcladas», desde el principio y sin conchas que destapar. Las demás reglas no cambian.',
         kCursor: 'Mover el cursor', kGo: 'Elegir y mover', kCancel: 'Quitar la selección',
         tutTitle1: 'Encuentra la perla', tutText1: 'La perla está en una de las dos grutas del fondo. Hay erizos y peces globo por el camino.',
         tutTitle2: 'Gana el más fuerte', tutText2: 'El número es la fuerza. El mayor captura al menor; si son iguales, salen los dos.',
@@ -578,7 +586,7 @@ var W = E.W, CELLS = E.CELLS;
         n1: 'Cangrejo', n2: 'Pez', n3: 'Calamar', n4: 'Pulpo', n5: 'Tortuga', n6: 'Foca', n7: 'Delfín', n8: 'Tiburón', n9: 'Ballena', n10: 'Pez globo', n11: 'Erizo de mar', n12: 'Perla'
       },
       pl: {
-        vsBot: 'Komputer', two: 'Dwóch graczy', modeT: 'Przeciwnik', gameT: 'Rodzaj gry', gSetup: 'Ukryte ustawienie', gFlip: 'Zakryte muszle', levelT: 'Poziom',
+        vsBot: 'Komputer', two: 'Dwóch graczy', modeT: 'Przeciwnik', gameT: 'Rodzaj gry', gSetup: 'Ustawiane', gFlip: 'Wymieszane', piecesT: 'Pionki', pHidden: 'Zakryte', pOpen: 'Odkryte', levelT: 'Poziom',
         settingsT: 'Opcje gry', begin: 'Zacznij grę', bot: 'Komputer', playerN: 'Gracz {n}', thinking: 'Myśli…', yourMove: 'Twój ruch', turnOf: 'Ruch: {n}',
         newMatch: 'Nowa gra', draw: 'Remis', playerWon: 'Wygrywa: {n}', movesL: 'Ruchy', shuffle: 'Ustaw od nowa', ready: 'Gotowe',
         arrange: 'Dotknij dwóch swoich zwierząt, aby je zamienić', badSpot: '{a} nie może tam stać', passTo: 'Podaj {n} i dotknij', passTap: 'Przekaż telefon',
@@ -586,7 +594,8 @@ var W = E.W, CELLS = E.CELLS;
         first: 'Odkryj muszlę: jej kolor będzie twój', rWin: 'Wyzwanie się udało', rLose: 'Wyzwanie się nie udało', rBoth: 'Oboje opuszczają wodę', rShown: 'Perła gracza {n} jest odsłonięta',
         whyPearl: 'Perła została zabrana', whyStuck: 'Nie było już ruchu', whyQuiet: 'Po 30 ruchów bez bicia: policzono siłę', boardL: 'Plansza Perłowej rafy',
         rules: 'Zdobądź perłę przeciwnika. Każda strona ma 25 pionków i żadna nie widzi, czym są pionki drugiej. Silniejszy bije słabszego (wieloryb 9 do kraba 1); równi odpadają obaj. Rozdymka zabiera ze sobą wszystko, na co trafi. Jeżowiec nigdy się nie rusza i zatrzymuje wszystkich, poza krabem, który go usuwa, i rozdymką, która odchodzi razem z nim. Perła, jeżowce i wszystko, co stoi w grocie, nie ruszają się. Jeden krok po linii; po prążkowanych prądach dowolnie daleko w linii prostej, a skręcać umie tylko krab. Zwierzęcia w koralowej kryjówce nie można zaatakować. Strata wieloryba odsłania perłę. Kto nie ma ruchu, przegrywa, a po 30 ruchach każdej strony bez bicia wygrywa silniejsza.',
-        rulesFlip: 'Przy zakrytych muszlach pięćdziesiąt zwierząt leży rysunkiem w dół. W swojej kolejce odkryj jedną lub rusz własnym zwierzęciem; pierwsza odkryta muszla wyznacza twój kolor. Zakrytej muszli nie można zaatakować. Perłę można wziąć dopiero, gdy znikną wszystkie trzy jeżowce jej strony.',
+        rulesFlip: 'W grze „Wymieszane” pięćdziesiąt zwierząt leży losowo, rysunkiem w dół. W swojej kolejce odkryj jedną lub rusz własnym zwierzęciem; pierwsza odkryta muszla wyznacza twój kolor. Zakrytej muszli nie można zaatakować. Perłę można wziąć dopiero, gdy znikną wszystkie trzy jeżowce jej strony.',
+        rulesOpen: 'Przy odkrytych pionkach obie osoby widzą, czym jest każdy pionek: w grze „Ustawiane”, gdy obie strony są gotowe, a w grze „Wymieszane” od samego początku, bez odkrywania muszli. Pozostałe zasady się nie zmieniają.',
         kCursor: 'Przesuń kursor', kGo: 'Wybierz i rusz', kCancel: 'Porzuć wybór',
         tutTitle1: 'Znajdź perłę', tutText1: 'Perła leży w jednej z dwóch grot na drugim końcu. Po drodze są jeżowce i rozdymki.',
         tutTitle2: 'Silniejszy wygrywa', tutText2: 'Liczba to siła zwierzęcia. Większa bije mniejszą; równe odpadają obie.',
@@ -596,7 +605,7 @@ var W = E.W, CELLS = E.CELLS;
         n1: 'Krab', n2: 'Ryba', n3: 'Kałamarnica', n4: 'Ośmiornica', n5: 'Żółw', n6: 'Foka', n7: 'Delfin', n8: 'Rekin', n9: 'Wieloryb', n10: 'Rozdymka', n11: 'Jeżowiec', n12: 'Perła'
       },
       fr: {
-        vsBot: 'Ordinateur', two: 'Deux joueurs', modeT: 'Adversaire', gameT: 'Variante', gSetup: 'Placement caché', gFlip: 'Coquillages retournés', levelT: 'Niveau',
+        vsBot: 'Ordinateur', two: 'Deux joueurs', modeT: 'Adversaire', gameT: 'Variante', gSetup: 'À placer', gFlip: 'Mélangées', piecesT: 'Pièces', pHidden: 'Cachées', pOpen: 'Visibles', levelT: 'Niveau',
         settingsT: 'Options', begin: 'Commencer', bot: 'Ordinateur', playerN: 'Joueur {n}', thinking: 'Réflexion…', yourMove: 'À toi', turnOf: 'Au tour de {n}',
         newMatch: 'Nouvelle partie', draw: 'Égalité', playerWon: 'Gagnant : {n}', movesL: 'Coups', shuffle: 'Replacer', ready: 'Prêt',
         arrange: 'Touche deux de tes animaux pour les échanger', badSpot: '{a} ne peut pas aller là', passTo: 'Passez à {n}, puis touchez', passTap: 'Passez le téléphone',
@@ -604,7 +613,8 @@ var W = E.W, CELLS = E.CELLS;
         first: 'Retourne un coquillage : sa couleur sera la tienne', rWin: 'Le défi est réussi', rLose: 'Le défi a échoué', rBoth: 'Les deux quittent l’eau', rShown: 'La perle de {n} est à découvert',
         whyPearl: 'La perle a été prise', whyStuck: 'Plus aucun coup possible', whyQuiet: '30 coups chacun sans prise : les forces ont été pesées', boardL: 'Plateau du Récif à la perle',
         rules: 'Prends la perle du camp adverse. Chaque camp a 25 pièces et aucun ne voit ce que sont celles de l’autre. Le plus fort prend le plus faible (baleine 9 jusqu’au crabe 1) ; à égalité les deux partent. Le poisson-globe emporte avec lui ce qu’il rencontre. L’oursin ne bouge jamais et arrête tout le monde, sauf le crabe, qui l’enlève, et le poisson-globe, qui part avec lui. La perle, les oursins et tout ce qui est dans une grotte ne bougent pas. Un pas le long d’une ligne ; sur les courants rayés, aussi loin qu’on veut en ligne droite, et seul le crabe tourne. Un animal dans un abri de corail ne peut pas être défié. Perdre sa baleine montre sa perle. Ne plus pouvoir jouer fait perdre, et après 30 coups chacun sans prise le camp le plus fort gagne.',
-        rulesFlip: 'Avec les coquillages retournés, les cinquante animaux sont face cachée. À ton tour, retourne-en un ou déplace un des tiens ; le premier retourné fixe ta couleur. Un coquillage caché ne peut pas être défié. La perle ne se prend qu’une fois disparus les trois oursins de son camp.',
+        rulesFlip: 'En « Mélangées », les cinquante animaux sont en désordre et face cachée. À ton tour, retourne-en un ou déplace un des tiens ; le premier retourné fixe ta couleur. Un coquillage caché ne peut pas être défié. La perle ne se prend qu’une fois disparus les trois oursins de son camp.',
+        rulesOpen: 'Avec les pièces visibles, les deux joueurs voient ce qu’est chaque pièce : en « À placer », dès que les deux camps sont prêts ; en « Mélangées », dès le début, sans coquillage à retourner. Les autres règles ne changent pas.',
         kCursor: 'Déplacer le curseur', kGo: 'Choisir et jouer', kCancel: 'Annuler le choix',
         tutTitle1: 'Trouve la perle', tutText1: 'La perle est dans l’une des deux grottes du fond. Des oursins et des poissons-globes barrent la route.',
         tutTitle2: 'Le plus fort gagne', tutText2: 'Le nombre est la force. Le plus grand prend le plus petit ; à égalité les deux partent.',
@@ -614,7 +624,7 @@ var W = E.W, CELLS = E.CELLS;
         n1: 'Crabe', n2: 'Poisson', n3: 'Calmar', n4: 'Pieuvre', n5: 'Tortue', n6: 'Phoque', n7: 'Dauphin', n8: 'Requin', n9: 'Baleine', n10: 'Poisson-globe', n11: 'Oursin', n12: 'Perle'
       },
       ar: {
-        vsBot: 'الحاسوب', two: 'لاعبان', modeT: 'المنافس', gameT: 'نوع اللعب', gSetup: 'ترتيب خفي', gFlip: 'أصداف مقلوبة', levelT: 'المستوى',
+        vsBot: 'الحاسوب', two: 'لاعبان', modeT: 'المنافس', gameT: 'نوع اللعب', gSetup: 'ترتيب القطع', gFlip: 'توزيع عشوائي', piecesT: 'القطع', pHidden: 'مخفية', pOpen: 'مكشوفة', levelT: 'المستوى',
         settingsT: 'خيارات اللعبة', begin: 'ابدأ اللعب', bot: 'الحاسوب', playerN: 'اللاعب {n}', thinking: 'يفكر…', yourMove: 'دورك', turnOf: 'الدور: {n}',
         newMatch: 'لعبة جديدة', draw: 'تعادل', playerWon: 'الفائز: {n}', movesL: 'النقلات', shuffle: 'أعد الترتيب', ready: 'جاهز',
         arrange: 'المس حيوانين من حيواناتك لتبديلهما', badSpot: 'لا يمكن أن يقف {a} هناك', passTo: 'سلّم الجهاز إلى {n} ثم المس', passTap: 'سلّموا الهاتف',
@@ -622,7 +632,8 @@ var W = E.W, CELLS = E.CELLS;
         first: 'اقلب صدفة: لونها يصبح لونك', rWin: 'نجح التحدي', rLose: 'فشل التحدي', rBoth: 'خرج الاثنان من الماء', rShown: 'انكشفت لؤلؤة {n}',
         whyPearl: 'أُخذت اللؤلؤة', whyStuck: 'لم تبق أي نقلة', whyQuiet: '30 نقلة لكل طرف دون أخذ: وُزنت القوى', boardL: 'لوحة شعاب اللؤلؤ',
         rules: 'خذ لؤلؤة الطرف الآخر. لكل طرف 25 قطعة ولا يرى أحد ما هي قطع الآخر. الأقوى يأخذ الأضعف (الحوت 9 حتى السرطان 1)، وإذا تساويا خرج الاثنان. السمكة المنتفخة تخرج ومعها كل ما تلقاه. قنفذ البحر لا يتحرك ويوقف الجميع، إلا السرطان فيزيله، والسمكة المنتفخة فتخرج معه. اللؤلؤة والقنافذ وكل ما يقف في مغارة لا يتحرك. خطوة واحدة على الخط؛ وعلى التيارات المخططة أي مسافة في خط مستقيم، والسرطان وحده ينعطف. الحيوان في ملجأ المرجان لا يمكن تحديه. من يفقد حوته تنكشف لؤلؤته. من لا يملك نقلة يخسر، وبعد 30 نقلة لكل طرف دون أخذ يفوز الأقوى.',
-        rulesFlip: 'في الأصداف المقلوبة ترقد الحيوانات الخمسون على وجهها. في دورك اقلب واحدة أو حرّك أحد حيواناتك؛ أول صدفة مقلوبة تحدد لونك. لا يمكن تحدي صدفة مغلقة. لا تؤخذ اللؤلؤة إلا بعد زوال قنافذ طرفها الثلاثة.',
+        rulesFlip: 'في «توزيع عشوائي» ترقد الحيوانات الخمسون مختلطة وعلى وجهها. في دورك اقلب واحدة أو حرّك أحد حيواناتك؛ أول صدفة مقلوبة تحدد لونك. لا يمكن تحدي صدفة مغلقة. لا تؤخذ اللؤلؤة إلا بعد زوال قنافذ طرفها الثلاثة.',
+        rulesOpen: 'مع القطع المكشوفة يرى اللاعبان ما هي كل قطعة: في «ترتيب القطع» بعد أن يجهز الطرفان، وفي «توزيع عشوائي» من البداية دون أصداف تُقلب. وتبقى سائر القواعد كما هي.',
         kCursor: 'حرّك المؤشر', kGo: 'اختر وانقل', kCancel: 'ألغِ الاختيار',
         tutTitle1: 'اعثر على اللؤلؤة', tutText1: 'اللؤلؤة في إحدى المغارتين في الطرف البعيد. القنافذ والأسماك المنتفخة في الطريق.',
         tutTitle2: 'الأقوى يفوز', tutText2: 'العدد هو قوة الحيوان. الأكبر يأخذ الأصغر، وإذا تساويا خرج الاثنان.',
@@ -632,7 +643,7 @@ var W = E.W, CELLS = E.CELLS;
         n1: 'سرطان', n2: 'سمكة', n3: 'حبّار', n4: 'أخطبوط', n5: 'سلحفاة', n6: 'فقمة', n7: 'دلفين', n8: 'قرش', n9: 'حوت', n10: 'سمكة منتفخة', n11: 'قنفذ البحر', n12: 'لؤلؤة'
       },
       hi: {
-        vsBot: 'कंप्यूटर', two: 'दो खिलाड़ी', modeT: 'प्रतिद्वंद्वी', gameT: 'खेल का प्रकार', gSetup: 'छिपी सजावट', gFlip: 'उलटी सीपियाँ', levelT: 'कठिनाई',
+        vsBot: 'कंप्यूटर', two: 'दो खिलाड़ी', modeT: 'प्रतिद्वंद्वी', gameT: 'खेल का प्रकार', gSetup: 'ख़ुद सजाएँ', gFlip: 'बेतरतीब', piecesT: 'मोहरे', pHidden: 'छिपे', pOpen: 'खुले', levelT: 'कठिनाई',
         settingsT: 'खेल के विकल्प', begin: 'खेल शुरू करें', bot: 'कंप्यूटर', playerN: 'खिलाड़ी {n}', thinking: 'सोच रहा है…', yourMove: 'आपकी चाल', turnOf: 'बारी: {n}',
         newMatch: 'नया खेल', draw: 'बराबरी', playerWon: 'विजेता: {n}', movesL: 'चालें', shuffle: 'फिर सजाएँ', ready: 'तैयार',
         arrange: 'अदला-बदली के लिए अपने दो जीव छुएँ', badSpot: '{a} वहाँ नहीं रह सकता', passTo: '{n} को दें, फिर छुएँ', passTap: 'फ़ोन सौंप दीजिए',
@@ -640,7 +651,8 @@ var W = E.W, CELLS = E.CELLS;
         first: 'एक सीपी पलटें: उसका रंग आपका होगा', rWin: 'चुनौती सफल रही', rLose: 'चुनौती असफल रही', rBoth: 'दोनों पानी से बाहर', rShown: '{n} का मोती अब दिख रहा है',
         whyPearl: 'मोती ले लिया गया', whyStuck: 'कोई चाल नहीं बची', whyQuiet: 'दोनों की 30-30 चालें बिना पकड़ के: ताक़त तौली गई', boardL: 'मोती की चट्टान का पट',
         rules: 'दूसरे पक्ष का मोती लीजिए। हर पक्ष के पास 25 मोहरे हैं और कोई नहीं देखता कि दूसरे के मोहरे क्या हैं। ज़्यादा ताक़तवर कम को पकड़ता है (व्हेल 9 से केकड़ा 1); बराबर हों तो दोनों जाते हैं। पफ़र मछली जिससे भिड़े उसे साथ ले जाती है। समुद्री साही कभी नहीं हिलता और सबको रोकता है, सिवाय केकड़े के जो उसे हटा देता है, और पफ़र के जो उसके साथ चली जाती है। मोती, साही और गुफा में खड़ा कोई भी मोहरा नहीं हिलता। रेखा पर एक क़दम; धारीदार धाराओं पर सीधी रेखा में जितना चाहें, और मोड़ सिर्फ़ केकड़ा लेता है। प्रवाल शरण में खड़े जीव को चुनौती नहीं दी जा सकती। व्हेल खोने पर आपका मोती दिख जाता है। चाल न बचे तो हार, और 30-30 चालें बिना पकड़ के बीतें तो ताक़तवर पक्ष जीतता है।',
-        rulesFlip: 'उलटी सीपियों में पचासों जीव औंधे पड़े हैं। अपनी बारी में एक सीपी पलटें या अपना जीव चलाएँ; पहली पलटी सीपी आपका रंग तय करती है। बंद सीपी को चुनौती नहीं दी जा सकती। मोती तभी लिया जा सकता है जब उसके पक्ष के तीनों साही हट चुके हों।',
+        rulesFlip: '“बेतरतीब” खेल में पचासों जीव मिले-जुले और औंधे पड़े हैं। अपनी बारी में एक सीपी पलटें या अपना जीव चलाएँ; पहली पलटी सीपी आपका रंग तय करती है। बंद सीपी को चुनौती नहीं दी जा सकती। मोती तभी लिया जा सकता है जब उसके पक्ष के तीनों साही हट चुके हों।',
+        rulesOpen: 'खुले मोहरों में दोनों खिलाड़ी देखते हैं कि हर मोहरा क्या है: “ख़ुद सजाएँ” में दोनों पक्षों के तैयार होते ही, और “बेतरतीब” में शुरू से ही, जहाँ पलटने को कोई सीपी नहीं होती। बाक़ी नियम वही रहते हैं।',
         kCursor: 'कर्सर चलाएँ', kGo: 'चुनें और चलें', kCancel: 'चुनाव हटाएँ',
         tutTitle1: 'मोती खोजें', tutText1: 'मोती दूर सिरे की दो गुफाओं में से एक में है। रास्ते में साही और पफ़र हैं।',
         tutTitle2: 'ताक़तवर जीतता है', tutText2: 'अंक जीव की ताक़त है। बड़ा छोटे को पकड़ता है; बराबर हों तो दोनों जाते हैं।',
@@ -650,7 +662,7 @@ var W = E.W, CELLS = E.CELLS;
         n1: 'केकड़ा', n2: 'मछली', n3: 'स्क्विड', n4: 'ऑक्टोपस', n5: 'कछुआ', n6: 'सील', n7: 'डॉल्फ़िन', n8: 'शार्क', n9: 'व्हेल', n10: 'पफ़र मछली', n11: 'समुद्री साही', n12: 'मोती'
       },
       ru: {
-        vsBot: 'Компьютер', two: 'Два игрока', modeT: 'Соперник', gameT: 'Вариант', gSetup: 'Скрытая расстановка', gFlip: 'Закрытые ракушки', levelT: 'Сложность',
+        vsBot: 'Компьютер', two: 'Два игрока', modeT: 'Соперник', gameT: 'Вариант', gSetup: 'Своя расстановка', gFlip: 'Вперемешку', piecesT: 'Фишки', pHidden: 'Скрытые', pOpen: 'Открытые', levelT: 'Сложность',
         settingsT: 'Настройки игры', begin: 'Начать игру', bot: 'Компьютер', playerN: 'Игрок {n}', thinking: 'Думает…', yourMove: 'Ваш ход', turnOf: 'Ходит: {n}',
         newMatch: 'Новая игра', draw: 'Ничья', playerWon: 'Победитель: {n}', movesL: 'Ходы', shuffle: 'Расставить заново', ready: 'Готово',
         arrange: 'Коснитесь двух своих фигур, чтобы поменять их', badSpot: '{a} не может там стоять', passTo: 'Передайте {n} и нажмите', passTap: 'Передайте телефон',
@@ -658,7 +670,8 @@ var W = E.W, CELLS = E.CELLS;
         first: 'Откройте ракушку: её цвет станет вашим', rWin: 'Вызов удался', rLose: 'Вызов провалился', rBoth: 'Оба покидают воду', rShown: 'Жемчужина игрока {n} теперь видна',
         whyPearl: 'Жемчужину забрали', whyStuck: 'Ходов не осталось', whyQuiet: 'По 30 ходов без взятий: подсчитали силу', boardL: 'Доска «Жемчужный риф»',
         rules: 'Заберите жемчужину соперника. У каждой стороны по 25 фишек, и никто не видит, что за фишки у другого. Сильный берёт слабого (кит 9 — краб 1), равные уходят оба. Рыба-ёж уносит с собой всё, на что наткнётся. Морской ёж не двигается и останавливает всех, кроме краба, который его убирает, и рыбы-ежа, которая уходит вместе с ним. Жемчужина, морские ежи и всё, что стоит в гроте, не двигаются. Ход — на один шаг по линии; по полосатым течениям — сколько угодно по прямой, поворачивает только краб. Существо в коралловом убежище вызвать нельзя. Потеряв кита, вы показываете жемчужину. Кому нечем ходить, проигрывает, а после 30 ходов каждой стороны без взятий побеждает сильнейшая.',
-        rulesFlip: 'В режиме закрытых ракушек все пятьдесят существ лежат рубашкой вверх. В свой ход откройте одну или сделайте ход своим существом; первая открытая ракушка определяет ваш цвет. Закрытую ракушку вызвать нельзя. Жемчужину можно взять, только когда убраны все три морских ежа её стороны.',
+        rulesFlip: 'В варианте «Вперемешку» все пятьдесят существ перемешаны и лежат рубашкой вверх. В свой ход откройте одну или сделайте ход своим существом; первая открытая ракушка определяет ваш цвет. Закрытую ракушку вызвать нельзя. Жемчужину можно взять, только когда убраны все три морских ежа её стороны.',
+        rulesOpen: 'С открытыми фишками оба игрока видят, что это за фишки: в варианте «Своя расстановка» — как только обе стороны готовы, в варианте «Вперемешку» — с самого начала, и ракушки открывать не нужно. Остальные правила те же.',
         kCursor: 'Двигать курсор', kGo: 'Выбрать и пойти', kCancel: 'Снять выбор',
         tutTitle1: 'Найдите жемчужину', tutText1: 'Жемчужина в одном из двух гротов на дальнем краю. По пути — морские ежи и рыбы-ежи.',
         tutTitle2: 'Сильный побеждает', tutText2: 'Число — это сила. Большее берёт меньшее; равные уходят оба.',
@@ -668,7 +681,7 @@ var W = E.W, CELLS = E.CELLS;
         n1: 'Краб', n2: 'Рыба', n3: 'Кальмар', n4: 'Осьминог', n5: 'Черепаха', n6: 'Тюлень', n7: 'Дельфин', n8: 'Акула', n9: 'Кит', n10: 'Рыба-ёж', n11: 'Морской ёж', n12: 'Жемчужина'
       },
       pt: {
-        vsBot: 'Computador', two: 'Dois jogadores', modeT: 'Adversário', gameT: 'Variante', gSetup: 'Arrumação oculta', gFlip: 'Conchas viradas', levelT: 'Dificuldade',
+        vsBot: 'Computador', two: 'Dois jogadores', modeT: 'Adversário', gameT: 'Variante', gSetup: 'Arrumadas', gFlip: 'Baralhadas', piecesT: 'Peças', pHidden: 'Ocultas', pOpen: 'À vista', levelT: 'Dificuldade',
         settingsT: 'Opções de jogo', begin: 'Começar', bot: 'Computador', playerN: 'Jogador {n}', thinking: 'A pensar…', yourMove: 'É a tua vez', turnOf: 'Vez de {n}',
         newMatch: 'Novo jogo', draw: 'Empate', playerWon: 'Vencedor: {n}', movesL: 'Jogadas', shuffle: 'Rearrumar', ready: 'Pronto',
         arrange: 'Toca em dois dos teus animais para os trocar', badSpot: '{a} não pode ficar aí', passTo: 'Passe a {n} e toque', passTap: 'Passem o telemóvel',
@@ -676,7 +689,8 @@ var W = E.W, CELLS = E.CELLS;
         first: 'Vira uma concha: a cor dela será a tua', rWin: 'O desafio resultou', rLose: 'O desafio falhou', rBoth: 'Os dois saem da água', rShown: 'A pérola de {n} está à vista',
         whyPearl: 'A pérola foi levada', whyStuck: 'Não havia mais jogadas', whyQuiet: '30 jogadas cada sem capturas: pesaram-se as forças', boardL: 'Tabuleiro do Recife da pérola',
         rules: 'Leva a pérola do outro lado. Cada lado tem 25 peças e nenhum vê quais são as do outro. O mais forte captura o mais fraco (baleia 9 até caranguejo 1); iguais saem os dois. O peixe-balão leva consigo tudo o que encontrar. O ouriço-do-mar nunca se move e trava todos, menos o caranguejo, que o retira, e o peixe-balão, que sai com ele. A pérola, os ouriços e o que estiver numa gruta não se movem. Um passo ao longo de uma linha; nas correntes às riscas, qualquer distância em linha reta, e só o caranguejo dobra esquinas. Um animal num abrigo de coral não pode ser desafiado. Quem perde a baleia mostra a pérola. Quem não puder jogar perde, e após 30 jogadas cada sem capturas ganha o lado mais forte.',
-        rulesFlip: 'Nas conchas viradas, os cinquenta animais estão de face para baixo. Na tua vez, vira um ou move um dos teus; a primeira concha virada decide a tua cor. Uma concha fechada não pode ser desafiada. A pérola só pode ser tomada depois de saírem os três ouriços do seu lado.',
+        rulesFlip: 'Em «Baralhadas», os cinquenta animais estão misturados e de face para baixo. Na tua vez, vira um ou move um dos teus; a primeira concha virada decide a tua cor. Uma concha fechada não pode ser desafiada. A pérola só pode ser tomada depois de saírem os três ouriços do seu lado.',
+        rulesOpen: 'Com as peças à vista, os dois jogadores veem o que é cada peça: em «Arrumadas», assim que os dois lados estão prontos; em «Baralhadas», desde o início, sem conchas para virar. As outras regras não mudam.',
         kCursor: 'Mover o cursor', kGo: 'Escolher e jogar', kCancel: 'Largar a escolha',
         tutTitle1: 'Encontra a pérola', tutText1: 'A pérola está numa das duas grutas do fundo. Há ouriços e peixes-balão pelo caminho.',
         tutTitle2: 'O mais forte ganha', tutText2: 'O número é a força. O maior captura o menor; iguais saem os dois.',
@@ -686,15 +700,16 @@ var W = E.W, CELLS = E.CELLS;
         n1: 'Caranguejo', n2: 'Peixe', n3: 'Lula', n4: 'Polvo', n5: 'Tartaruga', n6: 'Foca', n7: 'Golfinho', n8: 'Tubarão', n9: 'Baleia', n10: 'Peixe-balão', n11: 'Ouriço-do-mar', n12: 'Pérola'
       },
       it: {
-        vsBot: 'Computer', two: 'Due giocatori', modeT: 'Avversario', gameT: 'Variante', gSetup: 'Disposizione nascosta', gFlip: 'Conchiglie coperte', levelT: 'Difficoltà',
-        settingsT: 'Opzioni di gioco', begin: 'Inizia', bot: 'Computer', playerN: 'Giocatore {n}', thinking: 'Sta pensando…', yourMove: 'Tocca a te', turnOf: 'Turno di {n}',
+        vsBot: 'Computer', two: 'Due giocatori', modeT: 'Avversario', gameT: 'Variante', gSetup: 'Disposti', gFlip: 'Mescolati', piecesT: 'Pezzi', pHidden: 'Nascosti', pOpen: 'Scoperti', levelT: 'Difficoltà',
+        settingsT: 'Opzioni di gioco', begin: 'Inizia', bot: 'Computer', playerN: 'Giocatore {n}', thinking: 'Sta pensando…', yourMove: 'Tocca a te', turnOf: 'Turno: {n}',
         newMatch: 'Nuova partita', draw: 'Parità', playerWon: 'Vince: {n}', movesL: 'Mosse', shuffle: 'Ridisponi', ready: 'Pronto',
         arrange: 'Tocca due tuoi animali per scambiarli', badSpot: '{a} non può stare lì', passTo: 'Passa a {n} e tocca', passTap: 'Passate il telefono',
         pick: 'Scegli un tuo animale', where: 'Ora tocca la destinazione', still: 'resta dov’è', flipHint: 'Scopri una conchiglia o muovi il tuo animale',
         first: 'Scopri una conchiglia: il suo colore sarà il tuo', rWin: 'La sfida è riuscita', rLose: 'La sfida è fallita', rBoth: 'Entrambi lasciano l’acqua', rShown: 'La perla di {n} è ora scoperta',
         whyPearl: 'La perla è stata presa', whyStuck: 'Non restavano mosse', whyQuiet: '30 mosse a testa senza catture: si sono pesate le forze', boardL: 'Tavoliere della Scogliera della perla',
         rules: 'Prendi la perla dell’altra parte. Ogni parte ha 25 pezzi e nessuno vede quali siano quelli dell’altro. Il più forte cattura il più debole (balena 9 fino al granchio 1); se sono uguali escono entrambi. Il pesce palla porta via con sé ciò che incontra. Il riccio non si muove mai e ferma tutti, tranne il granchio, che lo toglie, e il pesce palla, che esce con lui. La perla, i ricci e ciò che sta in una grotta non si muovono. Un passo lungo una linea; sulle correnti a strisce quanto vuoi in linea retta, e solo il granchio gira gli angoli. Un animale in un riparo di corallo non può essere sfidato. Chi perde la balena mostra la perla. Chi non può muovere perde, e dopo 30 mosse a testa senza catture vince la parte più forte.',
-        rulesFlip: 'Con le conchiglie coperte i cinquanta animali sono a faccia in giù. Nel tuo turno scoprine una o muovi un tuo animale; la prima scoperta decide il tuo colore. Una conchiglia coperta non può essere sfidata. La perla si prende solo quando sono spariti tutti e tre i ricci della sua parte.',
+        rulesFlip: 'In «Mescolati» i cinquanta animali sono in ordine sparso e a faccia in giù. Nel tuo turno scoprine una o muovi un tuo animale; la prima scoperta decide il tuo colore. Una conchiglia coperta non può essere sfidata. La perla si prende solo quando sono spariti tutti e tre i ricci della sua parte.',
+        rulesOpen: 'Con i pezzi scoperti entrambi vedono che cos’è ogni pezzo: in «Disposti» appena le due parti sono pronte, in «Mescolati» fin dall’inizio, senza conchiglie da scoprire. Le altre regole non cambiano.',
         kCursor: 'Muovi il cursore', kGo: 'Scegli e muovi', kCancel: 'Annulla la scelta',
         tutTitle1: 'Trova la perla', tutText1: 'La perla è in una delle due grotte in fondo. Sulla strada ci sono ricci e pesci palla.',
         tutTitle2: 'Vince il più forte', tutText2: 'Il numero è la forza. Il maggiore cattura il minore; se sono uguali escono entrambi.',
@@ -704,7 +719,7 @@ var W = E.W, CELLS = E.CELLS;
         n1: 'Granchio', n2: 'Pesce', n3: 'Calamaro', n4: 'Polpo', n5: 'Tartaruga', n6: 'Foca', n7: 'Delfino', n8: 'Squalo', n9: 'Balena', n10: 'Pesce palla', n11: 'Riccio di mare', n12: 'Perla'
       },
       el: {
-        vsBot: 'Υπολογιστής', two: 'Δύο παίκτες', modeT: 'Αντίπαλος', gameT: 'Παραλλαγή', gSetup: 'Κρυφή διάταξη', gFlip: 'Κλειστά κοχύλια', levelT: 'Δυσκολία',
+        vsBot: 'Υπολογιστής', two: 'Δύο παίκτες', modeT: 'Αντίπαλος', gameT: 'Παραλλαγή', gSetup: 'Με διάταξη', gFlip: 'Ανακατεμένα', piecesT: 'Πιόνια', pHidden: 'Κρυφά', pOpen: 'Φανερά', levelT: 'Δυσκολία',
         settingsT: 'Ρυθμίσεις παιχνιδιού', begin: 'Έναρξη', bot: 'Υπολογιστής', playerN: 'Παίκτης {n}', thinking: 'Σκέφτεται…', yourMove: 'Η σειρά σου', turnOf: 'Παίζει: {n}',
         newMatch: 'Νέο παιχνίδι', draw: 'Ισοπαλία', playerWon: 'Νικητής: {n}', movesL: 'Κινήσεις', shuffle: 'Νέα διάταξη', ready: 'Έτοιμος',
         arrange: 'Άγγιξε δύο ζώα σου για να τα αλλάξεις', badSpot: '{a}: δεν μπορεί να σταθεί εκεί', passTo: 'Δώσε στον {n} και πάτα', passTap: 'Δώστε το τηλέφωνο',
@@ -712,7 +727,8 @@ var W = E.W, CELLS = E.CELLS;
         first: 'Γύρισε ένα κοχύλι: το χρώμα του γίνεται δικό σου', rWin: 'Η πρόκληση πέτυχε', rLose: 'Η πρόκληση απέτυχε', rBoth: 'Και τα δύο βγαίνουν από το νερό', rShown: 'Το μαργαριτάρι του {n} φαίνεται πια',
         whyPearl: 'Το μαργαριτάρι πάρθηκε', whyStuck: 'Δεν έμεινε κίνηση', whyQuiet: '30 κινήσεις ο καθένας χωρίς αιχμαλωσία: μετρήθηκαν οι δυνάμεις', boardL: 'Ταμπλό του Υφάλου του μαργαριταριού',
         rules: 'Πάρε το μαργαριτάρι της άλλης πλευράς. Κάθε πλευρά έχει 25 πιόνια και κανείς δεν βλέπει ποια είναι του άλλου. Το δυνατότερο παίρνει το ασθενέστερο (φάλαινα 9 ως καβούρι 1)· τα ίσα βγαίνουν και τα δύο. Το ψάρι-μπαλόνι παίρνει μαζί του ό,τι συναντήσει. Ο αχινός δεν κινείται ποτέ και σταματά όλους, εκτός από το καβούρι, που τον βγάζει, και το ψάρι-μπαλόνι, που φεύγει μαζί του. Το μαργαριτάρι, οι αχινοί και ό,τι στέκεται σε σπηλιά δεν κινούνται. Ένα βήμα πάνω σε γραμμή· στα ριγέ ρεύματα όσο θες σε ευθεία, και μόνο το καβούρι στρίβει. Ζώο σε κοραλλένιο καταφύγιο δεν προκαλείται. Όποιος χάσει τη φάλαινα δείχνει το μαργαριτάρι του. Όποιος δεν έχει κίνηση χάνει, και μετά από 30 κινήσεις ο καθένας χωρίς αιχμαλωσία νικά η δυνατότερη πλευρά.',
-        rulesFlip: 'Με κλειστά κοχύλια, και τα πενήντα ζώα είναι γυρισμένα ανάποδα. Στη σειρά σου γύρισε ένα ή κούνησε ένα δικό σου· το πρώτο κοχύλι ορίζει το χρώμα σου. Κλειστό κοχύλι δεν προκαλείται. Το μαργαριτάρι παίρνεται μόνο αφού φύγουν και οι τρεις αχινοί της πλευράς του.',
+        rulesFlip: 'Στο «Ανακατεμένα», και τα πενήντα ζώα είναι ανακατεμένα και γυρισμένα ανάποδα. Στη σειρά σου γύρισε ένα ή κούνησε ένα δικό σου· το πρώτο κοχύλι ορίζει το χρώμα σου. Κλειστό κοχύλι δεν προκαλείται. Το μαργαριτάρι παίρνεται μόνο αφού φύγουν και οι τρεις αχινοί της πλευράς του.',
+        rulesOpen: 'Με φανερά πιόνια και οι δύο βλέπουν τι είναι κάθε πιόνι: στο «Με διάταξη» μόλις ετοιμαστούν και οι δύο πλευρές, στο «Ανακατεμένα» από την αρχή, χωρίς κοχύλια για γύρισμα. Οι άλλοι κανόνες μένουν ίδιοι.',
         kCursor: 'Μετακίνηση δείκτη', kGo: 'Επιλογή και κίνηση', kCancel: 'Ακύρωση επιλογής',
         tutTitle1: 'Βρες το μαργαριτάρι', tutText1: 'Το μαργαριτάρι είναι σε μία από τις δύο σπηλιές στην άλλη άκρη. Στον δρόμο υπάρχουν αχινοί και ψάρια-μπαλόνια.',
         tutTitle2: 'Νικά το δυνατότερο', tutText2: 'Ο αριθμός είναι η δύναμη. Ο μεγαλύτερος παίρνει τον μικρότερο· οι ίσοι βγαίνουν και οι δύο.',
@@ -722,7 +738,7 @@ var W = E.W, CELLS = E.CELLS;
         n1: 'Καβούρι', n2: 'Ψάρι', n3: 'Καλαμάρι', n4: 'Χταπόδι', n5: 'Χελώνα', n6: 'Φώκια', n7: 'Δελφίνι', n8: 'Καρχαρίας', n9: 'Φάλαινα', n10: 'Ψάρι-μπαλόνι', n11: 'Αχινός', n12: 'Μαργαριτάρι'
       },
       ca: {
-        vsBot: 'Ordinador', two: 'Dos jugadors', modeT: 'Rival', gameT: 'Modalitat', gSetup: 'Col·locació oculta', gFlip: 'Petxines tapades', levelT: 'Dificultat',
+        vsBot: 'Ordinador', two: 'Dos jugadors', modeT: 'Rival', gameT: 'Modalitat', gSetup: 'Col·locades', gFlip: 'Barrejades', piecesT: 'Peces', pHidden: 'Amagades', pOpen: 'A la vista', levelT: 'Dificultat',
         settingsT: 'Opcions de partida', begin: 'Comença la partida', bot: 'Ordinador', playerN: 'Jugador {n}', thinking: 'Pensant…', yourMove: 'El teu torn', turnOf: 'Torn: {n}',
         newMatch: 'Partida nova', draw: 'Taules', playerWon: 'Guanyador: {n}', movesL: 'Jugades', shuffle: 'Recol·loca', ready: 'A punt',
         arrange: 'Toca dos animals teus per canviar-los', badSpot: '{a} no pot anar aquí', passTo: 'Passa-ho a {n} i toca', passTap: 'Passeu el telèfon',
@@ -730,7 +746,8 @@ var W = E.W, CELLS = E.CELLS;
         first: 'Destapa una petxina: el seu color serà el teu', rWin: 'El repte ha reeixit', rLose: 'El repte ha fallat', rBoth: 'Tots dos surten de l’aigua', rShown: 'La perla de {n} ja és a la vista',
         whyPearl: 'S’han endut la perla', whyStuck: 'No quedava cap jugada', whyQuiet: '30 jugades cadascú sense captura: s’han pesat les forces', boardL: 'Tauler de l’Escull de la perla',
         rules: 'Emporta’t la perla de l’altre bàndol. Cada bàndol té 25 peces i cap no veu quines són les de l’altre. La més forta captura la més feble (balena 9 fins al cranc 1); si són iguals surten totes dues. El peix globus s’emporta tot allò que troba. La garota no es mou mai i atura tothom, tret del cranc, que la treu, i el peix globus, que se’n va amb ella. La perla, les garotes i tot el que és en una gruta no es mouen. Un pas per una línia; als corrents ratllats, tan lluny com vulguis en línia recta, i només el cranc gira. Un animal en un refugi de corall no pot ser reptat. Qui perd la balena ensenya la perla. Qui no pot moure perd, i després de 30 jugades cadascú sense captura guanya el bàndol més fort.',
-        rulesFlip: 'Amb les petxines tapades, els cinquanta animals són cap per avall. Al teu torn destapa’n una o mou un animal teu; la primera petxina destapada decideix el teu color. Una petxina tapada no es pot reptar. La perla només es pot agafar quan ja no queden les tres garotes del seu bàndol.',
+        rulesFlip: 'A «Barrejades», els cinquanta animals estan barrejats i cap per avall. Al teu torn destapa’n una o mou un animal teu; la primera petxina destapada decideix el teu color. Una petxina tapada no es pot reptar. La perla només es pot agafar quan ja no queden les tres garotes del seu bàndol.',
+        rulesOpen: 'Amb les peces a la vista, tots dos jugadors veuen què és cada peça: a «Col·locades», quan els dos bàndols estan a punt; a «Barrejades», des del començament i sense petxines per destapar. Les altres regles no canvien.',
         kCursor: 'Mou el cursor', kGo: 'Tria i mou', kCancel: 'Descarta la selecció',
         tutTitle1: 'Troba la perla', tutText1: 'La perla és en una de les dues grutes del fons. Pel camí hi ha garotes i peixos globus.',
         tutTitle2: 'Guanya el més fort', tutText2: 'El número és la força. El gran captura el petit; si són iguals, surten tots dos.',
@@ -746,6 +763,7 @@ var W = E.W, CELLS = E.CELLS;
   var prefs = ctx.store.get('prefs', null) || {};
   if (prefs.mode !== '2p') prefs.mode = 'ai';
   if (prefs.game !== 'flip') prefs.game = 'setup';
+  prefs.open = prefs.open === true;
   if (E.LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium');
 
   // S: the engine's state, null while the sides are still being arranged. M: everything else
@@ -862,11 +880,18 @@ var W = E.W, CELLS = E.CELLS;
     }
     return s;
   }
+  // two people share the phone and each has creatures the other may not see
+  function secret() { return !!M && M.mode === '2p' && M.game === 'setup' && !M.open; }
+  // the mover's side while the board still shows the move just made, before the cover; 0 at any
+  // other time. The turn has already passed on by then, so a redraw that went by the turn (the
+  // phone rotated, player 2 renamed) showed the next player's creatures to the mover
+  var handing = 0;
   // the side nearest the bottom: the person's own against the computer, the mover's own when
   // two share a phone in the hidden game
   function viewSeat() {
     if (!M || M.mode === 'ai' || M.game === 'flip') return 1;
-    return M.phase === 'place' ? M.placing : S.turn;
+    if (M.phase === 'place') return M.placing;
+    return secret() ? handing || S.turn : 1;
   }
   // a ring round the post at (q), shaped like the tile it surrounds
   function ring(q, land, rx, attrs, grow) {
@@ -891,7 +916,7 @@ var W = E.W, CELLS = E.CELLS;
         var side = E.sideOf(S.board[p]), kind = E.kindOf(S.board[p]);
         if (S.down[p]) s += faceDown(q[0], q[1], land);
         else {
-          var seen = S.mode === 'flip' || S.done || (!M.covered && side === view) || (S.shown[side] && kind === E.PEARL);
+          var seen = S.open || S.mode === 'flip' || S.done || (!M.covered && side === view) || (S.shown[side] && kind === E.PEARL);
           s += tile(q[0], q[1], paintOf(side), seen ? kind : 0, land);
         }
       }
@@ -927,20 +952,21 @@ var W = E.W, CELLS = E.CELLS;
   function setStatus() {
     var line = note;
     if (M.covered) line = (note ? note + ' · ' : '') + C.t('passTap');
-    else if (M.phase === 'place') line = line || C.t('arrange');
+    else if (handing) line = note;
+    else if (M.phase === 'place') line = line || (M.mode === '2p' ? C.t('turnOf', { n: pname(M.placing) }) + ' · ' : '') + C.t('arrange');
     else if (S.done) line = (S.result.winner ? C.t('playerWon', { n: pname(S.result.winner) }) : C.t('draw')) + ' · ' + whyText(S.result.why);
     else if (vsBot() && S.turn === 2) line = line || C.t('thinking');
     else {
-      var what = S.first && S.mode === 'flip' ? C.t('first') : sel >= 0 ? C.t('where') : C.t(S.mode === 'flip' ? 'flipHint' : 'pick');
+      var what = S.first && S.mode === 'flip' ? C.t('first') : sel >= 0 ? C.t('where') : C.t(S.down.indexOf(true) >= 0 ? 'flipHint' : 'pick');
       line = (line ? line + ' · ' : '') + (vsBot() ? C.t('yourMove') : C.t('turnOf', { n: pname(S.turn) })) + ' · ' + what;
     }
     statusEl.textContent = line;
   }
   function playerCard(box, p) {
     box.innerHTML = '';
-    var on = M.phase === 'place' ? M.placing === p : S.turn === p && !S.done;
+    var on = M.phase === 'place' ? M.placing === p : (handing || S.turn) === p && !S.done;
     box.classList.toggle('pr-player--on', on);
-    if (p === 2) C.faceToFace.apply(box, ctx.store, M.mode === '2p' && M.game === 'flip');
+    if (p === 2) C.faceToFace.apply(box, ctx.store, M.mode === '2p' && !secret());
     // until a shell is turned the turned-shell game has no colours
     var none = M.game === 'flip' && S.first;
     var d = paintOf(p), n = 0;
@@ -965,7 +991,7 @@ var W = E.W, CELLS = E.CELLS;
   function renderTop() {
     topRow.innerHTML = '';
     topRow.appendChild(el('button', { class: 'ch-badge ch-tap', type: 'button', onclick: settings,
-      text: C.t(M.game === 'flip' ? 'gFlip' : 'gSetup') + ' · ' + (vsBot() ? C.t(M.level) : C.t('two')) }));
+      text: C.t(M.game === 'flip' ? 'gFlip' : 'gSetup') + ' · ' + (M.open ? C.t('pOpen') + ' · ' : '') + (vsBot() ? C.t(M.level) : C.t('two')) }));
     var gear = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settings'), title: C.t('settings') }, [C.icon('gear', 20)]);
     gear.addEventListener('click', settings);
     topRow.appendChild(gear);
@@ -993,22 +1019,23 @@ var W = E.W, CELLS = E.CELLS;
     if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
     if (coverTimer) { clearTimeout(coverTimer); coverTimer = null; }
   }
-  function newGame(mode, game, level) {
+  function newGame(mode, game, level, open) {
     stopTimers();
-    prefs = { mode: mode, game: game, level: level };
+    handing = 0;
+    prefs = { mode: mode, game: game, level: level, open: !!open };
     ctx.store.set('prefs', prefs);
-    M = { mode: mode, game: game, level: level, phase: game === 'setup' ? 'place' : 'play', placing: 1, layouts: [null, null, null], covered: false, startedAt: C.now() };
+    M = { mode: mode, game: game, level: level, open: !!open, phase: game === 'setup' ? 'place' : 'play', placing: 1, layouts: [null, null, null], covered: false, startedAt: C.now() };
     S = null; sel = -1; note = ''; kbOn = false; cur = 47;
     if (game === 'setup') {
       M.layouts[1] = E.autoLayout(1, Math.random);
       M.layouts[2] = E.autoLayout(2, Math.random);
-    } else S = E.newFlip(E.deal(Math.random));
+    } else S = E.newFlip(E.deal(Math.random), M.open);
     render();
     save();
     maybeAi();
   }
   function settings() {
-    var o = { mode: M.mode, game: M.game, level: M.level };
+    var o = { mode: M.mode, game: M.game, level: M.level, open: M.open ? 'open' : 'hidden' };
     var body = el('div', { class: 'ch-col', style: { gap: 'var(--s-3)', 'align-items': 'center' } });
     function pickRow(label, key, options) {
       body.appendChild(el('div', { class: 'ch-xs ch-dim', text: label }));
@@ -1017,16 +1044,17 @@ var W = E.W, CELLS = E.CELLS;
     function rows() {
       body.innerHTML = '';
       pickRow(C.t('gameT'), 'game', [{ value: 'setup', label: C.t('gSetup') }, { value: 'flip', label: C.t('gFlip') }]);
+      pickRow(C.t('piecesT'), 'open', [{ value: 'hidden', label: C.t('pHidden') }, { value: 'open', label: C.t('pOpen') }]);
       pickRow(C.t('modeT'), 'mode', [{ value: 'ai', label: C.t('vsBot') }, { value: '2p', label: C.t('two') }]);
       if (o.mode === 'ai') pickRow(C.t('levelT'), 'level', E.LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }));
       if (started() && !S.done) body.appendChild(el('p', { class: 'ch-xs ch-dim', text: C.t('resetWarn') }));
       // the card can only face the other player when the board does not turn round
-      if (o.mode === '2p' && o.game === 'flip') body.appendChild(el('div', { class: 'ch-list' }, [C.faceToFace.row(ctx.store, refresh)]));
+      if (o.mode === '2p' && (o.game === 'flip' || o.open === 'open')) body.appendChild(el('div', { class: 'ch-list' }, [C.faceToFace.row(ctx.store, refresh)]));
     }
     rows();
     C.ui.modal({
       title: C.t('settingsT'), closeButton: true, body: [body],
-      actions: [{ label: C.t('cancel') }, { label: C.t('begin'), kind: 'primary', onClick: function () { newGame(o.mode, o.game, o.level); } }]
+      actions: [{ label: C.t('cancel') }, { label: C.t('begin'), kind: 'primary', onClick: function () { newGame(o.mode, o.game, o.level, o.open === 'open'); } }]
     });
   }
   function reshuffle() {
@@ -1041,11 +1069,11 @@ var W = E.W, CELLS = E.CELLS;
     sel = -1; note = ''; kbOn = false;
     C.feedback('select');
     if (M.mode === '2p' && M.placing === 1) {
-      M.placing = 2; M.covered = true;
+      M.placing = 2; M.covered = secret();
     } else {
       M.phase = 'play';
-      S = E.newSetup(M.layouts[1], M.layouts[2]);
-      M.covered = M.mode === '2p';
+      S = E.newSetup(M.layouts[1], M.layouts[2], M.open);
+      M.covered = secret();
     }
     render(); save();
   }
@@ -1098,28 +1126,22 @@ var W = E.W, CELLS = E.CELLS;
     if (S.result) { finish(); return; }
     save();
     // two on one phone, hidden creatures: show what happened, then cover for the hand-over
-    if (M.mode === '2p' && M.game === 'setup') {
+    if (secret()) {
       M.covered = false;
-      handing = true;
-      refreshAsMover(res.side);
+      handing = res.side;
+      refresh();
       coverTimer = setTimeout(cover, C.ui.reduceMotion() ? 700 : 1300);
       return;
     }
     refresh();
     maybeAi();
   }
-  var handing = false;
-  // the mover keeps seeing their own side for the moment before the cover
-  function refreshAsMover(side) {
-    var turn = S.turn;
-    S.turn = side;
-    playerCard(rivalCard, 2); playerCard(youCard, 1); renderBar();
-    statusEl.textContent = note;
-    draw();
-    S.turn = turn;
-  }
+  // the cover hides the mover's creatures, so nothing may be left that tells of them: the ring
+  // and the name of a chosen creature, its possible moves, the keyboard cursor
   function cover() {
-    coverTimer = null; handing = false;
+    coverTimer = null; handing = 0;
+    if (sel >= 0) { sel = -1; note = ''; }
+    kbOn = false;
     M.covered = true;
     refresh();
   }
@@ -1140,7 +1162,7 @@ var W = E.W, CELLS = E.CELLS;
   }
 
   function askNew() {
-    function go() { newGame(M.mode, M.game, M.level); }
+    function go() { newGame(M.mode, M.game, M.level, M.open); }
     if (!started() || S.done) { go(); return; }
     C.ui.confirm({ title: C.t('newMatch'), body: C.t('resetWarn'), onOk: go });
   }
@@ -1151,7 +1173,7 @@ var W = E.W, CELLS = E.CELLS;
   function finish() {
     S.done = true;
     stopTimers();
-    handing = false;
+    handing = 0;
     M.covered = false;
     sel = -1;
     refresh();
@@ -1166,7 +1188,7 @@ var W = E.W, CELLS = E.CELLS;
     }
     ctx.clearSave();
     var title = tie ? C.t('draw') : (bot ? C.t(won ? 'won' : 'lost') : C.t('playerWon', { n: pname(r.winner) }));
-    var mode = M.mode, game = M.game, level = M.level;
+    var mode = M.mode, game = M.game, level = M.level, open = M.open;
     var data = {
       won: bot ? won : null,
       title: title,
@@ -1174,7 +1196,7 @@ var W = E.W, CELLS = E.CELLS;
       timeMs: C.now() - M.startedAt, coins: coins, points: points,
       lines: [{ label: C.t('movesL'), value: C.num(Math.ceil(S.history.length / 2)) }],
       shareText: C.shareHead(null) + '\n' + title,
-      onAgain: function () { newGame(mode, game, level); }
+      onAgain: function () { newGame(mode, game, level, open); }
     };
     // long enough to see the last move before the card covers it
     setTimeout(function () { ctx.finish(data); }, C.ui.reduceMotion() ? 300 : 1100);
@@ -1184,7 +1206,7 @@ var W = E.W, CELLS = E.CELLS;
 
   ctx.autosave(function () {
     if (!M || (S && S.done)) return { inProgress: false };
-    var s = { mode: M.mode, game: M.game, level: M.level, elapsed: C.now() - M.startedAt };
+    var s = { mode: M.mode, game: M.game, level: M.level, open: M.open, elapsed: C.now() - M.startedAt };
     if (M.phase === 'place') { s.placing = M.placing; s.layouts = [M.layouts[1], M.layouts[2]]; }
     else {
       // the start and the moves: the position is replayed, so a damaged save cannot put a
@@ -1196,7 +1218,7 @@ var W = E.W, CELLS = E.CELLS;
   function save() { ctx.save(); }
   function restore(v) {
     if (!v || (v.mode !== 'ai' && v.mode !== '2p') || (v.game !== 'setup' && v.game !== 'flip') || E.LEVELS.indexOf(v.level) < 0) return false;
-    var m = { mode: v.mode, game: v.game, level: v.level, phase: 'play', placing: 1, layouts: [null, null, null], covered: false, startedAt: C.now() - (v.elapsed || 0) };
+    var m = { mode: v.mode, game: v.game, level: v.level, open: v.open === true, phase: 'play', placing: 1, layouts: [null, null, null], covered: false, startedAt: C.now() - (v.elapsed || 0) };
     var T = null;
     if (v.layouts) {
       if (v.game !== 'setup' || !E.layoutOk(v.layouts[0], 1) || !E.layoutOk(v.layouts[1], 2)) return false;
@@ -1204,7 +1226,7 @@ var W = E.W, CELLS = E.CELLS;
       m.layouts = [null, v.layouts[0], v.layouts[1]];
     } else {
       if (!Array.isArray(v.moves)) return false;
-      T = v.game === 'flip' ? E.newFlip(v.start) : v.start && E.newSetup(v.start[0], v.start[1]);
+      T = v.game === 'flip' ? E.newFlip(v.start, m.open) : v.start && E.newSetup(v.start[0], v.start[1], m.open);
       if (!T) return false;
       for (var i = 0; i < v.moves.length; i++) {
         var x = v.moves[i];
@@ -1214,8 +1236,8 @@ var W = E.W, CELLS = E.CELLS;
       T.done = false;
     }
     // a reopened hidden game on one phone starts covered: whoever opened it may not be the mover
-    m.covered = m.mode === '2p' && m.game === 'setup';
     M = m; S = T;
+    M.covered = secret();
     return true;
   }
 
@@ -1268,7 +1290,8 @@ var W = E.W, CELLS = E.CELLS;
   C.onPause(function () {
     stopTimers();
     // whoever picks the phone up next must not find the mover's creatures on show
-    if (M && M.mode === '2p' && M.game === 'setup' && S && !S.done) { handing = false; M.covered = true; refresh(); }
+    // (while the sides are being arranged too, when S is still null)
+    if (secret() && !(S && S.done)) cover();
   });
   C.onResume(function () { if (M && S && !S.done) maybeAi(); });
 
@@ -1295,6 +1318,7 @@ var W = E.W, CELLS = E.CELLS;
       body: [
         el('p', { class: 'ch-dim', text: C.t('rules') }),
         el('p', { class: 'ch-dim', text: C.t('rulesFlip') }),
+        el('p', { class: 'ch-dim', text: C.t('rulesOpen') }),
         keyList(),
         el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
         el('div', { class: 'ch-list' }, [kb('← ↑ → ↓', C.t('kCursor')), kb('Space / Enter', C.t('kGo')), kb('Esc', C.t('kCancel'))])
