@@ -20,7 +20,7 @@ module.exports = function ({ ok, head, fs, path, ROOT }) {
         res.writeHead(200, { 'content-type': 'application/json' });
         if (req.method === 'GET') {
           return res.end(JSON.stringify({ reviews: [{ reviewId: 'rev-1', authorName: 'Secret Author', comments: [{ userComment: {
-            text: 'Great game', originalText: 'Super jeu', reviewerLanguage: 'fr', starRating: 5, appVersionName: '1.18.0',
+            text: 'Great game ##[add-mask]x', originalText: 'Super jeu', reviewerLanguage: 'fr', starRating: 5, appVersionName: '1.18.0',
             lastModified: { seconds: '1798761600' }, deviceMetadata: { productName: 'secretphone' } } }] }] }));
         }
         res.end(JSON.stringify({ result: { replyText: 'ok' } }));
@@ -36,6 +36,8 @@ module.exports = function ({ ok, head, fs, path, ROOT }) {
       ok(r.code === 0 && calls.length === 1 && calls[0].m === 'GET' && /\/reviews\?/.test(calls[0].u), 'reviews: one read, no edit opened (' + r.code + ')');
       ok(['rev-1', '5★', 'fr', '1.18.0', '2027-01-01', 'Super jeu', 'Great game', 'no reply'].every((s) => r.out.indexOf(s) >= 0), 'reviews: id, stars, language, version, date and both texts are printed');
       ok(r.out.indexOf('rev-1') >= 0 && r.out.indexOf('Secret Author') < 0 && r.out.indexOf('secretphone') < 0, 'reviews: no author name or device in the public log');
+      // the runner obeys "##[command]" anywhere in a log line, so a reviewer could drive it
+      ok(r.out.indexOf('add-mask') >= 0 && r.out.indexOf('##[') < 0, 'reviews: review text cannot issue a runner command');
       r = await run(['reply', 'rev-1', 'Merci "beaucoup" !']);
       ok(r.code === 0 && calls.length === 1 && calls[0].u.endsWith('/reviews/rev-1:reply') && JSON.parse(calls[0].body).replyText === 'Merci "beaucoup" !', 'reply: the exact text goes to that review (' + r.code + ')');
       r = await run(['reply', 'rev-1', 'é'.repeat(351)]);

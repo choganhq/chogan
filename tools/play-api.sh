@@ -108,7 +108,8 @@ for r in rs:
     print("--- %s  %s★  %s  v%s  %s" % (r.get("reviewId"), u.get("starRating"), u.get("reviewerLanguage"), u.get("appVersionName"), when))
     print("original: %s" % json.dumps((u.get("originalText") or u.get("text") or "").strip(), ensure_ascii=False))
     if u.get("originalText"): print("english:  %s" % json.dumps(u.get("text","").strip(), ensure_ascii=False))
-    print("reply:    %s" % json.dumps(d["text"], ensure_ascii=False) if d else "no reply yet")'
+    print("reply:    %s" % json.dumps(d["text"], ensure_ascii=False) if d else "no reply yet")' \
+    | sed 's/##\[/## [/g'   # the runner obeys "##[command]" anywhere in a line, and strangers write reviews
   exit 0
 fi
 if [ "$mode" = reply ]; then
