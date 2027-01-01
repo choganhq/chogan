@@ -6010,7 +6010,7 @@ function testStoreMetadata() {
   const icon = pngSize(path.join(root, 'en-US/images/icon.png'));
   ok(!!icon && icon[0] === 512 && icon[1] === 512, 'en-US icon is 512×512');
   const y = fs.readFileSync(path.join(ROOT, '.github/workflows/play.yml'), 'utf8');
-  ok(/options: \[check, upload, listing, promote\]/.test(y) && /play-api\.sh listing fastlane\/metadata\/android/.test(y), 'play.yml can send the listing from the repo metadata');
+  ok(/options: \[check, upload, listing, promote, reviews, reply\]/.test(y) && /play-api\.sh listing fastlane\/metadata\/android/.test(y), 'play.yml can send the listing from the repo metadata');
 }
 
 /* ------------------------------------------------ Tower defence: six maps (#221) */
