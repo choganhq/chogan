@@ -6,8 +6,8 @@ module.exports = function (T) {
   // Runs the menu's decorate() with the Christmas look and returns the drawing calls of
   // two frames a second apart (times are fed by hand, so nothing waits).
   function snow(opts) {
-    const frames = [], stamps = [];
-    let cur = null;
+    const frames = [], stamps = [], dots = [];
+    let cur = null, layer = null;
     const el = () => {
       const state = { globalAlpha: 1, angle: 0, stack: [] };
       const ctx = new Proxy(state, {
@@ -15,7 +15,8 @@ module.exports = function (T) {
           : k === 'rotate' ? (a) => { o.angle += a; }
           : k === 'save' ? () => o.stack.push([o.globalAlpha, o.angle])
           : k === 'restore' ? () => { [o.globalAlpha, o.angle] = o.stack.pop(); }
-          : k === 'drawImage' ? (img, x, y, w) => cur && cur.push({ img, size: w, alpha: o.globalAlpha, angle: o.angle })
+          : k === 'drawImage' ? (img, x, y, w) => cur && (layer = o) && cur.push({ img, size: w, alpha: o.globalAlpha, angle: o.angle })
+          : k === 'arc' ? (x, y, r) => { if (cur) dots.push({ o, r, alpha: o.globalAlpha }); }
           : () => {}
       });
       const node = {
@@ -37,8 +38,9 @@ module.exports = function (T) {
     const header = { querySelector: () => null, parentNode: { insertBefore() {} }, getBoundingClientRect: () => ({ width: 390 }) };
     win.ChoganSeason.decorate(header);
     for (const t of [1000, 1100, 1200]) {
-      cur = [];
+      cur = []; dots.length = 0;
       for (const f of frames.splice(0)) f(t);
+      cur.dots = dots.filter((d) => d.o === layer); // arcs inside a sprite are not flakes
       stamps.push(cur);
     }
     return stamps;
@@ -47,13 +49,15 @@ module.exports = function (T) {
   function testSeasonSnow() {
     head('Seasonal looks: the Christmas snow has shapes, turns, and differs in size and opacity (#2101)');
     const [, a, b] = snow({});
-    ok(a.length >= 20 && a.length <= 48, 'a phone screen gets 20 to 48 flakes, no more than before (' + a.length + ')');
-    if (!a.length) return;
+    const n = a.length + a.dots.length;
+    ok(n >= 20 && n <= 48, 'a phone screen gets 20 to 48 flakes, no more than before (' + n + ')');
+    ok(a.length > 0, 'crystals are stamped (' + a.length + ')');
+    ok(a.dots.length > 0 && a.dots.every((d) => d.r >= 1.2 && d.r <= 2.4), 'the far dots are real circles, not shrunk pictures (' + a.dots.length + ')');
     const uniq = (f) => new Set(a.map(f)).size;
-    ok(uniq((d) => d.img) >= 5, 'several different flake pictures are on screen (' + uniq((d) => d.img) + ')');
-    ok(uniq((d) => d.img) <= 10, 'the pictures are drawn once and reused: at most 5 shapes in 2 colours (' + uniq((d) => d.img) + ')');
+    ok(uniq((d) => d.img) >= 4, 'several different flake pictures are on screen (' + uniq((d) => d.img) + ')');
+    ok(uniq((d) => d.img) <= 8, 'the pictures are drawn once and reused: at most 4 shapes in 2 colours (' + uniq((d) => d.img) + ')');
     const sizes = a.map((d) => d.size), alphas = a.map((d) => d.alpha);
-    ok(Math.max(...sizes) >= 2.5 * Math.min(...sizes) && Math.max(...sizes) <= 15, 'flakes differ in size, none over 15px (' + Math.min(...sizes).toFixed(1) + ' to ' + Math.max(...sizes).toFixed(1) + ')');
+    ok(Math.max(...sizes) >= 1.4 * Math.min(...sizes) && Math.min(...sizes) >= 10 && Math.max(...sizes) <= 20, 'crystals differ in size, 10 to 20px (' + Math.min(...sizes).toFixed(1) + ' to ' + Math.max(...sizes).toFixed(1) + ')');
     ok(Math.max(...alphas) - Math.min(...alphas) >= 0.3 && Math.min(...alphas) >= 0.35 && Math.max(...alphas) <= 0.95, 'some are faint and some strong (' + Math.min(...alphas).toFixed(2) + ' to ' + Math.max(...alphas).toFixed(2) + ')');
     const turns = b.map((d, i) => d.angle - a[i].angle);
     ok(b.length === a.length && turns.some((x) => x > 0.01) && turns.some((x) => x < -0.01), 'they turn, some one way and some the other');

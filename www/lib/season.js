@@ -711,7 +711,7 @@
   // Particles fall (or rise) behind the content, so they never cover a button or a name
   var PARTS = {
     // snow (#2101): crystals and small far dots; size and alpha are per flake, so the colours are solid
-    christmas: { dir: 1, speed: [12, 30], size: [3.4, 7.5], dot: [1.2, 2.4], alpha: [0.35, 0.95], spin: [0.15, 0.9], light: ['rgb(96,132,178)', 'rgb(128,162,204)'], dark: ['rgb(255,255,255)', 'rgb(206,226,250)'], shape: 'flake' },
+    christmas: { dir: 1, speed: [24, 52], size: [5, 10], dot: [1.2, 2.4], alpha: [0.35, 0.95], spin: [0.15, 0.9], light: ['rgb(96,132,178)', 'rgb(128,162,204)'], dark: ['rgb(255,255,255)', 'rgb(206,226,250)'], shape: 'flake' },
     yalda:     { dir: 1, speed: [16, 28], size: [2, 3.2],   light: ['rgba(179,38,58,.55)', 'rgba(200,36,62,.45)'], dark: ['rgba(224,71,91,.7)', 'rgba(200,36,62,.6)'], shape: 'seed', density: 0.55 },
     nowruz:    { dir: 1, speed: [12, 22], size: [3, 4.6],   light: ['rgba(231,140,168,.6)', 'rgba(240,180,198,.75)'], dark: ['rgba(246,207,218,.7)', 'rgba(233,163,183,.65)'], shape: 'petal', density: 0.6 },
     cny:       { dir: 1, speed: [8, 16],  size: [2, 3.6],   light: ['rgba(208,150,30,.7)', 'rgba(215,38,30,.45)'], dark: ['rgba(240,195,80,.8)', 'rgba(230,80,60,.6)'], shape: 'spark', density: 0.6 },
@@ -723,7 +723,8 @@
   };
   function rnd(a) { return a[0] + Math.random() * (a[1] - a[0]); }
 
-  // One snowflake picture, 16 units across: 0 is a soft dot, 1-4 are six-armed crystals.
+  // One crystal picture, 16 units across: 1-4 are the six-armed shapes. Kind 0, the far dot,
+  // is not here: shrinking a picture of a disc to a few pixels left squares and crosses.
   // Drawn once per shape and colour and then only stamped, because stroking some twenty
   // lines per flake on every frame would cost a phone far more than copying a small image.
   var FLAKES = 5;
@@ -734,7 +735,6 @@
     if (!g) return cv;
     g.scale(N / 16, N / 16); g.translate(8, 8);
     g.fillStyle = g.strokeStyle = col;
-    if (!kind) { g.beginPath(); g.arc(0, 0, 7, 0, 6.283); g.fill(); return cv; }
     g.lineWidth = 1.3; g.lineCap = g.lineJoin = 'round';
     // a pair of side branches at height y on the upright arm
     function twig(y, len) { g.moveTo(-len * 0.75, -y - len * 0.65); g.lineTo(0, -y); g.lineTo(len * 0.75, -y - len * 0.65); }
@@ -792,7 +792,10 @@
       var P = p.P;
       ctx.fillStyle = p.c;
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
-      if (P.shape === 'flake') {
+      if (P.shape === 'flake' && !p.kind) {
+        ctx.globalAlpha = p.a;
+        ctx.beginPath(); ctx.arc(0, 0, p.s, 0, 6.283); ctx.fill();
+      } else if (P.shape === 'flake') {
         var key = p.kind + p.c;
         if (!sprites[key]) sprites[key] = flakeSprite(p.kind, p.c, dpr);
         ctx.globalAlpha = p.a;
