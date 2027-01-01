@@ -73,7 +73,7 @@ module.exports = function (T) {
     ok(LOCALE_CODES.length > 1, 'there are languages to check');
     const missing = LOCALE_CODES.filter((l) => {
       const block = (html.match(new RegExp('\\n      ' + l + ': \\{\\n([\\s\\S]*?)\\n      \\}')) || [])[1] || '';
-      return !['fallLbl', 'fallNormal', 'fallSlow', 'widthLbl'].every((k) => new RegExp('\\b' + k + ": '[^']+'").test(block));
+      return !['fallLbl', 'fallNormal', 'fallSlow', 'widthLbl', 'fillLbl', 'pct'].every((k) => new RegExp('\\b' + k + ": '[^']+'").test(block));
     });
     ok(!missing.length, 'every language names the options (missing: ' + (missing.join(', ') || 'none') + ')');
 
@@ -81,14 +81,54 @@ module.exports = function (T) {
     const src = (html.match(/function variant\(\) \{.*\}\n\s*function bestNow\(\) \{.*\}/) || [''])[0];
     ok(!!src, 'the page keeps a best for each variant');
     if (!src) return;
-    const key = (slow, w) => {
+    const key = (slow, w, fill) => {
       let k = null;
-      new Function('S', 'E', 'ctx', src + '\nbestNow();')({ slow, w }, { W: 8, WIDE: 10 }, { store: { get: (name) => { k = name; return 0; } } });
+      new Function('S', 'E', 'ctx', src + '\nbestNow();')({ slow, w, fill: fill || 0 }, { W: 8, WIDE: 10 }, { store: { get: (name) => { k = name; return 0; } } });
       return k;
     };
     ok(key(false, 8) === 'best', 'a default round keeps the old best');
     ok(new Set([key(false, 8), key(true, 8), key(false, 10), key(true, 10)]).size === 4, 'a slower or wider round has a best of its own');
+    ok(new Set([key(false, 8), key(false, 8, -1), key(false, 8, 1), key(true, 10, 1), key(true, 10)]).size === 5, 'and so has one with another row fill');
   }
 
-  return { testKajchinOptions, testKajchinOptionsPage };
+  // #2099: how much of a row has to be covered is the player's choice
+  function testKajchinFill() {
+    head('Tilted Rows: choose how full a row must be (#2099)');
+    const G = E();
+    const need = (mode, fill) => G.config(G.create(mode, 1, 1, { fill })).need;
+    ok(need('level', 0) === G.LEVELS[0].need && need('level') === G.LEVELS[0].need, 'untouched, a level asks what it always asked');
+    for (const mode of ['level', 'endless']) {
+      ok(need(mode, -1) < need(mode, 0) - 0.05 && need(mode, 1) > need(mode, 0) + 0.05,
+        mode + ': looser and stricter (' + [-1, 0, 1].map((f) => need(mode, f).toFixed(2)).join(', ') + ')');
+    }
+    // five of eight squares: short of level 1's 68%, enough for the looser setting
+    const FLAT = [[-1.5, 0], [-0.5, 0], [0.5, 0], [1.5, 0]];
+    const cut = (fill) => {
+      const S = G.create('level', 1, 1, { fill });
+      S.fall = null; S.phase = 'settle';
+      S.bodies = [G.makeBody(S, FLAT, 0, 2, G.H - 0.49, 0), G.makeBody(S, [[0, 0]], 0, 4.5, G.H - 0.49, 0)];
+      return G.fullBands(S).length;
+    };
+    ok(cut(0) === 0 && cut(-1) === 1, 'five squares of eight are cut at the looser setting only');
+
+    for (const [fill, w, aim] of [[-1, 8, [-4, 4, -2, 2, 0]], [1, 8, [-4, 4, -2, 2, 0]], [1, 10, [-5, 5, -3, 3, -1, 1]]]) {
+      let won = null;
+      for (let seed = 1; seed <= 6 && !won; seed++) {
+        const R = G.create('level', 1, seed, { fill, w });
+        play(G, R, aim, 300);
+        if (R.won) won = seed;
+      }
+      ok(!!won, 'level 1 can be won with fill ' + fill + ', width ' + w + ' (seed ' + won + ')');
+    }
+
+    const R = G.create('endless', 1, 5, { fill: 1 });
+    play(G, R, [-4, 4, 0], 6);
+    const saved = JSON.parse(JSON.stringify(G.serialize(R)));
+    ok(saved.fill === 1 && G.restore(saved).fill === 1, 'a saved round keeps its row fill');
+    const old = G.serialize(G.create('level', 2, 9));
+    ok(!('fill' in old) && G.restore(JSON.parse(JSON.stringify(old))).fill === 0, 'a default round is saved and read back as before');
+    ok(G.restore(Object.assign({}, saved, { fill: 7 })).fill === 0, 'a value that is not a choice falls back to the usual one');
+  }
+
+  return { testKajchinOptions, testKajchinOptionsPage, testKajchinFill };
 };
