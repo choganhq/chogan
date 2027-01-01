@@ -24,10 +24,10 @@ module.exports = function (T) {
       ok(L.gates.length >= 6 && S.over && seen.end === 1, `routine ${n} comes to its end`);
       ok(S.hits === L.gates.length && S.bumps === 0 && E.stars(S, L) === 3, `routine ${n}: ${S.hits}/${L.gates.length} rings, ${S.bumps} bumps`);
       ok(L.gates.every(g => g.y - g.r > E.FLOOR && g.y + g.r < E.CEIL), `routine ${n}: every ring is inside the sky`);
-      ok(S.t > 10 && S.t < 150, `routine ${n} is short (${Math.round(S.t)} s)`);
+      ok(S.t >= 120 && S.t <= 185, `routine ${n} takes two to three minutes (${Math.round(S.t)} s)`);
       total += S.t;
     }
-    ok(total > 240 && total < 900, `the whole show is one sitting (${Math.round(total)} s)`);
+    ok(total > 960 && total < 1500, `one routine is a sitting, the show several (${Math.round(total)} s)`);
     const all = [];
     for (let n = 1; n <= 8; n++) all.push(...E.routine(n).gates);
     ok(all.some(g => g.roll) && all.some(g => g.arc && g.arc.s > 0) && all.some(g => g.arc && g.arc.s < 0), 'rolls, loops and downward loops all appear');
@@ -174,6 +174,65 @@ module.exports = function (T) {
     ok(html.includes('timeMs: E.flightMs(S)') && !html.includes('startedAt'), 'the result takes its time from the flight, not the clock');
   }
 
+  // two flights saved by the first version (#2104), one ring before their old ends
+  const OLD_ROUTINE_6 = '{"x":560.0764654226772,"y":65.24875871726178,"h":-0.0003119074087174073,"w":-1.0672262748793597,"v":17.090204558332502,"t":47.616666666665246,"roll":0,"rest":0,"next":16,"hits":16,"bumps":0,"score":374,"marks":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"over":false,"gi":714,"gf":0.24843119091034757,"on":1,"near":0,"span":0,"form":16,"wu":714.2484311909103,"inv":0,"half":0}';
+  const OLD_DAILY_7919 = '{"x":490.16401797855497,"y":41.602805038802266,"h":-0.03237244780357844,"w":-0.0007389704944474098,"v":22.916941209774514,"t":52.46666666666497,"roll":0,"rest":0,"next":19,"hits":19,"bumps":0,"score":435,"marks":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"over":false,"gi":787,"gf":0,"on":1,"near":0,"span":0,"form":19,"wu":787,"inv":0,"half":0}';
+
+  function testSkyRibbonOldSaves() {
+    head('Sky Ribbon: a flight saved before the longer routines goes on');
+    [['routine 6', E.routine(6), OLD_ROUTINE_6, 17], ['the daily show', E.daily(7919), OLD_DAILY_7919, 20]].forEach(([name, L, json, was]) => {
+      const S = E.restore(JSON.parse(json), L);
+      ok(!!S && L.gates.length > was + 10, `${name}: the save loads into the longer flight (${was} -> ${L.gates.length} rings)`);
+      const T = S || E.start(L);
+      for (let i = 0; i < 60 * 400 && !T.over; i++) { const c = E.bot(T, L); E.step(T, L, c.pitch, c.roll); }
+      ok(T.over && T.hits === L.gates.length && T.bumps === 0, `${name}: and is flown to the new end (${T.hits}/${L.gates.length})`);
+    });
+  }
+
+  function testSkyRibbonCraft() {
+    head('Sky Ribbon: three planes on the same routines');
+    const C = E.CRAFT || {};
+    ok(!!(C.jet && C.prop && C.glider), 'a jet, a propeller plane and a glider');
+    ok(!!C.jet && C.jet.wmax > C.prop.wmax && C.prop.wmax > C.glider.wmax && C.jet.cruise > C.prop.cruise && C.prop.cruise > C.glider.cruise, 'they fly and turn at different rates');
+    const time = {};
+    ['jet', 'prop', 'glider'].forEach(c => {
+      const levels = [1, 2, 3, 4, 5, 6, 7, 8].map(n => E.routine(n, c));
+      for (let s = 1; s <= 60; s++) levels.push(E.daily(s * 7919, c));
+      const bad = [];
+      let min = 1e9, max = 0;
+      levels.forEach((L, i) => {
+        const { S } = fly(L, E.bot);
+        if (E.stars(S, L) !== 3 || S.form !== L.gates.length) bad.push(i);
+        min = Math.min(min, S.t); max = Math.max(max, S.t);
+        if (i === 0) time[c] = S.t;
+      });
+      ok(levels.length === 68 && !bad.length, `${c}: every flight with three stars and in formation (failed: ${bad.join(' ') || 'none'})`);
+      ok(min >= 120 && max <= 185, `${c}: two to three minutes (${Math.round(min)}-${Math.round(max)} s)`);
+    });
+    ok(time.jet < time.prop && time.prop < time.glider, 'the same routine takes the jet least and the glider most');
+    const j = E.routine(1, 'jet'), p = E.routine(1), g = E.routine(1, 'glider');
+    ok(j.tol < p.tol && p.tol < g.tol, `formation is tighter in the jet, looser in the glider (${j.tol} ${p.tol} ${g.tol})`);
+    ok(JSON.stringify(j.gates) === JSON.stringify(g.gates), 'the rings themselves are the same');
+    const html = read('www/games/skyribbon/index.html');
+    ok(html.includes("ctx.store.get('craft', 'prop')") && html.includes('craft: craft }') && html.includes("ctx.button({ icon: 'gear'"), 'chosen behind a gear, remembered, and saved with the flight');
+  }
+
+  function testSkyRibbonBank() {
+    head('Sky Ribbon: the horizon leans with the plane');
+    const L = E.routine(1), S = E.start(L), bank = E.bank || (() => 0);
+    ok(bank(S, L) === 0, 'level in level flight');
+    for (let i = 0; i < 40; i++) E.step(S, L, 1, false);
+    const up = bank(S, L);
+    for (let i = 0; i < 80; i++) E.step(S, L, -1, false);
+    const down = bank(S, L);
+    ok(up > 0.05 && down < -0.05, `one way nose up, the other nose down (${up.toFixed(2)} ${down.toFixed(2)})`);
+    const R = E.start(L);
+    let most = 0;
+    for (let i = 0; i < 70; i++) { E.step(R, L, 0, i === 0); most = Math.max(most, Math.abs(bank(R, L))); }
+    ok(most > 0.1 && most < 0.3, `and rocks through a barrel roll, gently (${most.toFixed(2)})`);
+    ok(read('www/games/skyribbon/index.html').includes('C.ui.reduceMotion() || eink() ? 0 : E.bank(S, L)'), 'level for reduced motion and e-ink');
+  }
+
   function testSkyRibbonPage() {
     head('Sky Ribbon: page, catalogue and awards');
     const html = read('www/games/skyribbon/index.html');
@@ -195,5 +254,5 @@ module.exports = function (T) {
     ok(!/deviceorientation|devicemotion/.test(html), 'no tilt control');
   }
 
-  return { testSkyRibbonRoutines, testSkyRibbonDaily, testSkyRibbonRules, testSkyRibbonFormation, testSkyRibbonWingmen, testSkyRibbonSplitS, testSkyRibbonTime, testSkyRibbonPage };
+  return { testSkyRibbonRoutines, testSkyRibbonDaily, testSkyRibbonRules, testSkyRibbonFormation, testSkyRibbonWingmen, testSkyRibbonSplitS, testSkyRibbonTime, testSkyRibbonOldSaves, testSkyRibbonCraft, testSkyRibbonBank, testSkyRibbonPage };
 };

@@ -46,7 +46,18 @@ function SkyRibbonEngineFactory() {
 
   // Side view, metres and seconds, y up. One fixed step of 1/60 s, so the same buttons
   // give the same flight on every device and the test pilot's flight can be replayed.
-  var DT = 1 / 60, CRUISE = 22, VMIN = 14, VMAX = 32, WMAX = 1.7, GRIP = 7;
+  var DT = 1 / 60, CRUISE = 22, GRIP = 7;
+  // The three planes fly the same routines (#2120): cruise and limit speeds, how fast the nose
+  // turns, and how much of the routine's formation distance each is allowed. Cruise over turn
+  // rate stays near the ring loops' 14 m radius, so every plane can fly every figure.
+  var CRAFT = {
+    jet: { cruise: 25.5, vmin: 17, vmax: 37, wmax: 2.1, tol: 0.75 },
+    prop: { cruise: CRUISE, vmin: 14, vmax: 32, wmax: 1.7, tol: 1 },
+    glider: { cruise: 20, vmin: 15, vmax: 29, wmax: 1.6, tol: 1.35 }
+  };
+  // A routine lasts two to three minutes: its written figures first, then more of the same
+  // kinds until it is this long (one unit is one ring, about three seconds of flying).
+  var LENGTH = 43, UNITS = { g: 1, r: 1, l: 2.2, d: 2.2, s: 3, e: 3.4 };
   var FLOOR = 2, CEIL = 118, BASE = 40, LOOP = 14, GAP = 70, MISS = 45, ROLL = 1, REST = 0.6, LOST = 170, BACK = 18, WINGS = [[6, 4.5], [11, -4.5]];
   // a ring pays FORM more when this share of the way to it was flown in formation
   var FORM = 5, SHARE = 0.8;
@@ -56,14 +67,14 @@ function SkyRibbonEngineFactory() {
   // loop down; then back along underneath, half a loop up and a half roll upright). The number is the height over BASE.
   // t is how far from the dotted line still counts as formation flying (metres).
   var ROUTINES = [
-    { r: 9, t: 9, f: [['g', 0], ['g', 12], ['g', -6], ['g', 14], ['g', 2], ['g', -10]] },
-    { r: 8.5, t: 8.5, f: [['g', 8], ['g', 26], ['g', 4], ['g', -14], ['g', 12], ['g', 30], ['g', 6], ['g', -8]] },
-    { r: 8.5, t: 8, f: [['g', 0], ['r', 0], ['g', 18], ['r', 18], ['g', -8], ['r', 6], ['g', 20], ['r', 0]] },
-    { r: 8.5, t: 7, f: [['g', 0], ['l', 0], ['g', 14], ['g', -6], ['l', -4], ['g', 10], ['l', 8]] },
-    { r: 8, t: 6.5, f: [['r', 6], ['l', 0], ['g', 22], ['r', -6], ['l', -8], ['g', 16], ['r', 24], ['l', 6], ['r', 0]] },
-    { r: 8, t: 6, f: [['g', 20], ['d', 22], ['g', 0], ['g', 24], ['s', 20], ['r', 4], ['l', 0], ['d', 24], ['g', 8]] },
-    { r: 7.5, t: 5, f: [['g', 8], ['e', 14], ['r', 0], ['g', 24], ['e', 12], ['g', -10], ['r', 16], ['e', 10], ['g', 0]] },
-    { r: 7, t: 4.5, f: [['r', 8], ['l', 0], ['g', 30], ['d', 28], ['r', -8], ['e', 14], ['g', -14], ['r', 20], ['l', 12], ['s', 22], ['e', 10], ['r', 0]] }
+    { r: 9, t: 9, m: 'g', f: [['g', 0], ['g', 12], ['g', -6], ['g', 14], ['g', 2], ['g', -10]] },
+    { r: 8.5, t: 8.5, m: 'g', f: [['g', 8], ['g', 26], ['g', 4], ['g', -14], ['g', 12], ['g', 30], ['g', 6], ['g', -8]] },
+    { r: 8.5, t: 8, m: 'gr', f: [['g', 0], ['r', 0], ['g', 18], ['r', 18], ['g', -8], ['r', 6], ['g', 20], ['r', 0]] },
+    { r: 8.5, t: 7, m: 'ggrl', f: [['g', 0], ['l', 0], ['g', 14], ['g', -6], ['l', -4], ['g', 10], ['l', 8]] },
+    { r: 8, t: 6.5, m: 'grlg', f: [['r', 6], ['l', 0], ['g', 22], ['r', -6], ['l', -8], ['g', 16], ['r', 24], ['l', 6], ['r', 0]] },
+    { r: 8, t: 6, m: 'grlds', f: [['g', 20], ['d', 22], ['g', 0], ['g', 24], ['s', 20], ['r', 4], ['l', 0], ['d', 24], ['g', 8]] },
+    { r: 7.5, t: 5, m: 'grlde', f: [['g', 8], ['e', 14], ['r', 0], ['g', 24], ['e', 12], ['g', -10], ['r', 16], ['e', 10], ['g', 0]] },
+    { r: 7, t: 4.5, m: 'grldes', f: [['r', 8], ['l', 0], ['g', 30], ['d', 28], ['r', -8], ['e', 14], ['g', -14], ['r', 20], ['l', 12], ['s', 22], ['e', 10], ['r', 0]] }
   ];
 
   function rng(seed) {
@@ -81,8 +92,8 @@ function SkyRibbonEngineFactory() {
 
   // The gates of a routine, in flying order. A loop is a ring crossed rightwards, one
   // crossed leftwards at the top, and the first one again; `arc` is the circle between them.
-  function build(def) {
-    var gates = [], x = 0;
+  function build(def, craft) {
+    var gates = [], x = 0, plane = CRAFT[craft] || CRAFT.prop;
     function add(gx, y, dir, kind, arc) { gates.push({ x: gx, y: y, r: def.r, dir: dir, roll: kind === 'r', arc: arc || null }); }
     function loop(gx, y, s) {
       var arc = { cx: gx, cy: y + s * LOOP, R: LOOP, s: s };
@@ -105,25 +116,45 @@ function SkyRibbonEngineFactory() {
       else if (f[0] === 'e') { loop(x, y, 1); loop(x, y, -1); }
       else if (f[0] === 's') splitS(x, y);
     });
-    return { gates: gates, startY: BASE, tol: def.t };
+    return { gates: gates, startY: BASE, tol: def.t * plane.tol, craft: plane };
+  }
+  // one more figure of the given kinds, high enough that its lower half stays off the grass
+  function figure(R, kinds) {
+    var fig = kinds.charAt(Math.floor(R() * kinds.length));
+    var lo = fig === 'd' || fig === 'e' || fig === 's' ? 12 : -10, hi = fig === 'l' ? 14 : fig === 'e' ? 18 : 28;
+    return [fig, lo + Math.floor(R() * (hi - lo + 1))];
+  }
+  // Only ever adds to the end: a flight saved while the routines were short keeps its rings.
+  function extend(f, R, kinds) {
+    var out = f.slice(), n = 0;
+    out.forEach(function (x) { n += UNITS[x[0]]; });
+    while (n < LENGTH) {
+      var x = figure(R, kinds);
+      // off the level line: with so many rings, flying hands off would otherwise earn a star
+      if (x[0] === 'g' && Math.abs(x[1]) < 10) x[1] += x[1] < 0 ? -10 : 10;
+      out.push(x); n += UNITS[x[0]];
+    }
+    // the show must not end half way through the roll that turns a split S upright
+    if (out[out.length - 1][0] === 's') out.push(['g', 20]);
+    return out;
   }
   // the dotted line is the test pilot's flight, so it is drawn up once with the routine
   function withPath(L) { L.path = guide(L); return L; }
-  function routine(n) { return withPath(build(ROUTINES[n - 1])); }
+  function routine(n, craft) {
+    var d = ROUTINES[n - 1];
+    return withPath(build({ r: d.r, t: d.t, f: extend(d.f, rng(2120 + n), d.m) }, craft));
+  }
 
-  // the routine of one day: eight figures drawn from the seed, the first a plain ring
-  function daily(seed) {
-    var R = rng(seed), f = [['g', Math.floor(R() * 16) - 4]], kinds = ['g', 'g', 'r', 'r', 'l', 'd', 'e', 's'];
-    while (f.length < 8) {
-      var fig = kinds[Math.floor(R() * kinds.length)];
-      var lo = fig === 'd' || fig === 'e' || fig === 's' ? 12 : -10, hi = fig === 'l' ? 14 : fig === 'e' ? 18 : 28;
-      f.push([fig, lo + Math.floor(R() * (hi - lo + 1))]);
-    }
-    return withPath(build({ r: 8, t: 6, f: f }));
+  // the routine of one day: drawn from the seed, the first figure a plain ring. The first
+  // eight are drawn as they were before the show grew longer, so a saved one still fits.
+  function daily(seed, craft) {
+    var R = rng(seed), f = [['g', Math.floor(R() * 16) - 4]];
+    while (f.length < 8) f.push(figure(R, 'ggrrldes'));
+    return withPath(build({ r: 8, t: 6, f: extend(f, R, 'ggrrlde') }, craft));
   }
 
   function start(L) {
-    return { x: 0, y: L.startY, h: 0, w: 0, v: CRUISE, t: 0, roll: 0, rest: 0, next: 0, hits: 0, bumps: 0, score: 0, marks: [], over: false, gi: 0, gf: 0, on: 0, near: 0, span: 0, form: 0, wu: 0, inv: 0, half: 0 };
+    return { x: 0, y: L.startY, h: 0, w: 0, v: L.craft.cruise, t: 0, roll: 0, rest: 0, next: 0, hits: 0, bumps: 0, score: 0, marks: [], over: false, gi: 0, gf: 0, on: 0, near: 0, span: 0, form: 0, wu: 0, inv: 0, half: 0 };
   }
 
   // the point, heading and way up at place u of the dotted line; past either end, straight on
@@ -172,7 +203,7 @@ function SkyRibbonEngineFactory() {
     var ev = [];
     if (S.over) return ev;
     if (roll && S.roll <= 0 && S.rest <= 0) { S.roll = ROLL; S.half = (L.gates[S.next] && L.gates[S.next].half) || 0; ev.push({ t: 'roll' }); }
-    var want = (pitch > 0 ? 1 : pitch < 0 ? -1 : 0) * WMAX;
+    var c = L.craft, want = (pitch > 0 ? 1 : pitch < 0 ? -1 : 0) * c.wmax;
     S.w += (want - S.w) * Math.min(1, GRIP * DT);
     S.h = wrap(S.h + S.w * DT);
     // hands off near level flight, the plane settles level by itself, either way up
@@ -181,7 +212,7 @@ function SkyRibbonEngineFactory() {
       if (Math.abs(off) < 0.3) S.h = wrap(S.h - off * 2 * DT);
     }
     // climbing costs speed and diving pays it back
-    S.v = clamp(S.v + (-9 * Math.sin(S.h) + 0.8 * (CRUISE - S.v)) * DT, VMIN, VMAX);
+    S.v = clamp(S.v + (-9 * Math.sin(S.h) + 0.8 * (c.cruise - S.v)) * DT, c.vmin, c.vmax);
     var px = S.x, py = S.y;
     S.x += Math.cos(S.h) * S.v * DT;
     S.y += Math.sin(S.h) * S.v * DT;
@@ -226,6 +257,14 @@ function SkyRibbonEngineFactory() {
     return ev;
   }
 
+  // How far the view leans, in radians: into a turn with the pitch, and from side to side
+  // through a barrel roll. Only the picture uses it; rings and ground are measured level.
+  function bank(S, L) {
+    var turn = 0.09 * clamp(S.w / L.craft.wmax, -1, 1);
+    var rolling = S.roll > 0 ? 0.16 * Math.sin((S.half ? Math.PI : 2 * Math.PI) * (1 - S.roll / ROLL)) : 0;
+    return turn + rolling;
+  }
+
   // three stars for every ring and no ground touched, two for 80%, one for 60%
   function stars(S, L) {
     var share = S.hits / L.gates.length;
@@ -267,7 +306,7 @@ function SkyRibbonEngineFactory() {
     if (!o || typeof o !== 'object' || !Array.isArray(o.marks)) return null;
     var ok = ['x', 'y', 'h', 'w', 'v', 't', 'roll', 'rest', 'next', 'hits', 'bumps', 'score'].every(function (k) { return typeof o[k] === 'number' && isFinite(o[k]); });
     if (!ok || o.over || o.next !== (o.next | 0) || o.next < 0 || o.next >= L.gates.length || o.marks.length !== o.next) return null;
-    if (o.y < FLOOR || o.y > CEIL || o.v < VMIN || o.v > VMAX) return null;
+    if (o.y < FLOOR || o.y > CEIL || o.v < L.craft.vmin || o.v > L.craft.vmax) return null;
     var back = JSON.parse(JSON.stringify(o));
     // a flight saved before formation flying was scored has none of these
     if (typeof back.wu !== 'number') back.wu = (back.gi | 0) + (back.gf || 0);
@@ -281,7 +320,7 @@ function SkyRibbonEngineFactory() {
 
   var api = {
     DT: DT, CRUISE: CRUISE, FLOOR: FLOOR, CEIL: CEIL, ROLL: ROLL, MISS: MISS, ROUTINES: ROUTINES,
-    rng: rng, wrap: wrap, build: build, routine: routine, daily: daily, start: start, step: step, stars: stars, bot: bot, guide: guide, restore: restore, flightMs: flightMs, FORM: FORM, wings: wings, drift: drift
+    rng: rng, wrap: wrap, build: build, routine: routine, daily: daily, start: start, step: step, stars: stars, bot: bot, guide: guide, restore: restore, flightMs: flightMs, FORM: FORM, wings: wings, drift: drift, CRAFT: CRAFT, bank: bank
   };
   if (typeof self !== 'undefined') self.SkyRibbonEngine = api;
   return api;
@@ -313,6 +352,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: 'کل نمایش را اجرا کردی!', srbShort: 'حلقه‌ها کافی نبود', srbNext: 'برنامهٔ بعدی', srbAgain: 'دوباره پرواز کن',
         srbScore: 'امتیاز', srbStars: 'ستاره', srbTouches: 'برخورد با زمین', srbKAgain: 'از اول',
         srbRules: 'با هواپیمای نمایشی از حلقه‌ها به ترتیب رد شو. حلقهٔ بعدی پررنگ است و فلش کنارش جهت عبور را نشان می‌دهد. ▲ دماغه را بالا می‌کشد و ▼ پایین می‌دهد (وقتی وارونه‌ای هم همان چرخش ادامه پیدا می‌کند)، پس با نگه‌داشتن یکی‌شان دور کامل می‌زنی. حلقهٔ خط‌چین را فقط وسط یک چرخش حول محور می‌شود رد کرد؛ دکمهٔ چرخش را کمی پیش از آن بزن. سربالایی سرعت را کم و سرپایینی زیاد می‌کند. خط‌چین کم‌رنگ مسیر یک خلبان باتجربه است. برای هر حلقه امتیاز می‌گیری و هرچه به وسطش نزدیک‌تر، بیشتر؛ هر برخورد با زمین امتیاز کم می‌کند. سه ستاره یعنی همهٔ حلقه‌ها بدون برخورد، دو ستاره ۸۰٪ و یک ستاره ۶۰٪؛ با یک ستاره برنامهٔ بعدی باز می‌شود. دو هواپیمای همراه با سرعت یک خلبان باتجربه روی خط‌چین پرواز می‌کنند و سر هر حلقه دوباره کنارت می‌آیند. اگر بیشترِ راهِ تا حلقه فاصله‌ات با هر دوشان درست بماند و از نوار کم‌رنگ بیرون نروی، آن حلقه ۵ امتیاز هم‌آرایی اضافه می‌دهد؛ این فاصله در برنامه‌های بعدی سخت‌گیرانه‌تر می‌شود. حرکت «اس دونیم»: روی حلقهٔ خط‌چین دکمهٔ چرخش را بزن تا وارونه شوی، ▼ را نگه دار و نیم‌دور به پایین بزن، کمی برگرد، دوباره ▼ را نگه دار تا بالا بیایی و روی حلقهٔ خط‌چینِ بالا باز بچرخ.',
+        srbCraft: 'هواپیما', srbJet: 'جت تندرو', srbProp: 'ملخی', srbGlider: 'گلایدر',
+        srbCraftNote: 'جت تندرو است و تیز می‌چرخد، ولی برای هم‌آرایی باید دقیق‌تر بپری. گلایدر آرام می‌پرد و نرم می‌چرخد و جای خطای بیشتری دارد. نمایش روزانه همیشه با هواپیمای ملخی است. با عوض‌کردن هواپیما برنامه از اول شروع می‌شود.',
         srbFormation: 'هم‌آرایی', srbOf: '{n} از {m}', srbFormHit: 'هم‌آرایی! +{n}',
         srbTut1: 'بالا و پایین',
         srbTutText1: 'دکمه‌های ▲ و ▼ را نگه دار تا هواپیما بچرخد. رها که کنی، نزدیک حالت افقی خودش صاف می‌شود.',
@@ -329,6 +370,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: 'You flew the whole show!', srbShort: 'Not enough rings', srbNext: 'Next routine', srbAgain: 'Fly again',
         srbScore: 'Score', srbStars: 'Stars', srbTouches: 'Ground touches', srbKAgain: 'Start over',
         srbRules: 'Fly your stunt plane through the rings in order. The next ring is bright and its arrow shows which way to cross it. ▲ pulls the nose up and ▼ pushes it down (the turn carries on when you are upside down), so holding one of them flies a loop. A dashed ring only counts in the middle of a barrel roll: press Roll just before it. Climbing costs speed and diving pays it back. The faint dotted line is how a seasoned pilot would fly it. Each ring scores, more the closer you pass its centre; touching the ground takes points away. Three stars are every ring with no ground touch, two are 80%, one is 60%; one star opens the next routine. Your two wingmen fly the dotted line at a seasoned pilot’s pace and close up beside you at every ring. Keep the right distance to both of them, inside the soft band, for most of the way to a ring and that ring pays a formation bonus of 5 points; later routines allow less drift. Split S: press Roll at the dashed ring to turn onto your back, hold ▼ for half a loop down, fly back a little, hold ▼ again to climb, and roll upright at the dashed ring on top.',
+        srbCraft: 'Plane', srbJet: 'Fast jet', srbProp: 'Propeller', srbGlider: 'Glider',
+        srbCraftNote: 'The jet is fast and turns sharply, but formation allows less drift. The glider flies slowly, turns gently and forgives more. The daily show is always flown in the propeller plane. Changing the plane starts the routine again.',
         srbFormation: 'Formation', srbOf: '{n} of {m}', srbFormHit: 'In formation! +{n}',
         srbTut1: 'Up and down',
         srbTutText1: 'Hold ▲ or ▼ to turn the plane. Let go near level flight and it settles by itself.',
@@ -345,6 +388,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: '整场表演都飞完了！', srbShort: '穿过的环不够', srbNext: '下一套', srbAgain: '再飞一次',
         srbScore: '得分', srbStars: '星星', srbTouches: '触地次数', srbKAgain: '重新开始',
         srbRules: '驾驶特技飞机按顺序穿过圆环。下一个环最亮，旁边的箭头表示穿越方向。▲ 抬起机头，▼ 压低机头（倒飞时转向会继续），按住其中一个就能翻出一个筋斗。虚线圆环只有在滚转途中穿过才算：请在到达前按“滚转”。爬升会减速，俯冲会加速。淡淡的虚线是老飞行员的飞法。穿过每个环都得分，越靠近中心分越高；触地会扣分。穿过全部圆环且没有触地得三星，80% 得两星，60% 得一星；拿到一星即可解锁下一套。两架僚机按老飞行员的速度沿虚线飞行，每过一个环就重新靠到你身边。飞向圆环的大部分路程里，与两架僚机保持合适的距离并留在浅色带内，该环额外加 5 分编队奖励；越往后的节目允许的偏差越小。半滚倒转（Split S）：在虚线环处按“滚转”翻成倒飞，按住 ▼ 向下翻半个筋斗，往回飞一小段，再按住 ▼ 爬升，在上方的虚线环处再滚转改平。',
+        srbCraft: '飞机', srbJet: '喷气机', srbProp: '螺旋桨机', srbGlider: '滑翔机',
+        srbCraftNote: '喷气机速度快、转得急，但编队允许的偏差更小。滑翔机飞得慢、转得缓，更宽容。每日表演固定使用螺旋桨机。换飞机后本套节目从头开始。',
         srbFormation: '编队', srbOf: '{n}/{m}', srbFormHit: '编队成功！+{n}',
         srbTut1: '上与下',
         srbTutText1: '按住 ▲ 或 ▼ 让飞机转向。接近平飞时松手，它会自己改平。',
@@ -361,6 +406,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: 'Die ganze Show geflogen!', srbShort: 'Zu wenige Ringe', srbNext: 'Nächstes Programm', srbAgain: 'Noch mal fliegen',
         srbScore: 'Punkte', srbStars: 'Sterne', srbTouches: 'Bodenberührungen', srbKAgain: 'Von vorn',
         srbRules: 'Flieg mit deinem Kunstflugzeug der Reihe nach durch die Ringe. Der nächste Ring leuchtet, sein Pfeil zeigt die Richtung. ▲ zieht die Nase hoch, ▼ drückt sie runter (auf dem Rücken dreht es weiter), also fliegt gedrückt halten einen Looping. Ein gestrichelter Ring zählt nur mitten in einer Rolle: drück kurz davor auf Rolle. Steigen kostet Tempo, Sinken bringt es zurück. Die blasse Punktlinie zeigt, wie ein alter Hase fliegen würde. Jeder Ring bringt Punkte, mehr je näher an der Mitte; Bodenberührung kostet Punkte. Drei Sterne: alle Ringe ohne Bodenberührung, zwei gibt es ab 80 %, einen ab 60 %; ein Stern öffnet das nächste Programm. Deine zwei Begleiter fliegen die Punktlinie im Tempo eines alten Hasen und schließen an jedem Ring wieder zu dir auf. Halte auf dem Weg zu einem Ring die meiste Zeit den richtigen Abstand zu beiden und bleib im blassen Band, dann bringt der Ring 5 Formationspunkte extra; spätere Programme erlauben weniger Abweichung. Abschwung (Split S): am gestrichelten Ring auf Rolle drücken und auf den Rücken drehen, ▼ für einen halben Looping nach unten halten, ein Stück zurückfliegen, wieder ▼ halten zum Hochziehen und am gestrichelten Ring oben zurückrollen.',
+        srbCraft: 'Flugzeug', srbJet: 'Schneller Jet', srbProp: 'Propeller', srbGlider: 'Segler',
+        srbCraftNote: 'Der Jet ist schnell und wendet scharf, erlaubt in der Formation aber weniger Abweichung. Der Segler fliegt langsam, dreht sanft und verzeiht mehr. Die Tagesschau wird immer mit dem Propellerflugzeug geflogen. Ein Flugzeugwechsel startet das Programm neu.',
         srbFormation: 'Formation', srbOf: '{n} von {m}', srbFormHit: 'In Formation! +{n}',
         srbTut1: 'Hoch und runter',
         srbTutText1: 'Halte ▲ oder ▼, um zu drehen. Lässt du nahe der Waagerechten los, richtet sich das Flugzeug selbst aus.',
@@ -377,6 +424,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: '¡Volaste toda la exhibición!', srbShort: 'Faltan aros', srbNext: 'Siguiente rutina', srbAgain: 'Volar otra vez',
         srbScore: 'Puntos', srbStars: 'Estrellas', srbTouches: 'Toques de suelo', srbKAgain: 'Empezar de nuevo',
         srbRules: 'Pasa con tu avión acrobático por los aros en orden. El siguiente brilla y su flecha indica en qué sentido cruzarlo. ▲ sube el morro y ▼ lo baja (el giro sigue cuando vas boca abajo), así que mantener uno hace un rizo. Un aro discontinuo solo cuenta en pleno tonel: pulsa Tonel justo antes. Subir quita velocidad y picar la devuelve. La línea de puntos tenue muestra cómo volaría un piloto veterano. Cada aro puntúa, más cuanto más cerca del centro; tocar el suelo resta. Tres estrellas: todos los aros sin tocar el suelo; dos: 80 %; una: 60 %. Con una estrella se abre la siguiente rutina. Tus dos compañeros vuelan la línea de puntos al ritmo de un piloto veterano y vuelven a tu lado en cada aro. Mantén la distancia correcta con ambos, dentro de la banda suave, casi todo el camino hasta un aro y ese aro da 5 puntos extra de formación; las rutinas siguientes permiten menos desvío. Ese partida (Split S): pulsa Tonel en el aro discontinuo para ponerte boca abajo, mantén ▼ para medio rizo hacia abajo, vuelve un poco, mantén ▼ otra vez para subir y endereza con un tonel en el aro discontinuo de arriba.',
+        srbCraft: 'Avión', srbJet: 'Reactor rápido', srbProp: 'Hélice', srbGlider: 'Planeador',
+        srbCraftNote: 'El reactor es rápido y gira cerrado, pero la formación permite menos desviación. El planeador vuela despacio, gira suave y perdona más. La exhibición del día se vuela siempre con el avión de hélice. Cambiar de avión reinicia la rutina.',
         srbFormation: 'Formación', srbOf: '{n} de {m}', srbFormHit: '¡En formación! +{n}',
         srbTut1: 'Arriba y abajo',
         srbTutText1: 'Mantén ▲ o ▼ para girar el avión. Suelta cerca de la horizontal y se nivela solo.',
@@ -393,6 +442,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: 'Cały program za tobą!', srbShort: 'Za mało obręczy', srbNext: 'Następny pokaz', srbAgain: 'Leć jeszcze raz',
         srbScore: 'Punkty', srbStars: 'Gwiazdki', srbTouches: 'Dotknięcia ziemi', srbKAgain: 'Od nowa',
         srbRules: 'Przeleć samolotem akrobacyjnym przez obręcze po kolei. Następna świeci, a strzałka pokazuje, w którą stronę ją minąć. ▲ podnosi nos, ▼ go opuszcza (na plecach obrót trwa dalej), więc przytrzymanie jednego robi pętlę. Obręcz przerywana liczy się tylko w środku beczki: naciśnij Beczka tuż przed nią. Wznoszenie zabiera prędkość, nurkowanie ją oddaje. Blada kropkowana linia pokazuje lot doświadczonego pilota. Każda obręcz daje punkty, tym więcej, im bliżej środka; dotknięcie ziemi je odejmuje. Trzy gwiazdki to wszystkie obręcze bez dotknięcia ziemi, dwie to 80%, jedna 60%; jedna gwiazdka otwiera następny pokaz. Dwaj skrzydłowi lecą po kropkowanej linii w tempie doświadczonego pilota i przy każdej obręczy wracają do twojego boku. Jeśli przez większość drogi do obręczy trzymasz właściwą odległość od obu i nie wychodzisz z jasnego pasa, obręcz daje dodatkowe 5 punktów za szyk; w dalszych pokazach wolno mniej zbaczać. Przewrót (Split S): przy przerywanej obręczy naciśnij Beczka, by obrócić się na plecy, przytrzymaj ▼ na pół pętli w dół, wróć kawałek, znów przytrzymaj ▼, by się wznieść, i przy górnej przerywanej obręczy obróć się z powrotem.',
+        srbCraft: 'Samolot', srbJet: 'Szybki odrzutowiec', srbProp: 'Śmigłowy', srbGlider: 'Szybowiec',
+        srbCraftNote: 'Odrzutowiec jest szybki i ostro skręca, ale szyk pozwala na mniejsze odchylenia. Szybowiec leci wolno, skręca łagodnie i więcej wybacza. Pokaz dnia zawsze leci się samolotem śmigłowym. Zmiana samolotu zaczyna pokaz od nowa.',
         srbFormation: 'Szyk', srbOf: '{n} z {m}', srbFormHit: 'W szyku! +{n}',
         srbTut1: 'W górę i w dół',
         srbTutText1: 'Przytrzymaj ▲ lub ▼, aby obracać samolot. Puść blisko poziomu, a wyrówna się sam.',
@@ -409,6 +460,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: 'Tu as volé tout le meeting !', srbShort: 'Pas assez d’anneaux', srbNext: 'Programme suivant', srbAgain: 'Revoler',
         srbScore: 'Score', srbStars: 'Étoiles', srbTouches: 'Contacts au sol', srbKAgain: 'Recommencer',
         srbRules: 'Traverse les anneaux dans l’ordre avec ton avion de voltige. Le suivant brille et sa flèche montre le sens. ▲ cabre et ▼ pique (la rotation continue sur le dos) : en gardant l’un des deux, tu fais une boucle. Un anneau en pointillés ne compte qu’en plein tonneau : appuie sur Tonneau juste avant. Monter coûte de la vitesse, piquer la rend. La ligne pointillée pâle montre comment volerait un vieux pilote. Chaque anneau rapporte des points, d’autant plus près du centre ; toucher le sol en retire. Trois étoiles : tous les anneaux sans toucher le sol ; deux : 80 % ; une : 60 %. Une étoile ouvre le programme suivant. Tes deux équipiers suivent la ligne pointillée à l’allure d’un vieux pilote et reviennent à tes côtés à chaque anneau. Garde la bonne distance avec les deux, dans la bande claire, sur presque tout le trajet vers un anneau, et il rapporte 5 points de formation en plus ; les programmes suivants tolèrent moins d’écart. Rétablissement inversé (Split S) : appuie sur Tonneau à l’anneau en pointillés pour passer sur le dos, maintiens ▼ pour une demi-boucle vers le bas, reviens un peu en arrière, maintiens encore ▼ pour remonter, puis redresse-toi par un tonneau à l’anneau en pointillés du haut.',
+        srbCraft: 'Avion', srbJet: 'Jet rapide', srbProp: 'Hélice', srbGlider: 'Planeur',
+        srbCraftNote: 'Le jet est rapide et vire serré, mais la formation tolère moins d’écart. Le planeur vole lentement, vire en douceur et pardonne davantage. L’exhibition du jour se vole toujours avec l’avion à hélice. Changer d’avion recommence le programme.',
         srbFormation: 'Formation', srbOf: '{n} sur {m}', srbFormHit: 'En formation ! +{n}',
         srbTut1: 'Monter et piquer',
         srbTutText1: 'Maintiens ▲ ou ▼ pour tourner. Lâche près de l’horizontale et l’avion se redresse seul.',
@@ -425,6 +478,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: 'أتممت الاستعراض كله!', srbShort: 'الحلقات غير كافية', srbNext: 'العرض التالي', srbAgain: 'حلّق من جديد',
         srbScore: 'النقاط', srbStars: 'النجوم', srbTouches: 'لمسات الأرض', srbKAgain: 'من البداية',
         srbRules: 'اعبر بطائرتك الاستعراضية الحلقات بالترتيب. الحلقة التالية ساطعة وسهمها يبين اتجاه العبور. ▲ يرفع المقدمة و▼ يخفضها (ويستمر الدوران وأنت مقلوب)، فالضغط المستمر على أحدهما يصنع دورة كاملة. الحلقة المتقطعة لا تُحسب إلا أثناء الالتفاف: اضغط «التفاف» قبلها بقليل. الصعود يبطئك والانقضاض يعيد السرعة. الخط المنقط الباهت هو طريقة طيار متمرس. كل حلقة تمنحك نقاطًا تزيد كلما اقتربت من مركزها، ولمس الأرض ينقصها. ثلاث نجوم: كل الحلقات بلا لمس للأرض، ونجمتان: ٨٠٪، ونجمة: ٦٠٪. نجمة واحدة تفتح العرض التالي. تطير طائرتا الرفيقين على الخط المنقط بسرعة طيار متمرس وتلتحقان بك عند كل حلقة. حافظ على المسافة الصحيحة من كلتيهما، داخل الشريط الباهت، معظم الطريق إلى الحلقة لتمنحك ٥ نقاط إضافية للتشكيل؛ وتسمح العروض التالية بانحراف أقل. مناورة Split S: اضغط «التفاف» عند الحلقة المتقطعة لتنقلب على ظهرك، واضغط ▼ باستمرار لنصف دورة إلى الأسفل، وعُد قليلًا، ثم اضغط ▼ مرة أخرى للصعود، والتف لتعتدل عند الحلقة المتقطعة العليا.',
+        srbCraft: 'الطائرة', srbJet: 'نفّاثة سريعة', srbProp: 'مروحية الدفع', srbGlider: 'شراعية',
+        srbCraftNote: 'النفّاثة سريعة وتنعطف بحدّة، لكن التشكيل يسمح بانحراف أقل. الشراعية تطير ببطء وتنعطف برفق وتسامح أكثر. العرض اليومي يُطار دائماً بطائرة المروحة. تغيير الطائرة يبدأ العرض من جديد.',
         srbFormation: 'التشكيل', srbOf: '{n} من {m}', srbFormHit: 'ضمن التشكيل! +{n}',
         srbTut1: 'صعود وهبوط',
         srbTutText1: 'اضغط باستمرار ▲ أو ▼ لتدوير الطائرة. إن تركته قرب الوضع الأفقي استوت وحدها.',
@@ -441,6 +496,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: 'आपने पूरा शो उड़ा लिया!', srbShort: 'छल्ले कम पड़े', srbNext: 'अगला कार्यक्रम', srbAgain: 'फिर उड़ें',
         srbScore: 'अंक', srbStars: 'सितारे', srbTouches: 'ज़मीन से टकराव', srbKAgain: 'शुरू से',
         srbRules: 'अपने करतबी विमान को छल्लों से क्रम में निकालें। अगला छल्ला चमकता है और उसका तीर पार करने की दिशा बताता है। ▲ नाक ऊपर करता है और ▼ नीचे (उलटे उड़ते हुए भी घुमाव जारी रहता है), इसलिए किसी एक को दबाए रखने से पूरा लूप बनता है। टूटी रेखा वाला छल्ला केवल रोल के बीच गिना जाता है: उससे ठीक पहले रोल दबाएँ। चढ़ने से गति घटती है और गोता लगाने से लौटती है। हल्की बिंदीदार रेखा किसी अनुभवी पायलट का रास्ता है। हर छल्ले के अंक मिलते हैं, बीच के जितना पास उतने ज़्यादा; ज़मीन छूने पर अंक कटते हैं। सारे छल्ले बिना ज़मीन छुए तीन सितारे, 80% पर दो, 60% पर एक; एक सितारे से अगला कार्यक्रम खुलता है। आपके दो साथी विमान अनुभवी पायलट की रफ़्तार से बिंदीदार रेखा पर उड़ते हैं और हर छल्ले पर फिर आपके पास आ जाते हैं। छल्ले तक के ज़्यादातर रास्ते में दोनों से सही दूरी रखें और हल्की पट्टी के भीतर रहें, तो वह छल्ला फ़ॉर्मेशन के 5 अंक और देता है; आगे के कार्यक्रमों में कम भटकाव चलता है। स्प्लिट S: टूटी रेखा वाले छल्ले पर रोल दबाकर उलटे हो जाएँ, नीचे आधे लूप के लिए ▼ दबाए रखें, थोड़ा वापस उड़ें, ऊपर चढ़ने के लिए फिर ▼ दबाए रखें और ऊपर वाले टूटी रेखा के छल्ले पर रोल करके सीधे हो जाएँ।',
+        srbCraft: 'विमान', srbJet: 'तेज़ जेट', srbProp: 'पंखे वाला', srbGlider: 'ग्लाइडर',
+        srbCraftNote: 'जेट तेज़ है और तीखा मुड़ता है, पर फ़ॉर्मेशन में कम भटकाव चलता है। ग्लाइडर धीरे उड़ता है, नरमी से मुड़ता है और ज़्यादा ग़लती माफ़ करता है। दैनिक शो हमेशा पंखे वाले विमान से उड़ता है। विमान बदलने पर कार्यक्रम फिर से शुरू होता है।',
         srbFormation: 'फ़ॉर्मेशन', srbOf: '{n}/{m}', srbFormHit: 'फ़ॉर्मेशन में! +{n}',
         srbTut1: 'ऊपर और नीचे',
         srbTutText1: 'विमान घुमाने के लिए ▲ या ▼ दबाए रखें। सीधी उड़ान के पास छोड़ें तो विमान खुद सीधा हो जाता है।',
@@ -457,6 +514,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: 'Всё шоу пройдено!', srbShort: 'Мало колец', srbNext: 'Следующая программа', srbAgain: 'Ещё раз',
         srbScore: 'Очки', srbStars: 'Звёзды', srbTouches: 'Касания земли', srbKAgain: 'Сначала',
         srbRules: 'Пролетайте на пилотажном самолёте сквозь кольца по порядку. Следующее кольцо яркое, а стрелка показывает направление. ▲ поднимает нос, ▼ опускает (в перевёрнутом полёте вращение продолжается), так что, удерживая одну из них, вы сделаете петлю. Пунктирное кольцо засчитывается только во время бочки: нажмите «Бочка» прямо перед ним. Набор высоты отнимает скорость, пикирование возвращает. Бледная пунктирная линия — как пролетел бы опытный пилот. За каждое кольцо дают очки, чем ближе к центру, тем больше; касание земли отнимает. Три звезды — все кольца без касаний, две — 80 %, одна — 60 %; с одной звездой открывается следующая программа. Два ведомых летят по пунктирной линии в темпе опытного пилота и у каждого кольца снова подходят к вам. Если большую часть пути к кольцу держать верную дистанцию до обоих и не выходить из бледной полосы, кольцо даст ещё 5 очков за строй; в следующих программах отклоняться можно меньше. Переворот (Split S): у пунктирного кольца нажмите «Бочка», чтобы лечь на спину, удерживайте ▼ для полупетли вниз, пролетите немного назад, снова удерживайте ▼ для набора и у верхнего пунктирного кольца вернитесь бочкой в нормальное положение.',
+        srbCraft: 'Самолёт', srbJet: 'Быстрый реактивный', srbProp: 'Винтовой', srbGlider: 'Планёр',
+        srbCraftNote: 'Реактивный быстр и круто поворачивает, но в строю позволяет меньше отклоняться. Планёр летит медленно, поворачивает плавно и прощает больше. Шоу дня всегда летают на винтовом самолёте. Смена самолёта начинает программу заново.',
         srbFormation: 'Строй', srbOf: '{n} из {m}', srbFormHit: 'В строю! +{n}',
         srbTut1: 'Вверх и вниз',
         srbTutText1: 'Удерживайте ▲ или ▼, чтобы поворачивать самолёт. Отпустите почти в горизонте — он выровняется сам.',
@@ -473,6 +532,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: 'Você voou o show inteiro!', srbShort: 'Faltaram argolas', srbNext: 'Próxima rotina', srbAgain: 'Voar de novo',
         srbScore: 'Pontos', srbStars: 'Estrelas', srbTouches: 'Toques no chão', srbKAgain: 'Recomeçar',
         srbRules: 'Passe com seu avião acrobático pelas argolas em ordem. A próxima brilha e a seta mostra o sentido. ▲ levanta o nariz e ▼ abaixa (o giro continua de cabeça para baixo), então segurar um deles faz um looping. Uma argola tracejada só vale no meio de um tunô: toque em Tunô um pouco antes. Subir tira velocidade e mergulhar devolve. A linha pontilhada fraca mostra como um piloto experiente voaria. Cada argola dá pontos, mais quanto mais perto do centro; tocar o chão tira. Três estrelas: todas as argolas sem tocar o chão; duas: 80%; uma: 60%. Uma estrela abre a próxima rotina. Seus dois alas voam a linha pontilhada no ritmo de um piloto experiente e voltam ao seu lado a cada argola. Mantenha a distância certa dos dois, dentro da faixa suave, na maior parte do caminho até uma argola e ela dá 5 pontos extras de formação; as rotinas seguintes toleram menos desvio. Split S: toque em Tunô na argola tracejada para ficar de cabeça para baixo, segure ▼ para meio looping para baixo, volte um pouco, segure ▼ de novo para subir e desvire com um tunô na argola tracejada de cima.',
+        srbCraft: 'Avião', srbJet: 'Jato veloz', srbProp: 'Hélice', srbGlider: 'Planador',
+        srbCraftNote: 'O jato é rápido e curva fechado, mas a formação permite menos desvio. O planador voa devagar, curva suave e perdoa mais. O show do dia é sempre voado no avião a hélice. Trocar de avião recomeça a rotina.',
         srbFormation: 'Formação', srbOf: '{n} de {m}', srbFormHit: 'Em formação! +{n}',
         srbTut1: 'Para cima e para baixo',
         srbTutText1: 'Segure ▲ ou ▼ para girar o avião. Solte perto da horizontal e ele se nivela sozinho.',
@@ -489,6 +550,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: 'Hai volato tutto lo spettacolo!', srbShort: 'Cerchi insufficienti', srbNext: 'Programma successivo', srbAgain: 'Vola ancora',
         srbScore: 'Punti', srbStars: 'Stelle', srbTouches: 'Tocchi a terra', srbKAgain: 'Da capo',
         srbRules: 'Vola con il tuo aereo acrobatico nei cerchi, in ordine. Il prossimo è luminoso e la freccia indica il verso. ▲ alza il muso e ▼ lo abbassa (la rotazione continua anche a testa in giù): tenendone premuto uno fai un looping. Un cerchio tratteggiato vale solo durante un tonneau: premi Tonneau poco prima. Salire toglie velocità, scendere in picchiata la restituisce. La tenue linea punteggiata mostra come volerebbe un pilota esperto. Ogni cerchio dà punti, di più vicino al centro; toccare terra li toglie. Tre stelle: tutti i cerchi senza toccare terra; due: 80%; una: 60%. Con una stella si apre il programma successivo. I tuoi due gregari volano la linea punteggiata al passo di un pilota esperto e a ogni cerchio tornano al tuo fianco. Tieni la giusta distanza da entrambi, dentro la fascia chiara, per quasi tutto il tragitto verso un cerchio e quel cerchio dà 5 punti di formazione in più; i programmi successivi concedono meno scarto. Split S: premi Tonneau al cerchio tratteggiato per metterti a testa in giù, tieni ▼ per mezzo looping verso il basso, torna un po’ indietro, tieni di nuovo ▼ per salire e raddrìzzati con un tonneau al cerchio tratteggiato in alto.',
+        srbCraft: 'Aereo', srbJet: 'Jet veloce', srbProp: 'Elica', srbGlider: 'Aliante',
+        srbCraftNote: 'Il jet è veloce e vira stretto, ma la formazione concede meno scarto. L’aliante vola piano, vira dolcemente e perdona di più. L’esibizione del giorno si vola sempre con l’aereo a elica. Cambiando aereo il programma riparte.',
         srbFormation: 'Formazione', srbOf: '{n} di {m}', srbFormHit: 'In formazione! +{n}',
         srbTut1: 'Su e giù',
         srbTutText1: 'Tieni premuto ▲ o ▼ per ruotare. Lascia vicino all’orizzontale e l’aereo si livella da solo.',
@@ -505,6 +568,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: 'Πέταξες όλο το σόου!', srbShort: 'Λίγα στεφάνια', srbNext: 'Επόμενο πρόγραμμα', srbAgain: 'Πέτα ξανά',
         srbScore: 'Πόντοι', srbStars: 'Αστέρια', srbTouches: 'Αγγίγματα εδάφους', srbKAgain: 'Από την αρχή',
         srbRules: 'Πέρνα με το ακροβατικό αεροπλάνο από τα στεφάνια με τη σειρά. Το επόμενο φωτίζεται και το βέλος δείχνει τη φορά. Το ▲ σηκώνει τη μύτη και το ▼ τη χαμηλώνει (η στροφή συνεχίζεται και ανάποδα), οπότε κρατώντας ένα από τα δύο κάνεις λούπινγκ. Ένα διακεκομμένο στεφάνι μετράει μόνο μέσα σε βαρέλι: πάτα «Βαρέλι» λίγο πριν. Η άνοδος κόβει ταχύτητα, η βουτιά τη δίνει πίσω. Η αχνή διακεκομμένη γραμμή δείχνει πώς θα πετούσε ένας έμπειρος πιλότος. Κάθε στεφάνι δίνει πόντους, περισσότερους όσο πιο κοντά στο κέντρο· το άγγιγμα του εδάφους αφαιρεί. Τρία αστέρια: όλα τα στεφάνια χωρίς να αγγίξεις το έδαφος, δύο: 80%, ένα: 60%. Με ένα αστέρι ανοίγει το επόμενο πρόγραμμα. Οι δύο συνοδοί σου πετούν τη διακεκομμένη γραμμή με τον ρυθμό έμπειρου πιλότου και σε κάθε στεφάνι ξανάρχονται δίπλα σου. Κράτα τη σωστή απόσταση και από τους δύο, μέσα στην αχνή ζώνη, στο μεγαλύτερο μέρος της διαδρομής ως ένα στεφάνι και αυτό δίνει 5 πόντους σχηματισμού επιπλέον· τα επόμενα προγράμματα επιτρέπουν μικρότερη απόκλιση. Split S: πάτα «Βαρέλι» στο διακεκομμένο στεφάνι για να γυρίσεις ανάποδα, κράτα το ▼ για μισό λούπινγκ προς τα κάτω, πέτα λίγο πίσω, κράτα ξανά το ▼ για να ανέβεις και ίσιωσε με βαρέλι στο πάνω διακεκομμένο στεφάνι.',
+        srbCraft: 'Αεροπλάνο', srbJet: 'Γρήγορο τζετ', srbProp: 'Ελικοφόρο', srbGlider: 'Ανεμόπτερο',
+        srbCraftNote: 'Το τζετ είναι γρήγορο και στρίβει απότομα, αλλά ο σχηματισμός αντέχει μικρότερη απόκλιση. Το ανεμόπτερο πετά αργά, στρίβει απαλά και συγχωρεί περισσότερο. Η παράσταση της ημέρας πετιέται πάντα με το ελικοφόρο. Αν αλλάξεις αεροπλάνο, το πρόγραμμα ξεκινά από την αρχή.',
         srbFormation: 'Σχηματισμός', srbOf: '{n} από {m}', srbFormHit: 'Σε σχηματισμό! +{n}',
         srbTut1: 'Πάνω και κάτω',
         srbTutText1: 'Κράτα το ▲ ή το ▼ για να στρίψεις. Άφησέ το κοντά στην οριζόντια και το αεροπλάνο ισιώνει μόνο του.',
@@ -521,6 +586,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
         srbGrand: 'Has volat tota l’exhibició!', srbShort: 'Falten anelles', srbNext: 'Rutina següent', srbAgain: 'Torna a volar',
         srbScore: 'Punts', srbStars: 'Estrelles', srbTouches: 'Tocs a terra', srbKAgain: 'Torna a començar',
         srbRules: 'Passa amb l’avió acrobàtic per les anelles en ordre. La següent brilla i la fletxa indica el sentit. ▲ puja el morro i ▼ l’abaixa (el gir continua cap per avall), així que mantenir-ne un fa un ris. Una anella discontínua només compta enmig d’un tonel: prem Tonel just abans. Pujar treu velocitat i picar la torna. La línia de punts tènue mostra com volaria un pilot veterà. Cada anella puntua, més com més a prop del centre; tocar terra resta. Tres estrelles: totes les anelles sense tocar terra; dues: 80 %; una: 60 %. Amb una estrella s’obre la rutina següent. Els teus dos companys volen la línia de punts al ritme d’un pilot veterà i tornen al teu costat a cada anella. Mantén la distància correcta amb tots dos, dins la banda suau, gairebé tot el camí fins a una anella i aquella anella dona 5 punts extra de formació; les rutines següents permeten menys desviació. Split S: prem Tonel a l’anella discontínua per posar-te cap per avall, mantén ▼ per fer mig ris cap avall, torna una mica enrere, mantén ▼ un altre cop per pujar i redreça’t amb un tonel a l’anella discontínua de dalt.',
+        srbCraft: 'Avió', srbJet: 'Reactor ràpid', srbProp: 'Hèlix', srbGlider: 'Planador',
+        srbCraftNote: 'El reactor és ràpid i gira tancat, però la formació permet menys desviació. El planador vola a poc a poc, gira suau i perdona més. L’exhibició del dia es vola sempre amb l’avió d’hèlix. Canviar d’avió reinicia la rutina.',
         srbFormation: 'Formació', srbOf: '{n} de {m}', srbFormHit: 'En formació! +{n}',
         srbTut1: 'Amunt i avall',
         srbTutText1: 'Mantén ▲ o ▼ per girar l’avió. Deixa’l anar prop de l’horitzontal i s’anivella sol.',
@@ -543,6 +610,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
   var daySeed = dailyDate ? Math.floor(C.daily('skyribbon', dailyDate).rng() * 4294967296) >>> 0 : 0;
 
   var S = null, L = null, n = 1;
+  // the daily show is one show for everybody, so it is always flown in the propeller plane
+  var craft = ctx.store.get('craft', 'prop');
+  if (dailyDate || !E.CRAFT[craft]) craft = 'prop';
+  var CRAFT_NAME = { jet: function () { return C.t('srbJet'); }, prop: function () { return C.t('srbProp'); }, glider: function () { return C.t('srbGlider'); } };
+  var tilt = 0;
   var raf = 0, last = 0, acc = 0, paused = false, waiting = true, ended = false, endTimer = 0;
   var held = { u: false, d: false }, keys = { u: false, d: false }, rollAsked = false;
   var cam = null, trail = [], flash = '', flashUntil = 0, shown = '';
@@ -560,6 +632,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
   var wrap = el('div', { class: 'sky-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [top, status, pads])]);
 
   ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  // in the header: as a fourth item of the top row it wrapped alone on a 390px phone and took the canvas's height
+  if (!dailyDate) ctx.button({ icon: 'gear', label: C.t('settings'), onClick: settings }).classList.add('sky-gear');
   ctx.main.appendChild(wrap);
   ctx.mount();
 
@@ -568,12 +642,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
   function startRoutine(k) {
     clearTimeout(endTimer);
     n = k;
-    L = dailyDate ? E.daily(daySeed) : E.routine(n);
+    L = dailyDate ? E.daily(daySeed, craft) : E.routine(n, craft);
     S = E.start(L);
     ready();
   }
   function ready() {
-    waiting = true; ended = false; acc = 0; last = 0; trail = []; cam = null; flash = ''; rollAsked = false;
+    waiting = true; ended = false; acc = 0; last = 0; trail = []; cam = null; tilt = 0; flash = ''; rollAsked = false;
     release(); renderTop(); renderStatus(); draw(); kick();
   }
   function go() { if (waiting && !ended) { waiting = false; last = 0; renderStatus(); kick(); } }
@@ -615,7 +689,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
   function finish() {
     ctx.clearSave();
     var st = E.stars(S, L), won = st > 0, total = L.gates.length, note = null;
-    var coins = won ? 2 + 2 * st : 1, points = won ? 5 + Math.floor(S.score / 20) : 2;
+    // a routine is about five times as long as it was (#2120), so a ring is worth half in the league
+    var coins = won ? 2 + 2 * st : 1, points = won ? 5 + Math.floor(S.score / 40) : 2;
     if (won) C.achievements.unlock('srb-first');
     if (st === 3) C.achievements.unlock('srb-clean');
     if (dailyDate) {
@@ -629,7 +704,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
       var all = 0;
       for (var k = 1; k <= N; k++) if (starsOf(k)) all++;
       if (all === N) C.achievements.unlock('srb-all');
-      if (C.stats.best('skyribbon', 'r' + n, S.score)) note = C.t('srbRoutineN', { n: C.num(n), m: C.num(N) });
+      // scores of different planes are not comparable; the prop plane keeps the old key
+      if (C.stats.best('skyribbon', 'r' + n + (craft === 'prop' ? '' : '-' + craft), S.score)) note = C.t('srbRoutineN', { n: C.num(n), m: C.num(N) });
     }
     var next = !dailyDate && won && n < N;
     ctx.finish({
@@ -638,6 +714,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
       note: note, timeMs: E.flightMs(S), coins: coins, points: points,
       lines: [
         { label: C.t('srbStars'), value: starText(st) },
+        { label: C.t('srbCraft'), value: CRAFT_NAME[craft]() },
         { label: C.t('srbRings', { n: C.num(S.hits), m: C.num(total) }), value: C.num(Math.round(100 * S.hits / total)) + '%' },
         { label: C.t('srbFormation'), value: C.t('srbOf', { n: C.num(S.form), m: C.num(total) }) },
         { label: C.t('srbTouches'), value: C.num(S.bumps) },
@@ -689,10 +766,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
     if (!S) return;
     var Z = size(), dpr = Math.min(2.6, window.devicePixelRatio || 1);
     if (cv.width !== Math.round(Z.w * dpr) || cv.height !== Math.round(Z.h * dpr)) { cv.width = Math.round(Z.w * dpr); cv.height = Math.round(Z.h * dpr); }
-    var g = cv.getContext('2d'), P = palette();
+    var g = cv.getContext('2d'), P = palette(), view = Z, step = typeof dt === 'number' ? dt : 0;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     var k = Math.min(Z.w / 76, Z.h / 72);
-    aim(Z, k, typeof dt === 'number' ? dt : 0);
+    aim(Z, k, step);
+    // the horizon leans with the plane; still pictures stay level for reduced motion and e-ink
+    var lean = C.ui.reduceMotion() || eink() ? 0 : E.bank(S, L);
+    tilt += (lean - tilt) * Math.min(1, step * 6);
+    if (!lean && !step) tilt = 0;
+    // the world is painted wider than the canvas, so a leaning view has no empty corners
+    var pad2 = Math.ceil(Math.max(view.w, view.h) * 0.18);
+    Z = { w: view.w + 2 * pad2, h: view.h + 2 * pad2 };
+    g.save();
+    g.translate(view.w / 2, view.h / 2); g.rotate(tilt); g.translate(-Z.w / 2, -Z.h / 2);
     var cx = S.x + cam.lead;
     function X(x) { return Z.w / 2 + (x - cx) * k; }
     function Y(y) { return Z.h / 2 - (y - cam.y) * k; }
@@ -729,7 +815,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
     if (S.roll > 0 && !S.half) roll = up * Math.cos(2 * Math.PI * done);
     else if (S.roll > 0 && up !== (S.half === 1 ? -1 : 1)) roll = up * Math.cos(Math.PI * done);
     plane(g, P, X(S.x), Y(S.y), S.h, k, roll);
-    pointer(g, P, X, Y, Z);
+    g.restore();
+    // the arrow at the edge belongs to the screen, not to the leaning world
+    // where a ring really is on screen once the world is turned, or a ring in view gets an arrow too
+    var c = Math.cos(tilt), s = Math.sin(tilt);
+    pointer(g, P, function (q) {
+      var dx = X(q.x) - Z.w / 2, dy = Y(q.y) - Z.h / 2;
+      return [view.w / 2 + dx * c - dy * s, view.h / 2 + dx * s + dy * c];
+    }, view);
   }
   function cloud(g, P, x, y, r) {
     g.beginPath();
@@ -798,29 +891,55 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
     }
   }
 
-  // a small aerobatic plane, nose towards +x before it is turned to its heading
+  // the three planes, nose towards +x before they are turned to their heading
   function plane(g, P, x, y, h, k, roll) {
     var u = Math.max(k, 3.2) * 1.15;
     g.save();
     g.translate(x, y); g.rotate(-h); g.scale(u, -u * (Math.abs(roll) < 0.12 ? 0.12 : roll));
     g.lineWidth = 0.22; g.strokeStyle = P.line; g.lineJoin = 'round';
-    g.fillStyle = P.trim;
-    g.beginPath(); g.moveTo(-3, 0.3); g.lineTo(-3.5, 2.1); g.lineTo(-2.4, 2.1); g.lineTo(-1.4, 0.5); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = P.body;
-    g.beginPath(); g.moveTo(3, 0.1); g.quadraticCurveTo(2.6, 1.1, 0.6, 0.9); g.lineTo(-3.2, 0.35); g.lineTo(-3.2, -0.05); g.quadraticCurveTo(0, -1.3, 2.4, -0.8); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = P.glass;
-    g.beginPath(); g.moveTo(1.1, 0.9); g.quadraticCurveTo(0.3, 1.9, -0.8, 0.75); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = P.trim;
-    g.beginPath(); g.moveTo(1.4, -0.1); g.lineTo(-0.9, -0.9); g.lineTo(-1.7, -0.9); g.lineTo(-0.4, -0.05); g.closePath(); g.fill(); g.stroke();
-    g.beginPath(); g.moveTo(3.25, 1.25); g.lineTo(3.25, -1.05); g.stroke();
+    SHAPES[craft](g, P);
     g.restore();
   }
+  function part(g, fill, pts) {
+    g.fillStyle = fill;
+    g.beginPath(); g.moveTo(pts[0], pts[1]);
+    for (var i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
+    g.closePath(); g.fill(); g.stroke();
+  }
+  var SHAPES = {
+    prop: function (g, P) {
+      part(g, P.trim, [-3, 0.3, -3.5, 2.1, -2.4, 2.1, -1.4, 0.5]);
+      g.fillStyle = P.body;
+      g.beginPath(); g.moveTo(3, 0.1); g.quadraticCurveTo(2.6, 1.1, 0.6, 0.9); g.lineTo(-3.2, 0.35); g.lineTo(-3.2, -0.05); g.quadraticCurveTo(0, -1.3, 2.4, -0.8); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = P.glass;
+      g.beginPath(); g.moveTo(1.1, 0.9); g.quadraticCurveTo(0.3, 1.9, -0.8, 0.75); g.closePath(); g.fill(); g.stroke();
+      part(g, P.trim, [1.4, -0.1, -0.9, -0.9, -1.7, -0.9, -0.4, -0.05]);
+      g.beginPath(); g.moveTo(3.25, 1.25); g.lineTo(3.25, -1.05); g.stroke();
+    },
+    // long pointed nose, tall swept fin and wing, no propeller
+    jet: function (g, P) {
+      part(g, P.trim, [-2.4, 0.3, -3.8, 2.3, -2.9, 2.3, -0.8, 0.5]);
+      part(g, P.body, [4.4, -0.1, 1.2, 0.7, -3.4, 0.6, -3.4, -0.6, 1.4, -0.7]);
+      part(g, P.glass, [2.4, 0.45, 1.3, 1.25, 0, 0.65]);
+      part(g, P.trim, [0.8, -0.2, -2.4, -1.5, -3.1, -1.5, -1.6, -0.2]);
+    },
+    // slim body, thin tail with its plane on top, one long thin wing
+    glider: function (g, P) {
+      part(g, P.trim, [-3.4, 0.1, -3.9, 1.8, -3.2, 1.8, -2.6, 0.2]);
+      part(g, P.trim, [-4.4, 1.7, -2.6, 1.7, -2.6, 2, -4.4, 2]);
+      g.fillStyle = P.body;
+      g.beginPath(); g.moveTo(3.2, -0.1); g.quadraticCurveTo(2.4, 0.9, 0.6, 0.6); g.lineTo(-3.6, 0.15); g.lineTo(-3.6, -0.05); g.quadraticCurveTo(0.4, -0.9, 3.2, -0.1); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = P.glass;
+      g.beginPath(); g.moveTo(2.4, 0.4); g.quadraticCurveTo(1.6, 1.25, 0.5, 0.6); g.closePath(); g.fill(); g.stroke();
+      part(g, P.trim, [1, 0.1, -0.2, -2.6, -0.8, -2.6, -0.3, 0.05]);
+    }
+  };
 
   // an arrow at the edge shows where the next ring is when it is off the screen
-  function pointer(g, P, X, Y, Z) {
+  function pointer(g, P, at, Z) {
     var q = L.gates[S.next];
     if (!q) return;
-    var x = X(q.x), y = Y(q.y);
+    var xy = at(q), x = xy[0], y = xy[1];
     if (x > 0 && x < Z.w && y > 0 && y < Z.h) return;
     var a = Math.atan2(y - Z.h / 2, x - Z.w / 2), ex = Math.max(18, Math.min(Z.w - 18, x)), ey = Math.max(18, Math.min(Z.h - 18, y));
     g.save(); g.translate(ex, ey); g.rotate(a); g.fillStyle = P.next;
@@ -840,6 +959,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
     }
     top.appendChild(el('span', { class: 'ch-badge', text: C.t('srbRings', { n: C.num(S.hits), m: C.num(L.gates.length) }) }));
     top.appendChild(el('span', { class: 'ch-badge sky-form', text: C.t('srbFormation') + ': ' + C.num(S.form) }));
+  }
+  function settings() {
+    var pick = craft;
+    var seg = C.ui.segmented(['jet', 'prop', 'glider'].map(function (c) { return { value: c, label: CRAFT_NAME[c]() }; }), pick, function (v) { pick = v; });
+    release();
+    C.ui.modal({
+      title: C.t('settings'), closeButton: true,
+      body: [el('div', { class: 'ch-col', style: { gap: 'var(--s-3)', 'align-items': 'center' } }, [
+        el('div', { class: 'ch-xs ch-dim', text: C.t('srbCraft') }), seg, el('p', { class: 'ch-xs ch-dim', text: C.t('srbCraftNote') })])],
+      actions: [{ label: C.t('cancel') }, { label: C.t('done'), kind: 'primary', onClick: function () {
+        if (pick === craft) return;
+        craft = pick; ctx.store.set('craft', craft); ctx.clearSave(); startRoutine(n);
+      } }]
+    });
   }
   function renderStatus(now) {
     var q = L.gates[S.next], t;
@@ -960,14 +1093,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SkyRibbonE
   // a flight is saved when the app goes away and waits for a press when it comes back
   ctx.autosave(function () {
     if (!S || S.over || ended || S.t < 1) return { inProgress: false };
-    return { n: n, s: S, daily: dailyDate || null };
+    return { n: n, s: S, daily: dailyDate || null, craft: craft };
   });
   function resumeFlight(sv) {
     var k = sv.n | 0;
     if (k < 1 || k > N || (!dailyDate && !open(k))) return false;
-    var lv = dailyDate ? E.daily(daySeed) : E.routine(k), back = E.restore(sv.s, lv);
+    // a flight saved before there were three planes was flown in the propeller plane
+    var c = !dailyDate && E.CRAFT[sv.craft] ? sv.craft : 'prop';
+    var lv = dailyDate ? E.daily(daySeed, c) : E.routine(k, c), back = E.restore(sv.s, lv);
     if (!back) return false;
-    n = k; L = lv; S = back;
+    n = k; L = lv; S = back; craft = c;
     ready();
     return true;
   }
