@@ -127,6 +127,44 @@ module.exports = function (T) {
     ok(E.level(1).segs.length > 2 && idle(E, 1).tick < 60 * 40, 'and it is over in well under a minute');
   }
 
+  // #2116: levels 1, 2 and 18 opened with a climb so steep that a ball with only its starting speed stopped on
+  // it. The player here always steers forward and misses one nudge in four, at seeded random moments: a
+  // player who never misses gets through even the old climbs, and one who never nudges stalls nearly everywhere. Hazards are switched off, so nothing but lost momentum can end a run.
+  function testOpeningClimb() {
+    head('Rebound: a ball steered forward does not stall on the opening climb');
+    const swaps = [["if (S.y + R > fl + 10) {", 'if (S.y + R > fl) { S.y = fl - R; S.vy = -clamp(BASE_V + V_PER * S.vx, BASE_V, MAX_V); S.nudged = false; } if (false) {']]
+      .concat(['spike', 'block', 'rotor'].map((w) => ["S.dead = '" + w + "'; ev.push({ e: 'die', why: '" + w + "' }); return ev;", '']));
+    let src = engineSrc;
+    for (const [from, to] of swaps) { if (src.indexOf(from) < 0) throw new Error('hazard not found: ' + from); src = src.replace(from, to); }
+    const sb = {}; vm.createContext(sb); vm.runInContext(src + ';this.E=ReboundEngineFactory();', sb);
+    const Soft = sb.E, stuck = []; let runs = 0, other = 0, worst = 0;
+    for (let n = 1; n <= Soft.LEVELS; n++) {
+      let stalls = 0, tries = 0;
+      const rnd = T.rng(2116 + n);
+      for (let k = 0; k < 80; k++) {
+        const S = Soft.newLevel(n); let lands = -1, t = 0, at = -1;
+        for (let i = 0; i < 3600 && !S.dead && !S.won && S.x < 700; i++) {
+          if (S.lands !== lands) { lands = S.lands; t = 0; at = rnd() < 0.75 ? rnd.int(26) : -1; }
+          Soft.step(S, { dx: 1, nudge: t++ === at ? 1 : 0 });
+        }
+        tries++; runs++;
+        if (S.dead === 'stall') stalls++; else if (S.x < 700) other++;
+      }
+      worst = Math.max(worst, stalls);
+      if (stalls > tries / 10) stuck.push(n + ' (' + stalls + '/' + tries + ')');
+    }
+    ok(runs === 20 * 80 && other === 0, 'every run either got through the opening or stalled (' + runs + ' runs, ' + other + ' ended otherwise)');
+    ok(stuck.length === 0, 'no level stops it in the opening 700 units in more than one run of ten (worst ' + worst + ' of 80)' + (stuck.length ? '; stalled on: ' + stuck.join(', ') : ''));
+    // players have results on the other levels, so those must stay exactly as they were before the fix
+    const crypto = require('crypto');
+    const before = {
+    3: 'ea2e5ef55a70', 4: '11185872d346', 5: 'caf32113dc9c', 6: '18f199359387', 7: '0c3c03d178fa', 8: 'b1d70675b87d',
+    9: '1ed72ff5b0c4', 10: '890b89ecfb1f', 11: '28bbec475224', 12: '3ecf9c512282', 13: '7409406f93d0', 14: 'f217d8ea69fe',
+    15: '93760293466e', 16: 'e91765f9a2bc', 17: '6f6f23693438', 19: '5915f12d9b29', 20: '35f82d1ea2d5' };
+    const moved = Object.keys(before).filter((n) => crypto.createHash('sha256').update(JSON.stringify(E.level(+n))).digest('hex').slice(0, 12) !== before[n]);
+    ok(Object.keys(before).length === 17 && moved.length === 0, 'the 17 other levels are laid out exactly as before' + (moved.length ? ' (changed: ' + moved.join(', ') + ')' : ''));
+  }
+
   function testMutations() {
     head('Rebound: the checks above fail on a broken engine');
     // flat ground costs nothing: the idle ball must no longer stall on level 1
@@ -231,5 +269,5 @@ module.exports = function (T) {
     ok(md.indexOf('| Rebound |') > 0 && md.indexOf('| ' + gm.name.fa + ' |') > 0, 'GAMES.md has both rows');
   }
 
-  return { testRules, testBotEarly, testBotLate, testIdle, testMutations, testSave, testPage };
+  return { testRules, testBotEarly, testBotLate, testIdle, testOpeningClimb, testMutations, testSave, testPage };
 };
