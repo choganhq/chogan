@@ -84,6 +84,7 @@ Chogan.originsLoaded('zh', {
   "lamplight": ["这个谜题来自“美术馆问题”：20世纪70年代，数学家问道，要看住一座形状古怪的美术馆的每一面墙，需要几名守卫。这里用灯代替守卫。房间都是 Chogan 自己设计的。", "https://zh.wikipedia.org/wiki/%E7%BE%8E%E6%9C%AF%E9%A6%86%E9%97%AE%E9%A2%98"],
   "lander": ["属于“登月着陆器”类游戏，大致取材于1969年阿波罗登月。最早的一款是吉姆·斯托勒1969年编写的文字游戏。", "https://zh.wikipedia.org/wiki/%E7%99%BB%E9%99%B8%E6%9C%88%E7%90%83%E9%A1%9E%E9%9B%BB%E5%AD%90%E9%81%8A%E6%88%B2"],
   "lantern": ["专为 Chogan 制作，属于迷宫类游戏：在纵横的通道中找出一条路。", "https://zh.wikipedia.org/wiki/%E8%BF%B7%E8%B7%AF%E5%9C%92"],
+  "lasso": ["应玩家建议为 Chogan 制作：属于画线圈地的街机游戏一类，这个点子出现于 1980 年代初。方块、对手和地图都是我们自己的设计。"],
   "lasttile": ["这里的数字一次次翻倍，就像棋盘上放麦粒的古老故事：1、2、4、8……每个盘面都是倒着做出来的：把一个方块一再对半分开。", "https://zh.wikipedia.org/wiki/%E5%9B%BD%E9%99%85%E8%B1%A1%E6%A3%8B%E7%9B%98%E4%B8%8E%E9%BA%A6%E7%B2%92%E9%97%AE%E9%A2%98"],
   "latrunculi": ["罗马帝国各地流行的双人策略棋，在罗马人中最早由作家瓦罗（公元前116–前27年）提及。其确切规则尚不清楚。", "https://en.wikipedia.org/wiki/Ludus_latrunculorum"],
   "leap": ["本作为 Chogan 制作，取材于平台跳跃游戏，即在平台之间跳跃前进的游戏类型。", "https://zh.wikipedia.org/wiki/%E5%B9%B3%E5%8F%B0%E6%B8%B8%E6%88%8F"],

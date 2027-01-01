@@ -84,6 +84,7 @@ Chogan.originsLoaded('pl', {
   "lamplight": ["Ta łamigłówka wywodzi się z problemu galerii sztuki: w latach 70. matematycy pytali, ilu strażników trzeba, by widzieć każdą ścianę galerii o dziwnym kształcie. Tu zamiast strażników stawiasz lampy. Pokoje są własne, z Chogan.", "https://en.wikipedia.org/wiki/Art_gallery_problem"],
   "lander": ["Należy do gatunku Lunar Lander, luźno opartego na lądowaniu Apollo z 1969 roku. Pierwszą, tekstową grę napisał Jim Storer w 1969 roku.", "https://en.wikipedia.org/wiki/Lunar_Lander_(video_game_genre)"],
   "lantern": ["Stworzona dla Chogan w tradycji labiryntu: łamigłówki ze ścieżkami, przez które trzeba znaleźć drogę.", "https://en.wikipedia.org/wiki/Maze"],
+  "lasso": ["Powstało dla Chogan z pomysłu gracza: z rodziny gier zręcznościowych, w których zdobywa się teren, otaczając go linią, a to pomysł z początku lat 80. Kwadrat, rywale i mapa są nasze."],
   "lasttile": ["Liczby za każdym razem się podwajają, jak w starej opowieści o ziarnach pszenicy na szachownicy: jeden, dwa, cztery, osiem… Każda plansza powstaje od końca, przez dzielenie kafelka na połowy.", "https://en.wikipedia.org/wiki/Wheat_and_chessboard_problem"],
   "latrunculi": ["Dwuosobowa gra strategiczna znana w całym Cesarstwie Rzymskim. U Rzymian jako pierwszy wspomina ją Warron (116–27 p.n.e.). Dokładne zasady są niepewne.", "https://pl.wikipedia.org/wiki/Latrunculi"],
   "leap": ["Stworzona dla Chogan, czerpie z gier platformowych, w których idzie się naprzód, skacząc po platformach.", "https://pl.wikipedia.org/wiki/Komputerowa_gra_platformowa"],
