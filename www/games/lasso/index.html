@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/lasso/">
+<meta name="theme-color" content="#FBF6EF">
+<title>کمندِ زمین — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* swiping on the board steers; without this it scrolls or zooms the page */
+  .ch-gamemain { touch-action: none; user-select: none; -webkit-user-select: none; }
+  .ls-wrap > .ch-fit { --fit-ar: 1; }
+  .ch-fit > .ls-box { position: relative; aspect-ratio: var(--fit-ar); }
+  .ls-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; touch-action: none; border-radius: var(--r-md); }
+  .ls-say { text-align: center; min-height: 1.5em; color: var(--c-text-dim); font-weight: 700; }
+  .ls-tools { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--s-2); }
+  /* the two buttons wrap together, never one of them alone */
+  .ls-btns { display: flex; gap: var(--s-2); }
+  /* the core drops the name at 360px to make room for header stats; this header has none */
+  @media (max-width: 360px) { .ch-gamebar__title { display: block; } }
+  .ls-info { text-align: center; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+
+<script>
+/* ==== ENGINE START ==== */
+function LassoEngineFactory() {
+  'use strict';
+
+  var N = 28, CELLS = N * N;
+  var DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+  var LEVELS = ['easy', 'medium', 'hard'];
+  // goal: percent of the map; bots: how many; tick: ms per step; lives of the player;
+  // maxLeg: how far a bot wanders; hunt: how far it chases a trail (0 = never)
+  var CFG = {
+    easy:   { goal: 30, bots: 2, tick: 175, lives: 3, maxLeg: 4, maxTrail: 10, fear: 3, hunt: 0, back: 40 },
+    medium: { goal: 40, bots: 3, tick: 150, lives: 3, maxLeg: 5, maxTrail: 16, fear: 3, hunt: 4, back: 30 },
+    hard:   { goal: 50, bots: 4, tick: 130, lives: 2, maxLeg: 6, maxTrail: 20, fear: 4, hunt: 7, back: 20 }
+  };
+  // the player's own autopilot, used by the tests to prove every level can be won
+  var AUTO = { maxLeg: 6, maxTrail: 14, fear: 5, hunt: 3 };
+
+  function rand(S, n) {
+    var t = (S.rng = (S.rng + 0x6D2B79F5) | 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return Math.floor(((t ^ (t >>> 14)) >>> 0) / 4294967296 * n);
+  }
+
+  function xOf(i) { return i % N; }
+  function yOf(i) { return (i / N) | 0; }
+  function next(i, d) {
+    var x = xOf(i) + DX[d], y = yOf(i) + DY[d];
+    return x < 0 || y < 0 || x >= N || y >= N ? -1 : y * N + x;
+  }
+  function dist(a, b) { return Math.abs(xOf(a) - xOf(b)) + Math.abs(yOf(a) - yOf(b)); }
+
+  // a free 3×3 spot, as far from everybody as a few random tries find
+  function spot(S) {
+    var best = -1, bestScore = -1;
+    for (var t = 0; t < 40; t++) {
+      var x = 2 + rand(S, N - 4), y = 2 + rand(S, N - 4), at = y * N + x, near = 99, clean = 0;
+      for (var p = 0; p < S.pl.length; p++) if (S.pl[p].alive) near = Math.min(near, dist(at, S.pl[p].at));
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+        var c = at + dy * N + dx;
+        if (!S.own[c] && !S.tr[c]) clean++;
+      }
+      if (near < 5) continue;
+      var score = clean * 100 + Math.min(near, 20);
+      if (score > bestScore) { bestScore = score; best = at; }
+    }
+    return best;
+  }
+
+  function settle(S, p, at) {
+    var pl = S.pl[p];
+    for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+      var c = at + dy * N + dx;
+      if (!S.tr[c]) S.own[c] = p + 1;
+    }
+    pl.at = at; pl.dir = -1; pl.q = []; pl.trail = []; pl.plan = []; pl.alive = true; pl.wait = 0;
+  }
+
+  function create(level, seed) {
+    if (LEVELS.indexOf(level) < 0) level = 'medium';
+    var cfg = CFG[level];
+    var S = { v: 1, level: level, rng: seed | 0, tick: 0, lives: cfg.lives, over: 0, kos: 0, best: 0, own: [], tr: [], pl: [] };
+    for (var i = 0; i < CELLS; i++) { S.own.push(0); S.tr.push(0); }
+    // fixed corners, so nobody starts on top of the player
+    var C0 = (N - 5) * N + ((N / 2) | 0);
+    var corners = [4 * N + 4, 4 * N + N - 5, (N - 5) * N + 4, (N - 5) * N + N - 5];
+    if (cfg.bots < 4) corners = [4 * N + 4, 4 * N + N - 5, 4 * N + ((N / 2) | 0)];
+    for (var p = 0; p <= cfg.bots; p++) {
+      S.pl.push({ at: 0, dir: -1, q: [], trail: [], plan: [], alive: false, wait: 0 });
+      settle(S, p, p === 0 ? C0 : corners[p - 1]);
+    }
+    return S;
+  }
+
+  function count(S, p) {
+    var n = 0;
+    for (var i = 0; i < CELLS; i++) if (S.own[i] === p + 1) n++;
+    return n;
+  }
+  function percent(S, p) { return Math.floor(count(S, p) * 100 / CELLS); }
+  function goal(level) { return CFG[level].goal; }
+
+  // queue a turn for the player; reversing straight back onto the trail is never taken
+  function turn(S, d) {
+    var pl = S.pl[0];
+    if (S.over || !(d >= 0 && d < 4) || pl.q.length >= 2) return false;
+    var last = pl.q.length ? pl.q[pl.q.length - 1] : pl.dir;
+    if (d === last || (last >= 0 && d === (last + 2) % 4 && pl.trail.length)) return false;
+    pl.q.push(d);
+    return true;
+  }
+
+  // the trail and everything it closes off become the player's land
+  function claim(S, p) {
+    var me = p + 1, pl = S.pl[p], before = count(S, p), i, c, d;
+    for (i = 0; i < pl.trail.length; i++) { S.own[pl.trail[i]] = me; S.tr[pl.trail[i]] = 0; }
+    pl.trail = [];
+    var seen = [], q = [];
+    function visit(c) { if (!seen[c] && S.own[c] !== me) { seen[c] = 1; q.push(c); } }
+    for (i = 0; i < N; i++) { visit(i); visit(CELLS - N + i); visit(i * N); visit(i * N + N - 1); }
+    for (i = 0; i < q.length; i++) for (d = 0; d < 4; d++) { c = next(q[i], d); if (c >= 0) visit(c); }
+    var standing = [];
+    for (i = 0; i < S.pl.length; i++) if (i !== p && S.pl[i].alive) standing[S.pl[i].at] = 1;
+    for (c = 0; c < CELLS; c++) if (!seen[c] && !standing[c]) S.own[c] = me;
+    return count(S, p) - before;
+  }
+
+  function knockOut(S, p, by, ev) {
+    var pl = S.pl[p], i;
+    if (!pl.alive) return;
+    for (i = 0; i < pl.trail.length; i++) if (S.tr[pl.trail[i]] === p + 1) S.tr[pl.trail[i]] = 0;
+    pl.trail = []; pl.q = []; pl.plan = []; pl.alive = false; pl.dir = -1;
+    if (by === 0 && p !== 0) S.kos++;
+    ev.push({ t: 'out', p: p, by: by, at: pl.at });
+    if (p === 0) {
+      S.lives--;
+      if (S.lives <= 0) S.over = 2;
+    } else {
+      // a beaten bot leaves the map clean behind it
+      for (i = 0; i < CELLS; i++) if (S.own[i] === p + 1) S.own[i] = 0;
+      pl.wait = CFG[S.level].back;
+    }
+  }
+
+  // the player comes back to their own land, as far from the bots as it reaches
+  function home(S) {
+    var best = -1, far = -1;
+    for (var i = 0; i < CELLS; i++) {
+      if (S.own[i] !== 1 || S.tr[i]) continue;
+      var near = 99;
+      for (var p = 1; p < S.pl.length; p++) if (S.pl[p].alive) near = Math.min(near, dist(i, S.pl[p].at));
+      if (near > far) { far = near; best = i; }
+    }
+    return best;
+  }
+
+  // bots come back after a while, on fresh land
+  function reviveBots(S) {
+    for (var p = 1; p < S.pl.length; p++) {
+      var pl = S.pl[p];
+      if (pl.alive) continue;
+      if (pl.wait > 0) { pl.wait--; continue; }
+      var at = spot(S);
+      if (at >= 0) settle(S, p, at);
+    }
+  }
+  // the player is back at once, standing still until the next swipe
+  function revivePlayer(S) {
+    var pl = S.pl[0], at = home(S);
+    if (at >= 0) { pl.at = at; pl.alive = true; return; }
+    at = spot(S);
+    if (at >= 0) settle(S, 0, at);
+  }
+
+  function step(S) {
+    var ev = [], p, pl, d, to = [];
+    if (S.over) return ev;
+    S.tick++;
+    reviveBots(S);
+    for (p = 0; p < S.pl.length; p++) {
+      pl = S.pl[p];
+      to[p] = -1;
+      if (!pl.alive) continue;
+      if (p === 0) { if (pl.q.length) pl.dir = pl.q.shift(); }
+      else { d = think(S, p); if (d >= 0) pl.dir = d; }
+      if (pl.dir >= 0) to[p] = next(pl.at, pl.dir);
+    }
+    // two heads meeting: whoever is away from home is the one knocked out
+    for (p = 0; p < S.pl.length; p++) for (var o = p + 1; o < S.pl.length; o++) {
+      var a = S.pl[p], b = S.pl[o];
+      if (!a.alive || !b.alive) continue;
+      var at = to[p] >= 0 ? to[p] : a.at, bt = to[o] >= 0 ? to[o] : b.at;
+      if (at !== bt && !(at === b.at && bt === a.at)) continue;
+      var aSafe = S.own[at] === p + 1, bSafe = S.own[bt] === o + 1;
+      if (!aSafe) knockOut(S, p, o, ev);
+      if (!bSafe) knockOut(S, o, p, ev);
+      // both at home: neither moves
+      if (aSafe && bSafe) { to[p] = -1; to[o] = -1; }
+    }
+    for (p = 0; p < S.pl.length && !S.over; p++) {
+      pl = S.pl[p];
+      var c = to[p];
+      if (!pl.alive || c < 0) continue;
+      if (S.tr[c]) {
+        var v = S.tr[c] - 1;
+        knockOut(S, v, p, ev);
+        if (v === p) continue;
+      }
+      pl.at = c;
+      if (S.own[c] === p + 1) {
+        if (pl.trail.length) {
+          var n = claim(S, p);
+          if (p === 0) { S.best = Math.max(S.best, n); }
+          ev.push({ t: 'claim', p: p, n: n });
+        }
+      } else {
+        S.tr[c] = p + 1;
+        pl.trail.push(c);
+      }
+    }
+    // land taken to the last cell ends that player too
+    for (p = 0; p < S.pl.length && !S.over; p++) if (S.pl[p].alive && !count(S, p)) knockOut(S, p, -1, ev);
+    if (!S.over && percent(S, 0) >= CFG[S.level].goal) S.over = 1;
+    if (!S.over && !S.pl[0].alive) revivePlayer(S);
+    if (S.over) ev.push({ t: 'over', won: S.over === 1 });
+    return ev;
+  }
+
+  /* ---------------------------------------------------------------- bots */
+
+  // shortest way from player p to the first cell that `want` accepts, never through its own
+  // trail and never starting with a reversal; returns { d: first step, len }
+  function path(S, p, want) {
+    var pl = S.pl[p], me = p + 1, seen = [], q = [], i, d, c;
+    seen[pl.at] = 1;
+    for (d = 0; d < 4; d++) {
+      if (pl.trail.length && pl.dir >= 0 && d === (pl.dir + 2) % 4) continue;
+      c = next(pl.at, d);
+      if (c < 0 || S.tr[c] === me) continue;
+      seen[c] = 1; q.push([c, d, 1]);
+    }
+    for (i = 0; i < q.length; i++) {
+      var h = q[i];
+      if (want(h[0])) return { d: h[1], len: h[2] };
+      for (d = 0; d < 4; d++) {
+        c = next(h[0], d);
+        if (c < 0 || seen[c] || S.tr[c] === me) continue;
+        seen[c] = 1; q.push([c, h[1], h[2] + 1]);
+      }
+    }
+    return null;
+  }
+
+  // how close the nearest enemy head is to this player's head or trail
+  function threat(S, p) {
+    var pl = S.pl[p], near = 99;
+    for (var o = 0; o < S.pl.length; o++) {
+      if (o === p || !S.pl[o].alive) continue;
+      near = Math.min(near, dist(S.pl[o].at, pl.at));
+      for (var i = 0; i < pl.trail.length; i++) near = Math.min(near, dist(S.pl[o].at, pl.trail[i]));
+    }
+    return near;
+  }
+
+  // a rectangle-shaped trip out of home: out, across, and back
+  function loop(S, cfg) {
+    var d = rand(S, 4), side = (d + (rand(S, 2) ? 1 : 3)) % 4, plan = [], i;
+    var a = 2 + rand(S, cfg.maxLeg), b = 2 + rand(S, cfg.maxLeg);
+    for (i = 0; i < a; i++) plan.push(d);
+    for (i = 0; i < b; i++) plan.push(side);
+    for (i = 0; i < a + 1; i++) plan.push((d + 2) % 4);
+    return plan;
+  }
+
+  function think(S, p) {
+    var pl = S.pl[p], me = p + 1, cfg = p === 0 ? AUTO : CFG[S.level], r, d, c;
+    var mine = function (i) { return S.own[i] === me; };
+    var out = pl.trail.length;
+    var back = out ? path(S, p, mine) : null;
+    var near = threat(S, p);
+    // go home while there is still time
+    if (back && (out >= cfg.maxTrail || near <= Math.max(cfg.fear, back.len + (p === 0 ? 2 : 0)))) {
+      pl.plan = [];
+      return back.d;
+    }
+    if (cfg.hunt) {
+      r = path(S, p, function (i) { return S.tr[i] && S.tr[i] !== me; });
+      if (r && r.len <= cfg.hunt) { pl.plan = []; return r.d; }
+    }
+    if (!pl.plan.length) {
+      if (back) return back.d;
+      // at home: walk to the edge of the land, then set off
+      r = path(S, p, function (i) { return S.own[i] !== me && !S.tr[i]; });
+      if (r && r.len > 1) return r.d;
+      if (p === 0 && near <= cfg.fear) return sidestep(S, p);
+      pl.plan = loop(S, cfg);
+    }
+    d = pl.plan.shift();
+    c = next(pl.at, d);
+    if (c < 0 || S.tr[c] === me || (out && pl.dir >= 0 && d === (pl.dir + 2) % 4)) {
+      pl.plan = [];
+      return back ? back.d : sidestep(S, p);
+    }
+    return d;
+  }
+
+  function sidestep(S, p) {
+    var pl = S.pl[p], start = rand(S, 4), fallback = pl.dir;
+    for (var k = 0; k < 4; k++) {
+      var d = (start + k) % 4, c = next(pl.at, d);
+      if (c < 0 || S.tr[c] === p + 1 || (pl.trail.length && pl.dir >= 0 && d === (pl.dir + 2) % 4)) continue;
+      if (S.own[c] === p + 1) return d;
+      fallback = d;
+    }
+    return fallback;
+  }
+
+  var api = {
+    N: N, CELLS: CELLS, LEVELS: LEVELS, CFG: CFG, next: next, create: create, turn: turn, step: step,
+    think: think, count: count, percent: percent, goal: goal, claim: claim
+  };
+  if (typeof self !== 'undefined') self.LassoEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = LassoEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = LassoEngineFactory();
+  var N = E.N;
+
+  C.boot({});
+
+  var ctx = C.game({
+    id: 'lasso',
+    name: { fa: 'کمندِ زمین', en: 'Land Lasso', zh: '圈地套索', de: 'Landlasso', es: 'Lazo de tierras', pl: 'Lasso na ziemię', fr: 'Lasso des champs', ar: 'لاسو الأرض', hi: 'ज़मीन का फंदा', ru: 'Земельный аркан', pt: 'Laço de Terras', it: 'Lazo di terre', el: 'Λάσο της γης', ca: 'Llaç de terres' },
+    accent: '#CC00D8',
+    mood: 'dots',
+    strings: {
+      fa: {
+        board: 'زمین بازی', landL: 'زمین تو', goalL: 'هدف', livesL: 'جان', botsL: 'حریف', pct: '{p}٪', settingsT: 'بازی تازه', levelT: 'سختی', begin: 'شروع', pauseKey: 'مکث', goT: 'بکش تا راه بیفتی',
+        pausedT: 'مکث — بکش تا ادامه بدهی', outT: 'حذف شدی! بکش تا ادامه بدهی', winT: 'زمین مال تو شد!', loseT: 'جان‌هایت تمام شد', kosL: 'حریف‌های حذف‌شده', bigL: 'بزرگ‌ترین شکار', turnL: 'چرخیدن',
+        txt1: 'مربع تو یک تکه زمین دارد. با کشیدن انگشت روی صفحه بفرستش بیرون؛ پشت سرش طناب می‌ماند.',
+        txt2: 'طناب را به زمین خودت برگردان تا هرچه دورش را گرفته‌ای مال تو شود.',
+        txt3: 'هیچ‌کس نباید به طنابت بخورد، خودت هم نه. اگر خورد یک جان می‌دهی ولی زمینت می‌ماند.',
+        txt4: 'به طناب حریف بزن تا حذف شود و زمینش آزاد شود. به درصد هدف برسی، برده‌ای.',
+        tut1: 'بیرون برو', tut2: 'برگرد و بگیر', tut3: 'مراقب طناب باش', tut4: 'حریف را حذف کن'
+      },
+      en: {
+        board: 'Game board', landL: 'Your land', goalL: 'Goal', livesL: 'Lives', botsL: 'Opponents', pct: '{p}%', settingsT: 'New game', levelT: 'Difficulty', begin: 'Start', pauseKey: 'Pause', goT: 'Swipe to set off',
+        pausedT: 'Paused — swipe to go on', outT: 'Knocked out! Swipe to go on', winT: 'The land is yours!', loseT: 'Out of lives', kosL: 'Opponents knocked out', bigL: 'Biggest catch', turnL: 'Turn',
+        txt1: 'Your square owns a patch of land. Swipe on the board to send it out; it leaves a rope behind.',
+        txt2: 'Bring the rope back to your land and everything it encloses becomes yours.',
+        txt3: 'Nothing may touch your rope, not even you. If it happens you lose a life, but keep your land.',
+        txt4: 'Cross an opponent’s rope to knock them out and free their land. Reach the goal share to win.',
+        tut1: 'Head out', tut2: 'Close the loop', tut3: 'Guard your rope', tut4: 'Knock them out'
+      },
+      zh: {
+        board: '游戏棋盘', landL: '你的领地', goalL: '目标', livesL: '生命', botsL: '对手', pct: '{p}%', settingsT: '新游戏', levelT: '难度', begin: '开始', pauseKey: '暂停', goT: '滑动出发',
+        pausedT: '已暂停——滑动继续', outT: '你出局了！滑动继续', winT: '土地归你了！', loseT: '生命用完了', kosL: '淘汰的对手', bigL: '最大一圈', turnL: '转向',
+        txt1: '你的小方块有一块领地。在棋盘上滑动让它出去，身后会拖出一条绳子。',
+        txt2: '把绳子带回自己的领地，圈住的地方就全归你。',
+        txt3: '绳子不能被任何人碰到，你自己也不行。碰到就失去一条命，但领地保留。',
+        txt4: '踩过对手的绳子就能让它出局，它的地会空出来。占到目标比例就赢了。',
+        tut1: '走出去', tut2: '绕回来圈地', tut3: '护好绳子', tut4: '淘汰对手'
+      },
+      de: {
+        board: 'Spielfeld', landL: 'Dein Land', goalL: 'Ziel', livesL: 'Leben', botsL: 'Gegner', pct: '{p}%', settingsT: 'Neues Spiel', levelT: 'Schwierigkeit', begin: 'Los', pauseKey: 'Pause', goT: 'Wische, um loszulaufen',
+        pausedT: 'Pause – wische, um weiterzumachen', outT: 'Ausgeschieden! Wische, um weiterzumachen', winT: 'Das Land gehört dir!', loseT: 'Keine Leben mehr', kosL: 'Gegner ausgeschaltet', bigL: 'Größter Fang', turnL: 'Abbiegen',
+        txt1: 'Dein Quadrat besitzt ein Stück Land. Wische auf dem Feld, um es loszuschicken; hinter ihm bleibt ein Seil.',
+        txt2: 'Bring das Seil zurück auf dein Land, und alles Umschlossene gehört dir.',
+        txt3: 'Nichts darf dein Seil berühren, auch du nicht. Sonst verlierst du ein Leben, dein Land bleibt.',
+        txt4: 'Kreuze das Seil eines Gegners, um ihn auszuschalten und sein Land zu befreien. Erreiche den Zielanteil und du gewinnst.',
+        tut1: 'Zieh los', tut2: 'Schließ die Schlinge', tut3: 'Schütze dein Seil', tut4: 'Schalte Gegner aus'
+      },
+      es: {
+        board: 'Tablero', landL: 'Tu tierra', goalL: 'Meta', livesL: 'Vidas', botsL: 'Rivales', pct: '{p}%', settingsT: 'Partida nueva', levelT: 'Dificultad', begin: 'Empezar', pauseKey: 'Pausa', goT: 'Desliza para salir',
+        pausedT: 'En pausa: desliza para seguir', outT: '¡Te han eliminado! Desliza para seguir', winT: '¡La tierra es tuya!', loseT: 'Sin vidas', kosL: 'Rivales eliminados', bigL: 'Mayor captura', turnL: 'Girar',
+        txt1: 'Tu cuadrado tiene un trozo de tierra. Desliza sobre el tablero para sacarlo; detrás deja una cuerda.',
+        txt2: 'Lleva la cuerda de vuelta a tu tierra y todo lo que rodea será tuyo.',
+        txt3: 'Nadie puede tocar tu cuerda, ni tú. Si pasa, pierdes una vida pero conservas tu tierra.',
+        txt4: 'Cruza la cuerda de un rival para eliminarlo y liberar su tierra. Alcanza la meta y ganas.',
+        tut1: 'Sal de casa', tut2: 'Cierra el lazo', tut3: 'Cuida tu cuerda', tut4: 'Elimina rivales'
+      },
+      pl: {
+        board: 'Plansza', landL: 'Twoja ziemia', goalL: 'Cel', livesL: 'Życia', botsL: 'Rywale', pct: '{p}%', settingsT: 'Nowa gra', levelT: 'Poziom', begin: 'Start', pauseKey: 'Pauza', goT: 'Przesuń, aby ruszyć',
+        pausedT: 'Pauza — przesuń, aby grać dalej', outT: 'Wypadasz! Przesuń, aby grać dalej', winT: 'Ziemia jest twoja!', loseT: 'Koniec żyć', kosL: 'Wyeliminowani rywale', bigL: 'Największa zdobycz', turnL: 'Skręt',
+        txt1: 'Twój kwadrat ma kawałek ziemi. Przesuń palcem po planszy, aby go wysłać; zostawia za sobą linę.',
+        txt2: 'Doprowadź linę z powrotem na swoją ziemię, a wszystko, co otoczy, będzie twoje.',
+        txt3: 'Nic nie może dotknąć twojej liny, ty też nie. Inaczej tracisz życie, ale ziemia zostaje.',
+        txt4: 'Przetnij linę rywala, aby go wyeliminować i zwolnić jego ziemię. Zdobądź docelową część, by wygrać.',
+        tut1: 'Wyrusz', tut2: 'Zamknij pętlę', tut3: 'Pilnuj liny', tut4: 'Wyeliminuj rywali'
+      },
+      fr: {
+        board: 'Plateau', landL: 'Votre terre', goalL: 'Objectif', livesL: 'Vies', botsL: 'Adversaires', pct: '{p} %', settingsT: 'Nouvelle partie', levelT: 'Difficulté', begin: 'Commencer', pauseKey: 'Pause', goT: 'Glissez pour partir',
+        pausedT: 'En pause : glissez pour continuer', outT: 'Éliminé ! Glissez pour continuer', winT: 'La terre est à vous !', loseT: 'Plus de vies', kosL: 'Adversaires éliminés', bigL: 'Plus belle prise', turnL: 'Tourner',
+        txt1: 'Votre carré possède un bout de terre. Glissez sur le plateau pour l’envoyer dehors ; il laisse une corde derrière lui.',
+        txt2: 'Ramenez la corde sur votre terre : tout ce qu’elle entoure devient à vous.',
+        txt3: 'Rien ne doit toucher votre corde, pas même vous. Sinon vous perdez une vie, mais gardez votre terre.',
+        txt4: 'Coupez la corde d’un adversaire pour l’éliminer et libérer sa terre. Atteignez l’objectif pour gagner.',
+        tut1: 'Partez', tut2: 'Bouclez la boucle', tut3: 'Gardez votre corde', tut4: 'Éliminez-les'
+      },
+      ar: {
+        board: 'لوحة اللعب', landL: 'أرضك', goalL: 'الهدف', livesL: 'الأرواح', botsL: 'الخصوم', pct: '{p}٪', settingsT: 'لعبة جديدة', levelT: 'الصعوبة', begin: 'ابدأ', pauseKey: 'إيقاف مؤقت', goT: 'اسحب لتنطلق',
+        pausedT: 'متوقفة مؤقتًا — اسحب للمتابعة', outT: 'خرجت! اسحب للمتابعة', winT: 'صارت الأرض لك!', loseT: 'نفدت الأرواح', kosL: 'خصوم أخرجتهم', bigL: 'أكبر غنيمة', turnL: 'الانعطاف',
+        txt1: 'مربعك يملك رقعة أرض. اسحب على اللوحة لترسله خارجها، فيترك خلفه حبلًا.',
+        txt2: 'أعد الحبل إلى أرضك فيصير كل ما أحاط به ملكك.',
+        txt3: 'لا يجوز أن يلمس أحد حبلك، ولا أنت. إن حدث تخسر روحًا لكن تبقى أرضك.',
+        txt4: 'اقطع حبل خصم لتخرجه وتحرر أرضه. ابلغ نسبة الهدف لتفوز.',
+        tut1: 'اخرج', tut2: 'أغلق الحلقة', tut3: 'احمِ حبلك', tut4: 'أخرج الخصوم'
+      },
+      hi: {
+        board: 'खेल का बोर्ड', landL: 'तुम्हारी ज़मीन', goalL: 'लक्ष्य', livesL: 'जान', botsL: 'विरोधी', pct: '{p}%', settingsT: 'नया खेल', levelT: 'कठिनाई', begin: 'शुरू करें', pauseKey: 'रोकें', goT: 'चलने के लिए स्वाइप करें',
+        pausedT: 'रुका हुआ — आगे बढ़ने के लिए स्वाइप करें', outT: 'बाहर हो गए! आगे बढ़ने के लिए स्वाइप करें', winT: 'ज़मीन तुम्हारी हुई!', loseT: 'जान ख़त्म', kosL: 'बाहर किए विरोधी', bigL: 'सबसे बड़ी पकड़', turnL: 'मुड़ना',
+        txt1: 'तुम्हारे चौकोर के पास ज़मीन का एक टुकड़ा है। बोर्ड पर स्वाइप करके उसे बाहर भेजो; उसके पीछे रस्सी बनती है।',
+        txt2: 'रस्सी को वापस अपनी ज़मीन तक लाओ और उसका घेरा तुम्हारा हो जाएगा।',
+        txt3: 'तुम्हारी रस्सी को कोई न छुए, तुम ख़ुद भी नहीं। छुआ तो एक जान जाएगी, पर ज़मीन बचेगी।',
+        txt4: 'विरोधी की रस्सी काटो तो वह बाहर और उसकी ज़मीन खाली। लक्ष्य जितना हिस्सा लो और जीतो।',
+        tut1: 'बाहर निकलो', tut2: 'घेरा पूरा करो', tut3: 'रस्सी बचाओ', tut4: 'विरोधी को बाहर करो'
+      },
+      ru: {
+        board: 'Игровое поле', landL: 'Ваша земля', goalL: 'Цель', livesL: 'Жизни', botsL: 'Соперники', pct: '{p}%', settingsT: 'Новая игра', levelT: 'Сложность', begin: 'Начать', pauseKey: 'Пауза', goT: 'Проведите, чтобы выйти',
+        pausedT: 'Пауза — проведите, чтобы продолжить', outT: 'Вы выбыли! Проведите, чтобы продолжить', winT: 'Земля ваша!', loseT: 'Жизни кончились', kosL: 'Выбито соперников', bigL: 'Самый большой захват', turnL: 'Поворот',
+        txt1: 'У вашего квадрата есть клочок земли. Проведите по полю, чтобы отправить его наружу; за ним тянется верёвка.',
+        txt2: 'Верните верёвку на свою землю — и всё, что она окружила, станет вашим.',
+        txt3: 'Никто не должен задеть вашу верёвку, даже вы. Иначе теряете жизнь, но земля остаётся.',
+        txt4: 'Пересеките верёвку соперника — он выбывает, а его земля освобождается. Наберите нужную долю и победите.',
+        tut1: 'Выйдите', tut2: 'Замкните петлю', tut3: 'Берегите верёвку', tut4: 'Выбивайте соперников'
+      },
+      pt: {
+        board: 'Tabuleiro', landL: 'Sua terra', goalL: 'Meta', livesL: 'Vidas', botsL: 'Adversários', pct: '{p}%', settingsT: 'Novo jogo', levelT: 'Dificuldade', begin: 'Começar', pauseKey: 'Pausa', goT: 'Deslize para sair',
+        pausedT: 'Pausado — deslize para continuar', outT: 'Você caiu! Deslize para continuar', winT: 'A terra é sua!', loseT: 'Sem vidas', kosL: 'Adversários eliminados', bigL: 'Maior captura', turnL: 'Virar',
+        txt1: 'Seu quadrado tem um pedaço de terra. Deslize no tabuleiro para mandá-lo para fora; ele deixa uma corda para trás.',
+        txt2: 'Traga a corda de volta à sua terra e tudo o que ela cercar será seu.',
+        txt3: 'Nada pode tocar sua corda, nem você. Se acontecer, você perde uma vida, mas mantém a terra.',
+        txt4: 'Cruze a corda de um adversário para eliminá-lo e liberar a terra dele. Alcance a meta para vencer.',
+        tut1: 'Saia de casa', tut2: 'Feche o laço', tut3: 'Proteja a corda', tut4: 'Elimine adversários'
+      },
+      it: {
+        board: 'Campo di gioco', landL: 'La tua terra', goalL: 'Obiettivo', livesL: 'Vite', botsL: 'Avversari', pct: '{p}%', settingsT: 'Nuova partita', levelT: 'Difficoltà', begin: 'Inizia', pauseKey: 'Pausa', goT: 'Scorri per partire',
+        pausedT: 'In pausa — scorri per continuare', outT: 'Eliminato! Scorri per continuare', winT: 'La terra è tua!', loseT: 'Vite finite', kosL: 'Avversari eliminati', bigL: 'Presa più grande', turnL: 'Svolta',
+        txt1: 'Il tuo quadrato possiede un pezzo di terra. Scorri sul campo per mandarlo fuori; lascia una corda dietro di sé.',
+        txt2: 'Riporta la corda sulla tua terra e tutto ciò che racchiude diventa tuo.',
+        txt3: 'Niente deve toccare la tua corda, nemmeno tu. Se succede perdi una vita, ma tieni la terra.',
+        txt4: 'Taglia la corda di un avversario per eliminarlo e liberare la sua terra. Raggiungi l’obiettivo per vincere.',
+        tut1: 'Esci', tut2: 'Chiudi il cappio', tut3: 'Proteggi la corda', tut4: 'Elimina gli avversari'
+      },
+      el: {
+        board: 'Ταμπλό', landL: 'Η γη σου', goalL: 'Στόχος', livesL: 'Ζωές', botsL: 'Αντίπαλοι', pct: '{p}%', settingsT: 'Νέο παιχνίδι', levelT: 'Δυσκολία', begin: 'Έναρξη', pauseKey: 'Παύση', goT: 'Σύρε για να ξεκινήσεις',
+        pausedT: 'Παύση — σύρε για να συνεχίσεις', outT: 'Βγήκες! Σύρε για να συνεχίσεις', winT: 'Η γη είναι δική σου!', loseT: 'Τέλος οι ζωές', kosL: 'Αντίπαλοι που έβγαλες', bigL: 'Μεγαλύτερη αρπαγή', turnL: 'Στροφή',
+        txt1: 'Το τετράγωνό σου έχει ένα κομμάτι γη. Σύρε στο ταμπλό για να το στείλεις έξω· αφήνει πίσω του ένα σχοινί.',
+        txt2: 'Φέρε το σχοινί πίσω στη γη σου και ό,τι περικλείει γίνεται δικό σου.',
+        txt3: 'Τίποτα δεν πρέπει να αγγίξει το σχοινί σου, ούτε εσύ. Αλλιώς χάνεις μια ζωή, αλλά κρατάς τη γη.',
+        txt4: 'Κόψε το σχοινί ενός αντιπάλου για να βγει και να ελευθερωθεί η γη του. Φτάσε το ποσοστό-στόχο και κερδίζεις.',
+        tut1: 'Βγες έξω', tut2: 'Κλείσε τη θηλιά', tut3: 'Φύλα το σχοινί', tut4: 'Βγάλε τους αντιπάλους'
+      },
+      ca: {
+        board: 'Tauler', landL: 'La teva terra', goalL: 'Objectiu', livesL: 'Vides', botsL: 'Rivals', pct: '{p}%', settingsT: 'Partida nova', levelT: 'Dificultat', begin: 'Comença', pauseKey: 'Pausa', goT: 'Llisca per sortir',
+        pausedT: 'En pausa: llisca per continuar', outT: 'Has caigut! Llisca per continuar', winT: 'La terra és teva!', loseT: 'Sense vides', kosL: 'Rivals eliminats', bigL: 'Captura més gran', turnL: 'Gira',
+        txt1: 'El teu quadrat té un tros de terra. Llisca pel tauler per fer-lo sortir; darrere hi deixa una corda.',
+        txt2: 'Torna la corda a la teva terra i tot el que envolti serà teu.',
+        txt3: 'Res no pot tocar la teva corda, ni tu. Si passa, perds una vida però conserves la terra.',
+        txt4: 'Creua la corda d’un rival per eliminar-lo i alliberar la seva terra. Arriba a l’objectiu i guanyes.',
+        tut1: 'Surt de casa', tut2: 'Tanca el llaç', tut3: 'Protegeix la corda', tut4: 'Elimina rivals'
+      }
+    }
+  });
+
+  var params = new URLSearchParams(location.search);
+  var dailyDate = params.get('daily');
+  var prefs = ctx.store.get('prefs', null);
+  if (!prefs) prefs = { level: ctx.firstLevel('medium') };
+  if (E.LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium');
+
+  // S: the engine's state; from: where each head stood a tick ago, for the glide between ticks
+  var S = null, started = false, paused = false, ms = 0, acc = 0, lastT = 0, raf = null, from = [], say = 'goT', daily = null;
+
+  var cv = el('canvas', { class: 'ls-canvas', role: 'img', 'aria-label': C.t('board') });
+  var box = el('div', { class: 'ls-box' }, [cv]);
+  var status = el('div', { class: 'ls-say ch-above', role: 'status', 'aria-live': 'polite' });
+  var gearBtn = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('settingsT'), title: C.t('settingsT'), onclick: function () { settings(); } }, [C.icon('gear', 20)]);
+  var pauseBtn = el('button', { class: 'ch-iconbtn', type: 'button', 'aria-label': C.t('pauseKey'), title: C.t('pauseKey'), onclick: function () { C.feedback('tap'); togglePause(); } }, [C.icon('pause', 20)]);
+  // share and lives sit here, not in the header: a stat there cut or hid the longer names (#2092)
+  var share = el('span', { class: 'ch-badge' });
+  var lives = el('span', { class: 'ch-badge' });
+  var tools = el('div', { class: 'ls-tools' }, [share, lives, el('div', { class: 'ls-btns' }, [pauseBtn, gearBtn])]);
+  var wrap = el('div', { class: 'ls-wrap ch-split' }, [el('div', { class: 'ch-fit' }, [box]), el('div', { class: 'ch-side' }, [status, tools])]);
+
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+
+  /* ------------------------------------------------------------ colours */
+  // head and rope of each player; the land is the same hue, washed into the board
+  var HEAD = ['#1F8A7A', '#D9762B', '#8A5BB5', '#C2475A', '#3F6FB5'];
+  var LIGHT = ['#9FD5C9', '#F3CB9F', '#D6C2EA', '#EEB7C0', '#B5CBEC'];
+  var NIGHT = ['#1F5A52', '#6E4220', '#4A3566', '#6B2C38', '#27426B'];
+  var GREY = ['#B8B8B8', '#E4E4E4', '#D4D4D4', '#C6C6C6', '#EDEDED'];
+  var CO = {};
+  function dark() {
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark' || t === 'light') return t === 'dark';
+    return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+  function readColors() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n, f) { return (cs.getPropertyValue(n) || f).trim() || f; }
+    var ink = !!(C.eink && C.eink());
+    CO = {
+      ink: ink, field: v('--c-surface-2', '#F3ECE2'), line: v('--c-line', '#E7DACA'), text: v('--c-text', '#2C2620'),
+      land: ink ? GREY : dark() ? NIGHT : LIGHT,
+      head: ink ? ['#000000', '#555555', '#555555', '#555555', '#555555'] : HEAD
+    };
+  }
+  readColors();
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', function () { setTimeout(function () { readColors(); draw(); }, 60); });
+  }
+
+  /* ------------------------------------------------------------ drawing */
+  function resize() {
+    var side = cv.clientWidth;
+    if (!side) return;
+    var px = Math.round(side * Math.min(window.devicePixelRatio || 1, 2));
+    if (cv.width !== px || cv.height !== px) { cv.width = px; cv.height = px; }
+    draw();
+  }
+  window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(function () { resize(); }).observe(box);
+
+  // each owner has its own mark on the land, so the map reads without colour too
+  function mark(g, p, x, y, u) {
+    if (!p) return;
+    g.beginPath();
+    if (p === 1) { g.arc(x + u / 2, y + u / 2, u * 0.14, 0, 7); g.fill(); return; }
+    if (p === 2 || p === 4) { g.moveTo(x + u * 0.2, y + u * 0.8); g.lineTo(x + u * 0.8, y + u * 0.2); }
+    if (p === 3 || p === 4) { g.moveTo(x + u * 0.2, y + u * 0.2); g.lineTo(x + u * 0.8, y + u * 0.8); }
+    g.stroke();
+  }
+
+  function at(i, u) { return [(i % N) * u + u / 2, ((i / N) | 0) * u + u / 2]; }
+
+  // paint the whole map into a square of side `size`; `glide` is the share of the tick gone by
+  function paintBoard(g, size, glide) {
+    var u = size / N, i, p, x, y;
+    g.fillStyle = CO.field;
+    g.fillRect(0, 0, size, size);
+    for (i = 0; i < N * N; i++) {
+      x = (i % N) * u; y = ((i / N) | 0) * u;
+      var o = S.own[i] - 1;
+      if (o < 0) {
+        g.fillStyle = CO.line;
+        g.fillRect(x + u / 2 - u * 0.05, y + u / 2 - u * 0.05, u * 0.1, u * 0.1);
+        continue;
+      }
+      g.fillStyle = CO.land[o];
+      g.fillRect(x, y, u + 0.5, u + 0.5);
+      g.fillStyle = g.strokeStyle = CO.head[o];
+      g.globalAlpha = 0.45;
+      g.lineWidth = Math.max(1, u * 0.09);
+      mark(g, o, x, y, u);
+      g.globalAlpha = 1;
+    }
+    // the stitched edge of each patch
+    g.lineWidth = Math.max(1, u * 0.16);
+    g.lineCap = 'round';
+    for (i = 0; i < N * N; i++) {
+      var me = S.own[i];
+      if (!me) continue;
+      x = (i % N) * u; y = ((i / N) | 0) * u;
+      g.strokeStyle = CO.head[me - 1];
+      g.beginPath();
+      if (i < N || S.own[i - N] !== me) { g.moveTo(x + u * 0.15, y); g.lineTo(x + u * 0.85, y); }
+      if (i >= N * N - N || S.own[i + N] !== me) { g.moveTo(x + u * 0.15, y + u); g.lineTo(x + u * 0.85, y + u); }
+      if (i % N === 0 || S.own[i - 1] !== me) { g.moveTo(x, y + u * 0.15); g.lineTo(x, y + u * 0.85); }
+      if (i % N === N - 1 || S.own[i + 1] !== me) { g.moveTo(x + u, y + u * 0.15); g.lineTo(x + u, y + u * 0.85); }
+      g.stroke();
+    }
+    var heads = [];
+    for (p = 0; p < S.pl.length; p++) {
+      var pl = S.pl[p];
+      if (!pl.alive) continue;
+      var to = at(pl.at, u), was = from[p] >= 0 ? at(from[p], u) : to;
+      if (Math.abs(was[0] - to[0]) + Math.abs(was[1] - to[1]) > u * 1.5) was = to;
+      heads[p] = [was[0] + (to[0] - was[0]) * glide, was[1] + (to[1] - was[1]) * glide];
+      if (!pl.trail.length) continue;
+      // the rope: a washed square on every deadly cell, then the dashes through them
+      g.globalAlpha = 0.28;
+      g.fillStyle = CO.head[p];
+      for (i = 0; i < pl.trail.length; i++) g.fillRect((pl.trail[i] % N) * u, ((pl.trail[i] / N) | 0) * u, u, u);
+      g.globalAlpha = 1;
+      g.strokeStyle = CO.head[p];
+      g.lineWidth = u * 0.36;
+      g.lineJoin = 'round';
+      if (p && g.setLineDash) g.setLineDash([u * 0.5, u * 0.45]);
+      g.beginPath();
+      for (i = 0; i < pl.trail.length - 1; i++) {
+        var c = at(pl.trail[i], u);
+        if (i) g.lineTo(c[0], c[1]); else g.moveTo(c[0], c[1]);
+      }
+      if (pl.trail.length === 1) g.moveTo(was[0], was[1]);
+      g.lineTo(heads[p][0], heads[p][1]);
+      g.stroke();
+      if (g.setLineDash) g.setLineDash([]);
+    }
+    for (p = 0; p < heads.length; p++) if (heads[p]) head(g, p, heads[p], u);
+  }
+
+  // a rounded square with two eyes looking where it goes; the player's wears a light rim
+  function head(g, p, c, u) {
+    var r = u * 0.75, k = u * 0.35, d = S.pl[p].dir;
+    var dx = d === 1 ? 1 : d === 3 ? -1 : 0, dy = d === 2 ? 1 : d === 0 ? -1 : 0;
+    g.beginPath();
+    g.moveTo(c[0] - r + k, c[1] - r);
+    g.arcTo(c[0] + r, c[1] - r, c[0] + r, c[1] + r, k);
+    g.arcTo(c[0] + r, c[1] + r, c[0] - r, c[1] + r, k);
+    g.arcTo(c[0] - r, c[1] + r, c[0] - r, c[1] - r, k);
+    g.arcTo(c[0] - r, c[1] - r, c[0] + r, c[1] - r, k);
+    g.closePath();
+    g.fillStyle = CO.head[p];
+    g.fill();
+    g.lineWidth = Math.max(1.5, u * (p ? 0.12 : 0.24));
+    g.strokeStyle = p ? '#3A2630' : '#FFFFFF';
+    g.stroke();
+    [-1, 1].forEach(function (s) {
+      var ex = c[0] + dx * u * 0.22 + (dx ? 0 : s * u * 0.28), ey = c[1] + dy * u * 0.22 + (dx ? s * u * 0.28 : -u * (dy ? 0 : 0.08));
+      g.fillStyle = '#FFFFFF';
+      g.beginPath(); g.arc(ex, ey, u * 0.2, 0, 7); g.fill();
+      g.fillStyle = '#1A1220';
+      g.beginPath(); g.arc(ex + dx * u * 0.07, ey + dy * u * 0.07, u * 0.1, 0, 7); g.fill();
+    });
+  }
+
+  function draw() {
+    if (!S || !cv.width) return;
+    var glide = running() && !C.ui.reduceMotion() && !CO.ink ? Math.min(1, acc / E.CFG[S.level].tick) : 1;
+    paintBoard(cv.getContext('2d'), cv.width, glide);
+  }
+
+  function pct(n) { return C.t('pct', { p: C.num(n) }); }
+  function hud() {
+    share.textContent = C.t('landL') + ': ' + pct(E.percent(S, 0)) + ' / ' + pct(E.goal(S.level));
+    lives.textContent = C.t('livesL') + ': ' + C.num(Math.max(0, S.lives));
+    status.textContent = running() || S.over ? '' : C.t(say);
+    pauseBtn.disabled = !started || !!S.over;
+  }
+
+  /* ------------------------------------------------------------ play */
+  function running() { return !!(S && started && !paused && !S.over); }
+
+  function steer(d) {
+    if (!S || S.over) return;
+    var idle = !running();
+    E.turn(S, d);
+    if (!idle) return;
+    started = true; paused = false; acc = E.CFG[S.level].tick; lastT = performance.now();
+    hud();
+    wake();
+  }
+
+  function hold(why) {
+    if (!running()) return;
+    paused = true; say = why || 'pausedT'; acc = 0;
+    hud(); draw(); save();
+  }
+
+  function togglePause() {
+    if (!S || S.over || !started) return;
+    if (paused) { paused = false; lastT = performance.now(); hud(); wake(); }
+    else hold();
+  }
+
+  function tick() {
+    from = S.pl.map(function (p) { return p.alive ? p.at : -1; });
+    var ev = E.step(S), i, out = false, changed = false;
+    for (i = 0; i < ev.length; i++) {
+      var e = ev[i];
+      if (e.t === 'claim' || e.t === 'out') changed = true;
+      if (e.t === 'claim' && e.p === 0) {
+        C.audio.sfx('good');
+        C.haptic('success');
+        if (e.n * 100 >= E.CELLS * 8) C.achievements.unlock('lso-big');
+      }
+      if (e.t === 'out') {
+        if (e.p === 0) { out = true; C.audio.sfx('bad'); C.haptic('error'); }
+        else if (e.by === 0) { C.audio.sfx('coin'); C.haptic('tap'); }
+      }
+    }
+    hud();
+    if (S.over) finish();
+    else if (out) { from = []; hold('outT'); }
+    // at once, not only on pause or hide: a phone may kill the page without either event
+    else if (changed) save();
+  }
+
+  function loop(t) {
+    raf = null;
+    if (!running()) return;
+    // a dialog from the header (Awards) does not call this page: the round waits behind it,
+    // and lastT follows so that no ticks pile up
+    if (document.querySelector('.ch-scrim')) { lastT = t; wake(); return; }
+    var dt = Math.max(0, Math.min(250, t - lastT)), every = E.CFG[S.level].tick;
+    lastT = t; acc += dt; ms += dt;
+    while (acc >= every && running()) { acc -= every; tick(); }
+    draw();
+    wake();
+  }
+  function wake() { if (!raf && running()) raf = requestAnimationFrame(loop); }
+
+  function start(level, date) {
+    var seed = (Math.random() * 4294967296) | 0;
+    daily = date || null;
+    if (daily) { seed = (C.daily('lasso', daily).rng() * 4294967296) | 0; level = 'medium'; }
+    S = E.create(level, seed);
+    started = false; paused = false; ms = 0; acc = 0; from = []; say = 'goT';
+    hud(); draw(); save();
+  }
+
+  function settings() {
+    hold();
+    var pick = prefs.level;
+    var info = el('p', { class: 'ch-dim ls-info' });
+    function tell() {
+      var cfg = E.CFG[pick];
+      info.textContent = C.t('goalL') + ': ' + pct(cfg.goal) + ' · ' + C.t('botsL') + ': ' + C.num(cfg.bots) + ' · ' + C.t('livesL') + ': ' + C.num(cfg.lives);
+    }
+    tell();
+    var seg = C.ui.segmented(E.LEVELS.map(function (l) { return { value: l, label: C.t(l) }; }), pick, function (v) { pick = v; tell(); });
+    C.ui.modal({
+      title: C.t('settingsT'), closeButton: true,
+      body: [el('div', {}, [el('h3', { text: C.t('levelT') }), seg, info])],
+      actions: [{ label: C.t('cancel') }, { label: C.t('begin'), kind: 'primary', onClick: function () {
+        prefs.level = pick;
+        ctx.store.set('prefs', prefs);
+        start(pick, null);
+      } }]
+    });
+  }
+
+  /* ------------------------------------------------------------ input */
+  var drag = null;
+  box.addEventListener('pointerdown', function (e) {
+    drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    if (box.setPointerCapture) { try { box.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is already gone */ } }
+    e.preventDefault();
+  });
+  box.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) < 14 && Math.abs(dy) < 14) return;
+    steer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
+    // one long drag can turn several times
+    drag.x = e.clientX; drag.y = e.clientY;
+  });
+  box.addEventListener('pointerup', function () { drag = null; });
+  box.addEventListener('pointercancel', function () { drag = null; });
+
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim') || e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key, d = -1;
+    if (k === 'ArrowUp' || C.keyIs(e, 'w')) d = 0;
+    else if (k === 'ArrowRight' || C.keyIs(e, 'd')) d = 1;
+    else if (k === 'ArrowDown' || C.keyIs(e, 's')) d = 2;
+    else if (k === 'ArrowLeft' || C.keyIs(e, 'a')) d = 3;
+    if (d >= 0) { e.preventDefault(); steer(d); }
+    else if (C.keyIs(e, 'p') || k === 'Escape') { if (started) { e.preventDefault(); togglePause(); } }
+  });
+  window.addEventListener('blur', function () { hold(); });
+
+  /* ------------------------------------------------------------ end */
+  function finish() {
+    var won = S.over === 1, land = E.percent(S, 0), lv = E.LEVELS.indexOf(S.level);
+    var coins = won ? [10, 16, 24][lv] : 3, points = won ? [30, 55, 90][lv] : 5 + Math.min(20, land >> 1);
+    if (daily) { coins += 8; points += 25; }
+    if (won) {
+      C.achievements.unlock('lso-win');
+      if (S.level === 'hard') C.achievements.unlock('lso-hard');
+    }
+    var title = C.t(won ? 'winT' : 'loseT');
+    if (daily) {
+      var first = C.stats.daily('lasso', daily, { label: title, win: won });
+      if (!first) { coins = Math.round(coins * 0.2); points = Math.round(points * 0.2); }
+    }
+    ctx.clearSave();
+    var map = S, level = S.level;
+    draw();
+    setTimeout(function () {
+      if (S !== map) return;
+      ctx.finish({
+        won: won,
+        title: title,
+        timeMs: Math.round(ms), coins: coins, points: points,
+        lines: [
+          { label: C.t('landL'), value: pct(land) },
+          { label: C.t('kosL'), value: C.num(S.kos) },
+          { label: C.t('bigL'), value: pct(Math.floor(S.best * 100 / E.CELLS)) }
+        ],
+        shareText: C.shareHead(daily) + '\n' + title + ' ' + pct(land),
+        paint: function (g, w, h) {
+          var side = Math.min(w, h);
+          g.save();
+          g.translate((w - side) / 2, (h - side) / 2);
+          from = [];
+          paintBoard(g, side, 1);
+          g.restore();
+        },
+        onAgain: daily ? null : function () { start(level, null); }
+      });
+    }, C.ui.reduceMotion() ? 150 : 700);
+  }
+
+  /* ------------------------------------------------------------ save */
+  ctx.autosave(function () {
+    // a round that has barely moved is not worth a "continue" badge
+    if (!S || S.over || S.tick < 5) return { inProgress: false };
+    return { s: S, ms: Math.round(ms), daily: daily };
+  });
+  function save() { ctx.save(); }
+
+  function validSave(v) {
+    return !!(v && v.s && v.s.v === 1 && !v.s.over && E.LEVELS.indexOf(v.s.level) >= 0 &&
+      v.s.own && v.s.own.length === E.CELLS && v.s.tr && v.s.tr.length === E.CELLS && v.s.pl && v.s.pl.length > 1);
+  }
+
+  /* ------------------------------------------------------------ help */
+  function showHelp() {
+    hold();
+    function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+    C.ui.modal({
+      title: C.t('help'),
+      body: [C.t('txt1'), C.t('txt2'), C.t('txt3'), C.t('txt4')].map(function (s) { return el('p', { class: 'ch-dim', text: s }); }).concat([
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← ↑ → ↓ / WASD', C.t('turnL')), kb('P / Esc', C.t('pauseKey'))])
+      ]),
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+
+  // small pictures for the tutorial: a patch, a rope and the square at its end
+  function art(rope, hx, hy, more) {
+    return '<svg viewBox="0 0 200 110" width="100%"><rect x="30" y="40" width="50" height="50" rx="4" fill="#9FD5C9" stroke="#1F8A7A" stroke-width="3"/>' +
+      (more || '') + '<path d="' + rope + '" fill="none" stroke="#1F8A7A" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>' +
+      '<rect x="' + (hx - 9) + '" y="' + (hy - 9) + '" width="18" height="18" rx="4" fill="#1F8A7A" stroke="#fff" stroke-width="3"/></svg>';
+  }
+  var TUT = [
+    { title: C.t('tut1'), text: C.t('txt1'), art: art('M80 65H140', 140, 65) },
+    { title: C.t('tut2'), text: C.t('txt2'), art: art('M80 50H150V80H80', 82, 80, '<path d="M80 50h70v30H80z" fill="#9FD5C9" opacity=".6"/>') },
+    { title: C.t('tut3'), text: C.t('txt3'), art: art('M80 65H150', 150, 65, '<path d="M120 20V58" stroke="#D9762B" stroke-width="5" stroke-dasharray="6 5"/><rect x="111" y="12" width="18" height="18" rx="4" fill="#D9762B"/>') },
+    { title: C.t('tut4'), text: C.t('txt4'), art: art('M80 65H120V25', 120, 25, '<path d="M190 45H100" stroke="#D9762B" stroke-width="5" stroke-dasharray="8 6"/><rect x="178" y="36" width="18" height="18" rx="4" fill="#D9762B"/>') }
+  ];
+
+  /* ------------------------------------------------------------ lifecycle */
+  C.onPause(function () {
+    hold();
+    save();
+    if (raf) { cancelAnimationFrame(raf); raf = null; }
+  });
+  C.onResume(function () { lastT = performance.now(); readColors(); draw(); });
+
+  var saved = ctx.loadSave();
+  if (validSave(saved) && (saved.daily || null) === (dailyDate || null)) {
+    S = saved.s; ms = saved.ms || 0; daily = saved.daily || null;
+    S.pl[0].q = [];
+    started = true; paused = true; say = 'pausedT';
+    hud();
+  } else start(prefs.level, dailyDate);
+  if (dailyDate && C.stats.dailyDone('lasso', dailyDate)) {
+    var rec = C.stats.dailyOf(dailyDate).lasso;
+    C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });
+  }
+  ctx.tutorialIfNew(TUT);
+  resize();
+})();
+</script>
+</body>
+</html>
