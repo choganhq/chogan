@@ -114,6 +114,7 @@ Chogan.originsLoaded('de', {
   "passit": ["Ein Kartenspiel mit eigenem Zahlendeck. Spielkarten wurden wahrscheinlich um das 9. Jahrhundert in China zur Tang-Zeit erfunden.", "https://de.wikipedia.org/wiki/Kartenspiel"],
   "pasur": ["Pasur, auch Chahar Barg („vier Karten“) genannt, ist ein Kartenspiel persischen Ursprungs, das im Iran weit verbreitet ist und dem ägyptischen Bastra ähnelt.", "https://de.wikipedia.org/wiki/Pasur"],
   "peak": ["Eine Patience, die Robert Hogue 1989 erfunden hat.", "https://en.wikipedia.org/wiki/Tri_Peaks_(game)"],
+  "pearlreef": ["Für Chogan gemacht, nach den Regeln von Luzhanqi, einem chinesischen Brettspiel mit verdeckten Steinen, das mit Stratego verwandt ist; hier ist jeder Stein ein Meerestier.", "https://de.wikipedia.org/wiki/Luzhanqi"],
   "peg": ["Die ersten Spuren dieses Geduldsspiels führen an den Hof Ludwigs XIV. in Frankreich; 1697 beschrieb eine französische Zeitschrift Brett und Regeln.", "https://de.wikipedia.org/wiki/Solit%C3%A4r_(Brettspiel)"],
   "pegfall": ["Für Chogan entwickelt, angelehnt an Bagatelle, ein Tischspiel mit Kugeln, Stiften und Löchern. Eine Variante mit Metallstiften führte zu Pachinko und Flipper.", "https://en.wikipedia.org/wiki/Bagatelle"],
   "petals": ["Eine sanfte Variante von Galgenmännchen, dem Wortratespiel mit Stift und Papier. Der Ursprung ist unbekannt; eine Form steht in einem Kinderspielebuch von 1894.", "https://de.wikipedia.org/wiki/Galgenm%C3%A4nnchen"],

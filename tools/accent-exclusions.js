@@ -24,6 +24,9 @@ const ACCENT_EXCLUDE = {
   fourrow: ['kajchin', 'fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['longhound', 'xiangqi'],
   slitherlink: ['football', 'slitherlink'],
   shelem: ['tents', 'junglechess', 'shelem'], junglechess: ['shelem', 'hillrider', 'junglechess'], tents: ['shelem', 'tents'], minigolf: ['snakes', 'minigolf'], tictactoe: ['ginrummy', 'tictactoe'],
+  // #2091, searched 2027-01-01: no free colour is 15 from every game. These three are skill and
+  // puzzle games (13.2-16.7 away); every board game is 20 or more away.
+  pearlreef: ['bowling', 'lander', 'wordfall', 'pearlreef'],
 };
 
 // The ids the guard lines name, in the shape the readers used to parse out of the source.

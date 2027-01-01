@@ -114,6 +114,7 @@ Chogan.originsLoaded('fr', {
   "passit": ["Un jeu de cartes avec son propre paquet numéroté. Les cartes à jouer furent sans doute inventées en Chine sous les Tang, vers le IXe siècle.", "https://fr.wikipedia.org/wiki/Jeu_de_cartes"],
   "pasur": ["Le pasur, aussi appelé chahar barg (« quatre cartes »), est un jeu de cartes d'origine persane, très joué en Iran et proche du jeu égyptien bastra.", "https://en.wikipedia.org/wiki/Pasur_(card_game)"],
   "peak": ["Une réussite inventée par Robert Hogue en 1989.", "https://en.wikipedia.org/wiki/Tri_Peaks_(game)"],
+  "pearlreef": ["Créé pour Chogan avec les règles du luzhanqi, un jeu de plateau chinois à pièces cachées apparenté à Stratego ; ici toutes les pièces sont des créatures marines.", "https://fr.wikipedia.org/wiki/Luzhanqi"],
   "peg": ["Les premières traces de ce casse-tête remontent à la cour de Louis XIV ; en 1697, un magazine français en décrivait le plateau et les règles.", "https://fr.wikipedia.org/wiki/Solitaire_(casse-t%C3%AAte)"],
   "pegfall": ["Créé pour Chogan, inspiré de la bagatelle, jeu de table à billes, obstacles et trous. Une variante à clous métalliques a mené au pachinko et au flipper.", "https://fr.wikipedia.org/wiki/Jeu_de_Bagatelle"],
   "petals": ["Une version douce du pendu, jeu de mots sur papier. Ses origines sont inconnues ; une variante figure dans un livre de jeux pour enfants de 1894.", "https://fr.wikipedia.org/wiki/Pendu_(jeu)"],

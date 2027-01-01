@@ -114,6 +114,7 @@ Chogan.originsLoaded('es', {
   "passit": ["Un juego de cartas con su propia baraja numerada. Los naipes probablemente se inventaron en la China de la dinastía Tang, hacia el siglo IX.", "https://es.wikipedia.org/wiki/Juego_de_naipes"],
   "pasur": ["El pasur, también llamado chahar barg («cuatro cartas»), es un juego de cartas de origen persa, muy jugado en Irán y parecido al juego egipcio bastra.", "https://es.wikipedia.org/wiki/Pasur"],
   "peak": ["Un solitario de cartas inventado por Robert Hogue en 1989.", "https://en.wikipedia.org/wiki/Tri_Peaks_(game)"],
+  "pearlreef": ["Creado para Chogan con las reglas del luzhanqi, un juego de tablero chino de fichas ocultas emparentado con Stratego; aquí todas las fichas son criaturas del mar.", "https://es.wikipedia.org/wiki/Luzhanqi"],
   "peg": ["Las primeras pruebas de este rompecabezas proceden de la corte de Luis XIV en Francia; en 1697 una revista francesa describió su tablero y sus reglas.", "https://es.wikipedia.org/wiki/Senku"],
   "pegfall": ["Creado para Chogan, inspirado en la bagatela, un juego de mesa de bolas, clavijas y agujeros. Una variante con clavos metálicos dio lugar al pachinko y al pinball.", "https://en.wikipedia.org/wiki/Bagatelle"],
   "petals": ["Una versión amable del ahorcado, el juego de palabras de lápiz y papel. Su origen se desconoce; una variante aparece en un libro de juegos infantiles de 1894.", "https://es.wikipedia.org/wiki/Ahorcado_(juego)"],

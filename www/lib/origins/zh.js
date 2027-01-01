@@ -114,6 +114,7 @@ Chogan.originsLoaded('zh', {
   "passit": ["这是一款使用专用数字牌的纸牌游戏。纸牌很可能发明于约公元9世纪的中国唐代。", "https://zh.wikipedia.org/wiki/%E5%8D%A1%E7%89%8C%E9%81%8A%E6%88%B2"],
   "pasur": ["Pasur又称chahar barg（“四张牌”），是起源于波斯的纸牌游戏，在伊朗广为流行，与埃及的Bastra相似。", "https://en.wikipedia.org/wiki/Pasur_(card_game)"],
   "peak": ["由罗伯特·霍格于1989年发明的单人纸牌游戏。", "https://en.wikipedia.org/wiki/Tri_Peaks_(game)"],
+  "pearlreef": ["为 Chogan 制作，采用陆战棋的规则——一种与 Stratego 相近、棋子隐藏的中国棋类游戏；这里每枚棋子都是海洋动物。", "https://zh.wikipedia.org/wiki/%E9%99%B8%E8%BB%8D%E6%A3%8B"],
   "peg": ["这个益智游戏最早的记录来自法国路易十四的宫廷；1697年，一本法国杂志介绍了它的棋盘和规则。", "https://zh.wikipedia.org/wiki/%E5%AD%94%E6%98%8E%E6%A3%8B"],
   "pegfall": ["为 Chogan 制作，灵感来自“巴格代拉”——一种用球、柱和洞的桌上游戏。其带固定金属钉的变体最终发展出弹珠机和弹球。", "https://en.wikipedia.org/wiki/Bagatelle"],
   "petals": ["这是纸笔猜词游戏“吊死鬼”的温和版本。其起源不明，1894年的一本儿童游戏书中记载过它的一种玩法。", "https://zh.wikipedia.org/wiki/%E7%8C%9C%E5%96%AE%E8%A9%9E%E9%81%8A%E6%88%B2"],
