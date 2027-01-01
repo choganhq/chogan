@@ -59,6 +59,7 @@ module.exports = function (T) {
       'seats with no person, or an empty seat on the six board, are refused');
     ok(j(H.resized(['', 'h', '', 'b'], 4)) === 'bhbb' && j(H.resized(['', '', 'h', ''], 2)) === 'b-h-', 'another number of players keeps the person\'s colour, with a bot opposite');
     ok(j(H.resized(['h', 'h', '', ''], 4)) === 'hhhh' && j(H.resized(['h', 'h', 'b', 'b'], 6)) === 'hhbbbb', 'people who pass the phone get people, otherwise bots');
+    ok(j(H.resized(['h', 'h', 'h', 'h'], 2)) === 'h-h-' && j(H.resized(['h', 'h', 'b', 'b'], 2)) === 'h-h-', 'two people left of several sit opposite each other');
     ok(H.modeOf(['h', '', 'b', '']) === 'bots' && H.modeOf(['h', 'h', 'b', 'b']) === 'people', 'two people or more are played as people');
   }
 
