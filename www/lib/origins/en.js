@@ -173,6 +173,7 @@ Chogan.originsLoaded('en', {
   "wordmill": ["Made for Chogan, in the family of letter-guessing games such as hangman. Their origins are unknown; a variant appears in an 1894 book of children's games.", "https://en.wikipedia.org/wiki/Hangman_(game)"],
   "wordorbit": ["Made for Chogan, in the family of anagram puzzles, like the word wheels printed in many newspapers.", "https://en.wikipedia.org/wiki/Anagram"],
   "wordsearch": ["Norman E. Gibat published it in Oklahoma, USA, in 1968, though Spain’s Pedro Ocón de Oro was publishing similar puzzles earlier.", "https://en.wikipedia.org/wiki/Word_search"],
+  "wordtable": ["Made for Chogan, in the family of word-tile games that grew out of the crossword puzzle of the 1910s. The board, its marked squares and the tiles are our own design.", "https://en.wikipedia.org/wiki/Crossword"],
   "wrigglers": ["It belongs to the snake genre, which began with the 1976 arcade game Blockade by Gremlin Industries.", "https://en.wikipedia.org/wiki/Snake_(video_game_genre)"],
   "xiangqi": ["Originated in China and belongs to the same family as chess and chaturanga. It is widely played in China and Vietnam.", "https://en.wikipedia.org/wiki/Xiangqi"],
   "yote": ["A traditional strategy board game of West Africa, popular there for its fast pace and surprising turnarounds.", "https://en.wikipedia.org/wiki/Yot%C3%A9"],

@@ -173,6 +173,7 @@ Chogan.originsLoaded('de', {
   "wordmill": ["Für Chogan gemacht, aus der Familie der Buchstaben-Ratespiele wie Galgenmännchen. Ihr Ursprung ist unbekannt; eine Variante steht in einem Buch über Kinderspiele von 1894.", "https://de.wikipedia.org/wiki/Galgenm%C3%A4nnchen"],
   "wordorbit": ["Für Chogan gemacht, aus der Familie der Anagrammrätsel, wie die Buchstabenräder in vielen Zeitungen.", "https://de.wikipedia.org/wiki/Anagramm"],
   "wordsearch": ["Norman E. Gibat veröffentlichte es 1968 in Oklahoma (USA), doch der Spanier Pedro Ocón de Oro brachte schon früher ähnliche Rätsel heraus.", "https://de.wikipedia.org/wiki/Suchsel"],
+  "wordtable": ["Für Chogan gemacht, aus der Familie der Legewortspiele, die aus dem Kreuzworträtsel der 1910er-Jahre hervorgingen. Brett, Sonderfelder und Steine sind unser eigener Entwurf.", "https://de.wikipedia.org/wiki/Kreuzwortr%C3%A4tsel"],
   "wrigglers": ["Es gehört zum Snake-Genre, das 1976 mit dem Automatenspiel Blockade von Gremlin Industries begann.", "https://en.wikipedia.org/wiki/Snake_(video_game_genre)"],
   "xiangqi": ["Stammt aus China und gehört zur selben Familie wie Schach und Chaturanga. Es ist in China und Vietnam weit verbreitet.", "https://de.wikipedia.org/wiki/Xiangqi"],
   "yote": ["Ein traditionelles Strategiebrettspiel aus Westafrika, dort beliebt wegen seines Tempos und überraschender Wendungen.", "https://en.wikipedia.org/wiki/Yot%C3%A9"],

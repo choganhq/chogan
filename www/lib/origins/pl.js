@@ -173,6 +173,7 @@ Chogan.originsLoaded('pl', {
   "wordmill": ["Stworzona dla Chogan, z rodziny gier w odgadywanie liter, takich jak wisielec. Ich początki nie są znane; jeden z wariantów opisano w książce o zabawach dziecięcych z 1894 roku.", "https://pl.wikipedia.org/wiki/Wisielec_(gra)"],
   "wordorbit": ["Stworzona dla Chogan, z rodziny zagadek anagramowych, takich jak koła literowe drukowane w wielu gazetach.", "https://pl.wikipedia.org/wiki/Anagram"],
   "wordsearch": ["Norman E. Gibat opublikował ją w Oklahomie (USA) w 1968 roku, choć Hiszpan Pedro Ocón de Oro wydawał podobne łamigłówki wcześniej.", "https://pl.wikipedia.org/wiki/Wykre%C5%9Blanka"],
+  "wordtable": ["Stworzone dla Chogan, z rodziny gier słownych z płytkami, które wyrosły z krzyżówki z lat 1910. Plansza, pola specjalne i płytki to nasz własny projekt.", "https://pl.wikipedia.org/wiki/Krzy%C5%BC%C3%B3wka_(zagadka)"],
   "wrigglers": ["Należy do gatunku „snake”, który zaczął się od automatowej gry Blockade firmy Gremlin Industries z 1976 roku.", "https://en.wikipedia.org/wiki/Snake_(video_game_genre)"],
   "xiangqi": ["Pochodzi z Chin i należy do tej samej rodziny co szachy i czaturanga. Jest bardzo popularna w Chinach i Wietnamie.", "https://pl.wikipedia.org/wiki/Xiangqi"],
   "yote": ["Tradycyjna strategiczna gra planszowa z Afryki Zachodniej, lubiana tam za szybkie tempo i zaskakujące zwroty akcji.", "https://en.wikipedia.org/wiki/Yot%C3%A9"],
