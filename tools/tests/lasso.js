@@ -196,6 +196,11 @@ module.exports = function (T) {
     for (const code of LOCALE_CODES) ok(!!g.name[code] && !!g.summary[code] && html.includes(code + ": '" + g.name[code] + "'"), code + ': name and summary in the catalogue, same name on the page');
     ok(html.includes("accent: '" + g.color + "'"), 'the page uses the catalogue colour');
     ok(fs.readFileSync(path.join(ROOT, 'www/games/lasso/icon.svg'), 'utf8').includes('<rect width="96" height="96" rx="22" fill="' + g.soft + '"/>'), 'the icon sits on the soft tint');
+    // a header stat cut the name at 375px in French and Russian, and the core hides it at 360px
+    ok(!/ctx\.stat\(/.test(html) && /@media \(max-width: 360px\) \{ \.ch-gamebar__title \{ display: block; \} \}/.test(html), 'the header keeps the whole name on narrow phones');
+    // a near-black accent made the selected difficulty dimmer than the others in the dark theme
+    const ch = [1, 3, 5].map((i) => parseInt(g.color.slice(i, i + 2), 16));
+    ok(Math.max(...ch) - Math.min(...ch) >= 100 && Math.max(...ch) >= 128, 'the accent is a colour, not near black (' + g.color + ')');
     const awards = fs.readFileSync(path.join(ROOT, 'www/lib/awards.js'), 'utf8');
     for (const id of ['lso-win', 'lso-hard', 'lso-big']) {
       ok(awards.split("id: '" + id + "'").length === 2 && html.includes("unlock('" + id + "')"), id + ': defined once and unlocked by the game');
