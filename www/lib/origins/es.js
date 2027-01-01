@@ -26,6 +26,7 @@ Chogan.originsLoaded('es', {
   "chess": ["Su historia documentada se remonta al chaturanga, surgido en la India en el siglo VII. De la India el juego llegó a Persia.", "https://es.wikipedia.org/wiki/Ajedrez"],
   "circuit": ["Creado para Chogan, se inspira en los juegos de carreras, un género surgido de las máquinas electromecánicas de conducción de los salones recreativos.", "https://es.wikipedia.org/wiki/Videojuego_de_carreras"],
   "claw": ["Se cree que las primeras máquinas de gancho datan de finales del siglo XIX, inspiradas en las que construían el canal de Panamá.", "https://es.wikipedia.org/wiki/M%C3%A1quina_de_garra"],
+  "colouring": ["Hecho para Chogan a partir de la sugerencia de un jugador: un libro de colorear en pantalla, un pasatiempo conocido en papel desde el siglo XIX. Los dibujos son nuestros.", "https://es.wikipedia.org/wiki/Libro_de_colorear"],
   "corners": ["Sus piezas son poliominós, formas de cuadrados unidos por los lados. Aparecen en rompecabezas al menos desde 1907; Solomon W. Golomb les dio nombre en 1953.", "https://es.wikipedia.org/wiki/Poliomin%C3%B3"],
   "corridor": ["Las carreras con muros como esta se remontan a Blockade, inventado por Philip Slater en 1975. Mirko Marchesi diseñó versiones posteriores en los años noventa.", "https://es.wikipedia.org/wiki/Quoridor"],
   "crazyeights": ["Apareció en los años treinta como Eights; el nombre Crazy Eights data de los cuarenta. Puede derivar del juego alemán Mau-Mau.", "https://es.wikipedia.org/wiki/Ocho_loco"],

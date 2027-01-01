@@ -26,6 +26,7 @@ Chogan.originsLoaded('de', {
   "chess": ["Seine überlieferte Geschichte reicht bis zum Chaturanga zurück, das im 7. Jahrhundert in Indien aufkam. Von Indien gelangte das Spiel nach Persien.", "https://de.wikipedia.org/wiki/Schach"],
   "circuit": ["Für Chogan entwickelt. Es greift Rennspiele auf, ein Genre, das aus elektromechanischen Fahrautomaten in Spielhallen hervorging.", "https://de.wikipedia.org/wiki/Rennspiel"],
   "claw": ["Die ersten Greifautomaten entstanden vermutlich im späten 19. Jahrhundert, angeregt von den Maschinen zum Bau des Panamakanals.", "https://de.wikipedia.org/wiki/Greifautomat"],
+  "colouring": ["Für Chogan nach dem Vorschlag eines Spielers gemacht: ein Malbuch auf dem Bildschirm, ein Zeitvertreib, den es auf Papier seit dem 19. Jahrhundert gibt. Die Bilder sind unsere eigenen.", "https://de.wikipedia.org/wiki/Malbuch"],
   "corners": ["Die Steine sind Polyominos, Formen aus kantenweise verbundenen Quadraten. Sie kommen seit mindestens 1907 in Puzzles vor; Solomon W. Golomb benannte sie 1953.", "https://de.wikipedia.org/wiki/Polyomino"],
   "corridor": ["Solche Wettläufe mit Mauern gehen auf Blockade zurück, das Philip Slater 1975 erfand. Mirko Marchesi entwarf in den 1990er-Jahren spätere Fassungen der Idee.", "https://de.wikipedia.org/wiki/Quoridor"],
   "crazyeights": ["Tauchte in den 1930er-Jahren als „Eights“ auf; der Name Crazy Eights stammt aus den 1940ern. Vielleicht geht es auf das deutsche Mau-Mau zurück.", "https://en.wikipedia.org/wiki/Crazy_Eights"],

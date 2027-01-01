@@ -26,6 +26,7 @@ Chogan.originsLoaded('fr', {
   "chess": ["Son histoire écrite remonte au chaturanga, apparu en Inde au VIIe siècle. De l'Inde, le jeu est parvenu en Perse.", "https://fr.wikipedia.org/wiki/%C3%89checs"],
   "circuit": ["Créé pour Chogan. Il s'inspire des jeux de course, un genre issu des machines de conduite électromécaniques des salles d'arcade.", "https://fr.wikipedia.org/wiki/Jeu_vid%C3%A9o_de_course"],
   "claw": ["Les premières machines à pince dateraient de la fin du XIXe siècle, inspirées des engins qui creusaient le canal de Panama.", "https://fr.wikipedia.org/wiki/Machine_attrape-peluche"],
+  "colouring": ["Créé pour Chogan sur une idée d’un joueur : un cahier de coloriage à l’écran, un passe-temps pratiqué sur papier depuis le XIXe siècle. Les dessins sont les nôtres.", "https://fr.wikipedia.org/wiki/Livre_de_coloriage"],
   "corners": ["Ses pièces sont des polyominos, formés de carrés accolés. On les trouve dans des casse-tête depuis au moins 1907 ; Solomon W. Golomb les a nommés en 1953.", "https://fr.wikipedia.org/wiki/Polyomino"],
   "corridor": ["Ce genre de course avec pose de murs remonte à Blockade, inventé par Philip Slater en 1975. Mirko Marchesi en a conçu d'autres versions dans les années 1990.", "https://fr.wikipedia.org/wiki/Quoridor"],
   "crazyeights": ["Apparu dans les années 1930 sous le nom « Eights », le nom Crazy Eights datant des années 1940. Il dérive peut-être du jeu allemand Mau-Mau.", "https://fr.wikipedia.org/wiki/8_am%C3%A9ricain"],

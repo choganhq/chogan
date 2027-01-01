@@ -26,6 +26,7 @@ Chogan.originsLoaded('it', {
   "chess": ["La sua storia documentata risale al chaturanga, comparso in India nel VII secolo. Dall'India il gioco arrivò in Persia.", "https://it.wikipedia.org/wiki/Scacchi"],
   "circuit": ["Creato per Chogan, si ispira ai giochi di corse, un genere nato dalle macchine di guida elettromeccaniche delle sale giochi.", "https://it.wikipedia.org/wiki/Simulatore_di_guida"],
   "claw": ["Si ritiene che le prime macchine a gru risalgano alla fine dell'Ottocento, ispirate ai mezzi usati per il canale di Panama.", "https://it.wikipedia.org/wiki/Claw_crane"],
+  "colouring": ["Creato per Chogan dal suggerimento di un giocatore: un album da colorare sullo schermo, un passatempo diffuso su carta fin dall’Ottocento. I disegni sono nostri.", "https://it.wikipedia.org/wiki/Libro_da_colorare"],
   "corners": ["I pezzi sono polimini, forme di quadrati uniti per i lati. Compaiono nei rompicapi almeno dal 1907; Solomon W. Golomb diede loro il nome nel 1953.", "https://it.wikipedia.org/wiki/Polimino"],
   "corridor": ["Le corse con muri come questa risalgono a Blockade, inventato da Philip Slater nel 1975. Mirko Marchesi ne ideò versioni successive negli anni Novanta.", "https://it.wikipedia.org/wiki/Quoridor"],
   "crazyeights": ["Comparve negli anni ’30 come Eights; il nome Crazy Eights risale agli anni ’40. Potrebbe derivare dal gioco tedesco Mau-Mau.", "https://it.wikipedia.org/wiki/Otto_americano"],
