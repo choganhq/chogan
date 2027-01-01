@@ -172,6 +172,7 @@ Chogan.originsLoaded('ca', {
   "wordmill": ["Creat per a Chogan, de la família dels jocs d'endevinar lletres, com el penjat. L'origen és desconegut; una variant apareix en un llibre de jocs infantils del 1894.", "https://ca.wikipedia.org/wiki/Penjat"],
   "wordorbit": ["Creat per a Chogan, de la família dels jocs d'anagrames, com les rodes de lletres que publiquen molts diaris.", "https://ca.wikipedia.org/wiki/Anagrama"],
   "wordsearch": ["Norman E. Gibat el va publicar a Oklahoma (EUA) el 1968, tot i que l’espanyol Pedro Ocón de Oro ja publicava passatemps semblants abans.", "https://ca.wikipedia.org/wiki/Sopa_de_lletres"],
+  "wordtable": ["Creat per a Chogan, de la família dels jocs de fitxes amb lletres nascuts dels mots encreuats dels anys 1910. El tauler, les caselles especials i les fitxes són disseny nostre.", "https://ca.wikipedia.org/wiki/Mots_encreuats"],
   "wrigglers": ["Pertany al gènere «snake», que va començar el 1976 amb el joc recreatiu Blockade de Gremlin Industries.", "https://en.wikipedia.org/wiki/Snake_(video_game_genre)"],
   "xiangqi": ["Va néixer a la Xina i és de la mateixa família que els escacs i el chaturanga. Es juga molt a la Xina i al Vietnam.", "https://ca.wikipedia.org/wiki/Xiangqi"],
   "yote": ["Un joc d’estratègia tradicional de l’Àfrica Occidental, popular pel ritme ràpid i els girs sorprenents.", "https://en.wikipedia.org/wiki/Yot%C3%A9"],

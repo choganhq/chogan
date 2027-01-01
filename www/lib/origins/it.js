@@ -172,6 +172,7 @@ Chogan.originsLoaded('it', {
   "wordmill": ["Creato per Chogan, della famiglia dei giochi in cui si indovinano le lettere, come l'impiccato. L'origine è sconosciuta; una variante compare in un libro di giochi per bambini del 1894.", "https://it.wikipedia.org/wiki/L%27impiccato"],
   "wordorbit": ["Creato per Chogan, della famiglia dei giochi di anagrammi, come le ruote di lettere pubblicate su molti giornali.", "https://it.wikipedia.org/wiki/Anagramma"],
   "wordsearch": ["Norman E. Gibat lo pubblicò in Oklahoma nel 1968, anche se lo spagnolo Pedro Ocón de Oro pubblicava schemi simili già prima.", "https://it.wikipedia.org/wiki/Parole_intrecciate"],
+  "wordtable": ["Creato per Chogan, della famiglia dei giochi di parole a tessere nati dal cruciverba degli anni 1910. Il tabellone, le caselle speciali e le tessere sono un nostro disegno.", "https://it.wikipedia.org/wiki/Parole_crociate"],
   "wrigglers": ["Appartiene al genere “snake”, nato nel 1976 con il videogioco arcade Blockade di Gremlin Industries.", "https://en.wikipedia.org/wiki/Snake_(video_game_genre)"],
   "xiangqi": ["Nato in Cina, appartiene alla stessa famiglia degli scacchi e del chaturanga. È molto giocato in Cina e in Vietnam.", "https://it.wikipedia.org/wiki/Xiangqi"],
   "yote": ["Un gioco da tavolo di strategia tradizionale dell’Africa occidentale, popolare per il ritmo veloce e i ribaltamenti a sorpresa.", "https://en.wikipedia.org/wiki/Yot%C3%A9"],

@@ -172,6 +172,7 @@ Chogan.originsLoaded('zh', {
   "wordmill": ["为 Chogan 制作，属于猜字母类游戏，与“吊死鬼”（Hangman）同族。这类游戏起源不详，1894 年的一本儿童游戏书中记载了一种变体。", "https://zh.wikipedia.org/wiki/%E7%8C%9C%E5%96%AE%E8%A9%9E%E9%81%8A%E6%88%B2"],
   "wordorbit": ["为 Chogan 制作，属于字母重组谜题，类似许多报纸上刊登的“字母轮”。", "https://zh.wikipedia.org/wiki/%E7%9B%B8%E5%90%8C%E5%AD%97%E6%AF%8D%E7%95%B0%E5%BA%8F%E8%A9%9E"],
   "wordsearch": ["诺曼·吉巴特于1968年在美国俄克拉何马州发表了它，不过西班牙人佩德罗·奥孔·德奥罗更早就发表过类似的谜题。", "https://en.wikipedia.org/wiki/Word_search"],
+  "wordtable": ["为 Chogan 制作，属于由 20 世纪 10 年代的填字游戏衍生出的字牌拼词游戏。棋盘、特殊格和字牌都是我们自己设计的。", "https://zh.wikipedia.org/wiki/%E5%A1%AB%E5%AD%97%E6%B8%B8%E6%88%8F"],
   "wrigglers": ["它属于“贪吃蛇”类游戏，这一类型始于1976年Gremlin Industries的街机游戏《Blockade》。", "https://zh.wikipedia.org/wiki/%E8%B4%AA%E9%A3%9F%E8%9B%87"],
   "xiangqi": ["起源于中国，与国际象棋、恰图兰加属于同一棋类家族，在中国和越南广泛流行。", "https://zh.wikipedia.org/wiki/%E8%B1%A1%E6%A3%8B"],
   "yote": ["西非的传统策略棋，因节奏快、局势常有惊人逆转而广受欢迎。", "https://zh.wikipedia.org/wiki/%E8%A5%BF%E9%9D%9E%E8%B7%B3%E6%A3%8B"],
