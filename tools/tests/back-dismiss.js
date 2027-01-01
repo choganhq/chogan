@@ -62,6 +62,15 @@ module.exports = function (T) {
     ui.modal({ dismissable: false });
     ok(watchers.length === n, 'and asks for no CloseWatcher');
 
+    // #2079: «who is playing?» has to be answered, and its back must not leave the app
+    const stay = ui.modal({ dismissable: false, onBack() {} });
+    ok(Chogan.dismissTop() === true && Chogan.dismissTop() === true, 'a locked dialog can take back and stay open');
+    const w = watchers.length;
+    watchers[w - 1].onclose();
+    ok(watchers.length === w + 1 && watchers[w].alive, 'and keeps listening after the browser\'s gesture');
+    stay.close();
+    ok(!watchers[w].alive, 'until it is closed');
+
     // a locked box over a closable one must not let the gesture close the hidden one
     let hidden = 0;
     ui.modal({ closeButton: true, onClose: () => { hidden++; } });
