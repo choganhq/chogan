@@ -28,6 +28,7 @@ Chogan.originsLoaded('pt', {
   "claw": ["Acredita-se que as primeiras máquinas de garra surgiram no fim do século XIX, inspiradas nas que construíam o Canal do Panamá.", "https://en.wikipedia.org/wiki/Claw_machine"],
   "corners": ["As peças são poliominós, formas de quadrados unidos pelos lados. Surgem em quebra-cabeças pelo menos desde 1907; Solomon W. Golomb deu-lhes o nome em 1953.", "https://pt.wikipedia.org/wiki/Polimin%C3%B3"],
   "corridor": ["Corridas com muros como esta remontam a Blockade, inventado por Philip Slater em 1975. Mirko Marchesi criou versões posteriores da ideia nos anos 1990.", "https://pt.wikipedia.org/wiki/Quoridor"],
+  "courier": ["Feito para o Chogan por sugestão de um jogador: dirigir visto de cima numa grade de ruas, aqui em tarefas tranquilas. Os bairros, o carro e as tarefas são nossos."],
   "crazyeights": ["Surgiu nos anos 1930 como Eights; o nome Crazy Eights data dos anos 1940. Pode derivar do jogo alemão Mau-Mau.", "https://pt.wikipedia.org/wiki/Oito_maluco"],
   "cricket": ["Acredita-se que o críquete nasceu como brincadeira de crianças no sudeste da Inglaterra medieval; o primeiro registro certo é do século XVI.", "https://pt.wikipedia.org/wiki/Cr%C3%ADquete"],
   "critterhop": ["Criado para o Chogan, inspirado nos jogos de plataformas, um género baseado em mover e saltar, nascido no início da década de 1980.", "https://pt.wikipedia.org/wiki/Jogo_eletr%C3%B4nico_de_plataforma"],
