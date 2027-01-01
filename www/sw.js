@@ -44,6 +44,7 @@ const SHELL = [
   './lib/origins/es.js',
   './lib/cue.js',
   './lib/season.js',
+  './lib/pause.js',
   './fonts/vazirmatn-variable.woff2',
   './fonts/nunito-latin.woff2',
   './fonts/noto-devanagari.woff2',

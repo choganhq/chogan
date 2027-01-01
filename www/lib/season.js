@@ -710,7 +710,8 @@
 
   // Particles fall (or rise) behind the content, so they never cover a button or a name
   var PARTS = {
-    christmas: { dir: 1, speed: [14, 30], size: [1.8, 3.8], light: ['rgba(96,132,178,.75)', 'rgba(140,172,210,.9)'], dark: ['rgba(255,255,255,.75)'], shape: 'dot' },
+    // snow (#2101): crystals and small far dots; size and alpha are per flake, so the colours are solid
+    christmas: { dir: 1, speed: [24, 52], size: [5, 10], dot: [1.2, 2.4], alpha: [0.35, 0.95], spin: [0.15, 0.9], light: ['rgb(96,132,178)', 'rgb(128,162,204)'], dark: ['rgb(255,255,255)', 'rgb(206,226,250)'], shape: 'flake' },
     yalda:     { dir: 1, speed: [16, 28], size: [2, 3.2],   light: ['rgba(179,38,58,.55)', 'rgba(200,36,62,.45)'], dark: ['rgba(224,71,91,.7)', 'rgba(200,36,62,.6)'], shape: 'seed', density: 0.55 },
     nowruz:    { dir: 1, speed: [12, 22], size: [3, 4.6],   light: ['rgba(231,140,168,.6)', 'rgba(240,180,198,.75)'], dark: ['rgba(246,207,218,.7)', 'rgba(233,163,183,.65)'], shape: 'petal', density: 0.6 },
     cny:       { dir: 1, speed: [8, 16],  size: [2, 3.6],   light: ['rgba(208,150,30,.7)', 'rgba(215,38,30,.45)'], dark: ['rgba(240,195,80,.8)', 'rgba(230,80,60,.6)'], shape: 'spark', density: 0.6 },
@@ -721,6 +722,35 @@
     halloween: { dir: 1, speed: [14, 26], size: [2.6, 4],   light: ['rgba(210,105,30,.55)', 'rgba(165,80,40,.5)', 'rgba(200,150,40,.5)'], dark: ['rgba(240,140,60,.65)', 'rgba(225,175,75,.6)'], shape: 'leaf', density: 0.5 }
   };
   function rnd(a) { return a[0] + Math.random() * (a[1] - a[0]); }
+
+  // One crystal picture, 16 units across: 1-4 are the six-armed shapes. Kind 0, the far dot,
+  // is not here: shrinking a picture of a disc to a few pixels left squares and crosses.
+  // Drawn once per shape and colour and then only stamped, because stroking some twenty
+  // lines per flake on every frame would cost a phone far more than copying a small image.
+  var FLAKES = 5;
+  function flakeSprite(kind, col, dpr) {
+    var cv = doc.createElement('canvas'), N = Math.ceil(16 * dpr);
+    cv.width = cv.height = N;
+    var g = cv.getContext('2d');
+    if (!g) return cv;
+    g.scale(N / 16, N / 16); g.translate(8, 8);
+    g.fillStyle = g.strokeStyle = col;
+    g.lineWidth = 1.3; g.lineCap = g.lineJoin = 'round';
+    // a pair of side branches at height y on the upright arm
+    function twig(y, len) { g.moveTo(-len * 0.75, -y - len * 0.65); g.lineTo(0, -y); g.lineTo(len * 0.75, -y - len * 0.65); }
+    for (var i = 0; i < 6; i++) {
+      g.beginPath();
+      g.moveTo(0, kind === 3 ? -2.6 : 0); g.lineTo(0, kind === 4 ? -5.4 : -7.2);
+      if (kind === 1) twig(4, 2.8);
+      else if (kind === 2) { twig(2.6, 2); twig(5, 2); }
+      else if (kind === 3) { twig(5, 2.2); g.moveTo(0, -2.6); g.lineTo(2.25, -1.3); }
+      else twig(3.2, 2.2);
+      g.stroke();
+      if (kind === 4) { g.beginPath(); g.arc(0, -6.4, 1.2, 0, 6.283); g.fill(); }
+      g.rotate(Math.PI / 3);
+    }
+    return cv;
+  }
 
   var run = null; // the running particle layer, so a second render never starts another
 
@@ -734,12 +764,21 @@
     doc.body.insertBefore(cv, doc.body.firstChild);
     var ctx = cv.getContext('2d');
     if (!ctx) { cv.remove(); return; }
-    var W = 0, H = 0, dpr = Math.min(global.devicePixelRatio || 1, 1.5), list = [], last = 0, dk = dark(), raf = 0;
+    var W = 0, H = 0, dpr = Math.min(global.devicePixelRatio || 1, 1.5), list = [], last = 0, dk = dark(), raf = 0, sprites = {};
     function make(any, k) {
       var Q = k || Ps[(Math.random() * Ps.length) | 0], cols = dk ? Q.dark : Q.light;
-      return { P: Q, x: Math.random() * W, y: any ? Math.random() * H : (Q.dir > 0 ? -10 : H + 10),
-        v: rnd(Q.speed), s: rnd(Q.size), ph: Math.random() * 6.28, rot: Math.random() * 6.28,
+      var p = { P: Q, x: Math.random() * W, y: any ? Math.random() * H : (Q.dir > 0 ? -10 : H + 10),
+        v: rnd(Q.speed), s: rnd(Q.size), ph: Math.random() * 6.28, rot: Math.random() * 6.28, spin: 0.6,
         c: cols[(Math.random() * cols.length) | 0], life: any ? Math.random() : 0 };
+      if (Q.shape === 'flake') {
+        p.kind = Math.random() < 0.25 ? 0 : 1 + ((Math.random() * (FLAKES - 1)) | 0);
+        if (!p.kind) p.s = rnd(Q.dot);
+        p.a = rnd(Q.alpha);
+        p.spin = (Math.random() < 0.5 ? -1 : 1) * rnd(Q.spin);
+        // a small flake reads as farther away, so it also falls slower
+        p.v = Q.speed[0] + (Q.speed[1] - Q.speed[0]) * (0.75 * p.s / Q.size[1] + 0.25 * Math.random());
+      }
+      return p;
     }
     var density = Ps.reduce(function (a, Q) { return a + (Q.density || 1); }, 0) / Ps.length;
     function size() {
@@ -752,9 +791,16 @@
     function draw(p) {
       var P = p.P;
       ctx.fillStyle = p.c;
-      if (P.shape === 'dot') { ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, 6.283); ctx.fill(); return; }
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
-      if (P.shape === 'seed' || P.shape === 'petal') {
+      if (P.shape === 'flake' && !p.kind) {
+        ctx.globalAlpha = p.a;
+        ctx.beginPath(); ctx.arc(0, 0, p.s, 0, 6.283); ctx.fill();
+      } else if (P.shape === 'flake') {
+        var key = p.kind + p.c;
+        if (!sprites[key]) sprites[key] = flakeSprite(p.kind, p.c, dpr);
+        ctx.globalAlpha = p.a;
+        ctx.drawImage(sprites[key], -p.s, -p.s, 2 * p.s, 2 * p.s);
+      } else if (P.shape === 'seed' || P.shape === 'petal') {
         ctx.beginPath();
         if (ctx.ellipse) ctx.ellipse(0, 0, p.s * (P.shape === 'petal' ? 1 : 0.75), p.s * (P.shape === 'petal' ? 0.55 : 1), 0, 0, 6.283);
         else ctx.arc(0, 0, p.s, 0, 6.283);
@@ -793,7 +839,7 @@
       for (var i = 0; i < list.length; i++) {
         var p = list[i];
         var Q = p.P;
-        p.ph += dt; p.y += p.v * dt * Q.dir; p.x += Math.sin(p.ph * 0.8) * 8 * dt; p.rot += dt * 0.6;
+        p.ph += dt; p.y += p.v * dt * Q.dir; p.x += Math.sin(p.ph * 0.8) * 8 * dt; p.rot += dt * p.spin;
         if (Q.shape === 'ember') p.life += dt / (H / p.v) * 1.6;
         if ((Q.dir > 0 && p.y > H + 10) || (Q.dir < 0 && (p.y < -10 || p.life >= 1))) list[i] = p = make(false, Q);
         draw(p);
