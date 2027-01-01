@@ -185,6 +185,125 @@ module.exports = function (T) {
     ok(s.ls['chogan.app.coins'] === '341', 'another player\'s import does not stop this page saving');
   }
 
+  // Review of #2111: a switch that could not be stored closed the question, and the next
+  // person's progress went to the previous player without a word
+  function testProfilesFullStorage() {
+    head('Players: a full storage is said, never passed over (#2079)');
+    const d = disk(PLAYED), a = load(d), P = a.C.profiles;
+    if (!P) { ok(false, 'the core has Chogan.profiles'); return; }
+    const id = P.create('Ali'), ASKED = 'chogan.profileAsked';
+    const node = (tag) => ({
+      tag, kids: [], on: {}, attrs: {}, style: {}, className: '', textContent: '', parentNode: null,
+      classList: { add() {}, remove() {} }, appendChild(c) { this.kids.push(c); c.parentNode = this; return c; },
+      addEventListener(t, f) { this.on[t] = f; }, setAttribute(k, v) { this.attrs[k] = v; }, querySelector: () => null
+    });
+    // a page with the real dialogs' contents, on a stand-in for the window around them
+    const page = () => {
+      const doc = { createElement: node, createElementNS: (ns, tag) => node(tag), createTextNode: (t) => ({ textContent: t, kids: [] }), documentElement: node('html'), body: node('body'), head: node('head'), addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
+      const p = load(d, { win: { document: doc } }), open = [];
+      p.C.ui.modal = (o) => {
+        const w = { o, box: node('div'), close() { if (open.indexOf(w) >= 0) open.splice(open.indexOf(w), 1); } };
+        node('div').appendChild(w.box); [].concat(o.body).forEach((b) => w.box.appendChild(b));
+        open.push(w); return w;
+      };
+      p.toasts = []; p.C.ui.toast = (t) => p.toasts.push(t);
+      const find = (n, f, out) => { if (f(n)) out.push(n); (n.kids || []).forEach((k) => find(k, f, out)); return out; };
+      p.open = open;
+      p.all = (cls) => find(open.length ? open[open.length - 1].box : node('none'), (n) => String(n.className).split(' ').indexOf(cls) >= 0, []);
+      p.says = () => p.all('ch-who__full').map((n) => n.textContent).join('');
+      return p;
+    };
+
+    d.full = true;
+    const t = page();
+    t.C.ui.profiles({ launch: true });
+    const rows = t.all('ch-who__pick');
+    ok(rows.length === 2, 'the question lists both players');
+    rows[1].on.click({});
+    ok(t.open.length === 1 && t.reloads() === 0, 'a switch that cannot be stored leaves the question open');
+    ok(t.sess[ASKED] !== '1', 'and the question counts as unanswered');
+    ok(t.says() === t.C.t('profFull') && /full|voll/i.test(t.says()), 'the dialog says why (' + t.says() + ')');
+    ok(JSON.parse(d.ls[LIST]).active === 'main', 'the previous player is still the active one');
+    d.full = false; rows[1].on.click({});
+    ok(t.open.length === 0 && t.reloads() === 1 && t.sess[ASKED] === '1' && JSON.parse(d.ls[LIST]).active === id, 'with room again the same tap switches');
+    load(d).C.profiles.use('main');
+
+    d.full = true;
+    const s = page(); s.C.ui.profiles({ launch: true });
+    ok(typeof s.open[0].o.onBack === 'function', 'Android\'s back does not leave the app from the question');
+    s.all('ch-who__pick')[0].on.click({});
+    ok(s.open.length === 0 && s.sess[ASKED] === '1' && s.reloads() === 0, 'staying with the same player needs no room');
+
+    const enter = (box, name) => { box.value = name; box.on.keydown({ key: 'Enter', preventDefault() {}, stopPropagation() {} }); };
+    const u = page(); u.C.ui.profiles({});
+    for (const [n, who] of [[0, 'yourself'], [1, 'someone else']]) {
+      u.all('ch-iconbtn').filter((b) => String(b.attrs['aria-label']).indexOf(u.C.t('profRename')) === 0)[n].on.click({});
+      const was = d.ls['chogan.app.profile'] + d.ls['chogan~' + id + '.app.profile'];
+      enter(u.all('ch-field')[0], 'Zoe');
+      ok(u.open.length === 2 && u.says() === u.C.t('profFull') && u.says() !== 'profFull', 'renaming ' + who + ' on a full storage says so and keeps the name typed');
+      ok(u.C.state.profile.name === 'Sara' && d.ls['chogan.app.profile'] + d.ls['chogan~' + id + '.app.profile'] === was, 'and the old name stays');
+      if (u.open.length > 1) u.open[1].close();
+    }
+    ok(u.C.profiles.rename('main', 'Zoe') === false && u.C.profiles.rename(id, 'Zoe') === false, 'a rename that was not stored returns false');
+
+    // room for the new player's keys, but not for the switch to them
+    d.full = false;
+    const v = page(), before = JSON.stringify(d.ls), set = d.setItem;
+    d.setItem = function (k, x) { if (k === LIST && !/"active":"main"/.test(x)) throw new Error('QuotaExceededError'); set.call(this, k, x); };
+    v.C.ui.addProfile();
+    enter(v.all('ch-field')[0], 'Mina');
+    ok(v.open.length === 1 && v.says() === v.C.t('profFail') && v.reloads() === 0, 'a new player who cannot be switched to: the dialog stays and says so');
+    ok(JSON.stringify(d.ls) === before, 'and no half-added player is left behind');
+    d.setItem = set;
+  }
+
+  // Review of #2111: bots played on and Sudoku saved a fresh board for the previous player
+  // while the question was still open
+  function testProfilesNoSavesBeforeTheAnswer() {
+    head('Players: nothing is saved until somebody is chosen (#2079)');
+    const base = disk(PLAYED), seed = load(base);
+    if (!seed.C.profiles) { ok(false, 'the core has Chogan.profiles'); return; }
+    const id = seed.C.profiles.create('Ali'), snap = (d) => JSON.stringify(Object.keys(d.ls).sort().map((k) => [k, d.ls[k]]));
+    const play = (C) => {
+      const g = C.storage('sudoku');
+      g.set('session', { t: 1 }); g.set('fresh', 2); g.remove('session.daily.2026-11-20'); C.coins.add(5);
+      return g;
+    };
+    const d = disk(base.ls), a = load(d);
+    a.C.boot({});
+    ok(a.sess['chogan.profileAsked'] === '0', 'the question is pending');
+    const was = snap(d), g = play(a.C); a.fire('pagehide', {});
+    ok(snap(d) === was, 'what the page behind it saves does not reach the disk');
+    ok(g.get('session').t === 1 && g.get('fresh') === 2 && !g.has('session.daily.2026-11-20') && a.C.coins.get() === 345, 'but the page reads its own saves back');
+    const names = Object.keys(JSON.parse(a.C.backup.build(0)).keys);
+    ok(names.indexOf('chogan.sudoku.fresh') >= 0 && names.indexOf('chogan.sudoku.session.daily.2026-11-20') < 0 && names.filter((k) => k === 'chogan.sudoku.session').length === 1, 'and its list of keys agrees');
+    ok(a.C.profiles.use('main') && a.reloads() === 0, 'the same player goes on');
+    ok(d.ls['chogan.sudoku.session'] === '{"t":1}' && d.ls['chogan.sudoku.fresh'] === '2' && !('chogan.sudoku.session.daily.2026-11-20' in d.ls) && d.ls['chogan.app.coins'] === '345', 'with everything saved meanwhile');
+    g.set('fresh', 3);
+    ok(d.ls['chogan.sudoku.fresh'] === '3', 'and saves go straight to the disk again');
+
+    const e = disk(base.ls), b = load(e);
+    b.C.boot({});
+    const main = part(e.ls, 'chogan.');
+    play(b.C);
+    ok(b.C.profiles.use(id) && b.reloads() === 1, 'somebody else is chosen');
+    play(b.C); b.fire('pagehide', {});
+    ok(part(e.ls, 'chogan.') === main, 'the previous player\'s progress is as they left it, the leaving page\'s last save included');
+    ok(!Object.keys(e.ls).some((k) => k.indexOf('chogan~' + id + '.sudoku.') === 0), 'and the new one gets none of it');
+
+    const f = disk(base.ls), c = load(f);
+    c.C.boot({}); f.full = true;
+    const kept = snap(f); play(c.C);
+    ok(!c.C.profiles.use(id) && snap(f) === kept, 'a switch that fails keeps holding');
+    f.full = false;
+    c.C.profiles.use('main');
+    ok(f.ls['chogan.app.coins'] === '345', 'and nothing is lost when the same player is chosen then');
+
+    const one = disk(PLAYED), o = load(one);
+    o.C.boot({}); o.C.coins.add(1);
+    ok(one.ls['chogan.app.coins'] === '341', 'with one player nothing is ever held');
+  }
+
   // Found while checking the reset actions for #2079: the wipe removed the import mark first,
   // the page then took itself for a stale one and kept everything that was still to go
   function testProfilesEraseAfterImport() {
@@ -251,7 +370,7 @@ module.exports = function (T) {
   function testProfilesTexts() {
     head('Players: every language has the texts (#2079)');
     const C = load(disk({})).C, seen = {};
-    const keys = ['profWho', 'profTitle', 'profHint', 'profAdd', 'profSwitch', 'profNow', 'profRename', 'profDelete', 'profDelAsk', 'profDelWarn', 'profCloud', 'profFail'];
+    const keys = ['profWho', 'profTitle', 'profHint', 'profAdd', 'profSwitch', 'profNow', 'profRename', 'profDelete', 'profDelAsk', 'profDelWarn', 'profCloud', 'profFail', 'profFull'];
     ok(LOCALE_CODES.length > 1, 'there are languages to check');
     for (const c of LOCALE_CODES) {
       C.state.settings.lang = c;
@@ -262,5 +381,5 @@ module.exports = function (T) {
     ok(Object.keys(seen).length === LOCALE_CODES.length, 'no language falls back to another');
   }
 
-  return { testProfilesNobodyAdded, testProfilesApart, testProfilesManage, testProfilesOldPages, testProfilesEraseAfterImport, testProfilesCloud, testProfilesEarlyAndPages, testProfilesTexts };
+  return { testProfilesNobodyAdded, testProfilesApart, testProfilesManage, testProfilesOldPages, testProfilesFullStorage, testProfilesNoSavesBeforeTheAnswer, testProfilesEraseAfterImport, testProfilesCloud, testProfilesEarlyAndPages, testProfilesTexts };
 };

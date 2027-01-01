@@ -185,14 +185,33 @@
     }
   };
 
+  // While «who is playing?» waits for an answer (#2079) the page behind it already runs for
+  // whoever played last: bots took their turns and Sudoku saved a fresh board into that
+  // player's progress. What the page saves meanwhile is kept here, read back from here, and
+  // reaches the disk only if the same player is chosen. null: nothing is being held.
+  var held = null;
+  function isHeld(k) { return !!held && Object.prototype.hasOwnProperty.call(held, k); }
+  function holdSaves() { if (lsOk && !held) held = {}; }
+  function releaseSaves() {
+    var h = held;
+    held = null;
+    for (var k in h) { if (h[k] === null) rawDel(k); else rawSet(k, h[k]); }
+  }
+
   function lsKeys() {
-    try { return lsOk ? ls.keys() : []; } catch (e) { return []; /* بی‌خیال */ }
+    var out;
+    try { out = lsOk ? ls.keys() : []; } catch (e) { out = []; /* بی‌خیال */ }
+    if (!held) return out;
+    out = out.filter(function (k) { return !isHeld(k); });
+    for (var h in held) if (held[h] !== null) out.push(h);
+    return out;
   }
   // Read before anything below writes a setting: a cloud restore in Chogan Plus (#702) is
   // only for an install that started with no progress at all.
   var FRESH = lsKeys().every(function (k) { return !k || k.indexOf(NS + '.') !== 0; });
 
   function rawGet(key) {
+    if (isHeld(key)) return held[key];
     try { return lsOk ? ls.getItem(key) : (memFallback[key] || null); }
     catch (e) { return memFallback[key] || null; }
   }
@@ -259,11 +278,13 @@
   function rawSet(key, val) {
     if (restoredElsewhere()) return;
     memFallback[key] = val;
+    if (held) { held[key] = String(val); return; }
     try { if (lsOk) ls.setItem(key, val); } catch (e) { /* پر یا خصوصی */ }
   }
   function rawDel(key) {
     if (restoredElsewhere()) return;
     delete memFallback[key];
+    if (held) { held[key] = null; return; }
     try { if (lsOk) ls.removeItem(key); } catch (e) { /* بی‌خیال */ }
   }
   if (global.addEventListener) {
@@ -663,7 +684,7 @@
     fa: {
       pnSeat: 'بازیکن {n}', pnRename: 'نام بازیکن {n}', pnShared: 'این نام در همه‌ی بازی‌ها برای همین جایگاه می‌ماند.',
       profWho: 'چه کسی بازی می‌کند؟', profTitle: 'بازیکن‌های این دستگاه', profHint: 'پیشرفت، سکه و تنظیمات هر بازیکن جداست. مال تو همان‌طور که هست می‌ماند.', profAdd: 'افزودن بازیکن', profSwitch: 'تعویض', profNow: 'الان بازی می‌کند', profRename: 'تغییر نام', profDelete: 'حذف',
-      profDelAsk: '{name} حذف شود؟', profDelWarn: 'همه‌ی پیشرفت، سکه‌ها و تنظیمات این بازیکن از این دستگاه پاک می‌شود. این کار برگشت ندارد.', profCloud: 'فقط پیشرفت بازیکن اول در حساب پلی گیمز ذخیره می‌شود.', profFail: 'بازیکن اضافه نشد. حافظه‌ی مرورگر پر است.',
+      profDelAsk: '{name} حذف شود؟', profDelWarn: 'همه‌ی پیشرفت، سکه‌ها و تنظیمات این بازیکن از این دستگاه پاک می‌شود. این کار برگشت ندارد.', profCloud: 'فقط پیشرفت بازیکن اول در حساب پلی گیمز ذخیره می‌شود.', profFail: 'بازیکن اضافه نشد. حافظه‌ی مرورگر پر است.', profFull: 'ذخیره نشد. حافظه‌ی مرورگر پر است.',
       appName: 'چوگان', home: 'خانه', daily: 'روزانه', league: 'لیگ',
       achievements: 'دستاوردها', profile: 'پروفایل', settings: 'تنظیمات',
       play: 'بازی', resume: 'ادامه', newGame: 'بازی تازه', again: 'دوباره',
@@ -720,7 +741,7 @@
     en: {
       pnSeat: 'Player {n}', pnRename: 'Player {n} name', pnShared: 'This name is kept for this seat in every game.',
       profWho: 'Who is playing?', profTitle: 'Players on this device', profHint: 'Each player has their own progress, coins and settings. Yours stay as they are.', profAdd: 'Add a player', profSwitch: 'Switch', profNow: 'Playing now', profRename: 'Change name', profDelete: 'Delete',
-      profDelAsk: 'Delete {name}?', profDelWarn: 'All of this player’s progress, coins and settings on this device will be erased. This cannot be undone.', profCloud: 'Only the first player’s progress is saved to your Play Games account.', profFail: 'The player was not added: the storage is full.',
+      profDelAsk: 'Delete {name}?', profDelWarn: 'All of this player’s progress, coins and settings on this device will be erased. This cannot be undone.', profCloud: 'Only the first player’s progress is saved to your Play Games account.', profFail: 'The player was not added: the storage is full.', profFull: 'Not saved: the storage is full.',
       appName: 'Chogan', home: 'Home', daily: 'Daily', league: 'League',
       achievements: 'Awards', profile: 'Profile', settings: 'Settings',
       play: 'Play', resume: 'Resume', newGame: 'New game', again: 'Again',
@@ -777,7 +798,7 @@
     pl: {
       pnSeat: 'Gracz {n}', pnRename: 'Imię gracza {n}', pnShared: 'To imię zostaje dla tego miejsca we wszystkich grach.',
       profWho: 'Kto gra?', profTitle: 'Gracze na tym urządzeniu', profHint: 'Każdy gracz ma własne postępy, monety i ustawienia. Twoje zostają bez zmian.', profAdd: 'Dodaj gracza', profSwitch: 'Zmień', profNow: 'Gra teraz', profRename: 'Zmień imię', profDelete: 'Usuń',
-      profDelAsk: 'Usunąć: {name}?', profDelWarn: 'Wszystkie postępy, monety i ustawienia tego gracza znikną z tego urządzenia. Tego nie da się cofnąć.', profCloud: 'Na koncie Play Games zapisują się tylko postępy pierwszego gracza.', profFail: 'Nie dodano gracza: pamięć jest pełna.',
+      profDelAsk: 'Usunąć: {name}?', profDelWarn: 'Wszystkie postępy, monety i ustawienia tego gracza znikną z tego urządzenia. Tego nie da się cofnąć.', profCloud: 'Na koncie Play Games zapisują się tylko postępy pierwszego gracza.', profFail: 'Nie dodano gracza: pamięć jest pełna.', profFull: 'Nie zapisano: pamięć jest pełna.',
       appName: 'Chogan', home: 'Główna', daily: 'Dziennie', league: 'Liga',
       achievements: 'Osiągnięcia', profile: 'Profil', settings: 'Ustawienia',
       play: 'Graj', resume: 'Wznów', newGame: 'Nowa gra', again: 'Jeszcze raz',
@@ -834,7 +855,7 @@
     fr: {
       pnSeat: 'Joueur {n}', pnRename: 'Nom du joueur {n}', pnShared: 'Ce nom est gardé pour cette place dans tous les jeux.',
       profWho: 'Qui joue ?', profTitle: 'Joueurs sur cet appareil', profHint: 'Chaque joueur a sa progression, ses pièces et ses réglages. Les tiens ne changent pas.', profAdd: 'Ajouter un joueur', profSwitch: 'Changer', profNow: 'Joue en ce moment', profRename: 'Changer le nom', profDelete: 'Supprimer',
-      profDelAsk: 'Supprimer {name} ?', profDelWarn: 'Toute la progression, les pièces et les réglages de ce joueur seront effacés de cet appareil. C’est irréversible.', profCloud: 'Seule la progression du premier joueur est enregistrée dans ton compte Play Jeux.', profFail: 'Le joueur n’a pas été ajouté : le stockage est plein.',
+      profDelAsk: 'Supprimer {name} ?', profDelWarn: 'Toute la progression, les pièces et les réglages de ce joueur seront effacés de cet appareil. C’est irréversible.', profCloud: 'Seule la progression du premier joueur est enregistrée dans ton compte Play Jeux.', profFail: 'Le joueur n’a pas été ajouté : le stockage est plein.', profFull: 'Non enregistré : le stockage est plein.',
       appName: 'Chogan', home: 'Accueil', daily: 'Défi', league: 'Ligue',
       achievements: 'Trophées', profile: 'Profil', settings: 'Réglages',
       play: 'Jouer', resume: 'Reprendre', newGame: 'Nouvelle partie', again: 'Rejouer',
@@ -891,7 +912,7 @@
     ar: {
       pnSeat: 'اللاعب {n}', pnRename: 'اسم اللاعب {n}', pnShared: 'يبقى هذا الاسم لهذا المقعد في كل الألعاب.',
       profWho: 'من يلعب؟', profTitle: 'اللاعبون على هذا الجهاز', profHint: 'لكل لاعب تقدّمه وعملاته وإعداداته. وما يخصّك يبقى كما هو.', profAdd: 'إضافة لاعب', profSwitch: 'تبديل', profNow: 'يلعب الآن', profRename: 'تغيير الاسم', profDelete: 'حذف',
-      profDelAsk: 'حذف {name}؟', profDelWarn: 'سيُمحى كل تقدّم هذا اللاعب وعملاته وإعداداته من هذا الجهاز. لا يمكن التراجع عن ذلك.', profCloud: 'يُحفظ تقدّم اللاعب الأول فقط في حسابك على Play Games.', profFail: 'لم يُضف اللاعب: مساحة التخزين ممتلئة.',
+      profDelAsk: 'حذف {name}؟', profDelWarn: 'سيُمحى كل تقدّم هذا اللاعب وعملاته وإعداداته من هذا الجهاز. لا يمكن التراجع عن ذلك.', profCloud: 'يُحفظ تقدّم اللاعب الأول فقط في حسابك على Play Games.', profFail: 'لم يُضف اللاعب: مساحة التخزين ممتلئة.', profFull: 'لم يُحفظ: مساحة التخزين ممتلئة.',
       appName: 'Chogan', home: 'الرئيسية', daily: 'يومي', league: 'الدوري',
       achievements: 'الجوائز', profile: 'الملف', settings: 'الإعدادات',
       play: 'العب', resume: 'تابع', newGame: 'لعبة جديدة', again: 'مرة أخرى',
@@ -948,7 +969,7 @@
     hi: {
       pnSeat: 'खिलाड़ी {n}', pnRename: 'खिलाड़ी {n} का नाम', pnShared: 'यह नाम हर खेल में इसी जगह के लिए रहता है।',
       profWho: 'कौन खेल रहा है?', profTitle: 'इस डिवाइस के खिलाड़ी', profHint: 'हर खिलाड़ी की प्रगति, सिक्के और सेटिंग अलग रहती हैं। आपकी वैसी ही रहेंगी।', profAdd: 'खिलाड़ी जोड़ें', profSwitch: 'बदलें', profNow: 'अभी खेल रहे हैं', profRename: 'नाम बदलें', profDelete: 'हटाएँ',
-      profDelAsk: '{name} को हटाएँ?', profDelWarn: 'इस डिवाइस से इस खिलाड़ी की सारी प्रगति, सिक्के और सेटिंग मिट जाएँगी। इसे वापस नहीं लाया जा सकता।', profCloud: 'आपके Play Games खाते में सिर्फ़ पहले खिलाड़ी की प्रगति सेव होती है।', profFail: 'खिलाड़ी नहीं जुड़ा: स्टोरेज भर गया है।',
+      profDelAsk: '{name} को हटाएँ?', profDelWarn: 'इस डिवाइस से इस खिलाड़ी की सारी प्रगति, सिक्के और सेटिंग मिट जाएँगी। इसे वापस नहीं लाया जा सकता।', profCloud: 'आपके Play Games खाते में सिर्फ़ पहले खिलाड़ी की प्रगति सेव होती है।', profFail: 'खिलाड़ी नहीं जुड़ा: स्टोरेज भर गया है।', profFull: 'सेव नहीं हुआ: स्टोरेज भर गया है।',
       appName: 'Chogan', home: 'होम', daily: 'रोज़ाना', league: 'लीग',
       achievements: 'पुरस्कार', profile: 'प्रोफ़ाइल', settings: 'सेटिंग्स',
       play: 'खेलें', resume: 'जारी रखें', newGame: 'नया खेल', again: 'फिर खेलें',
@@ -1005,7 +1026,7 @@
     ru: {
       pnSeat: 'Игрок {n}', pnRename: 'Имя игрока {n}', pnShared: 'Это имя сохранится для этого места во всех играх.',
       profWho: 'Кто играет?', profTitle: 'Игроки на этом устройстве', profHint: 'У каждого игрока свой прогресс, монеты и настройки. Твои останутся как есть.', profAdd: 'Добавить игрока', profSwitch: 'Сменить', profNow: 'Сейчас играет', profRename: 'Изменить имя', profDelete: 'Удалить',
-      profDelAsk: 'Удалить: {name}?', profDelWarn: 'Весь прогресс, монеты и настройки этого игрока на этом устройстве будут стёрты. Отменить это нельзя.', profCloud: 'В аккаунте Play Игр сохраняется прогресс только первого игрока.', profFail: 'Игрок не добавлен: память заполнена.',
+      profDelAsk: 'Удалить: {name}?', profDelWarn: 'Весь прогресс, монеты и настройки этого игрока на этом устройстве будут стёрты. Отменить это нельзя.', profCloud: 'В аккаунте Play Игр сохраняется прогресс только первого игрока.', profFail: 'Игрок не добавлен: память заполнена.', profFull: 'Не сохранено: память заполнена.',
       appName: 'Chogan', home: 'Главная', daily: 'Задание дня', league: 'Лига',
       achievements: 'Награды', profile: 'Профиль', settings: 'Настройки',
       play: 'Играть', resume: 'Продолжить', newGame: 'Новая игра', again: 'Ещё раз',
@@ -1062,7 +1083,7 @@
     pt: {
       pnSeat: 'Jogador {n}', pnRename: 'Nome do jogador {n}', pnShared: 'Este nome fica para este lugar em todos os jogos.',
       profWho: 'Quem está jogando?', profTitle: 'Jogadores neste aparelho', profHint: 'Cada jogador tem seu próprio progresso, moedas e ajustes. Os seus ficam como estão.', profAdd: 'Adicionar jogador', profSwitch: 'Trocar', profNow: 'Jogando agora', profRename: 'Mudar o nome', profDelete: 'Excluir',
-      profDelAsk: 'Excluir {name}?', profDelWarn: 'Todo o progresso, as moedas e os ajustes deste jogador neste aparelho serão apagados. Não dá para desfazer.', profCloud: 'Só o progresso do primeiro jogador é salvo na sua conta do Play Games.', profFail: 'O jogador não foi adicionado: o armazenamento está cheio.',
+      profDelAsk: 'Excluir {name}?', profDelWarn: 'Todo o progresso, as moedas e os ajustes deste jogador neste aparelho serão apagados. Não dá para desfazer.', profCloud: 'Só o progresso do primeiro jogador é salvo na sua conta do Play Games.', profFail: 'O jogador não foi adicionado: o armazenamento está cheio.', profFull: 'Não foi salvo: o armazenamento está cheio.',
       appName: 'Chogan', home: 'Início', daily: 'Diário', league: 'Liga',
       achievements: 'Conquistas', profile: 'Perfil', settings: 'Configurações',
       play: 'Jogar', resume: 'Continuar', newGame: 'Novo jogo', again: 'De novo',
@@ -1119,7 +1140,7 @@
     it: {
       pnSeat: 'Giocatore {n}', pnRename: 'Nome del giocatore {n}', pnShared: 'Questo nome resta a questo posto in tutti i giochi.',
       profWho: 'Chi gioca?', profTitle: 'Giocatori su questo dispositivo', profHint: 'Ogni giocatore ha i suoi progressi, monete e impostazioni. I tuoi restano come sono.', profAdd: 'Aggiungi un giocatore', profSwitch: 'Cambia', profNow: 'Sta giocando', profRename: 'Cambia nome', profDelete: 'Elimina',
-      profDelAsk: 'Eliminare {name}?', profDelWarn: 'Tutti i progressi, le monete e le impostazioni di questo giocatore su questo dispositivo verranno cancellati. Non si può annullare.', profCloud: 'Solo i progressi del primo giocatore vengono salvati nel tuo account Play Giochi.', profFail: 'Giocatore non aggiunto: la memoria è piena.',
+      profDelAsk: 'Eliminare {name}?', profDelWarn: 'Tutti i progressi, le monete e le impostazioni di questo giocatore su questo dispositivo verranno cancellati. Non si può annullare.', profCloud: 'Solo i progressi del primo giocatore vengono salvati nel tuo account Play Giochi.', profFail: 'Giocatore non aggiunto: la memoria è piena.', profFull: 'Non salvato: la memoria è piena.',
       appName: 'Chogan', home: 'Home', daily: 'Del giorno', league: 'Lega',
       achievements: 'Traguardi', profile: 'Profilo', settings: 'Impostazioni',
       play: 'Gioca', resume: 'Riprendi', newGame: 'Nuova partita', again: 'Ancora',
@@ -1176,7 +1197,7 @@
     el: {
       pnSeat: 'Παίκτης {n}', pnRename: 'Όνομα παίκτη {n}', pnShared: 'Αυτό το όνομα μένει σε αυτή τη θέση σε όλα τα παιχνίδια.',
       profWho: 'Ποιος παίζει;', profTitle: 'Παίκτες σε αυτή τη συσκευή', profHint: 'Κάθε παίκτης έχει τη δική του πρόοδο, νομίσματα και ρυθμίσεις. Τα δικά σου μένουν όπως είναι.', profAdd: 'Προσθήκη παίκτη', profSwitch: 'Αλλαγή', profNow: 'Παίζει τώρα', profRename: 'Αλλαγή ονόματος', profDelete: 'Διαγραφή',
-      profDelAsk: 'Διαγραφή: {name};', profDelWarn: 'Όλη η πρόοδος, τα νομίσματα και οι ρυθμίσεις αυτού του παίκτη θα σβηστούν από αυτή τη συσκευή. Δεν αναιρείται.', profCloud: 'Στον λογαριασμό σου Play Games αποθηκεύεται μόνο η πρόοδος του πρώτου παίκτη.', profFail: 'Ο παίκτης δεν προστέθηκε: ο χώρος αποθήκευσης είναι γεμάτος.',
+      profDelAsk: 'Διαγραφή: {name};', profDelWarn: 'Όλη η πρόοδος, τα νομίσματα και οι ρυθμίσεις αυτού του παίκτη θα σβηστούν από αυτή τη συσκευή. Δεν αναιρείται.', profCloud: 'Στον λογαριασμό σου Play Games αποθηκεύεται μόνο η πρόοδος του πρώτου παίκτη.', profFail: 'Ο παίκτης δεν προστέθηκε: ο χώρος αποθήκευσης είναι γεμάτος.', profFull: 'Δεν αποθηκεύτηκε: ο χώρος αποθήκευσης είναι γεμάτος.',
       appName: 'Chogan', home: 'Αρχική', daily: 'Ημερήσια', league: 'Λίγκα',
       achievements: 'Διακρίσεις', profile: 'Προφίλ', settings: 'Ρυθμίσεις',
       play: 'Παίξε', resume: 'Συνέχεια', newGame: 'Νέο παιχνίδι', again: 'Ξανά',
@@ -1233,7 +1254,7 @@
     zh: {
       pnSeat: '玩家{n}', pnRename: '玩家{n}的名字', pnShared: '这个名字会在所有游戏中用于这个座位。',
       profWho: '谁在玩？', profTitle: '此设备上的玩家', profHint: '每位玩家都有自己的进度、金币和设置。你的保持不变。', profAdd: '添加玩家', profSwitch: '切换', profNow: '正在玩', profRename: '修改名字', profDelete: '删除',
-      profDelAsk: '删除{name}？', profDelWarn: '该玩家在此设备上的所有进度、金币和设置都会被清除，无法撤销。', profCloud: '只有第一位玩家的进度会保存到你的 Play 游戏账号。', profFail: '未能添加玩家：存储空间已满。',
+      profDelAsk: '删除{name}？', profDelWarn: '该玩家在此设备上的所有进度、金币和设置都会被清除，无法撤销。', profCloud: '只有第一位玩家的进度会保存到你的 Play 游戏账号。', profFail: '未能添加玩家：存储空间已满。', profFull: '未能保存：存储空间已满。',
       appName: 'Chogan', home: '主页', daily: '每日', league: '联赛',
       achievements: '成就', profile: '个人', settings: '设置',
       play: '开始', resume: '继续', newGame: '新游戏', again: '再来一局',
@@ -1290,7 +1311,7 @@
     de: {
       pnSeat: 'Spieler {n}', pnRename: 'Name von Spieler {n}', pnShared: 'Dieser Name gilt für diesen Platz in allen Spielen.',
       profWho: 'Wer spielt?', profTitle: 'Spieler auf diesem Gerät', profHint: 'Jeder Spieler hat eigenen Fortschritt, eigene Münzen und Einstellungen. Deine bleiben, wie sie sind.', profAdd: 'Spieler hinzufügen', profSwitch: 'Wechseln', profNow: 'Spielt gerade', profRename: 'Namen ändern', profDelete: 'Löschen',
-      profDelAsk: '{name} löschen?', profDelWarn: 'Der ganze Fortschritt, die Münzen und die Einstellungen dieses Spielers werden von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.', profCloud: 'Nur der Fortschritt des ersten Spielers wird in deinem Play-Spiele-Konto gespeichert.', profFail: 'Spieler nicht hinzugefügt: Der Speicher ist voll.',
+      profDelAsk: '{name} löschen?', profDelWarn: 'Der ganze Fortschritt, die Münzen und die Einstellungen dieses Spielers werden von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.', profCloud: 'Nur der Fortschritt des ersten Spielers wird in deinem Play-Spiele-Konto gespeichert.', profFail: 'Spieler nicht hinzugefügt: Der Speicher ist voll.', profFull: 'Nicht gespeichert: Der Speicher ist voll.',
       appName: 'Chogan', home: 'Start', daily: 'Täglich', league: 'Liga',
       achievements: 'Erfolge', profile: 'Profil', settings: 'Einstellungen',
       play: 'Spielen', resume: 'Weiter', newGame: 'Neues Spiel', again: 'Nochmal',
@@ -1347,7 +1368,7 @@
     es: {
       pnSeat: 'Jugador {n}', pnRename: 'Nombre del jugador {n}', pnShared: 'Este nombre se guarda para este puesto en todos los juegos.',
       profWho: '¿Quién juega?', profTitle: 'Jugadores en este dispositivo', profHint: 'Cada jugador tiene su progreso, sus monedas y sus ajustes. Los tuyos se quedan como están.', profAdd: 'Añadir jugador', profSwitch: 'Cambiar', profNow: 'Jugando ahora', profRename: 'Cambiar nombre', profDelete: 'Eliminar',
-      profDelAsk: '¿Eliminar a {name}?', profDelWarn: 'Se borrarán de este dispositivo todo el progreso, las monedas y los ajustes de este jugador. No se puede deshacer.', profCloud: 'Solo el progreso del primer jugador se guarda en tu cuenta de Play Juegos.', profFail: 'No se añadió el jugador: el almacenamiento está lleno.',
+      profDelAsk: '¿Eliminar a {name}?', profDelWarn: 'Se borrarán de este dispositivo todo el progreso, las monedas y los ajustes de este jugador. No se puede deshacer.', profCloud: 'Solo el progreso del primer jugador se guarda en tu cuenta de Play Juegos.', profFail: 'No se añadió el jugador: el almacenamiento está lleno.', profFull: 'No se guardó: el almacenamiento está lleno.',
       appName: 'Chogan', home: 'Inicio', daily: 'Diario', league: 'Liga',
       achievements: 'Logros', profile: 'Perfil', settings: 'Ajustes',
       play: 'Jugar', resume: 'Seguir', newGame: 'Nueva partida', again: 'Otra vez',
@@ -1404,7 +1425,7 @@
     ca: {
       pnSeat: 'Jugador {n}', pnRename: 'Nom del jugador {n}', pnShared: 'Aquest nom es desa per a aquest lloc a tots els jocs.',
       profWho: 'Qui juga?', profTitle: 'Jugadors en aquest dispositiu', profHint: 'Cada jugador té el seu progrés, les seves monedes i la seva configuració. Els teus es queden com estan.', profAdd: 'Afegeix un jugador', profSwitch: 'Canvia', profNow: 'Jugant ara', profRename: 'Canvia el nom', profDelete: 'Suprimeix',
-      profDelAsk: 'Vols suprimir {name}?', profDelWarn: 'S’esborraran d’aquest dispositiu tot el progrés, les monedes i la configuració d’aquest jugador. No es pot desfer.', profCloud: 'Només el progrés del primer jugador es desa al teu compte de Play Jocs.', profFail: 'No s’ha afegit el jugador: l’emmagatzematge és ple.',
+      profDelAsk: 'Vols suprimir {name}?', profDelWarn: 'S’esborraran d’aquest dispositiu tot el progrés, les monedes i la configuració d’aquest jugador. No es pot desfer.', profCloud: 'Només el progrés del primer jugador es desa al teu compte de Play Jocs.', profFail: 'No s’ha afegit el jugador: l’emmagatzematge és ple.', profFull: 'No s’ha desat: l’emmagatzematge és ple.',
       appName: 'Chogan', home: 'Inici', daily: 'Diari', league: 'Lliga',
       achievements: 'Assoliments', profile: 'Perfil', settings: 'Ajustos',
       play: 'Juga', resume: 'Continua', newGame: 'Partida nova', again: 'Una altra vegada',
@@ -5397,7 +5418,12 @@
           // a locked dialog on top has no watcher, so the gesture lands here: do not close
           // the hidden dialog underneath, and listen again (a used watcher is dead)
           if (backStack[backStack.length - 1] !== entry) watch();
-          else entry.run();
+          else {
+            entry.run();
+            // a locked dialog's «back» does nothing (the launch question): a used watcher is
+            // dead, so without a new one the next back would leave
+            if (!closed) watch();
+          }
         };
       } catch (e) { watcher = null; /* refused: the button still closes it */ }
     }
@@ -5473,32 +5499,47 @@
     setTimeout(function () { try { input.focus(); input.select(); } catch (e) { /* gone already */ } }, 60);
     return m;
   };
-  function nameDialog(title, value, hint, onSave) {
+  // A line inside the dialog, not a toast: the launch question lies above the toasts
+  function fullNote() { return el('p', { class: 'ch-who__full', role: 'alert' }); }
+  // save(name) returns '' once it is stored, or what to tell the player; then the dialog
+  // stays open with the name still in it. done() runs after it has closed.
+  function nameDialog(title, value, hint, save, done) {
     var input = el('input', {
       class: 'ch-field', type: 'text', value: value, maxlength: String(PROFILE_NAME_MAX), placeholder: Chogan.t('name'),
       'aria-label': Chogan.t('name'), autocomplete: 'off', spellcheck: 'false', dir: value ? 'auto' : null
     });
+    var note = fullNote(), over = false;
+    function go() {
+      if (over) return;
+      var bad = save(input.value);
+      note.textContent = bad;
+      if (bad) return;
+      over = true;
+      m.close('action');
+      if (done) done();
+    }
     // «auto» on an empty field is left to right: the Persian placeholder sat on the wrong side
     input.addEventListener('input', function () { input.dir = input.value ? 'auto' : ''; });
     var m = ui.modal({
       title: title,
-      body: [input, hint ? el('p', { class: 'ch-dim ch-who__hint', text: hint }) : null].filter(Boolean),
-      actions: [{ label: Chogan.t('cancel') }, { label: Chogan.t('done'), kind: 'primary', onClick: function () { onSave(input.value); } }]
+      body: [input, hint ? el('p', { class: 'ch-dim ch-who__hint', text: hint }) : null, note].filter(Boolean),
+      actions: [{ label: Chogan.t('cancel') }, { label: Chogan.t('done'), kind: 'primary', keepOpen: true, onClick: go }]
     });
     input.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter') return;
       e.preventDefault(); e.stopPropagation();
-      m.close('action');
-      onSave(input.value);
+      go();
     });
     // after the modal's own focus (40 ms) on its first button
     setTimeout(function () { try { input.focus(); input.select(); } catch (e) { /* gone already */ } }, 60);
   }
   ui.addProfile = function () {
     nameDialog(Chogan.t('profAdd'), '', Chogan.t('profHint'), function (name) {
-      var id = Chogan.profiles.create(name);
-      if (id) Chogan.profiles.use(id);
-      else ui.toast({ icon: 'info', title: Chogan.t('profFail') });
+      var P = Chogan.profiles, id = P.create(name);
+      if (id && P.use(id)) return '';
+      // added but not switched to: a second try would add the same person twice
+      if (id) P.remove(id);
+      return Chogan.t('profFail');
     });
   };
   // Who is playing (#2079). o.launch: the question when the app opens, which only chooses;
@@ -5507,13 +5548,21 @@
   ui.profiles = function (o) {
     o = o || {};
     var P = Chogan.profiles, all = P.list(), m;
+    var note = fullNote();
     function again() { m.close('action'); if (o.onChange) o.onChange(); ui.profiles(o); }
+    // closing before the choice was stored left the page silently with the previous player
+    function pick(id) {
+      Chogan.feedback('select');
+      if (P.use(id)) m.close('action');
+      else if (P.list().some(function (p) { return p.id === id; })) note.textContent = Chogan.t('profFull');
+      else again(); // deleted in another tab meanwhile
+    }
     var list = el('div', { class: 'ch-list' }, all.map(function (p, n) {
       var who = p.name || Chogan.t('pnSeat', { n: Chogan.num(n + 1) });
       return el('div', { class: 'ch-item ch-who' }, [
         el('button', {
           class: 'ch-who__pick', type: 'button', 'aria-current': p.active ? 'true' : null,
-          onclick: function () { Chogan.feedback('select'); m.close('action'); P.use(p.id); }
+          onclick: function () { pick(p.id); }
         }, [
           el('span', { class: 'ch-who__face', html: Chogan.mascot(p.mascot, 40) }),
           el('span', { class: 'ch-who__name' }, [
@@ -5525,7 +5574,7 @@
           class: 'ch-iconbtn ch-iconbtn--plain', type: 'button', 'aria-label': Chogan.t('profRename') + ': ' + who,
           onclick: function () {
             Chogan.feedback('tap');
-            nameDialog(Chogan.t('profRename'), p.name, '', function (name) { P.rename(p.id, name); again(); });
+            nameDialog(Chogan.t('profRename'), p.name, '', function (name) { return P.rename(p.id, name) ? '' : Chogan.t('profFull'); }, again);
           }
         }, [Chogan.icon('pencil', 20)]),
         // the first player's progress is the one from before there were players: it can be
@@ -5545,7 +5594,9 @@
     if (o.launch) readingNext = true; // a game opened from a shortcut waits behind the question
     m = ui.modal({
       title: Chogan.t(o.launch ? 'profWho' : 'profTitle'), closeButton: !o.launch, dismissable: !o.launch,
-      body: o.launch ? list : [list, PLUS ? el('p', { class: 'ch-dim ch-who__hint', text: Chogan.t('profCloud') }) : null].filter(Boolean),
+      // Android's back would leave the app; the question stays until it is answered
+      onBack: o.launch ? function () {} : null,
+      body: o.launch ? [list, note] : [list, note, PLUS ? el('p', { class: 'ch-dim ch-who__hint', text: Chogan.t('profCloud') }) : null].filter(Boolean),
       actions: o.launch ? null : (all.length < PROFILE_MAX ? [{ label: Chogan.t('profAdd'), onClick: ui.addProfile }] : [])
         .concat([{ label: Chogan.t('done'), kind: 'primary' }])
     });
@@ -7121,16 +7172,25 @@
   // be kept, asking on every page would be worse than not asking.
   var ASKED_KEY = 'chogan.profileAsked';
   function asked() { ss(ASKED_KEY, '1'); }
-  function askProfile() {
-    if (!lsOk || readProfiles().list.length < 2 || ss(ASKED_KEY) === '1') return;
+  // At the start of boot, before the page's own code can save anything
+  function mustAsk() {
+    if (!lsOk || readProfiles().list.length < 2 || ss(ASKED_KEY) === '1') return false;
     ss(ASKED_KEY, '0');
-    if (ss(ASKED_KEY) !== '0') return;
+    if (ss(ASKED_KEY) !== '0') return false;
+    holdSaves();
+    return true;
+  }
+  function askProfile() {
     // a game's own script has to finish first, or its pause hooks are not there to hold it
-    setTimeout(function () { ui.profiles({ launch: true }); }, 0);
+    setTimeout(function () {
+      // with no question on screen nobody could ever release the saves
+      try { ui.profiles({ launch: true }); } catch (e) { releaseSaves(); throw e; }
+    }, 0);
   }
 
   Chogan.boot = function (o) {
     o = o || {};
+    var ask = mustAsk();
     // صفحه‌ی منو. صفحه‌ی بازی خودش در Chogan.game عنوان دقیق‌ترش را می‌گذارد.
     if (!Chogan.pageTitle) Chogan.pageTitle = function () { return Chogan.t('appName'); };
     Chogan.applyLang();
@@ -7217,7 +7277,7 @@
         }).catch(function (e) { regFail(e); /* بدون سرویس‌ورکر هم اپ کار می‌کند */ });
       });
     }
-    askProfile();
+    if (ask) askProfile();
     return Chogan;
   };
 
@@ -7589,9 +7649,10 @@
   if (Chogan.cloud && global.document) {
     // A phone may kill a hidden WebView without another event, so hiding is the save point
     global.document.addEventListener('visibilitychange', function () {
-      if (global.document.visibilityState === 'hidden') Chogan.cloud.push();
+      // not while «who is playing?» is open: what is held may still be dropped (#2079)
+      if (global.document.visibilityState === 'hidden' && !held) Chogan.cloud.push();
     });
-    global.addEventListener('pagehide', function () { Chogan.cloud.push(); });
+    global.addEventListener('pagehide', function () { if (!held) Chogan.cloud.push(); });
     // Points earned before signing in, or on a phone that was offline, reach the board here
     Chogan.cloud.ready.then(function () { Chogan.cloud.score(Chogan.league.state().points); });
   }
@@ -7650,18 +7711,31 @@
     rename: function (id, name) {
       if (!lsOk || readProfiles().list.indexOf(id) < 0) return false;
       name = cleanProfileName(name);
-      if (id === PROFILE) { state.profile.name = name; appStore.set('profile', state.profile); return true; }
+      if (id === PROFILE) {
+        var was = state.profile.name;
+        state.profile.name = name;
+        appStore.set('profile', state.profile);
+        // the store swallows a full disk, so the name is read back
+        if (readOf(id, 'profile').name === name) return true;
+        state.profile.name = was;
+        return false;
+      }
       try { var p = readOf(id, 'profile'); p.name = name; writeOf(id, 'profile', p); return true; } catch (e) { return false; }
     },
     // the page belongs to one player for its whole life, so a switch is a reload
     use: function (id) {
       var r = lsOk ? readProfiles() : { list: [] };
       if (r.list.indexOf(id) < 0) return false;
-      asked();
-      if (id === PROFILE && r.active === id) return true;
+      var stay = id === PROFILE && r.active === id;
       r.active = id;
-      try { saveProfiles(r); } catch (e) { return false; }
-      global.location.reload();
+      if (!stay) { try { saveProfiles(r); } catch (e) { return false; } }
+      // only once it is stored: a failed switch must leave the question unanswered
+      asked();
+      if (id === PROFILE) releaseSaves();
+      // nobody chose the player this page was playing for: what it held is dropped, and so
+      // is the save it makes on its way out
+      else if (held) { held = null; frozen = true; }
+      if (!stay) global.location.reload();
       return true;
     },
     remove: function (id) {
