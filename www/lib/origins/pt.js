@@ -114,6 +114,7 @@ Chogan.originsLoaded('pt', {
   "passit": ["Um jogo de cartas com baralho numerado próprio. As cartas provavelmente foram inventadas na China da dinastia Tang, por volta do século IX.", "https://pt.wikipedia.org/wiki/Jogos_de_cartas"],
   "pasur": ["O pasur, também chamado chahar barg (\"quatro cartas\"), é um jogo de cartas de origem persa, muito jogado no Irão e parecido com o jogo egípcio bastra.", "https://en.wikipedia.org/wiki/Pasur_(card_game)"],
   "peak": ["Um jogo de paciência inventado por Robert Hogue em 1989.", "https://en.wikipedia.org/wiki/Tri_Peaks_(game)"],
+  "pearlreef": ["Feito para o Chogan com as regras do luzhanqi, um jogo de tabuleiro chinês de peças ocultas aparentado com o Stratego; aqui todas as peças são criaturas do mar.", "https://en.wikipedia.org/wiki/Luzhanqi"],
   "peg": ["Os primeiros registos deste quebra-cabeças vêm da corte de Luís XIV, em França; em 1697, uma revista francesa descreveu o tabuleiro e as regras.", "https://pt.wikipedia.org/wiki/Resta_um"],
   "pegfall": ["Feito para o Chogan, inspirado na bagatela, um jogo de mesa com bolas, pinos e buracos. Uma variante com pinos de metal levou ao pachinko e ao pinball.", "https://en.wikipedia.org/wiki/Bagatelle"],
   "petals": ["Uma versão suave da forca, jogo de palavras de papel e lápis. A origem é desconhecida; uma variante aparece num livro de jogos infantis de 1894.", "https://pt.wikipedia.org/wiki/Jogo_da_forca"],

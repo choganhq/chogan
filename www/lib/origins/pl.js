@@ -114,6 +114,7 @@ Chogan.originsLoaded('pl', {
   "passit": ["Gra karciana z własną talią z liczbami. Karty do gry wynaleziono prawdopodobnie w Chinach za dynastii Tang, około IX wieku.", "https://pl.wikipedia.org/wiki/Gra_karciana"],
   "pasur": ["Pasur, zwany też chahar barg („cztery karty”), to gra karciana perskiego pochodzenia, popularna w Iranie i podobna do egipskiej gry bastra.", "https://en.wikipedia.org/wiki/Pasur_(card_game)"],
   "peak": ["Pasjans wymyślony przez Roberta Hogue'a w 1989 roku.", "https://en.wikipedia.org/wiki/Tri_Peaks_(game)"],
+  "pearlreef": ["Stworzona dla Chogan według zasad luzhanqi, chińskiej gry planszowej z ukrytymi pionkami, spokrewnionej ze Stratego; tutaj wszystkie pionki to morskie stworzenia.", "https://en.wikipedia.org/wiki/Luzhanqi"],
   "peg": ["Pierwsze ślady tej łamigłówki pochodzą z francuskiego dworu Ludwika XIV; w 1697 roku francuskie czasopismo opisało planszę i zasady.", "https://pl.wikipedia.org/wiki/Samotnik_(gra_logiczna)"],
   "pegfall": ["Stworzona dla Chogan, czerpie z bagateli – stołowej gry z kulami, kołkami i otworami. Jej odmiana z metalowymi kołkami dała z czasem pachinko i pinball.", "https://en.wikipedia.org/wiki/Bagatelle"],
   "petals": ["Łagodna odmiana słownej gry w wisielca, granej na papierze. Jej początki nie są znane; pewien wariant opisano w książce z grami dla dzieci z 1894 roku.", "https://pl.wikipedia.org/wiki/Wisielec_(gra)"],
