@@ -19,11 +19,15 @@
 // ask ΔE 15 of every accent, so a game listed here counts as one guard line for them.
 const ACCENT_EXCLUDE = {
   snakes: ['minigolf', 'cricket', 'snakes'], sliding: ['sliding'], checkers: ['checkers'],
-  darts: ['basra', 'darts'], bowling: ['gemcave', 'bowling'], ginrummy: ['tictactoe', 'ginrummy'], spider: ['archery', 'spider'],
+  darts: ['basra', 'darts'], bowling: ['gemcave', 'pearlreef', 'bowling'], ginrummy: ['tictactoe', 'ginrummy'], spider: ['archery', 'spider'],
   pairs: ['pairs'], gorillas: ['lantern', 'longhound', 'gorillas'], hop: ['hop'], football: ['slitherlink', 'football'],
   fourrow: ['kajchin', 'fourrow'], peak: ['lantern', 'peak'], tanks: ['tanks'], xiangqi: ['longhound', 'xiangqi'],
   slitherlink: ['football', 'slitherlink'],
   shelem: ['tents', 'junglechess', 'shelem'], junglechess: ['shelem', 'hillrider', 'junglechess'], tents: ['shelem', 'tents'], minigolf: ['snakes', 'minigolf'], tictactoe: ['ginrummy', 'tictactoe'],
+  // #2091, searched 2027-01-01: no free colour is 15 from every game. These three are skill and
+  // puzzle games (13.2-16.7 away); every board game is 20 or more away.
+  // Bowling (12.5) skips it back here and Lander (13.6) in its own test: another category asks 8.
+  pearlreef: ['bowling', 'lander', 'wordfall', 'pearlreef'],
 };
 
 // The ids the guard lines name, in the shape the readers used to parse out of the source.
