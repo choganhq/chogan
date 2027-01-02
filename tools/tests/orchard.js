@@ -190,6 +190,61 @@ module.exports = function (T) {
       ok(offers > 0 && !strayed, offers + ' offers, every one and every replay by the rules');
     },
 
+    testOrchardBotOffers: () => {
+      head('orchard: bots ask for the gardens they want, without nagging (#2140)');
+      // one garden beside the bot's own: a lane of two is reason enough, on easy too
+      ['easy', 'medium'].forEach((level) => {
+        const s = game({ 0: 0, 1: 1 });
+        const a = E.botAction(s, level, () => 0);
+        ok(Array.isArray(a) && a[0] === 'o' && a[1] === 1, level + ' asks for the neighbour of its garden: ' + JSON.stringify(a));
+      });
+      let s = game({ 0: 0, 1: 1 });
+      E.apply(s, ['o', 1]); E.apply(s, 'd');
+      const ask = (round) => { s.round = round; s.turn = 0; s.phase = 'roll'; s.offered = false; return E.botAction(s, 'medium', () => 0); };
+      ok(ask(2) === 'r' && ask(8) === 'r', 'a refused garden is not asked for again soon');
+      ok(Array.isArray(ask(9)), 'and may be again later');
+      s = game({ 0: 0, 1: 2, 5: 1, 6: 2 }, 3);
+      E.apply(s, ['o', 1]); E.apply(s, 'd');
+      s.turn = 1; s.phase = 'roll'; s.offered = false;
+      ok(E.botAction(s, 'medium', () => 0) === 'r', 'an owner just asked is left alone by the next bot');
+      const again = game({ 1: 1 });
+      ok(again.cash[0] >= E.offerPrice(again, 1) && E.botAction(again, 'medium', () => 0) === 'r', 'a garden that joins nothing is not asked for');
+
+      // how often a person is actually asked, and that it stays rare enough
+      ['easy', 'medium'].forEach((level) => {
+        let games = 0, met = 0, asks = 0, rounds = 0;
+        for (let i = 0; i < 100; i++) {
+          const rnd = rng(900 + i), g = E.newGame(3, 15, 900 + i, { humans: 1 });
+          let n = 0, mine = 0;
+          while (g.phase !== 'over' && n++ < 2000) {
+            // the person buys and plants freely and keeps every garden
+            const who = E.actor(g);
+            if (who === 0) E.apply(g, g.phase === 'roll' ? 'r' : g.phase === 'answer' ? 'd' : 'y');
+            else {
+              const a = E.botAction(g, level, rnd);
+              if (Array.isArray(a) && g.owner[a[1]] === 0) mine++;
+              E.apply(g, a);
+            }
+          }
+          games++; asks += mine; rounds += g.round; if (mine) met++;
+        }
+        ok(met > games * 0.6, level + ': the person is asked in ' + met + ' of ' + games + ' games');
+        ok(asks <= rounds / 2, level + ': ' + asks + ' asks in ' + rounds + ' rounds, at most one in two');
+      });
+    },
+
+    testOrchardEventPace: () => {
+      head('orchard: events are told and held before the next bot moves (#2140)');
+      const html = fs.readFileSync(path.join(ROOT, 'www/games/orchard/index.html'), 'utf8');
+      ok(/NOTABLE = \['out', 'trade', 'rent'/.test(html) && /calmTimer \? held : 0/.test(html), 'a bot waits while an event is on show');
+      const src = html.slice(html.indexOf('var NOTABLE'), html.indexOf('function calm()'));
+      const told = new Function(src + 'return told;')();
+      const kinds = told([{ k: 'sold' }, { k: 'sold' }, { k: 'sold' }, { k: 'out' }, { k: 'rent' }]).map((e) => e.k).join();
+      ok(kinds === 'out,rent,sold', 'a bankruptcy and its toll come before the sales that paid: ' + kinds);
+      ok(/\.ol-event \{\s+position: fixed;/.test(html), 'the card has the width of the screen: a small phone leaves the board 120 px');
+      ok(/:root\[data-motion="off"\] \.ol-event, :root\[data-motion="off"\] \.ol-cell--flash, :root\[data-motion="off"\] \.ol-delta \{ animation: none; \}/.test(html), 'the Off choice stops the effects');
+    },
+
     testOrchardPage: () => {
       head('orchard: page, listing and awards');
       const html = fs.readFileSync(path.join(ROOT, 'www/games/orchard/index.html'), 'utf8');
