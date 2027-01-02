@@ -58,7 +58,7 @@ module.exports = function (T) {
     const gl = /var GLYPH = \{[\s\S]*?\n  \};/.exec(html);
     ok(gl && /S: '卒'/.test(gl[0]) && /s: '兵'/.test(gl[0]) && /K: '楚'/.test(gl[0]) && /k: '漢'/.test(gl[0]), 'Blue (Cho) has 楚 and the 卒 soldier, Red (Han) 漢 and the 兵 soldier');
     ok(/\.jn-piece--c \.jn-glyph[^{]*\{[^}]*(Kaiti|KaiTi|Xingkai)[^}]*font-style: italic/.test(html) && !/\.jn-piece--h \.jn-glyph[^{]*\{[^}]*italic/.test(html), 'Blue\'s characters are handwritten and italic, Red\'s stay in print');
-    ok(/octArt\(98, 82, 20, '#1B5A9B', '卒'/.test(html) && /octArt\(98, 28, 20, '#B3261E', '兵'/.test(html), 'the tutorial shows the soldiers with the right characters');
+    ok(/octArt\(98, 82, 20, '#06463A', '卒'/.test(html) && /octArt\(98, 28, 20, '#B3261E', '兵'/.test(html), 'the tutorial shows the soldiers with the right characters');
 
     // the cannon moves only by jumping: exactly one screen, never a cannon
     S = pos('Cd1 Sd4 Ke1 kf10');

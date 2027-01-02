@@ -83,7 +83,7 @@ module.exports = function (T) {
     shogi: 'symNote promoText',
     signalbox: 'sxHolds sxRules sxTut0',
     simon: 'pads green red yellow blue',
-    sittuyin: 'stRedTurn stRedWins stPlaceRed stRules stTutText1 stTutText3',
+    sittuyin: 'stRedTurn stRedWins stPlaceRed stGreenTurn stGreenWins stPlaceGreen stRules stTutText1',
     snooker: 'redsCount breakHint onRed onColour cRed cYellow cGreen cBrown cBlue cPink cBlack cColour redsLeft shootout dailyGoal rules tutTitle2 tutText2 tutText3',
     sudoku: 'colourDigits',
     takuzu: 'tutText1',
