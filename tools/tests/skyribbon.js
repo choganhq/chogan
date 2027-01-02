@@ -214,7 +214,7 @@ module.exports = function (T) {
     ok(j.tol < p.tol && p.tol < g.tol, `formation is tighter in the jet, looser in the glider (${j.tol} ${p.tol} ${g.tol})`);
     ok(JSON.stringify(j.gates) === JSON.stringify(g.gates), 'the rings themselves are the same');
     const html = read('www/games/skyribbon/index.html');
-    ok(html.includes("ctx.store.get('craft', 'prop')") && html.includes('craft: craft }') && html.includes("ctx.button({ icon: 'gear'"), 'chosen behind a gear, remembered, and saved with the flight');
+    ok(html.includes("ctx.store.get('craft', 'prop')") && html.includes('craft: craft }') && html.includes('pads.appendChild(gearBtn)'), 'chosen behind a gear, remembered, and saved with the flight');
   }
 
   function testSkyRibbonBank() {
