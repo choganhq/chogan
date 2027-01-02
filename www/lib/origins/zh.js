@@ -93,6 +93,7 @@ Chogan.originsLoaded('zh', {
   "liarsdice": ["这是一类以虚张声势为核心的骰子游戏。据说源自15世纪印加帝国的Dudo，后随西班牙征服者传到欧洲。", "https://zh.wikipedia.org/wiki/%E5%A4%A7%E8%A9%B1%E9%AA%B0"],
   "lights": ["熄灯类谜题出现在掌上电子游戏中：20世纪70年代有3×3的版本，1995年又有了广为人知的5×5版本。", "https://en.wikipedia.org/wiki/Lights_Out_(game)"],
   "linkup": ["这是一种名为 Gale 的连接游戏，由美国数学家大卫·盖尔于20世纪50年代末发明。", "https://en.wikipedia.org/wiki/Shannon_switching_game"],
+  "littleboat": ["根据玩家的建议为 Chogan 制作：每点一下，小船就受到推力并向前滑行。关卡都是我们自己设计的。"],
   "longhound": ["腊肠犬身长腿短，在德国培育出来钻獾洞，它的德语名字意思就是“獾狗”。", "https://zh.wikipedia.org/wiki/%E8%85%8A%E8%82%A0%E7%8A%AC"],
   "ludo": ["与印度的Pachisi属于同一类游戏，1896年在英格兰以“Ludo”之名上市。", "https://zh.wikipedia.org/wiki/%E8%8B%B1%E5%9C%8B%E5%8D%81%E5%AD%97%E6%88%B2"],
   "mahjong": ["这款电脑游戏由布罗迪·洛卡德于1981年在PLATO系统上创作。它使用麻将牌，但玩法与四人麻将无关。", "https://zh.wikipedia.org/wiki/%E9%BA%BB%E5%B0%86%E6%8E%A5%E9%BE%99"],

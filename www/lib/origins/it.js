@@ -93,6 +93,7 @@ Chogan.originsLoaded('it', {
   "liarsdice": ["Una famiglia di giochi di dadi basati sul bluff. Deriverebbe dal Dudo, un gioco dell'Impero inca del XV secolo, giunto in Europa con i conquistadores spagnoli.", "https://en.wikipedia.org/wiki/Liar%27s_dice"],
   "lights": ["I rompicapi in cui si spegne una griglia di luci apparvero nei giochi elettronici portatili: una versione 3×3 negli anni '70 e una celebre 5×5 nel 1995.", "https://en.wikipedia.org/wiki/Lights_Out_(game)"],
   "linkup": ["Un gioco di connessione noto come Gale, inventato dal matematico americano David Gale alla fine degli anni cinquanta.", "https://it.wikipedia.org/wiki/Gioco_di_Shannon"],
+  "littleboat": ["Creato per Chogan dal suggerimento di un giocatore: una barchetta che a ogni tocco riceve una spinta e continua a scivolare. I livelli sono nostri."],
   "longhound": ["Il bassotto, lungo e dalle zampe corte, fu allevato in Germania per entrare nelle tane dei tassi; il suo nome tedesco significa «cane da tasso».", "https://it.wikipedia.org/wiki/Bassotto_tedesco"],
   "ludo": ["Appartiene alla stessa famiglia del gioco indiano pachisi e fu messo in commercio come “Ludo” in Inghilterra nel 1896.", "https://it.wikipedia.org/wiki/Ludo_(gioco)"],
   "mahjong": ["Brodie Lockard creò il gioco per computer nel 1981 sul sistema PLATO. Usa le tessere del mahjong, ma non ha a che fare con il gioco per quattro.", "https://it.wikipedia.org/wiki/Mah_Jong_(solitario)"],

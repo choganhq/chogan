@@ -185,6 +185,7 @@ Every game in Chogan with a line about it. Each one in `www/games.json` has a ro
 | Word Table | Crossword tiles for 2–4 players on one phone: lay words on an 11×11 board, marked squares multiply letters and words, the tiles stay hidden while the phone changes hands. Short, normal or long game, saved between turns. Word lists in 12 languages. |
 | Land Lasso | A small square owns a patch of meadow. Send it out with a rope behind it and bring the rope home: everything enclosed is yours. Cross a rival’s rope to knock them out, and keep yours safe. Reach the goal share of the map; three difficulties and a daily round; swipe or arrow keys |
 | Colouring Book | Tap to fill twelve drawings, with undo, an eraser, a hint and a gallery |
+| Little Boat | Push a gliding boat with taps, bank off rocks and logs, reach the harbour in the fewest taps |
 | Corner Courier | A little car, a town of square streets and a few errands: collect parcels and riders, deliver them and park at home. Swipe to turn at the next crossroads, hold to brake; red lights, crossings and road works, nobody gets hurt. Twelve towns and a daily round; swipe, arrows or WASD. |
 | Sky Ribbon | A civil aerobatics show seen from the side. Steer a stunt plane through rings in order: loops, dips, figure eights and barrel-roll rings, with two wingmen and a ribbon of coloured smoke. Eight short routines with up to three stars each and a daily show; three hold buttons or arrow keys, no tilt |
 
@@ -375,6 +376,7 @@ Every game in Chogan with a line about it. Each one in `www/games.json` has a ro
 | سفره‌ی واژه | جدول واژه‌سازی برای ۲ تا ۴ نفر با یک گوشی: روی صفحه‌ی ۱۱×۱۱ واژه بچین، خانه‌های ویژه امتیاز حرف یا واژه را چند برابر می‌کنند و کاشی‌ها موقع دست‌به‌دست شدن گوشی پنهان‌اند. بازی کوتاه، معمولی یا بلند با ذخیره. فهرست واژه به ۱۲ زبان. |
 | کمندِ زمین | مربع کوچکی یک تکه چمن دارد. با طنابی پشت سرش بفرستش بیرون و طناب را به خانه برگردان: هرچه دورش گرفته شود مال توست. طناب حریف را قطع کن تا حذف شود و مراقب طناب خودت باش. به سهم هدف از نقشه برس؛ سه سختی و دور روزانه؛ با کشیدن انگشت یا کلیدهای جهت |
 | دفتر رنگ‌آمیزی | رنگ بردار و روی نقاشی بزن: دوازده طرح، برگرداندن، پاک‌کن، راهنمایی و گالری |
+| بلم کوچک | با هر ضربه قایق را هل بده، از سنگ و کنده کمانه بگیر و با کمترین ضربه به بندرگاه برس |
 | پیکِ محله | ماشینی کوچک، محله‌ای با خیابان‌های شطرنجی و چند مأموریت: بسته و مسافر را بردار، برسان و در خانه پارک کن. بکش تا سر چهارراه بپیچد و نگه دار تا ترمز کند؛ چراغ قرمز، خط عابر و خیابان بسته دارد و کسی آسیب نمی‌بیند. دوازده محله و چالش روزانه. |
 | روبانِ آسمان | نمایش هوایی غیرنظامی از نمای کنار. هواپیمای نمایشی را به ترتیب از حلقه‌ها رد کن: دور کامل، دور رو به پایین، هشتِ انگلیسی و حلقه‌هایی که فقط با چرخش رد می‌شوند، همراه دو هم‌پرواز و روبانی از دود رنگی. هشت برنامهٔ کوتاه با سه ستاره و یک نمایش روزانه؛ سه دکمهٔ نگه‌داشتنی یا کلیدهای جهت، بدون کج‌کردن گوشی |
 

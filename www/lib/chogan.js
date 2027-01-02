@@ -3333,6 +3333,10 @@
     { id: 'clg-six', icon: 'medal' },
     { id: 'clg-all', icon: 'crown' },
     { id: 'clg-rainbow', icon: 'star' },
+    { id: 'lbt-first', icon: 'flag' },
+    { id: 'lbt-under', icon: 'star' },
+    { id: 'lbt-bank', icon: 'bolt' },
+    { id: 'lbt-all', icon: 'crown' },
     { id: 'cur-win', icon: 'medal' },
     { id: 'cur-clean', icon: 'star' },
     { id: 'cur-all', icon: 'crown' },
@@ -3365,6 +3369,7 @@
     sw: 'snowrun', bn: 'carrotcode', wu: 'wireup',
     prf: 'pearlreef',
     clg: 'colouring',
+    lbt: 'littleboat',
   };
   // Darts kept Dots' prefix for this one award when #464 renamed the others
   var ACH_GAME_ID = { 'dt-180': 'darts' };

@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="canonical" href="//playchogan.com/en/games/littleboat/">
+<meta name="theme-color" content="#FBF6EF">
+<title>بلم کوچک — چوگان</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../lib/chogan.css">
+<script src="../../lib/early.js"></script>
+<style>
+  /* the water carries its own colours in each theme; the canvas reads them from here */
+  :root { --lbt-water: #9ED2E6; --lbt-wave: #7DBBD6; --lbt-bank: #8DBB74; --lbt-mark: #1F2430; --lbt-edge: var(--game); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --lbt-water: #1D4254; --lbt-wave: #2E5B70; --lbt-bank: #3B5A34; --lbt-mark: #E8F2F6; --lbt-edge: #C9A45C; }
+  }
+  :root[data-theme="dark"] { --lbt-water: #1D4254; --lbt-wave: #2E5B70; --lbt-bank: #3B5A34; --lbt-mark: #E8F2F6; --lbt-edge: #C9A45C; }
+  .lbt-wrap > .ch-fit { --fit-ar: calc(408 / 608);
+    margin-inline: calc(-1 * var(--s-3)); max-height: calc((100cqw + 2 * var(--s-3)) / var(--fit-ar)); }
+  .lbt-wrap { --side-w: clamp(220px, 19cqw, 300px); }
+  /* a wide window turns the water so the start is on the left (the engine's toView) */
+  @container game (min-aspect-ratio: 5 / 4) {
+    .lbt-wrap > .ch-fit { --fit-ar: calc(608 / 408); margin-inline: 0; max-height: none; }
+  }
+  .ch-nocq .ch-gamemain.ch-wide .lbt-wrap > .ch-fit { --fit-ar: calc(608 / 408); margin-inline: 0; }
+  .ch-fit > .lbt-box { width: 100%; height: 100%; position: relative; }
+  /* a canvas is a replaced element: without its own width and height it keeps the
+     backing-store size times the pixel ratio (#919) */
+  .lbt-box canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block;
+    touch-action: none; direction: ltr; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+  .lbt-box canvas:focus-visible { outline: 3px solid var(--lbt-edge); outline-offset: 2px; border-radius: var(--r-md); }
+  .lbt-hud { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
+  .lbt-pill { flex: 1 1 70px; display: flex; flex-direction: column; align-items: center; padding: 4px 8px; border-radius: var(--r-md); background: var(--c-surface-2); min-width: 0; }
+  .lbt-pill span { font-size: var(--fs-sm); color: var(--c-text-dim); }
+  .lbt-pill b { font-size: 1.25rem; font-variant-numeric: tabular-nums; line-height: 1.4; }
+  button.lbt-pill { border: 2px solid var(--lbt-edge); color: inherit; font: inherit; cursor: pointer; min-height: 44px; }
+  .lbt-hint { text-align: center; color: var(--c-text-dim); min-height: 1.5em; line-height: 1.5; }
+  .lbt-levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
+  .lbt-lv { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
+    border: 2px solid transparent; border-radius: var(--r-md); background: var(--c-surface-2); color: inherit; font: inherit; cursor: pointer; }
+  .lbt-lv b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+  .lbt-lv[disabled] { opacity: .4; cursor: default; }
+  .lbt-lv--on { border-color: var(--lbt-edge); }
+  .lbt-lv__stars { display: flex; gap: 1px; color: var(--c-gold); min-height: 11px; }
+</style>
+</head>
+<body>
+<script src="../../version.js"></script>
+<script src="../../lib/chogan.js"></script>
+
+<script>
+/* ==== ENGINE START ==== */
+function LittleBoatEngineFactory() {
+  'use strict';
+  // The water is 400 wide and 600 tall, y growing downwards. A level can be replayed from its
+  // taps alone: a tap is [tick, x, y] in whole numbers, and only + - * / and sqrt move the boat,
+  // so a saved game and a bot's answer come out the same in every browser.
+  var W = 400, H = 600, BOAT = 13, LOG_R = 9, DOCK = 30;
+  var K = 0.025;                 // push per unit of distance between boat and finger
+  var PUSH_MIN = 0.6, PUSH_MAX = 7, SPEED_MAX = 9;
+  var DRAG = 0.984, FRICTION = 0.008, REST = 0.08;
+  var ROCK_E = 0.82, LOG_E = 0.88, BANK_E = 0.7;
+
+  var LV = [
+    { start: [200, 520], harbour: [200, 80], rocks: [[200, 300, 44]], logs: [], sol: [[0,6,417],[134,165,146]] },
+    { start: [200, 530], harbour: [345, 70], rocks: [[108, 300, 70], [292, 300, 70]], logs: [], sol: [[0,192,310],[145,313,12]] },
+    { start: [80, 530], harbour: [80, 90], rocks: [], logs: [[0, 310, 270, 300]], sol: [[0,281,335],[159,131,137]] },
+    { start: [200, 545], harbour: [320, 70], rocks: [], logs: [[145, 190, 145, 430], [255, 190, 255, 430]], sol: [[0,113,279],[150,36,101]] },
+    { start: [70, 535], harbour: [355, 48], rocks: [[205, 310, 55], [330, 160, 40], [215, 70, 36]], logs: [], sol: [[0,44,286],[153,285,95]] },
+    { start: [330, 530], harbour: [70, 300], rocks: [[200, 430, 38]], logs: [[0, 380, 220, 380], [190, 200, 190, 300]], sol: [[0,183,367],[139,111,323]] },
+    { start: [40, 560], harbour: [210, 300], rocks: [], logs: [[90, 190, 310, 190], [310, 190, 310, 420], [110, 420, 310, 420], [110, 270, 110, 420]], sol: [[0,7,373],[137,175,143]] },
+    { start: [30, 570], harbour: [370, 30], rocks: [[100, 470, 40], [250, 520, 36], [200, 380, 44], [350, 400, 38], [60, 300, 40], [290, 260, 44], [150, 210, 40], [240, 110, 40], [370, 140, 30], [80, 90, 36]], logs: [], sol: [[0,102,300],[55,261,183]] },
+    { start: [60, 540], harbour: [330, 300], rocks: [[150, 300, 30]], logs: [[220, 180, 220, 440], [220, 440, 400, 440]], sol: [[0,3,423],[114,128,155],[273,382,252]] },
+    { start: [200, 540], harbour: [200, 180], rocks: [[70, 380, 34], [330, 380, 34]], logs: [[110, 240, 290, 240], [110, 130, 110, 240], [290, 130, 290, 240]], sol: [[0,39,439],[132,5,142],[291,289,146]] },
+    { start: [60, 545], harbour: [200, 60], rocks: [[200, 330, 30]], logs: [[0, 260, 150, 180], [400, 260, 250, 180], [100, 450, 300, 450]], sol: [[0,50,265],[154,375,328]] },
+    { start: [330, 545], harbour: [330, 55], rocks: [[60, 390, 60], [230, 390, 60], [170, 200, 60], [340, 200, 60]], logs: [], sol: [[0,307,326],[145,130,59]] },
+    { start: [350, 545], harbour: [50, 55], rocks: [[200, 300, 40]], logs: [[60, 430, 230, 360], [170, 240, 340, 170]], sol: [[0,265,598],[100,18,448],[245,42,134]] },
+    { start: [200, 545], harbour: [200, 55], rocks: [[110, 440, 34], [280, 400, 40], [180, 300, 36], [80, 220, 34], [300, 230, 34], [200, 150, 38]], logs: [], sol: [[0,132,336],[145,166,16]] },
+    { start: [50, 550], harbour: [50, 55], rocks: [[300, 320, 46]], logs: [[0, 400, 250, 400], [0, 210, 250, 210]], sol: [[0,240,550],[137,379,290],[294,127,92]] },
+    { start: [200, 570], harbour: [200, 40], rocks: [[200, 470, 30], [60, 360, 36], [340, 360, 36], [200, 250, 30]], logs: [[90, 420, 180, 340], [310, 420, 220, 340], [80, 200, 180, 130], [320, 200, 220, 130], [150, 80, 250, 80]], sol: [[0,39,469],[132,5,172],[268,170,10]] },
+    { start: [60, 60], harbour: [60, 190], rocks: [[300, 300, 40], [140, 460, 36]], logs: [[0, 125, 300, 125], [0, 250, 200, 250], [200, 250, 200, 370]], sol: [[0,337,99],[146,137,257]] },
+    { start: [200, 300], harbour: [350, 50], rocks: [[70, 100, 40], [330, 520, 40]], logs: [[100, 200, 300, 200], [300, 200, 300, 400], [100, 400, 300, 400], [100, 260, 100, 400], [230, 0, 230, 90]], sol: [[0,71,206],[127,308,82]] },
+    { start: [200, 560], harbour: [55, 55], rocks: [[80, 180, 30], [300, 120, 34], [330, 420, 40]], logs: [[0, 300, 200, 270], [140, 80, 140, 190], [180, 450, 60, 500]], sol: [[0,287,294],[159,122,16]] },
+    { start: [350, 560], harbour: [50, 300], rocks: [[200, 130, 40], [200, 480, 36]], logs: [[130, 180, 130, 430], [130, 180, 0, 180], [130, 430, 40, 520], [260, 260, 260, 400]], sol: [[0,70,560],[147,13,310]] },
+    { start: [60, 545], harbour: [340, 60], rocks: [], logs: [[0, 420, 290, 420], [110, 220, 400, 220]], sol: [[0,130,545],[85,370,414],[233,110,251],[392,283,68]] },
+    { start: [50, 560], harbour: [350, 45], rocks: [], logs: [[0, 465, 300, 465], [100, 330, 400, 330], [0, 195, 300, 195], [220, 0, 220, 90]], sol: [[0,319,483],[153,123,367],[312,208,145],[458,399,532]] },
+    { start: [50, 100], harbour: [350, 520], rocks: [[200, 90, 40], [300, 220, 30]], logs: [[0, 290, 260, 290], [140, 380, 400, 380], [260, 460, 260, 600]], sol: [[0,252,247],[153,144,514],[297,116,515],[434,305,341]] },
+    { start: [40, 560], harbour: [355, 545], rocks: [[70, 260, 32], [330, 260, 32], [200, 70, 36]], logs: [[110, 130, 110, 600], [280, 130, 280, 600], [110, 420, 200, 420], [280, 300, 190, 300], [280, 465, 345, 465]], sol: [[0,9,434],[116,27,144],[275,208,6],[411,366,167],[546,396,472]] }
+  ];
+
+  function start(h) { return { x: h.start[0], y: h.start[1], vx: 0, vy: 0, tick: 0, taps: 0, hits: 0, docked: false }; }
+  function moving(S) { return S.vx !== 0 || S.vy !== 0; }
+  function push(S, x, y) {
+    var dx = x - S.x, dy = y - S.y, d = Math.sqrt(dx * dx + dy * dy);
+    if (S.docked || d < 1) return false;
+    var p = Math.max(PUSH_MIN, Math.min(PUSH_MAX, d * K));
+    S.vx += dx / d * p; S.vy += dy / d * p;
+    var s = Math.sqrt(S.vx * S.vx + S.vy * S.vy);
+    if (s > SPEED_MAX) { S.vx *= SPEED_MAX / s; S.vy *= SPEED_MAX / s; }
+    S.taps++;
+    return true;
+  }
+  // push the boat out of a round obstacle and mirror the speed that ran into it
+  function bounce(S, cx, cy, r, e) {
+    var dx = S.x - cx, dy = S.y - cy, d2 = dx * dx + dy * dy;
+    if (d2 >= r * r) return 0;
+    var d = Math.sqrt(d2), nx = d ? dx / d : 0, ny = d ? dy / d : -1;
+    S.x = cx + nx * r; S.y = cy + ny * r;
+    var vn = S.vx * nx + S.vy * ny;
+    if (vn >= 0) return 0;
+    S.vx -= (1 + e) * vn * nx; S.vy -= (1 + e) * vn * ny;
+    return -vn;
+  }
+  // one tick of the water; returns how hard the boat struck something (0 = nothing)
+  function step(h, S) {
+    if (S.docked || !moving(S)) return 0;
+    var hit = 0, i, q;
+    S.tick++;
+    S.x += S.vx; S.y += S.vy;
+    for (i = 0; i < h.rocks.length; i++) { q = h.rocks[i]; hit = Math.max(hit, bounce(S, q[0], q[1], q[2] + BOAT, ROCK_E)); }
+    for (i = 0; i < h.logs.length; i++) {
+      q = h.logs[i];
+      var ax = q[2] - q[0], ay = q[3] - q[1], t = ((S.x - q[0]) * ax + (S.y - q[1]) * ay) / (ax * ax + ay * ay || 1);
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      hit = Math.max(hit, bounce(S, q[0] + ax * t, q[1] + ay * t, LOG_R + BOAT, LOG_E));
+    }
+    if (S.x < BOAT) { S.x = BOAT; if (S.vx < 0) { hit = Math.max(hit, -S.vx); S.vx *= -BANK_E; } }
+    if (S.x > W - BOAT) { S.x = W - BOAT; if (S.vx > 0) { hit = Math.max(hit, S.vx); S.vx *= -BANK_E; } }
+    if (S.y < BOAT) { S.y = BOAT; if (S.vy < 0) { hit = Math.max(hit, -S.vy); S.vy *= -BANK_E; } }
+    if (S.y > H - BOAT) { S.y = H - BOAT; if (S.vy > 0) { hit = Math.max(hit, S.vy); S.vy *= -BANK_E; } }
+    if (hit > 0.25) S.hits++;
+    var hx = S.x - h.harbour[0], hy = S.y - h.harbour[1];
+    if (hx * hx + hy * hy <= DOCK * DOCK) { S.docked = true; S.vx = S.vy = 0; return hit; }
+    var s = Math.sqrt(S.vx * S.vx + S.vy * S.vy), n = s * DRAG - FRICTION;
+    if (n < REST) { S.vx = S.vy = 0; }
+    else { S.vx *= n / s; S.vy *= n / s; }
+    return hit;
+  }
+  // let the boat glide until the given tick, or until it stops
+  function sail(h, S, until) { while (!S.docked && moving(S) && S.tick < until) step(h, S); return S; }
+  function validTap(t) {
+    return Array.isArray(t) && t.length === 3 && t.every(function (v) { return typeof v === 'number' && v % 1 === 0 && v >= 0; }) && t[1] <= W && t[2] <= H;
+  }
+  // a tap's tick counts only gliding ticks: one later than where the boat stopped is a tap from rest
+  function replay(h, log, until) {
+    if (!Array.isArray(log)) return null;
+    var S = start(h);
+    for (var i = 0; i < log.length; i++) {
+      if (!validTap(log[i]) || S.docked) return null;
+      sail(h, S, log[i][0]);
+      if (!push(S, log[i][1], log[i][2])) return null;
+    }
+    return sail(h, S, until === undefined ? 1e9 : until);
+  }
+  // one star for arriving, two at par or better, three one tap under par
+  function stars(taps, par) { return taps <= par - 1 ? 3 : taps <= par ? 2 : 1; }
+  function parOf(h) { return h.sol.length + 1; }
+  // progress: best[i] is the fewest taps for level i, 0 while it has not been reached
+  function cleanBest(b) {
+    return LV.map(function (h, i) { var v = Array.isArray(b) ? b[i] : 0; return typeof v === 'number' && v > 0 && v % 1 === 0 ? v : 0; });
+  }
+  function record(b, i, taps) { var n = cleanBest(b); if (!n[i] || taps < n[i]) n[i] = taps; return n; }
+  // a level opens once the one before it has been finished
+  function open(b, i) { return i === 0 || (i < LV.length && (cleanBest(b)[i - 1] > 0 || cleanBest(b)[i] > 0)); }
+  function totalStars(b) { return cleanBest(b).reduce(function (a, v, i) { return a + (v ? stars(v, parOf(LV[i])) : 0); }, 0); }
+  // a wide window turns the water so that the start is on the left
+  function toView(rot, x, y) { return rot ? [H - y, x] : [x, y]; }
+  function fromView(rot, x, y) { return rot ? [y, H - x] : [x, y]; }
+
+  var api = { W: W, H: H, BOAT: BOAT, LOG_R: LOG_R, DOCK: DOCK, K: K, PUSH_MAX: PUSH_MAX, LV: LV, start: start, moving: moving, push: push, step: step, sail: sail,
+    replay: replay, validTap: validTap, stars: stars, parOf: parOf, cleanBest: cleanBest, record: record, open: open, totalStars: totalStars, toView: toView, fromView: fromView };
+  if (typeof self !== 'undefined') self.LittleBoatEngine = api;
+  return api;
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = LittleBoatEngineFactory;
+/* ==== ENGINE END ==== */
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var C = window.Chogan, el = C.el;
+  var E = LittleBoatEngineFactory();
+
+  C.boot({});
+  var ctx = C.game({
+    id: 'littleboat',
+    name: { fa: 'بلم کوچک', en: 'Little Boat', zh: '小小船', de: 'Kleines Boot', es: 'El barquito', pl: 'Mała łódka', fr: 'Petit bateau', ar: 'القارب الصغير', hi: 'छोटी नाव', ru: 'Лодочка', pt: 'Barquinho', it: 'La barchetta', el: 'Η βαρκούλα', ca: 'La barqueta' },
+    accent: '#000006',
+    mood: 'menu',
+    strings: {
+      fa: {
+        lbtBoard: 'آب و قایق', lbtLevelN: 'مرحله‌ی {n}', lbtPar: 'پار', lbtTaps: 'ضربه', lbtLevels: 'مرحله‌ها',
+        lbtHint: 'روی آب بزن تا قایق آن طرف هل بخورد', lbtArrived: 'به بندرگاه رسیدی!', lbtAllDone: 'همه‌ی بندرگاه‌ها!', lbtNext: 'مرحله‌ی بعد',
+        lbtRules: 'روی آب بزن تا قایق به همان سمت هل بخورد. هرچه دورتر بزنی، هل محکم‌تر است و روی سرعتی که قایق دارد جمع می‌شود، پس وسط راه هم می‌توانی فرمان بدهی. آب کم‌کم قایق را نگه می‌دارد و قایق جای انگشتت نمی‌ایستد. از سنگ و کنده و دیواره کمانه می‌کند. با کمترین ضربه به بندرگاه برس. رسیدن یک ستاره دارد، رسیدن در حد پار دو ستاره و یک ضربه کمتر از پار سه ستاره. زمان و باخت ندارد.',
+        lbtTutT1: 'بزن تا هل بخورد', lbtTutX1: 'قایق به سمت جایی که می‌زنی هل می‌خورد. دورتر یعنی محکم‌تر.',
+        lbtTutT2: 'سر خوردن را حساب کن', lbtTutX2: 'قایق از جای انگشتت رد می‌شود و هر هل روی قبلی جمع می‌شود. کوتاه‌تر بزن.',
+        lbtTutT3: 'کمانه بگیر', lbtTutX3: 'سنگ‌ها و کنده‌ها قایق را برمی‌گردانند. با کمترین ضربه به بندرگاه برس.',
+        lbtKbAim: 'چرخاندن نشانه', lbtKbPower: 'دور و نزدیک کردن نشانه', lbtKbTap: 'هل دادن'
+      },
+      en: {
+        lbtBoard: 'The water and the boat', lbtLevelN: 'Level {n}', lbtPar: 'Par', lbtTaps: 'Taps', lbtLevels: 'Levels',
+        lbtHint: 'Tap the water to push the boat that way', lbtArrived: 'Safe in the harbour!', lbtAllDone: 'Every harbour reached!', lbtNext: 'Next level',
+        lbtRules: 'Tap the water and the boat gets a push that way. The farther you tap, the harder the push, and it adds to the speed the boat already has, so you can steer while it glides. The water slows it down and it does not stop at your finger. Rocks, logs and banks bounce it. Reach the harbour in as few taps as you can: one star for arriving, two at par, three one tap under par. There is no clock and no way to lose.',
+        lbtTutT1: 'Tap to push', lbtTutX1: 'The boat is pushed toward where you tap. Farther means harder.',
+        lbtTutT2: 'Mind the glide', lbtTutX2: 'The boat can glide past your finger, and pushes add up. Aim short.',
+        lbtTutT3: 'Use the bounce', lbtTutX3: 'Rocks and logs send the boat off at an angle. Reach the harbour in the fewest taps.',
+        lbtKbAim: 'Turn the aim', lbtKbPower: 'Move the aim farther or nearer', lbtKbTap: 'Push'
+      },
+      zh: {
+        lbtBoard: '水面与小船', lbtLevelN: '第 {n} 关', lbtPar: '标准杆', lbtTaps: '点击', lbtLevels: '关卡',
+        lbtHint: '点击水面，把小船推向那边', lbtArrived: '平安进港！', lbtAllDone: '所有港口都到了！', lbtNext: '下一关',
+        lbtRules: '点击水面，小船就会被推向那个方向。点得越远，推力越大，并且会叠加在小船已有的速度上，所以滑行中也能操控。水会让它慢下来，而它不会停在你手指的位置。岩石、圆木和岸边会把它弹开。用尽量少的点击进港：到达得一星，达到标准杆得两星，比标准杆少一次得三星。没有时间限制，也不会失败。',
+        lbtTutT1: '点击推动', lbtTutX1: '小船会被推向你点击的位置，越远推得越猛。',
+        lbtTutT2: '留意滑行', lbtTutX2: '小船可能滑过你点的位置，推力还会叠加。瞄近一点。',
+        lbtTutT3: '利用反弹', lbtTutX3: '岩石和圆木会让小船斜着弹开。用最少的点击进港。',
+        lbtKbAim: '转动瞄准', lbtKbPower: '瞄得更远或更近', lbtKbTap: '推一下'
+      },
+      de: {
+        lbtBoard: 'Das Wasser und das Boot', lbtLevelN: 'Level {n}', lbtPar: 'Par', lbtTaps: 'Tipper', lbtLevels: 'Level',
+        lbtHint: 'Tipp aufs Wasser, um das Boot dorthin zu schieben', lbtArrived: 'Sicher im Hafen!', lbtAllDone: 'Alle Häfen erreicht!', lbtNext: 'Nächstes Level',
+        lbtRules: 'Tipp aufs Wasser, und das Boot bekommt einen Schubs in diese Richtung. Je weiter weg du tippst, desto kräftiger, und der Schub kommt zum Tempo dazu, das das Boot schon hat, du kannst also beim Gleiten lenken. Das Wasser bremst es, und es hält nicht an deinem Finger. Felsen, Baumstämme und Ufer lassen es abprallen. Erreiche den Hafen mit möglichst wenigen Tippern: ein Stern fürs Ankommen, zwei bei Par, drei bei einem unter Par. Es gibt keine Uhr und kein Verlieren.',
+        lbtTutT1: 'Tippen schiebt', lbtTutX1: 'Das Boot wird dorthin geschoben, wo du tippst. Weiter heißt kräftiger.',
+        lbtTutT2: 'Denk ans Gleiten', lbtTutX2: 'Das Boot kann an deinem Finger vorbeigleiten, und Schübe addieren sich. Ziel kürzer.',
+        lbtTutT3: 'Nutz den Abpraller', lbtTutX3: 'Felsen und Stämme lenken das Boot schräg ab. Erreiche den Hafen mit den wenigsten Tippern.',
+        lbtKbAim: 'Ziel drehen', lbtKbPower: 'Ziel weiter oder näher', lbtKbTap: 'Schieben'
+      },
+      es: {
+        lbtBoard: 'El agua y la barca', lbtLevelN: 'Nivel {n}', lbtPar: 'Par', lbtTaps: 'Toques', lbtLevels: 'Niveles',
+        lbtHint: 'Toca el agua para empujar la barca hacia allí', lbtArrived: '¡A salvo en el puerto!', lbtAllDone: '¡Todos los puertos alcanzados!', lbtNext: 'Nivel siguiente',
+        lbtRules: 'Toca el agua y la barca recibe un empujón en esa dirección. Cuanto más lejos toques, más fuerte, y se suma a la velocidad que ya lleva, así que puedes dirigirla mientras se desliza. El agua la frena y no se detiene en tu dedo. Rocas, troncos y orillas la hacen rebotar. Llega al puerto con los menos toques posibles: una estrella por llegar, dos con el par y tres con un toque menos que el par. No hay reloj ni forma de perder.',
+        lbtTutT1: 'Toca para empujar', lbtTutX1: 'La barca sale empujada hacia donde tocas. Más lejos es más fuerte.',
+        lbtTutT2: 'Cuidado con el impulso', lbtTutX2: 'La barca puede pasarse de tu dedo y los empujones se suman. Apunta corto.',
+        lbtTutT3: 'Aprovecha el rebote', lbtTutX3: 'Rocas y troncos desvían la barca en ángulo. Llega al puerto con los menos toques.',
+        lbtKbAim: 'Girar la mira', lbtKbPower: 'Alejar o acercar la mira', lbtKbTap: 'Empujar'
+      },
+      pl: {
+        lbtBoard: 'Woda i łódka', lbtLevelN: 'Poziom {n}', lbtPar: 'Par', lbtTaps: 'Dotknięcia', lbtLevels: 'Poziomy',
+        lbtHint: 'Dotknij wody, by pchnąć łódkę w tę stronę', lbtArrived: 'Bezpiecznie w porcie!', lbtAllDone: 'Wszystkie porty zdobyte!', lbtNext: 'Następny poziom',
+        lbtRules: 'Dotknij wody, a łódka dostanie pchnięcie w tę stronę. Im dalej dotkniesz, tym mocniej, a pchnięcie dodaje się do prędkości, którą łódka już ma, więc można nią sterować w biegu. Woda ją hamuje i łódka nie zatrzymuje się pod palcem. Skały, kłody i brzegi ją odbijają. Dopłyń do portu jak najmniejszą liczbą dotknięć: jedna gwiazdka za dopłynięcie, dwie za par, trzy za jedno dotknięcie poniżej par. Nie ma zegara i nie da się przegrać.',
+        lbtTutT1: 'Dotknij, by pchnąć', lbtTutX1: 'Łódka płynie pchnięta w stronę dotknięcia. Dalej znaczy mocniej.',
+        lbtTutT2: 'Uważaj na rozpęd', lbtTutX2: 'Łódka może przepłynąć dalej niż palec, a pchnięcia się sumują. Celuj bliżej.',
+        lbtTutT3: 'Wykorzystaj odbicia', lbtTutX3: 'Skały i kłody odbijają łódkę pod kątem. Dopłyń do portu najmniejszą liczbą dotknięć.',
+        lbtKbAim: 'Obracanie celownika', lbtKbPower: 'Celownik dalej lub bliżej', lbtKbTap: 'Pchnij'
+      },
+      fr: {
+        lbtBoard: 'L’eau et le bateau', lbtLevelN: 'Niveau {n}', lbtPar: 'Par', lbtTaps: 'Touches', lbtLevels: 'Niveaux',
+        lbtHint: 'Touche l’eau pour pousser le bateau de ce côté', lbtArrived: 'À l’abri au port !', lbtAllDone: 'Tous les ports atteints !', lbtNext: 'Niveau suivant',
+        lbtRules: 'Touche l’eau et le bateau reçoit une poussée dans cette direction. Plus tu touches loin, plus elle est forte, et elle s’ajoute à la vitesse déjà prise : tu peux donc le diriger pendant qu’il glisse. L’eau le freine et il ne s’arrête pas sous ton doigt. Rochers, troncs et berges le font rebondir. Gagne le port en touchant le moins possible : une étoile pour l’arrivée, deux au par, trois avec une touche de moins que le par. Ni chrono ni défaite.',
+        lbtTutT1: 'Touche pour pousser', lbtTutX1: 'Le bateau est poussé vers ton doigt. Plus loin, plus fort.',
+        lbtTutT2: 'Pense à la glisse', lbtTutX2: 'Le bateau peut dépasser ton doigt et les poussées s’ajoutent. Vise court.',
+        lbtTutT3: 'Joue le rebond', lbtTutX3: 'Rochers et troncs renvoient le bateau en biais. Gagne le port en un minimum de touches.',
+        lbtKbAim: 'Tourner la visée', lbtKbPower: 'Éloigner ou rapprocher la visée', lbtKbTap: 'Pousser'
+      },
+      ar: {
+        lbtBoard: 'الماء والقارب', lbtLevelN: 'المرحلة {n}', lbtPar: 'المعدل', lbtTaps: 'اللمسات', lbtLevels: 'المراحل',
+        lbtHint: 'المس الماء لتدفع القارب نحو ذلك الجانب', lbtArrived: 'وصلت إلى الميناء بسلام!', lbtAllDone: 'بلغت كل الموانئ!', lbtNext: 'المرحلة التالية',
+        lbtRules: 'المس الماء فيتلقى القارب دفعة في ذلك الاتجاه. كلما لمست أبعد كانت الدفعة أقوى، وهي تُضاف إلى سرعة القارب الحالية، فيمكنك توجيهه أثناء انزلاقه. الماء يبطئه ولا يتوقف عند إصبعك. الصخور وجذوع الأشجار والضفاف ترده. بلغ الميناء بأقل عدد من اللمسات: نجمة للوصول، ونجمتان عند المعدل، وثلاث إذا نقصت لمسة عنه. لا مؤقت ولا خسارة.',
+        lbtTutT1: 'المس لتدفع', lbtTutX1: 'يُدفع القارب نحو موضع لمستك. الأبعد يعني الأقوى.',
+        lbtTutT2: 'احسب الانزلاق', lbtTutX2: 'قد ينزلق القارب إلى ما بعد إصبعك، والدفعات تتراكم. صوّب أقرب.',
+        lbtTutT3: 'استفد من الارتداد', lbtTutX3: 'الصخور والجذوع ترد القارب بزاوية. بلغ الميناء بأقل اللمسات.',
+        lbtKbAim: 'تدوير التصويب', lbtKbPower: 'إبعاد التصويب أو تقريبه', lbtKbTap: 'ادفع'
+      },
+      hi: {
+        lbtBoard: 'पानी और नाव', lbtLevelN: 'स्तर {n}', lbtPar: 'पार', lbtTaps: 'टैप', lbtLevels: 'स्तर',
+        lbtHint: 'नाव को उधर धकेलने के लिए पानी पर टैप करें', lbtArrived: 'बंदरगाह पहुँच गए!', lbtAllDone: 'सारे बंदरगाह पूरे!', lbtNext: 'अगला स्तर',
+        lbtRules: 'पानी पर टैप करें तो नाव को उस ओर धक्का मिलता है। जितना दूर टैप, उतना तेज़ धक्का, और वह नाव की मौजूदा रफ़्तार में जुड़ता है, इसलिए फिसलती नाव को भी मोड़ा जा सकता है। पानी उसे धीमा करता है और वह आपकी उँगली पर नहीं रुकती। चट्टानें, लट्ठे और किनारे उसे उछाल देते हैं। कम से कम टैप में बंदरगाह पहुँचें: पहुँचने पर एक तारा, पार पर दो, पार से एक कम पर तीन। न घड़ी है, न हार।',
+        lbtTutT1: 'धकेलने के लिए टैप', lbtTutX1: 'जहाँ आप टैप करते हैं, नाव उसी ओर धकेली जाती है। दूर यानी ज़ोरदार।',
+        lbtTutT2: 'फिसलन का ध्यान', lbtTutX2: 'नाव आपकी उँगली से आगे निकल सकती है और धक्के जुड़ते जाते हैं। थोड़ा पास निशाना लगाएँ।',
+        lbtTutT3: 'टकराव का फ़ायदा', lbtTutX3: 'चट्टानें और लट्ठे नाव को तिरछा मोड़ देते हैं। सबसे कम टैप में बंदरगाह पहुँचें।',
+        lbtKbAim: 'निशाना घुमाएँ', lbtKbPower: 'निशाना दूर या पास करें', lbtKbTap: 'धकेलें'
+      },
+      ru: {
+        lbtBoard: 'Вода и лодка', lbtLevelN: 'Уровень {n}', lbtPar: 'Пар', lbtTaps: 'Касания', lbtLevels: 'Уровни',
+        lbtHint: 'Коснитесь воды, чтобы толкнуть лодку в эту сторону', lbtArrived: 'Лодка в гавани!', lbtAllDone: 'Все гавани пройдены!', lbtNext: 'Следующий уровень',
+        lbtRules: 'Коснитесь воды, и лодка получит толчок в эту сторону. Чем дальше касание, тем сильнее толчок, и он прибавляется к уже набранной скорости, так что лодкой можно править на ходу. Вода тормозит её, и она не останавливается под пальцем. Камни, брёвна и берега отбивают её. Дойдите до гавани за как можно меньше касаний: звезда за прибытие, две за пар, три — если на касание меньше пара. Таймера и проигрыша нет.',
+        lbtTutT1: 'Касание толкает', lbtTutX1: 'Лодку толкает туда, куда вы коснулись. Дальше — сильнее.',
+        lbtTutT2: 'Помните про разбег', lbtTutX2: 'Лодка может проскочить мимо пальца, а толчки складываются. Цельтесь ближе.',
+        lbtTutT3: 'Играйте отскоком', lbtTutX3: 'Камни и брёвна отбивают лодку под углом. Дойдите до гавани за меньшее число касаний.',
+        lbtKbAim: 'Повернуть прицел', lbtKbPower: 'Прицел дальше или ближе', lbtKbTap: 'Толкнуть'
+      },
+      pt: {
+        lbtBoard: 'A água e o barco', lbtLevelN: 'Nível {n}', lbtPar: 'Par', lbtTaps: 'Toques', lbtLevels: 'Níveis',
+        lbtHint: 'Toque na água para empurrar o barco para esse lado', lbtArrived: 'A salvo no porto!', lbtAllDone: 'Todos os portos alcançados!', lbtNext: 'Próximo nível',
+        lbtRules: 'Toque na água e o barco leva um empurrão nessa direção. Quanto mais longe tocar, mais forte, e soma-se à velocidade que o barco já tem, por isso dá para o guiar enquanto desliza. A água trava-o e ele não para no seu dedo. Rochas, troncos e margens fazem-no ressaltar. Chegue ao porto com o menor número de toques: uma estrela por chegar, duas no par, três com um toque abaixo do par. Não há relógio nem forma de perder.',
+        lbtTutT1: 'Toque para empurrar', lbtTutX1: 'O barco é empurrado para onde toca. Mais longe é mais forte.',
+        lbtTutT2: 'Conte com o deslize', lbtTutX2: 'O barco pode passar do seu dedo e os empurrões somam-se. Aponte curto.',
+        lbtTutT3: 'Use o ressalto', lbtTutX3: 'Rochas e troncos desviam o barco em ângulo. Chegue ao porto com menos toques.',
+        lbtKbAim: 'Rodar a mira', lbtKbPower: 'Afastar ou aproximar a mira', lbtKbTap: 'Empurrar'
+      },
+      it: {
+        lbtBoard: 'L’acqua e la barca', lbtLevelN: 'Livello {n}', lbtPar: 'Par', lbtTaps: 'Tocchi', lbtLevels: 'Livelli',
+        lbtHint: 'Tocca l’acqua per spingere la barca da quella parte', lbtArrived: 'Al sicuro in porto!', lbtAllDone: 'Tutti i porti raggiunti!', lbtNext: 'Livello successivo',
+        lbtRules: 'Tocca l’acqua e la barca riceve una spinta in quella direzione. Più lontano tocchi, più forte è, e si somma alla velocità che ha già, così puoi guidarla mentre scivola. L’acqua la rallenta e non si ferma sotto il dito. Rocce, tronchi e rive la fanno rimbalzare. Arriva in porto con meno tocchi possibile: una stella per l’arrivo, due al par, tre con un tocco sotto il par. Niente cronometro e non si può perdere.',
+        lbtTutT1: 'Tocca per spingere', lbtTutX1: 'La barca viene spinta verso il punto che tocchi. Più lontano, più forte.',
+        lbtTutT2: 'Occhio alla scivolata', lbtTutX2: 'La barca può superare il dito e le spinte si sommano. Mira corto.',
+        lbtTutT3: 'Sfrutta il rimbalzo', lbtTutX3: 'Rocce e tronchi deviano la barca ad angolo. Arriva in porto con meno tocchi.',
+        lbtKbAim: 'Ruotare la mira', lbtKbPower: 'Allontanare o avvicinare la mira', lbtKbTap: 'Spingi'
+      },
+      el: {
+        lbtBoard: 'Το νερό και η βάρκα', lbtLevelN: 'Επίπεδο {n}', lbtPar: 'Παρ', lbtTaps: 'Αγγίγματα', lbtLevels: 'Επίπεδα',
+        lbtHint: 'Άγγιξε το νερό για να σπρώξεις τη βάρκα προς τα εκεί', lbtArrived: 'Ασφαλής στο λιμάνι!', lbtAllDone: 'Έφτασες σε όλα τα λιμάνια!', lbtNext: 'Επόμενο επίπεδο',
+        lbtRules: 'Άγγιξε το νερό και η βάρκα παίρνει μια σπρωξιά προς τα εκεί. Όσο πιο μακριά αγγίξεις τόσο πιο δυνατή, και προστίθεται στην ταχύτητα που ήδη έχει, οπότε μπορείς να τη στρίψεις καθώς γλιστρά. Το νερό την κόβει και δεν σταματά στο δάχτυλό σου. Βράχοι, κορμοί και όχθες την κάνουν να αναπηδά. Φτάσε στο λιμάνι με όσο λιγότερα αγγίγματα: ένα αστέρι για την άφιξη, δύο στο παρ, τρία με ένα λιγότερο από το παρ. Δεν υπάρχει χρόνος ούτε ήττα.',
+        lbtTutT1: 'Άγγιξε για σπρωξιά', lbtTutX1: 'Η βάρκα σπρώχνεται προς το σημείο που αγγίζεις. Πιο μακριά, πιο δυνατά.',
+        lbtTutT2: 'Πρόσεξε το γλίστρημα', lbtTutX2: 'Η βάρκα μπορεί να περάσει το δάχτυλό σου και οι σπρωξιές αθροίζονται. Στόχευε κοντύτερα.',
+        lbtTutT3: 'Παίξε με την αναπήδηση', lbtTutX3: 'Βράχοι και κορμοί στρίβουν τη βάρκα υπό γωνία. Φτάσε στο λιμάνι με τα λιγότερα αγγίγματα.',
+        lbtKbAim: 'Στρίψε τη σκόπευση', lbtKbPower: 'Σκόπευση πιο μακριά ή πιο κοντά', lbtKbTap: 'Σπρώξε'
+      },
+      ca: {
+        lbtBoard: 'L’aigua i la barca', lbtLevelN: 'Nivell {n}', lbtPar: 'Par', lbtTaps: 'Tocs', lbtLevels: 'Nivells',
+        lbtHint: 'Toca l’aigua per empènyer la barca cap allà', lbtArrived: 'A recer al port!', lbtAllDone: 'Tots els ports assolits!', lbtNext: 'Nivell següent',
+        lbtRules: 'Toca l’aigua i la barca rep una empenta en aquella direcció. Com més lluny toquis, més forta, i se suma a la velocitat que ja porta, de manera que la pots guiar mentre llisca. L’aigua la frena i no s’atura al teu dit. Roques, troncs i ribes la fan rebotar. Arriba al port amb el mínim de tocs: una estrella per arribar, dues amb el par i tres amb un toc menys que el par. No hi ha rellotge ni es pot perdre.',
+        lbtTutT1: 'Toca per empènyer', lbtTutX1: 'La barca surt empesa cap on toques. Més lluny és més fort.',
+        lbtTutT2: 'Compte amb l’impuls', lbtTutX2: 'La barca pot passar de llarg del dit i les empentes se sumen. Apunta curt.',
+        lbtTutT3: 'Aprofita el rebot', lbtTutX3: 'Roques i troncs desvien la barca en angle. Arriba al port amb menys tocs.',
+        lbtKbAim: 'Girar la mira', lbtKbPower: 'Allunyar o acostar la mira', lbtKbTap: 'Empeny'
+      }
+    }
+  });
+
+  var TICK = 1000 / 60;
+  var prog = E.cleanBest((ctx.store.get('prog', null) || {}).best);
+  var lv = 0, S = null, log = [], ended = false, anim = 0, last = 0, acc = 0, wake = [], mark = null, heading = -Math.PI / 2, kbAim = null;
+  var N = E.LV.length;
+
+  var cv = el('canvas', { tabindex: '0', role: 'img' });
+  var box = el('div', { class: 'lbt-box' }, [cv]);
+  function pill(label) {
+    var b = el('b', { class: 'ch-num' }), n = el('div', { class: 'lbt-pill' }, [el('span', { text: label }), b]);
+    return { box: n, value: b };
+  }
+  var pLevel = el('button', { class: 'lbt-pill', type: 'button' }, [el('span', { text: C.t('lbtLevels') }), el('b', { class: 'ch-num' })]);
+  var pTaps = pill(C.t('lbtTaps')), pPar = pill(C.t('lbtPar')), pBest = pill(C.t('best'));
+  var hint = el('p', { class: 'lbt-hint', 'aria-live': 'polite' });
+  var wrap = el('div', { class: 'lbt-wrap ch-split' }, [
+    el('div', { class: 'ch-fit' }, [box]),
+    el('div', { class: 'ch-side' }, [el('div', { class: 'lbt-hud' }, [pLevel, pTaps.box, pPar.box, pBest.box]), hint])]);
+  ctx.button({ icon: 'grid', label: C.t('lbtLevels'), onClick: showLevels });
+  ctx.button({ icon: 'help', label: C.t('help'), onClick: showHelp });
+  ctx.button({ icon: 'refresh', label: C.t('restart'), onClick: function () { load(lv, []); } });
+  ctx.main.appendChild(wrap);
+  ctx.mount();
+  pLevel.addEventListener('click', showLevels);
+
+  function level() { return E.LV[lv]; }
+  function load(i, saved, until) {
+    var R = E.replay(E.LV[i], saved, until);
+    lv = i; log = R ? saved.slice() : []; S = R || E.start(E.LV[i]);
+    ended = S.docked; wake = []; mark = null; acc = 0; last = 0; heading = -Math.PI / 2;
+    if (E.moving(S)) heading = Math.atan2(S.vy, S.vx);
+    ctx.store.set('prefs', { lv: lv });
+    ctx.save(); hud(); draw(); kick();
+  }
+  function hud() {
+    pLevel.lastChild.textContent = C.num(lv + 1) + ' / ' + C.num(N);
+    pTaps.value.textContent = C.num(S.taps);
+    pPar.value.textContent = C.num(E.parOf(level()));
+    pBest.value.textContent = prog[lv] ? C.num(prog[lv]) : '—';
+    hint.textContent = S.taps ? C.t('lbtLevelN', { n: C.num(lv + 1) }) : C.t('lbtHint');
+    cv.setAttribute('aria-label', C.t('lbtBoard') + ' · ' + C.t('lbtLevelN', { n: C.num(lv + 1) }));
+  }
+
+  /* -------------------------------------------------------------- play */
+
+  // x and y are a point on the water, in the engine's units
+  function tapAt(x, y) {
+    if (ended || !S) return;
+    x = Math.max(0, Math.min(E.W, Math.round(x))); y = Math.max(0, Math.min(E.H, Math.round(y)));
+    var t = S.tick;
+    if (!E.push(S, x, y)) return;
+    log.push([t, x, y]);
+    mark = { x: x, y: y };
+    heading = Math.atan2(S.vy, S.vx);
+    C.feedback('tap');
+    ctx.save(); hud(); kick();
+  }
+  function kick() { if (!anim && S && E.moving(S) && !ended) { last = 0; anim = requestAnimationFrame(frame); } }
+  function frame(now) {
+    anim = 0;
+    acc += last ? Math.min(100, now - last) : TICK;
+    last = now;
+    var h = level(), bump = 0;
+    while (acc >= TICK && E.moving(S)) {
+      acc -= TICK;
+      bump = Math.max(bump, E.step(h, S));
+      if (S.tick % 3 === 0) { wake.push([S.x, S.y]); if (wake.length > 14) wake.shift(); }
+    }
+    if (E.moving(S)) heading = Math.atan2(S.vy, S.vx);
+    if (bump > 1.2) C.feedback('tap');
+    draw();
+    if (S.docked) { arrive(); return; }
+    if (E.moving(S)) anim = requestAnimationFrame(frame);
+    else { wake = []; acc = 0; ctx.save(); draw(); }
+  }
+  function arrive() {
+    ended = true; wake = []; mark = null;
+    var par = E.parOf(level()), st = E.stars(S.taps, par), before = prog[lv], old = before ? E.stars(before, par) : 0;
+    var firstAll = prog.filter(Boolean).length === N - 1 && !before;
+    prog = E.record(prog, lv, S.taps);
+    ctx.store.set('prog', { best: prog });
+    C.stats.best('littleboat', 'stars', E.totalStars(prog), false);
+    C.achievements.unlock('lbt-first');
+    if (st === 3) C.achievements.unlock('lbt-under');
+    if (S.hits >= 3) C.achievements.unlock('lbt-bank');
+    if (prog.every(Boolean)) C.achievements.unlock('lbt-all');
+    ctx.clearSave(); hud(); draw();
+    var lvNow = lv, last_ = lv === N - 1;
+    ctx.finish({
+      won: true, stars: st, wait: 500,
+      title: firstAll ? C.t('lbtAllDone') : C.t('lbtArrived'),
+      coins: st > old ? 1 + st : 0, points: st > old ? 3 + 2 * st : 1,
+      lines: [
+        { label: C.t('lbtTaps'), value: C.num(S.taps) },
+        { label: C.t('lbtPar'), value: C.num(par) },
+        { label: C.t('best'), value: C.num(prog[lv]) }
+      ],
+      shareText: C.shareHead() + '\n' + C.t('lbtLevelN', { n: C.num(lv + 1) }) + ': ' + C.num(S.taps) + ' / ' + C.num(par) + ' ' + '★'.repeat(st),
+      againLabel: last_ ? C.t('lbtLevels') : C.t('lbtNext'),
+      onAgain: function () { if (last_) showLevels(); else load(lvNow + 1, []); }
+    });
+  }
+
+  ctx.autosave(function () {
+    if (!S || ended || !log.length) return { inProgress: false };
+    return { lv: lv, log: log, t: S.tick };
+  });
+  // the glide stops where it is while the app is away and goes on when it returns
+  C.onPause(function () { if (anim) { cancelAnimationFrame(anim); anim = 0; } if (S && !ended) ctx.save(); });
+  C.onResume(function () { draw(); kick(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) { anim = 0; kick(); } });
+
+  /* -------------------------------------------------------------- view */
+
+  var drawn = { s: 0, ox: 0, oy: 0, rot: false };
+  function colors() {
+    if (C.eink && C.eink()) return { water: '#FFF', wave: '#BBB', bank: '#000', rock: '#000', rockHi: '#FFF', log: '#FFF', logLine: '#000', hull: '#000', deck: '#FFF', ink: '#000', wake: '#000', dock: '#000', flag: '#000', mark: '#000' };
+    var cs = getComputedStyle(document.documentElement), v = function (n) { return cs.getPropertyValue(n).trim(); };
+    return { water: v('--lbt-water'), wave: v('--lbt-wave'), bank: v('--lbt-bank'), rock: '#6E7580', rockHi: '#9AA2AD', log: '#9A6B3F', logLine: '#5E3D20', hull: '#B5462F', deck: '#F3DFB6', ink: '#1F2430', wake: '#FFFFFF', dock: '#8A5A34', flag: '#F2B632', mark: v('--lbt-mark') };
+  }
+  function circle(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, 6.2832); }
+  function draw() {
+    if (!S) return;
+    var r = box.getBoundingClientRect(), w = Math.max(80, Math.floor(r.width) || 0), ht = Math.max(80, Math.floor(r.height) || 0);
+    var dpr = Math.min(3, window.devicePixelRatio || 1);
+    // both sides: a new canvas is 300×150 (#359)
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(ht * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(ht * dpr); }
+    var rot = w > ht * 1.1, vw = rot ? 608 : 408, vh = rot ? 408 : 608;
+    var s = Math.min(w / vw, ht / vh), ox = (w - vw * s) / 2 + 4 * s, oy = (ht - vh * s) / 2 + 4 * s;
+    drawn = { s: s, ox: ox, oy: oy, rot: rot };
+    var g = cv.getContext('2d'), h = level(), P = colors(), i, q, x, y;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, ht);
+    g.save(); g.translate(ox, oy); g.scale(s, s);
+    if (rot) g.transform(0, 1, -1, 0, E.H, 0);
+    g.fillStyle = P.bank; C.rrect(g, -4, -4, 408, 608, 16); g.fill();
+    g.fillStyle = P.water; C.rrect(g, 1, 1, 398, 598, 12); g.fill();
+    g.strokeStyle = P.wave; g.lineWidth = 2; g.lineCap = 'round';
+    for (y = 40, i = 0; y < 580; y += 62, i++) for (x = 28 + (i % 2) * 48; x < 380; x += 96) { g.beginPath(); g.moveTo(x - 11, y); g.quadraticCurveTo(x - 5, y - 6, x, y); g.quadraticCurveTo(x + 5, y + 6, x + 11, y); g.stroke(); }
+    // the harbour: a ring of planks around the mooring, with a flag
+    var hx = h.harbour[0], hy = h.harbour[1];
+    g.fillStyle = 'rgba(255,255,255,.35)'; circle(g, hx, hy, E.DOCK); g.fill();
+    g.strokeStyle = P.dock; g.lineWidth = 7; g.setLineDash([12, 5]); circle(g, hx, hy, E.DOCK); g.stroke(); g.setLineDash([]);
+    g.save(); g.translate(hx, hy); if (rot) g.rotate(-Math.PI / 2);
+    g.strokeStyle = P.ink; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 12); g.lineTo(0, -34); g.stroke();
+    g.fillStyle = P.flag; g.beginPath(); g.moveTo(0, -34); g.lineTo(22, -27); g.lineTo(0, -18); g.closePath(); g.fill(); g.stroke();
+    g.restore();
+    for (i = 0; i < h.logs.length; i++) {
+      q = h.logs[i];
+      g.strokeStyle = P.logLine; g.lineWidth = 2 * E.LOG_R; g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(q[2], q[3]); g.stroke();
+      g.strokeStyle = P.log; g.lineWidth = 2 * E.LOG_R - 4; g.stroke();
+      g.fillStyle = P.logLine; circle(g, q[0], q[1], 3); g.fill(); circle(g, q[2], q[3], 3); g.fill();
+    }
+    for (i = 0; i < h.rocks.length; i++) {
+      q = h.rocks[i];
+      g.fillStyle = P.rock; circle(g, q[0], q[1], q[2]); g.fill();
+      g.strokeStyle = P.ink; g.lineWidth = 2; g.stroke();
+      g.fillStyle = P.rockHi; circle(g, q[0] - q[2] * 0.25, q[1] - q[2] * 0.25, q[2] * 0.4); g.fill();
+    }
+    for (i = 0; i < wake.length; i++) { g.fillStyle = P.wake; g.globalAlpha = 0.5 * (i + 1) / wake.length; circle(g, wake[i][0], wake[i][1], 2 + 4 * (i + 1) / wake.length); g.fill(); }
+    g.globalAlpha = 1;
+    // where the last tap landed, so a glide past it can be learned from
+    if (mark && !ended) { g.strokeStyle = P.mark; g.globalAlpha = 0.55; g.lineWidth = 2.5; circle(g, mark.x, mark.y, 10); g.stroke(); circle(g, mark.x, mark.y, 2); g.stroke(); g.globalAlpha = 1; }
+    // the boat, bow toward where it is heading
+    g.save(); g.translate(S.x, S.y); g.rotate(heading);
+    var B = E.BOAT * Math.max(1, Math.min(1.25, 1 / s));
+    g.fillStyle = P.hull; g.strokeStyle = P.ink; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(B * 1.35, 0); g.quadraticCurveTo(B * 0.6, -B, -B, -B * 0.75); g.lineTo(-B, B * 0.75); g.quadraticCurveTo(B * 0.6, B, B * 1.35, 0); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = P.deck; g.beginPath(); g.moveTo(B * 0.8, 0); g.quadraticCurveTo(B * 0.3, -B * 0.55, -B * 0.65, -B * 0.42); g.lineTo(-B * 0.65, B * 0.42); g.quadraticCurveTo(B * 0.3, B * 0.55, B * 0.8, 0); g.closePath(); g.fill();
+    g.restore();
+    if (kbAim && !ended) {
+      var a = aimPoint();
+      g.setLineDash([3, 8]); g.strokeStyle = P.mark; g.lineWidth = 3; g.beginPath(); g.moveTo(S.x, S.y); g.lineTo(a[0], a[1]); g.stroke(); g.setLineDash([]);
+      circle(g, a[0], a[1], 9); g.stroke();
+    }
+    g.restore();
+  }
+
+  /* -------------------------------------------------------------- input */
+
+  cv.addEventListener('pointerdown', function (e) {
+    if (ended || !drawn.s || e.button > 0) return;
+    e.preventDefault();
+    var r = cv.getBoundingClientRect(), vx = (e.clientX - r.left - drawn.ox) / drawn.s, vy = (e.clientY - r.top - drawn.oy) / drawn.s;
+    var p = E.fromView(drawn.rot, vx, vy);
+    kbAim = null;
+    tapAt(p[0], p[1]);
+    draw();
+  });
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // the keyboard's finger: a direction on the screen and a distance from the boat, kept inside the water
+  function aimPoint() {
+    var a = kbAim.a * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a);
+    if (drawn.rot) { var t = dx; dx = dy; dy = -t; }
+    var d = kbAim.d;
+    if (dx > 0) d = Math.min(d, (E.W - S.x) / dx);
+    if (dx < 0) d = Math.min(d, -S.x / dx);
+    if (dy > 0) d = Math.min(d, (E.H - S.y) / dy);
+    if (dy < 0) d = Math.min(d, -S.y / dy);
+    return [S.x + dx * d, S.y + dy * d];
+  }
+  window.addEventListener('keydown', function (e) {
+    if (document.querySelector('.ch-scrim')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !S) return;
+    if (C.keyIs(e, 'r')) { e.preventDefault(); load(lv, []); return; }
+    if (C.keyIs(e, 'l')) { e.preventDefault(); showLevels(); return; }
+    if (ended) return;
+    // a focused button keeps its own space and enter
+    var act = document.activeElement, own = act && act !== cv && /^(BUTTON|A|INPUT)$/.test(act.tagName);
+    if (e.key === ' ' || e.key === 'Enter') {
+      if (own || !kbAim) return;
+      e.preventDefault(); var p = aimPoint(); tapAt(p[0], p[1]); return;
+    }
+    var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    if (!kbAim) kbAim = { a: 270, d: 120 };
+    else kbAim = { a: (kbAim.a + d[0] * (e.shiftKey ? 1 : 5) + 360) % 360, d: Math.max(10, Math.min(280, kbAim.d + d[1] * (e.shiftKey ? 3 : 15))) };
+    draw();
+  });
+
+  /* ------------------------------------------------------------ dialogs */
+
+  function starRow(n) {
+    var row = el('span', { class: 'lbt-lv__stars' });
+    for (var k = 1; n && k <= 3; k++) {
+      var ic = C.icon('star', 11);
+      if (k <= n) ic.setAttribute('fill', 'currentColor'); else ic.style.opacity = '.4';
+      row.appendChild(ic);
+    }
+    return row;
+  }
+  function showLevels() {
+    var m = null, on = null, list = el('div', { class: 'lbt-levels' });
+    E.LV.forEach(function (h, i) {
+      var open = E.open(prog, i);
+      var b = el('button', { class: 'lbt-lv' + (i === lv ? ' lbt-lv--on' : ''), type: 'button', 'aria-label': C.t('lbtLevelN', { n: C.num(i + 1) }) },
+        [el('b', { text: C.num(i + 1) }), starRow(prog[i] ? E.stars(prog[i], E.parOf(h)) : 0)]);
+      b.disabled = !open;
+      b.addEventListener('click', function () { m.close(); if (i !== lv || ended) load(i, []); });
+      if (i === lv) on = b;
+      list.appendChild(b);
+    });
+    m = C.ui.modal({ title: C.t('lbtLevels') + ' · ' + C.num(E.totalStars(prog)) + ' / ' + C.num(3 * N) + ' ★', body: [list], actions: [{ label: C.t('cancel') }] });
+    if (on && on.scrollIntoView) setTimeout(function () { on.scrollIntoView({ block: 'center' }); }, 60);
+  }
+  function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
+  function showHelp() {
+    C.ui.modal({
+      title: C.t('help'),
+      body: [
+        el('p', { class: 'ch-dim', text: C.t('lbtRules') }),
+        el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
+        el('div', { class: 'ch-list' }, [kb('← →', C.t('lbtKbAim')), kb('↑ ↓', C.t('lbtKbPower')), kb('Space / Enter', C.t('lbtKbTap')), kb('R', C.t('restart')), kb('L', C.t('lbtLevels'))])
+      ],
+      actions: [{ label: C.t('tutorial'), onClick: function () { ctx.showTutorial(TUT); } }, { label: C.t('done'), kind: 'primary' }]
+    });
+  }
+  // Tutorial pictures in the water's own colours (literal, like the board).
+  function tArt(kind) {
+    var s = '<svg viewBox="0 0 200 110" width="100%"><rect x="30" y="4" width="140" height="102" rx="10" fill="#9ED2E6"/>';
+    var boat = function (x, y) { return '<path d="M' + x + ' ' + (y - 12) + 'q9 8 7 20h-14q-2-12 7-20z" fill="#B5462F" stroke="#1F2430" stroke-width="1.5"/>'; };
+    var ring = function (x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="6" fill="none" stroke="#1F2430" stroke-width="2"/>'; };
+    var dash = function (d) { return '<path d="' + d + '" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>'; };
+    if (kind === 1) s += boat(100, 82) + dash('M100 66V36') + ring(100, 30);
+    if (kind === 2) s += boat(70, 88) + dash('M76 74L140 20') + ring(112, 44);
+    if (kind === 3) s += '<circle cx="100" cy="56" r="16" fill="#6E7580"/><circle cx="140" cy="24" r="10" fill="none" stroke="#8A5A34" stroke-width="4" stroke-dasharray="6 3"/>' + boat(70, 88) + dash('M68 72L56 48 128 24');
+    return s + '</svg>';
+  }
+  var TUT = [
+    { title: C.t('lbtTutT1'), text: C.t('lbtTutX1'), art: tArt(1) },
+    { title: C.t('lbtTutT2'), text: C.t('lbtTutX2'), art: tArt(2) },
+    { title: C.t('lbtTutT3'), text: C.t('lbtTutX3'), art: tArt(3) }
+  ];
+
+  /* -------------------------------------------------------------- start */
+
+  var saved = ctx.loadSave(), pref = ctx.store.get('prefs', null);
+  if (saved && E.LV[saved.lv] && E.replay(E.LV[saved.lv], saved.log, saved.t)) load(saved.lv, saved.log, saved.t);
+  else load(pref && E.LV[pref.lv] && E.open(prog, pref.lv) ? pref.lv : 0, []);
+  // redrawn whenever the box changes (rotation, side rows) and once the web font has arrived
+  if (window.ResizeObserver) new ResizeObserver(function () { draw(); }).observe(box);
+  else window.addEventListener('resize', draw);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { draw(); });
+  ctx.tutorialIfNew(TUT);
+})();
+</script>
+</body>
+</html>

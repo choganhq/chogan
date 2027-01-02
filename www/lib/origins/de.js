@@ -93,6 +93,7 @@ Chogan.originsLoaded('de', {
   "liarsdice": ["Eine Familie von Würfelspielen mit Bluff. Sie soll auf Dudo zurückgehen, ein Spiel des Inkareichs aus dem 15. Jahrhundert, und mit den spanischen Konquistadoren nach Europa gekommen sein.", "https://de.wikipedia.org/wiki/Liar_Dice"],
   "lights": ["Rätsel, bei denen man ein Lichterfeld ausschaltet, tauchten in elektronischen Handspielen auf: eine 3×3-Version in den 1970ern und eine bekannte 5×5-Version 1995.", "https://en.wikipedia.org/wiki/Lights_Out_(game)"],
   "linkup": ["Ein Verbindungsspiel, bekannt als Gale, das der amerikanische Mathematiker David Gale Ende der 1950er Jahre erfand.", "https://en.wikipedia.org/wiki/Shannon_switching_game"],
+  "littleboat": ["Für Chogan nach dem Vorschlag eines Spielers gemacht: Ein kleines Boot bekommt bei jedem Tippen einen Schubs und gleitet weiter. Die Level sind unsere eigenen."],
   "longhound": ["Der Dackel, lang und kurzbeinig, wurde in Deutschland für die Arbeit im Dachsbau gezüchtet; daher heißt er auch Dachshund.", "https://de.wikipedia.org/wiki/Dackel"],
   "ludo": ["Gehört zur selben Familie wie das indische Pachisi und kam 1896 in England unter dem Namen „Ludo“ auf den Markt.", "https://de.wikipedia.org/wiki/Ludo"],
   "mahjong": ["Brodie Lockard schuf das Computerspiel 1981 auf dem PLATO-System. Es verwendet Mahjong-Steine, hat spielerisch aber nichts mit dem Mahjong zu viert zu tun.", "https://en.wikipedia.org/wiki/Mahjong_solitaire"],
