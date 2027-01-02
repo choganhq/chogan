@@ -1623,6 +1623,26 @@
     // The Android app has no theme-color; without this its navigation bar
     // followed the device and stayed cream under the dark theme (#402)
     if (global.ChoganBars && global.ChoganBars.setDark) { try { global.ChoganBars.setDark(!!dark); } catch (e) { /* bars keep the device's look */ } }
+    // a paused or turn-based canvas draws no frames, so it kept the old theme's scene (#2130)
+    try { if (typeof global.dispatchEvent === 'function' && typeof global.Event === 'function') global.dispatchEvent(new global.Event('chogan:theme')); } catch (e) { /* the next frame repaints anyway */ }
+  };
+  // canvas games cannot read the CSS theme variables, so they ask here (#2130)
+  Chogan.isDark = function () {
+    var t = document.documentElement.getAttribute('data-theme');
+    if (t === 'dark') return true;
+    if (t === 'light') return false;
+    return !!(global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches);
+  };
+  // whether a game should paint its night scene: e-ink keeps its own black-on-white drawing
+  Chogan.night = function () { return Chogan.isDark() && !Chogan.eink(); };
+  // The night sky of the outdoor games. The stars sit at fixed places so nothing flickers, and stay tiny
+  // and faint so none of them passes for something to catch.
+  Chogan.nightSky = function (g, w, h, horizon) {
+    var sky = g.createLinearGradient(0, 0, 0, horizon || h), i;
+    sky.addColorStop(0, '#0B1230'); sky.addColorStop(1, '#28345E');
+    g.fillStyle = sky; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(255,255,255,.45)';
+    for (i = 0; i < 30; i++) g.fillRect((i * 149 + 23) % w, (i * 61 + 11) % Math.round((horizon || h) * 0.55), 1.2, 1.2);
   };
   Chogan.setTheme = function (t) {
     state.settings.theme = t;
