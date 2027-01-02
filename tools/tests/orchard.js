@@ -242,7 +242,7 @@ module.exports = function (T) {
       const kinds = told([{ k: 'sold' }, { k: 'sold' }, { k: 'sold' }, { k: 'out' }, { k: 'rent' }]).map((e) => e.k).join();
       ok(kinds === 'out,rent,sold', 'a bankruptcy and its toll come before the sales that paid: ' + kinds);
       ok(/\.ol-event \{\s+position: fixed;/.test(html), 'the card has the width of the screen: a small phone leaves the board 120 px');
-      ok(/prefers-reduced-motion: reduce\) \{ \.ol-event, \.ol-cell--flash, \.ol-delta \{ animation: none; \}/.test(html), 'reduced motion stops the effects');
+      ok(/:root\[data-motion="off"\] \.ol-event, :root\[data-motion="off"\] \.ol-cell--flash, :root\[data-motion="off"\] \.ol-delta \{ animation: none; \}/.test(html), 'the Off choice stops the effects');
     },
 
     testOrchardPage: () => {
