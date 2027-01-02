@@ -64,6 +64,22 @@ module.exports = function (T) {
     ok(!short.length, 'par is one tap over the bot line, which is at least two taps' + (short.length ? ': not ' + short.join(' ') : ''));
     ok(sims > 100000 && !one.length, 'no single tap docks on any level' + (one.length ? ': ' + one.join(' ') : ''));
     ok(!straight.length, 'no straight tap at the harbour docks, at any strength' + (straight.length ? ': ' + straight.join(' ') : ''));
+    // share of runs that still dock when every tap of the bot line lands up to 8 units off: the finger, not a new idea
+    let seed = 12345;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const off = (v, max) => Math.max(0, Math.min(max, v));
+    const easy = LV.map((h) => {
+      let n = 0;
+      for (let k = 0; k < 1000; k++) {
+        const log = h.sol.map((t) => { let x, y; do { x = Math.floor(rnd() * 17) - 8; y = Math.floor(rnd() * 17) - 8; } while (x * x + y * y > 64); return [t[0], off(t[1] + x, E.W), off(t[2] + y, E.H)]; });
+        const R = E.replay(h, log, 1e9);
+        if (R && R.docked) n++;
+      }
+      return n / 1000;
+    });
+    // after the five the suggestion fixes; 8 points of slack for neighbours that are as hard as each other
+    const steep = easy.map((v, i) => i > 5 && v > easy[i - 1] + 0.08 ? i + 1 : 0).filter(Boolean);
+    ok(easy.length === LV.length && !steep.length, 'from level 6 on, no level forgives a finger more than the one before it' + (steep.length ? ': ' + steep.join(' ') : ''));
     const keys = new Set(LV.map((h) => JSON.stringify([h.start, h.harbour, h.rocks, h.logs])));
     ok(keys.size === LV.length, 'all levels differ');
   }
