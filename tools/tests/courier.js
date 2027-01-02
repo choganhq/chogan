@@ -458,5 +458,40 @@ module.exports = function (T) {
     ok(out.r.won === false && out.r.title === 'timeUpT' && out.again === 2 && !progress.city[2], 'a lost zone is tried again and records nothing');
   }
 
-  return { testCourierCity, testCourierCityRules, testCourierCityPage, testCourierTraffic, testCourierKeys, testCourierReplay, testCourierLastFrame, testCourierTowns, testCourierDaily, testCourierRules, testCourierSave, testCourierPage };
+  function testCourierCityWaiting() {
+    head('Corner Courier: a car held at a wall says how to go on, and a reload keeps the zone (#2121)');
+    const src = page(), E = load();
+    const fn = (name) => (new RegExp('\\n  function ' + name + '\\([^)]*\\) \\{\\n[^]*?\\n  \\}\\n').exec(src) || [''])[0];
+    const say = fn('say');
+    ok(say.length > 0, 'the page words its message in one function');
+    const S = block(E, { y: 1 });
+    const words = () => vm.runInNewContext(say + '\nsay();', { S, E, paused: false, started: true, errand: () => 'errand', C: { t: (k) => k } });
+    E.turn(S, E.RIGHT);
+    for (let n = 0; n < 200; n++) E.step(S, 0.05, S.x > 1.3);
+    E.step(S, 1, false);
+    ok(S.x === 2 && S.spd === 0 && !S.bumps, 'the brake holds the car at the wall after it is let go (' + S.x + ')');
+    ok(words() === 'errand — goT', 'the message asks for a swipe (' + words() + ')');
+    E.turn(S, E.UP);
+    E.step(S, 0.3, false);
+    ok(words() === 'errand', 'and drops the hint once the car moves (' + words() + ')');
+
+    const start = fn('start');
+    const load_ = (/\n  var saved = ctx\.loadSave\(\);\n[^]*?\n  \} else start\([^\n]*\n/.exec(src) || [''])[0];
+    ok(start.length > 0 && load_.length > 0, 'the page starts and reloads a round');
+    const progress = { stars: {} };
+    const sb = () => ({
+      E, progress, daily: null, dailyDate: null, S: null, TOWNS: E.LEVELS.length,
+      ctx: { loadSave: () => null, store: { set: () => {} } }, validSave: () => false, opened: () => 2,
+      shape: () => {}, hud: () => {}, draw: () => {}, save: () => {}, C: {}
+    });
+    // a finished or lost round clears the save, so the next visit has only what start() kept
+    const reload = () => { const b = sb(); vm.runInNewContext(start + load_, b); return b.S; };
+    vm.runInNewContext(start + '\nstart(0, null, 3);', sb());
+    ok(reload().city === 3, 'a reload after a zone opens that zone');
+    vm.runInNewContext(start + '\nstart(2, null);', sb());
+    const town = reload();
+    ok(!town.city && town.level === 2, 'and after a town, the town');
+  }
+
+  return { testCourierCityWaiting, testCourierCity, testCourierCityRules, testCourierCityPage, testCourierTraffic, testCourierKeys, testCourierReplay, testCourierLastFrame, testCourierTowns, testCourierDaily, testCourierRules, testCourierSave, testCourierPage };
 };
