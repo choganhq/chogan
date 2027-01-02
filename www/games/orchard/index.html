@@ -70,6 +70,30 @@
     .ol-player > :first-child { grid-row: 1 / 3; align-self: center; }
     .ol-player__name, .ol-player__n { margin: 0; line-height: 1.25; font-size: var(--fs-sm); }
   }
+  /* what just happened, said where the eyes are and held before the next bot moves (#2140) */
+  .ol-pond { position: relative; }
+  .ol-event {
+    position: absolute; top: 6px; left: 3px; right: 3px; z-index: 2; pointer-events: none;
+    display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px;
+    background: var(--c-surface); border: 3px solid var(--pc); border-radius: var(--r-md); box-shadow: var(--sh-2);
+    font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; animation: ol-pop .3s ease-out;
+  }
+  .ol-event p { margin: 0; }
+  .ol-event svg { width: 26px; height: 26px; }
+  @keyframes ol-pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.06); opacity: 1; } 100% { transform: none; } }
+  .ol-cell--flash { z-index: 1; animation: ol-flash .6s ease-in-out 2; }
+  @keyframes ol-flash { 50% { transform: scale(1.14); filter: brightness(1.25); } }
+  .ol-cell--ask { outline: 4px dashed var(--c-text); outline-offset: -4px; }
+  .ol-delta { display: inline-block; direction: ltr; unicode-bidi: isolate; margin-inline-end: 5px; font-size: var(--fs-sm); color: #1F7A3D; animation: ol-rise .5s ease-out; }
+  .ol-delta--down { color: #C22F35; }
+  :root[data-theme="dark"] .ol-delta { color: #6FD391; }
+  :root[data-theme="dark"] .ol-delta--down { color: #FF8B8F; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ol-delta { color: #6FD391; } :root:not([data-theme="light"]) .ol-delta--down { color: #FF8B8F; } }
+  @keyframes ol-rise { 0% { transform: translateY(8px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .ol-event, .ol-cell--flash, .ol-delta { animation: none; } }
+  html[data-colors="eink"] .ol-event { border: 4px solid #000; box-shadow: none; }
+  html[data-colors="eink"][data-colors] .ol-delta { color: var(--c-text); }
+  html[data-colors="eink"][data-colors] .ol-event { color: #000; background: #FFF; }
   .ol-news { width: 100%; max-width: 560px; height: 5.9em; overflow-y: auto; font-size: var(--fs-sm); line-height: 1.45; text-align: center; }
   .ol-news p { margin: 0; }
   .ol-news__now { font-weight: 800; }
@@ -126,6 +150,9 @@ function OrchardEngineFactory() {
   var START = 400, GATE = 40, DUES = 20;
   var STAGE = [1, 2, 3.5];
   var ROUNDS = [10, 15, 20];
+  // how seldom a bot may ask (#2140): rounds before the same bot asks again, before the same
+  // owner is asked again, and before a refused garden is asked for again by that bot
+  var ASK_GAP = 3, ASKED_GAP = 2, REFUSED_GAP = 8;
   var ENDLESS = 0; // rounds value for "no limit" (#2040): only bankruptcy ends the game
   // With no limit rent doubles every RISE rounds. The gate keeps pouring seeds in, and without
   // this some bot games were still level after 19,000 rounds (#2040).
@@ -152,6 +179,7 @@ function OrchardEngineFactory() {
     var humans = opts && opts.humans >= 1 && opts.humans <= players ? opts.humans : players;
     var s = { players: players, rounds: rounds, seed: seed >>> 0, rs: seed >>> 0, round: 1, turn: 0,
       cash: [], pos: [], owner: [], stage: [], pot: 0, die: 0, phase: 'roll', offer: null, offered: false,
+      askedBy: {}, askedOf: {}, refused: {},
       deck: [], card: 0, log: [], acts: [], bestLane: [], landed: !!(opts && opts.landed), humans: humans, out: [] };
     for (var p = 0; p < players; p++) { s.cash.push(START); s.pos.push(0); s.bestLane.push(0); s.out.push(false); }
     for (var k = 0; k < PLOTS.length; k++) { s.owner.push(-1); s.stage.push(0); }
@@ -329,6 +357,8 @@ function OrchardEngineFactory() {
       k = act[1];
       s.offered = true;
       s.offer = { plot: k, from: who, to: s.owner[k], amount: offerPrice(s, k) };
+      // rebuilt by the replay, so a save needs no new key
+      s.askedBy[who] = s.askedOf[s.owner[k]] = s.round;
       s.phase = 'answer';
       s.acts.push(['o', k]);
     } else if (s.phase === 'answer' && (type === 'a' || type === 'd')) {
@@ -337,7 +367,10 @@ function OrchardEngineFactory() {
       if (type === 'a') {
         s.cash[f.from] -= f.amount; s.cash[f.to] += f.amount; s.owner[f.plot] = f.from;
         note(s, { k: 'trade', who: f.from, to: f.to, plot: f.plot, amount: f.amount });
-      } else note(s, { k: 'no', who: f.from, to: f.to, plot: f.plot });
+      } else {
+        s.refused[f.from + ':' + f.plot] = s.round;
+        note(s, { k: 'no', who: f.from, to: f.to, plot: f.plot });
+      }
       s.offer = null;
       s.phase = 'roll';
       noteLanes(s);
@@ -399,24 +432,32 @@ function OrchardEngineFactory() {
       else if (s.phase === 'buy' && joins(s, k, who) > 0) keep = 20;
       return left >= keep ? 'y' : 'n';
     }
-    if (s.phase === 'roll' && !s.offered && level !== 'easy') {
-      var pick = -1, gain = 0;
-      for (k = 0; k < PLOTS.length; k++) {
-        if (!canOffer(s, k) || s.cash[who] - offerPrice(s, k) < 100) continue;
-        var j = joins(s, k, who);
-        // standing on it is rare enough that one neighbour is reason to ask
-        if (j < (s.landed ? 1 : 2)) continue;
-        var g = j * PRICE[k];
-        if (g > gain) { gain = g; pick = k; }
-      }
-      // not every turn: a rival asked the same question over and over is tiresome
-      if (pick >= 0 && rnd() < 0.35) return ['o', pick];
+    if (s.phase === 'roll' && !s.offered) {
+      k = botOffer(s, who);
+      // not every chance is taken, and easy is the slower one to think of it (#2140)
+      if (k >= 0 && rnd() < (level === 'easy' ? 0.35 : 0.6)) return ['o', k];
     }
     return 'r';
   }
 
+  function since(s, round) { return round === undefined ? Infinity : s.round - round; }
+
+  // The garden a bot would ask for now, or -1. Bots used to ask only for a garden that made a
+  // lane of three, and easy ones never, so a player met no offer at all (#2140).
+  function botOffer(s, who) {
+    if (since(s, s.askedBy[who]) < ASK_GAP) return -1;
+    var pick = -1, gain = 0;
+    for (var k = 0; k < PLOTS.length; k++) {
+      if (!canOffer(s, k) || s.cash[who] - offerPrice(s, k) < 80) continue;
+      if (since(s, s.askedOf[s.owner[k]]) < ASKED_GAP || since(s, s.refused[who + ':' + k]) < REFUSED_GAP) continue;
+      var g = joins(s, k, who) * PRICE[k];
+      if (g > gain) { gain = g; pick = k; }
+    }
+    return pick;
+  }
+
   var api = { PATH: PATH, SPACES: SPACES, PLOTS: PLOTS, N: N, START: START, GATE: GATE, DUES: DUES,
-    ROUNDS: ROUNDS, ENDLESS: ENDLESS, RISE: RISE, rise: rise, LEVELS: LEVELS, CARDS: CARDS, newGame: newGame, apply: apply, replay: replay,
+    ROUNDS: ROUNDS, ASK_GAP: ASK_GAP, ASKED_GAP: ASKED_GAP, REFUSED_GAP: REFUSED_GAP, botOffer: botOffer, ENDLESS: ENDLESS, RISE: RISE, rise: rise, LEVELS: LEVELS, CARDS: CARDS, newGame: newGame, apply: apply, replay: replay,
     actor: actor, botAction: botAction, canOffer: canOffer, offerPrice: offerPrice, rent: rent,
     value: value, priceOf: priceOf, plantCost: plantCost, lane: lane, longest: longest,
     laneBonus: laneBonus, plotsOf: plotsOf, worth: worth, winner: winner, charge: charge };
@@ -1724,6 +1765,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
   if (LEVELS.indexOf(prefs.level) < 0) prefs.level = ctx.firstLevel('medium') === 'easy' ? 'easy' : 'medium';
 
   var G = null, sel = -1, shown = [], feed = [], aiTimer = null, walkTimer = null, hop = -1;
+  // the event being told: what waits for the walk, its timer, card, cell and money changes (#2140)
+  var pending = null, calmTimer = null, held = 0, eventEl = null, flash = -1, deltas = [];
 
   var CROPS = [C.t('olApple'), C.t('olMint'), C.t('olSaffron'), C.t('olWalnut'), C.t('olPomegranate')];
   var PLACES = {
@@ -1813,7 +1856,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
   [[0, 3], [0, 4], [5, 3], [5, 4]].forEach(function (at) {
     board.appendChild(el('div', { class: 'ol-deco', html: TREE, style: { 'grid-column': String(at[0] + 1), 'grid-row': String(at[1] + 1) } }));
   });
-  board.appendChild(el('div', { class: 'ol-pond' }, [roundEl, dieBtn, potEl]));
+  var pondEl = el('div', { class: 'ol-pond' }, [roundEl, dieBtn, potEl]);
+  board.appendChild(pondEl);
   var boardBox = el('div', { class: 'ol-box' }, [board]);
   ctx.main.appendChild(el('div', { class: 'ch-split' }, [
     el('div', { class: 'ch-fit', style: { '--fit-ar': String(6 / 8) } }, [boardBox]),
@@ -1853,11 +1897,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
         tag = C.num(owner < 0 ? sp.price : E.rent(s, sp.plot));
       }
       var hopping = hop >= 0 && here.indexOf(hop) >= 0;
-      var key = [here.join(''), owner, stage, tag, sel === i, s.pos[s.turn] === i && s.phase !== 'over', hopping ? shown[hop] : ''].join('|');
+      var key = [here.join(''), owner, stage, tag, sel === i, s.pos[s.turn] === i && s.phase !== 'over', hopping ? shown[hop] : '',
+        flash === i, !!(s.offer && sp.kind === 'plot' && s.offer.plot === sp.plot)].join('|');
       if (c.key === key) return;
       c.key = key;
       c.box.className = 'ol-cell' + (owner >= 0 ? ' ol-cell--owned' : '') + (owner === 3 ? ' ol-cell--dark' : '') +
-        (sel === i ? ' ol-cell--sel' : '') + (s.pos[s.turn] === i && s.phase !== 'over' ? ' ol-cell--here' : '');
+        (sel === i ? ' ol-cell--sel' : '') + (s.pos[s.turn] === i && s.phase !== 'over' ? ' ol-cell--here' : '') + (flash === i ? ' ol-cell--flash' : '') +
+        (s.offer && sp.kind === 'plot' && s.offer.plot === sp.plot ? ' ol-cell--ask' : '');
       c.box.style.setProperty('--pc', owner >= 0 ? 'var(--ol-c' + owner + ')' : 'transparent');
       c.tag.textContent = tag;
       // #2002: every seat is black on e-ink, so the price of an owned plot carries its owner's creature
@@ -1881,6 +1927,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
       el('span', { class: 'ol-player__name', text: pname(seat) }),
       el('span', { class: 'ol-player__n', text: out ? C.t('olOut') : C.num(G.s.cash[seat]), title: out ? null : C.t('olCash', { n: C.num(G.s.cash[seat]) }) })
     ]);
+    var d = deltas[seat];
+    if (d) box.lastChild.insertBefore(el('b', { class: 'ol-delta' + (d < 0 ? ' ol-delta--down' : ''), text: (d < 0 ? '−' : '+') + C.num(Math.abs(d)) }), box.lastChild.firstChild);
     if (seat > 0 && !isBot(seat)) C.ui.renamable(box, seat + 1, { placeholder: C.t('olPlayerN', { n: C.num(seat + 1) }), onDone: render });
     return box;
   }
@@ -1994,7 +2042,45 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
     if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
     if (walkTimer) { clearTimeout(walkTimer); walkTimer = null; }
     hop = -1;
+    pending = null;
+    calm();
     if (G) shown = G.s.pos.slice();
+  }
+
+  /* ------------------------------------------------------------- events */
+
+  // events worth stopping for, the weightiest first; a walk through the gate or a purchase is not one
+  var NOTABLE = ['out', 'trade', 'rent', 'card', 'sold', 'tea', 'dues', 'no', 'rise'];
+
+  function eventsOf(log, before) {
+    var list = log.filter(function (e) { return NOTABLE.indexOf(e.k) >= 0; });
+    if (!list.length) return null;
+    var main = list.slice().sort(function (a, b) { return NOTABLE.indexOf(a.k) - NOTABLE.indexOf(b.k); })[0];
+    // a news card says what it does itself; the sum shows on the player cards
+    return { main: main, list: list.slice(0, 3), deltas: before.map(function (c, p) { return G.s.cash[p] - c; }),
+      cell: main.plot === undefined ? G.s.pos[main.who] : E.PLOTS[main.plot],
+      // long enough to read: a news card or a bankruptcy is the most to take in
+      hold: main.k === 'out' || main.k === 'card' ? 2800 : 2000 };
+  }
+
+  function calm() {
+    if (calmTimer) { clearTimeout(calmTimer); calmTimer = null; }
+    if (eventEl) { eventEl.remove(); eventEl = null; }
+    flash = -1; deltas = [];
+  }
+
+  function show(ev) {
+    calm();
+    var e = ev.main;
+    eventEl = el('div', { class: 'ol-event', 'aria-hidden': 'true', style: { '--pc': 'var(--ol-c' + e.who + ')' } },
+      [el('span', { html: pawn(e.who), style: { display: 'flex' } })].concat(ev.list.map(function (x) { return el('p', { text: line(x) }); })));
+    pondEl.appendChild(eventEl);
+    flash = e.k === 'rise' ? -1 : ev.cell;
+    deltas = ev.deltas;
+    calmTimer = setTimeout(function () { calmTimer = null; calm(); render(); }, ev.hold);
+    render();
+    // both do nothing under reduced motion; the words and the pause stay
+    if (e.k === 'out' || e.k === 'trade' || e.k === 'tea') C.ui.burst(cells[ev.cell].box, { ring: 30 });
   }
 
   function maybeBot() {
@@ -2003,7 +2089,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
     aiTimer = setTimeout(function () {
       aiTimer = null;
       act(E.botAction(G.s, G.level, Math.random));
-    }, G.s.phase === 'roll' ? 800 : 600);
+    }, Math.max(G.s.phase === 'roll' ? 800 : 600, calmTimer ? held : 0));
   }
 
   // the pawns walk the path one space at a time to where the rules already put them
@@ -2022,7 +2108,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
   }
 
   function settle() {
-    render();
+    var ev = pending;
+    pending = null;
+    if (ev) { held = ev.hold; show(ev); } else render();
     if (G.s.phase === 'over') finish();
     else maybeBot();
   }
@@ -2035,9 +2123,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
   }
 
   function act(a) {
-    var s = G.s, gate = false;
+    var s = G.s, gate = false, before = s.cash.slice();
     if (G.done || walkTimer || !E.apply(s, a)) return false;
     sel = -1;
+    calm();
+    pending = eventsOf(s.log, before);
     s.log.forEach(function (e) {
       if (e.k === 'trade' || e.k === 'buy' || e.k === 'plant') C.feedback('place');
       if (e.k === 'rent' && !isBot(e.who)) gate = true;
@@ -2134,7 +2224,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = OrchardEng
     };
     var game = G;
     // long enough to read the last move before the card covers it
-    setTimeout(function () { if (G === game) ctx.finish(data); }, 900);
+    setTimeout(function () { if (G === game) ctx.finish(data); }, calmTimer ? held : 900);
   }
 
   /* -------------------------------------------------------------- saves */
