@@ -119,6 +119,33 @@ module.exports = function (T) {
     }
     ok(asked >= 4 && same === asked, 'the hidden-setup bot moves the same when unseen creatures are swapped (' + same + '/' + asked + ')');
 
+    // #2142: which rival can move tells an urchin or a pearl from the rest. Mid-game, swap an unmoved
+    // urchin with an unmoved creature that can move (both unseen, both where either may stand): the
+    // move must not change
+    let swaps = 0, differ = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const G = E.newSetup(E.autoLayout(1, rng(seed)), E.autoLayout(2, rng(seed + 100)));
+      const r = rng(seed + 7);
+      for (let ply = 0; ply < 80 && !G.result; ply++) {
+        if (ply >= 6 && ply % 4 === 0) {
+          const foe = 3 - G.turn;
+          const fp = G.board.map((v, p) => (v && E.sideOf(v) === foe && !G.moved[p] && !G.floor[p] ? p : -1)).filter((p) => p >= 0);
+          const urchins = fp.filter((p) => E.kindOf(G.board[p]) === E.URCHIN);
+          const movers = fp.filter((p) => E.kindOf(G.board[p]) !== E.URCHIN && E.kindOf(G.board[p]) !== E.PEARL && E.depth(p, foe) >= 4);
+          urchins.forEach((a, i) => {
+            const b = movers[i % movers.length];
+            if (b === undefined) return;
+            const H = JSON.parse(JSON.stringify(G));
+            H.board[a] = G.board[b]; H.board[b] = G.board[a];
+            swaps++;
+            if (JSON.stringify(E.aiMove(G, 'hard', rng(5))) !== JSON.stringify(E.aiMove(H, 'hard', rng(5)))) differ++;
+          });
+        }
+        E.apply(G, E.aiMove(G, 'easy', r));
+      }
+    }
+    ok(swaps >= 100 && differ === 0, 'the bot ignores which unseen rival can move: an urchin swapped with a mover changes nothing (' + differ + '/' + swaps + ' differ)');
+
     // whole games by the real rules, and a saved history replays to the same water
     const start = (mode, r1, open) => mode === 'setup' ? E.newSetup(E.autoLayout(1, r1), E.autoLayout(2, r1), open) : E.newFlip(E.deal(r1), open);
     const playOut = (mode, levels, seed, open) => {
