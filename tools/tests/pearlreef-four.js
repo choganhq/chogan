@@ -199,6 +199,12 @@ module.exports = function (T) {
             return [r.left + ((q[0] + 6.5) * 50 - v[0]) / v[2] * r.width, r.top + ((q[1] + 6.5) * 50 - v[1]) / v[3] * r.height]; })(${J(F.place(p))})`);
           const tapPost = async (p) => { const q = await at(p); await pg.tap(q[0], q[1]); };
           const view = () => pg.ev("document.querySelector('.pr-svg').getAttribute('viewBox').split(' ').map(Number)");
+          // the posts of a list that lie outside the window, with room for the whole creature
+          const outside = async (list) => {
+            const v = await view(), out = [];
+            for (const p of list) { const q = F.place(p).map((n) => (n + 6.5) * 50); if (q[0] - 24 < v[0] || q[0] + 24 > v[0] + v[2] || q[1] - 24 < v[1] || q[1] + 24 > v[1] + v[3]) out.push(p); }
+            return out;
+          };
           const saved = () => pg.ev("(JSON.parse(localStorage.getItem('chogan.pearlreef.session')) || {}).s");
           const slips = () => pg.ev("[].map.call(document.querySelectorAll('.pr-svg .pr-slip'), function (e) { return +e.getAttribute('data-mark'); })");
           const button = (t) => `[].filter.call(document.querySelectorAll('button'), function (b) { return b.textContent === '${t}'; })[0]`;
@@ -218,7 +224,10 @@ module.exports = function (T) {
 
           // ---- a move: nearer, choose, go; the three others answer and the window stays
           const g = play(21, false, 'easy', (q) => q.turn === 1 && q.plies >= 8);
-          const front = F.actions(g.S, 1).filter((m) => !g.S.board[m.to] && F.ROAD[m.from].indexOf(m.to) >= 0 && !F.GROTTO[m.to])[0];
+          const spread = (p) => { const l = [p].concat(F.destinations(g.S, p)).map(F.place); return Math.max(...[0, 1].map((i) => Math.max(...l.map((q) => q[i])) - Math.min(...l.map((q) => q[i])))); };
+          // one with a short reach: a long one needs a wider window, which has its own check below
+          const front = F.actions(g.S, 1).filter((m) => !g.S.board[m.to] && F.ROAD[m.from].indexOf(m.to) >= 0 && !F.GROTTO[m.to]).sort((m, n) => spread(m.from) - spread(n.from))[0];
+          const reachOf = (S, p) => [p].concat(F.destinations(S, p));
           await pg.open(session(g));
           ok(J(await view()) === WHOLE && (await saved()).moves.length === g.moves.length, 'a saved game comes back');
           await tapPost(front.from); await pg.sleep(350);
@@ -229,6 +238,29 @@ module.exports = function (T) {
           ok(J((await saved()).moves[g.moves.length]) === J([front.from, front.to]), 'the next tap moves it');
           const turns = g.S.out.filter(Boolean).length ? 3 : 4;
           ok(await pg.until(`JSON.parse(localStorage.getItem('chogan.pearlreef.session')).s.moves.length >= ${g.moves.length + turns}`, 200), 'and every computer has its turn');
+
+          // ---- every post a chosen creature can go to is in the window, however it was opened
+          const wideOf = (S, p) => { const l = reachOf(S, p).map(F.place), d = (i) => Math.max(...l.map((q) => q[i])) - Math.min(...l.map((q) => q[i])); return Math.max(d(0), d(1)); };
+          let far = null;
+          for (let n = 1; n < 200 && !far; n++) {
+            const e = play(n, true, 'easy', (q) => q.turn === 1 && q.plies >= 24); if (e.S.result || e.S.turn !== 1) continue;
+            const p = F.actions(e.S, 1).map((m) => m.from).find((c) => wideOf(e.S, c) >= 8 && wideOf(e.S, c) < 11); if (p !== undefined) far = { e, p };
+          }
+          ok(!!far, 'there is a creature with a long reach');
+          const reach = reachOf(far.e.S, far.p);
+          await pg.open(session(far.e));
+          await tapPost(far.p); await pg.sleep(450);
+          let miss = await outside(reach);
+          ok(!miss.length, 'all ' + (reach.length - 1) + ' posts of a long reach are in the window (outside: ' + miss.join() + ')');
+          await pg.open(Object.assign(session(far.e), { tapZoom: false }));
+          await tapPost(far.p); await pg.sleep(100); await tapPost(far.p); await pg.sleep(100);
+          await pg.tapOn("document.querySelector('.pr-zoom')"); await pg.sleep(350);
+          // one's own water is at the bottom; drag the creature to the middle
+          const c0 = await at(far.p), mid = await pg.ev("(function () { var r = document.querySelector('.pr-svg').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()");
+          await pg.drag(mid, [mid[0] + Math.max(-150, Math.min(150, mid[0] - c0[0])), mid[1] + Math.max(-150, Math.min(150, mid[1] - c0[1]))]);
+          await tapPost(far.p); await pg.sleep(450);
+          miss = await outside(reach);
+          ok(await pg.ev("document.querySelectorAll('.pr-svg [stroke=\"var(--pr-mark)\"]').length") > 0 && !miss.length, 'also in a window the magnifier had opened (outside: ' + miss.join() + ')');
 
           // ---- a guess
           await pg.open(session(g));
@@ -264,8 +296,6 @@ module.exports = function (T) {
           const end = last.moves.pop(), why = { pearl: 'The pearl was taken', stuck: 'No move was left', quiet: 'the strengths were weighed' }[last.S.result.why];
           await pg.open(session(last));
           await tapPost(end[0]); await pg.sleep(350);
-          const box = await pg.ev("(function () { var r = document.querySelector('.pr-svg').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()"), to = await at(end[1]);
-          if (to[0] < box[0] || to[0] > box[2] || to[1] < box[1] || to[1] > box[3]) { await pg.tapOn("document.querySelector('.pr-zoom')"); await pg.sleep(350); }
           await tapPost(end[1]);
           ok(await pg.until("!!document.querySelector('.ch-scrim') && document.querySelector('.ch-scrim').textContent.indexOf('" + why + "') >= 0", 100), 'the winning move ends the game, and the window says how');
           ok(await pg.ev("JSON.parse(localStorage.getItem('chogan.pearlreef.session') || 'null')") === null, 'and the save is gone');

@@ -62,6 +62,12 @@ module.exports = function (T) {
           var row = Math.floor(${p} / 5), x = (${p} % 5) * 72 + 36, y = 31 + row * 50 + (row > 5 ? 28 : 0); return [r.left + (x - v[0]) / v[2] * r.width, r.top + (y - v[1]) / v[3] * r.height]; })()`);
         const tapPost = async (p) => { const q = await at(p); await pg.tap(q[0], q[1]); };
         const view = () => pg.ev("document.querySelector('.pr-svg').getAttribute('viewBox').split(' ').map(Number)");
+        // the posts of a list that lie outside the window, with room for the whole creature
+        const outside = async (list) => {
+          const v = await view(), out = [];
+          for (const p of list) { const q = [(p % 5) * 72 + 36, 31 + Math.floor(p / 5) * 50 + (p > 29 ? 28 : 0)]; if (q[0] - 24 < v[0] || q[0] + 24 > v[0] + v[2] || q[1] - 24 < v[1] || q[1] + 24 > v[1] + v[3]) out.push(p); }
+          return out;
+        };
         const slips = () => pg.ev("[].map.call(document.querySelectorAll('.pr-svg .pr-slip'), function (e) { return +e.getAttribute('data-mark'); })");
         const panel = () => pg.ev("!!document.querySelector('.ch-scrim .pr-marks')");
         const saved = () => pg.ev("JSON.parse(localStorage.getItem('chogan.pearlreef.session')).s");
@@ -95,7 +101,7 @@ module.exports = function (T) {
         await pg.open(session({ marks: [all, {}] }));
         ok((await slips()).length === 25, 'saved marks are all drawn');
         const mv = quiet[0];
-        await tapPost(mv.from); await tapPost(mv.to);
+        await tapPost(mv.from); await pg.sleep(450); await tapPost(mv.to);
         ok(await pg.until("JSON.parse(localStorage.getItem('chogan.pearlreef.session')).s.moves.length === 2", 100), 'a move by touch still works, and the computer answers');
         const s = await saved(), a = s.moves[1], took = E.newSetup(L1, L2);
         E.apply(took, { from: s.moves[0][0], to: s.moves[0][1] });
@@ -125,15 +131,9 @@ module.exports = function (T) {
         ok(J((await saved()).moves[0]) === J([near.from, near.to]), 'and the next tap moves it (' + J((await saved()).moves[0]) + ')');
         await pg.tapOn(magnifier); await pg.sleep(300);
         ok(J(await view()) === '[0,0,360,640]', 'the same button shows the whole board again');
-        await pg.pinch(mid, 80, 160);
-        v = await view();
-        ok(Math.abs(v[2] - 180) < 8, 'two fingers enlarge it as far as they part (' + J(v) + ')');
-        ok(!(await panel()) && !(await pg.ev("document.querySelectorAll('.pr-svg [stroke=\"var(--pr-mark)\"]').length")), 'without choosing or marking');
-        await pg.pinch(mid, 200, 60);
-        ok(J(await view()) === '[0,0,360,640]', 'and bring it back');
 
-        // ---- magnify on tap, from the options
-        await pg.open(Object.assign(session(), { tapZoom: true }));
+        // ---- magnify on tap: a phone does it without being asked
+        await pg.open(session());
         // a creature with a short reach: everything it can do fits an enlarged window
         const span = (p) => { const l = [p].concat(E.destinations(S0, p)), xs = l.map((n) => n % 5), ys = l.map((n) => Math.floor(n / 5)); return Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * 0.7); };
         const small = quiet.slice().sort((m, n) => span(m.from) - span(n.from))[0];
@@ -144,6 +144,58 @@ module.exports = function (T) {
         ok(!inside.length, 'with every post it can go to in the window (outside: ' + inside.join() + ')');
         await tapPost(small.to); await pg.sleep(300);
         ok(J((await saved()).moves[0]) === J([small.from, small.to]) && J(await view()) === '[0,0,360,640]', 'its move is played and the whole board comes back');
+
+        // ---- a creature that can go far: the window is as wide as its farthest posts need. In a
+        // game already under way, where the currents have opened
+        const far = (() => {
+          for (let n = 1; n < 400; n++) {
+            const r = rng(n), A = [E.autoLayout(1, r), E.autoLayout(2, r)], G = E.newSetup(A[0], A[1]);
+            for (let i = 0; i < 30 && !G.result; i++) E.apply(G, E.aiMove(G, 'easy', r));
+            if (G.result || G.turn !== 1) continue;
+            const p = E.actions(G, 1).map((m) => m.from).find((x) => { const t = E.destinations(G, x).map((d) => Math.floor(d / 5)); return Math.max(...t) - Math.min(...t) >= 7 && Math.max(...t) - Math.min(...t) < 9; });
+            if (p !== undefined) return { G, A, p };
+          }
+          return null;
+        })();
+        ok(!!far, 'there is a creature with a long reach');
+        const reach = [far.p].concat(E.destinations(far.G, far.p));
+        const long = session({ start: far.A, moves: far.G.history });
+        await pg.open(long);
+        await tapPost(far.p); await pg.sleep(450);
+        let miss = await outside(reach);
+        ok(!miss.length, 'every post of a long reach is in the window (outside: ' + miss.join() + ')');
+        await pg.open(long);
+        await pg.tapOn(magnifier); await pg.sleep(300);
+        // the window may not hold the creature yet: drag it to the middle, as a person would
+        for (let n = 0; n < 3; n++) {
+          const c = await at(far.p);
+          await pg.drag(mid, [0, 1].map((i) => mid[i] + Math.max(-150, Math.min(150, mid[i] - c[i]))));
+        }
+        ok((await view())[2] < 200, 'the window is still the narrow one');
+        await tapPost(far.p); await pg.sleep(450);
+        miss = await outside(reach);
+        ok(await pg.ev("document.querySelectorAll('.pr-svg [stroke=\"var(--pr-mark)\"]').length") > 0 && !miss.length, 'also when the magnifier had opened it narrower (outside: ' + miss.join() + ')');
+
+        // ---- the switch behind the gear turns it off, and that is remembered
+        await pg.open(session());
+        await pg.tapOn("document.querySelector('.pr-top .ch-badge')"); await pg.sleep(300);
+        const sw = "[].filter.call(document.querySelectorAll('.ch-scrim [role=\"switch\"]'), function (b) { return b.offsetParent; }).pop()";
+        ok(await pg.ev(`${sw}.getAttribute('aria-checked')`) === 'true', 'the switch behind the gear shows it on');
+        await pg.tapOn(sw); await pg.sleep(100);
+        ok(await pg.ev("localStorage.getItem('chogan.pearlreef.tapZoom')") === 'false', 'turning it off is kept');
+        await pg.open(Object.assign(session(), { tapZoom: false }));
+        await tapPost(small.from); await pg.sleep(450);
+        ok(J(await view()) === '[0,0,360,640]' && await pg.ev("document.querySelectorAll('.pr-svg [stroke=\"var(--pr-mark)\"]').length") > 0, 'and a tap then chooses on the whole board');
+
+        // ---- two fingers, last: after a pinch this emulated Chrome sends the pages it opens next
+        // no touches, only clicks (one driven by Playwright does not do it)
+        await pg.open(session());
+        await pg.pinch(mid, 80, 160);
+        v = await view();
+        ok(Math.abs(v[2] - 180) < 8, 'two fingers enlarge it as far as they part (' + J(v) + ')');
+        ok(!(await panel()) && !(await pg.ev("document.querySelectorAll('.pr-svg [stroke=\"var(--pr-mark)\"]').length")), 'without choosing or marking');
+        await pg.pinch(mid, 200, 60);
+        ok(J(await view()) === '[0,0,360,640]', 'and bring it back');
       });
     }
   };
