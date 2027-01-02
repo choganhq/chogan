@@ -237,6 +237,11 @@ module.exports = function (T) {
       head('orchard: events are told and held before the next bot moves (#2140)');
       const html = fs.readFileSync(path.join(ROOT, 'www/games/orchard/index.html'), 'utf8');
       ok(/NOTABLE = \['out', 'trade', 'rent'/.test(html) && /calmTimer \? held : 0/.test(html), 'a bot waits while an event is on show');
+      const src = html.slice(html.indexOf('var NOTABLE'), html.indexOf('function calm()'));
+      const told = new Function(src + 'return told;')();
+      const kinds = told([{ k: 'sold' }, { k: 'sold' }, { k: 'sold' }, { k: 'out' }, { k: 'rent' }]).map((e) => e.k).join();
+      ok(kinds === 'out,rent,sold', 'a bankruptcy and its toll come before the sales that paid: ' + kinds);
+      ok(/\.ol-event \{\s+position: fixed;/.test(html), 'the card has the width of the screen: a small phone leaves the board 120 px');
       ok(/prefers-reduced-motion: reduce\) \{ \.ol-event, \.ol-cell--flash, \.ol-delta \{ animation: none; \}/.test(html), 'reduced motion stops the effects');
     },
 
