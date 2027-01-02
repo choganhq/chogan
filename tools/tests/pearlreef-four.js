@@ -12,8 +12,8 @@ module.exports = function (T) {
   const CRAB = 1, WHALE = 9, PUFFER = 10, URCHIN = 11, PEARL = 12;
   const deal = (seed) => { const r = rng(seed); return [1, 2, 3, 4].map((s) => F.autoLayout(s, r)); };
   // pieces: [post, side, kind]; every side also keeps a pearl and one creature that can move
-  const pos = (list, team, turn) => {
-    const S = F.newGame(deal(1), team);
+  const pos = (list, shared, turn) => {
+    const S = F.newGame(deal(1), shared);
     S.board = S.board.map(() => 0);
     for (let s = 1; s <= 4; s++) { S.board[F.at(s, 5, 1)] = s * 100 + PEARL; S.board[F.at(s, 3, 2)] = s * 100 + 2; }
     list.forEach((q) => { S.board[q[0]] = q[1] * 100 + q[2]; });
@@ -21,13 +21,15 @@ module.exports = function (T) {
     return S;
   };
   const has = (S, a, b) => F.destinations(S, a).indexOf(b) >= 0;
+  // without the creatures of some sides, which are out
+  const gone = (S, sides) => { sides.forEach((x) => { S.out[x] = true; S.board = S.board.map((v) => E.sideOf(v) === x ? 0 : v); }); return S; };
   // a whole game between four computers; `upTo` may stop it earlier
-  const play = (seed, team, level, upTo) => {
-    const r = rng(seed), start = deal(seed), S = F.newGame(start, team);
+  const play = (seed, shared, level, upTo) => {
+    const r = rng(seed), start = deal(seed), S = F.newGame(start, shared);
     while (!S.result && S.plies < 3000 && !(upTo && upTo(S))) if (!F.apply(S, F.aiMove(S, level, r))) throw new Error('a computer made an illegal move');
     return { S, start, moves: S.history.slice() };
   };
-  const session = (g, over) => ({ session: { s: Object.assign({ mode: 'ai', game: 'four', level: 'easy', open: false, team: g.S.team, elapsed: 1000, start: g.start, moves: g.moves }, over) } });
+  const session = (g, over) => ({ session: { s: Object.assign({ mode: 'ai', game: 'four', level: 'easy', open: false, shared: g.S.shared, elapsed: 1000, start: g.start, moves: g.moves }, over) } });
 
   return {
     testPearlReefFourBoard() {
@@ -49,7 +51,7 @@ module.exports = function (T) {
         ok(!has(S, a(1, 2, 4), M(2, 1)), 'but does not turn in the middle');
         S = pos([[a(1, 2, 4), 1, CRAB]]);
         ok(has(S, a(1, 2, 4), M(1, 1)) && has(S, a(1, 2, 4), a(4, 4, 2)), 'which a crab does, to any post of the currents');
-        S = pos([[a(1, 2, 4), 1, 5], [a(1, 0, 4), 3, 3]]);
+        S = pos([[a(1, 2, 4), 1, 5], [a(1, 0, 4), 2, 3]]);
         ok(has(S, a(1, 2, 4), a(1, 0, 4)) && !has(S, a(1, 2, 4), a(2, 0, 0)) && !has(S, a(1, 2, 4), M(2, 2)), 'a creature on the way ends the run');
         S = pos([[a(2, 5, 3), 1, 9]]);
         ok(!F.canMove(S, a(2, 5, 3)) && !F.destinations(S, a(2, 5, 3)).length, 'a creature in anybody’s grotto stays there');
@@ -58,12 +60,16 @@ module.exports = function (T) {
         ok(F.newGame([L[1], L[0], L[2], L[3]]) === null && F.newGame(L.slice(0, 3)) === null && F.newGame(null) === null, 'a damaged arrangement starts nothing');
       }
       const html = fs.readFileSync(path.join(ROOT, 'www/games/pearlreef/index.html'), 'utf8');
-      const KEYS = ['gFour', 'sidesT', 'fAlone', 'fTeam', 'sideR', 'sideT', 'sideL', 'mate', 'isOut', 'whyLong', 'rulesFour'];
+      const KEYS = ['gFour', 'fHidden', 'fShared', 'sideR', 'sideL', 'mate', 'isOut', 'whyQuiet', 'rulesFour'];
       ok(LOCALE_CODES.length >= 14, 'there are languages to check');
       LOCALE_CODES.forEach((l) => {
         const block = (html.match(new RegExp('\\n      ' + l + ': \\{\\n([\\s\\S]*?)\\n      \\}')) || [])[1] || '';
-        const gone = KEYS.filter((k) => !new RegExp('\\b' + k + ": '[^']+'").test(block));
-        ok(!gone.length, l + ' has every new text (missing: ' + gone.join(', ') + ')');
+        const text = (k) => (block.match(new RegExp('\\b' + k + ": '([^']+)'")) || [])[1] || '';
+        const miss = KEYS.filter((k) => !text(k));
+        ok(!miss.length, l + ' has every new text (missing: ' + miss.join(', ') + ')');
+        // the rules name both choices as the gear does, and the same limit as the window at the end
+        const rules = text('rulesFour').toLowerCase(), thirty = /30|thirty|سی حرکت/;
+        ok(['fHidden', 'fShared'].every((k) => text(k) && rules.indexOf(text(k).toLowerCase()) >= 0) && thirty.test(rules) && thirty.test(text('whyQuiet')) && rules.indexOf('72') < 0 && rules.indexOf('۷۲') < 0, l + ' explains both choices and the quiet limit');
       });
     },
 
@@ -72,48 +78,65 @@ module.exports = function (T) {
       ok(!!F, 'there is a four-player engine');
       if (F) {
         const a = F.at;
-        let S = pos([[a(1, 0, 2), 1, 5], [124, 3, 4]], true);
         const mid = 124;
-        ok(E.sideOf(S.board[mid]) === 3 && !has(S, a(1, 0, 2), mid) && !F.unseen(S, mid, 1) && F.unseen(S, a(2, 3, 2), 1), 'partners cannot take each other and see each other, and no one else');
-        S = pos([[a(1, 0, 2), 1, 5], [mid, 3, 4]], false);
-        ok(has(S, a(1, 0, 2), mid) && F.unseen(S, mid, 1), 'alone, the opposite side is a rival like the others');
+        let S, r;
+        // partners in both games; all that differs is whether they see each other
+        [true, false].forEach((shared) => {
+          const name = shared ? 'partner in view: ' : 'all hidden: ';
+          S = pos([[a(1, 0, 2), 1, 5], [mid, 3, 4]], shared);
+          ok(!has(S, a(1, 0, 2), mid), name + 'partners cannot take each other');
+          ok(F.unseen(S, mid, 1) === !shared && F.unseen(S, a(1, 3, 2), 3) === !shared, name + (shared ? 'and see each other' : 'and do not see each other'));
+          ok(F.unseen(S, a(2, 3, 2), 1) && F.unseen(S, a(4, 3, 2), 1) && !F.unseen(S, a(1, 3, 2), 1), name + 'rivals are hidden, one’s own are not');
 
-        // a pearl taken: the whole side leaves, its turn is skipped, the rest play on
-        S = pos([[a(2, 4, 1), 1, 5], [a(2, 1, 1), 2, 7]], true);
-        let r = F.apply(S, { from: a(2, 4, 1), to: a(2, 5, 1) });
-        ok(r && S.out[2] && !S.board.some((v) => E.sideOf(v) === 2) && J(r.fell) === J([{ side: 2, why: 'pearl' }]), 'a side whose pearl is taken leaves with all its creatures');
-        ok(!S.result && S.turn === 3, 'the game goes on past it');
-        ok(!F.canMove(S, a(2, 5, 1)), 'and the one that took the pearl stays in that grotto');
-        S = pos([[a(4, 4, 1), 1, 5]], true); S.out[2] = true; for (let p = 30; p < 60; p++) S.board[p] = 0;
-        S.out[3] = true; for (let p = 60; p < 90; p++) S.board[p] = 0;
-        F.apply(S, { from: a(4, 4, 1), to: a(4, 5, 1) });
-        ok(S.result && J(S.result.winners) === '[1,3]', 'both rivals out: the pair wins, the partner who left included (' + J(S.result) + ')');
-        S = pos([[a(4, 4, 1), 1, 5]], false); S.out[2] = true; for (let p = 30; p < 60; p++) S.board[p] = 0;
-        F.apply(S, { from: a(4, 4, 1), to: a(4, 5, 1) });
-        ok(!S.result && S.turn === 3, 'alone, two sides left still play it out');
+          // a pearl taken: the whole side leaves, its turn is skipped, the rest play on
+          S = pos([[a(2, 4, 1), 1, 5], [a(2, 1, 1), 2, 7]], shared);
+          r = F.apply(S, { from: a(2, 4, 1), to: a(2, 5, 1) });
+          ok(r && S.out[2] && !S.board.some((v) => E.sideOf(v) === 2) && J(r.fell) === J([{ side: 2, why: 'pearl' }]), name + 'a side whose pearl is taken leaves with all its creatures');
+          ok(!S.result && S.turn === 3, name + 'the game goes on past it');
+          ok(!F.canMove(S, a(2, 5, 1)), name + 'and the one that took the pearl stays in that grotto');
+          S = gone(pos([[a(4, 4, 1), 1, 5]], shared), [2]);
+          F.apply(S, { from: a(4, 4, 1), to: a(4, 5, 1) });
+          ok(S.result && S.result.why === 'pearl' && J(S.result.winners) === '[1,3]', name + 'both rivals out is the end, and the pair wins (' + J(S.result) + ')');
+          S = gone(pos([[a(4, 4, 1), 3, 5]], shared, 3), [1, 2]);
+          F.apply(S, { from: a(4, 4, 1), to: a(4, 5, 1) });
+          ok(S.result && J(S.result.winners) === '[1,3]', name + 'a partner who is out wins with the one who played on');
+          S = gone(pos([[a(1, 4, 1), 2, 5]], shared, 2), []);
+          F.apply(S, { from: a(1, 4, 1), to: a(1, 5, 1) });
+          ok(!S.result && S.out[1] && S.turn === 3, name + 'one partner out does not end it');
+        });
 
         // no move left
         S = pos([[a(1, 0, 0), 1, 3]], false); S.board[a(2, 3, 2)] = 0;
+        S.quiet = 50;
         r = F.apply(S, { from: a(1, 0, 0), to: a(1, 1, 0) });
-        ok(S.out[2] && r.fell[0].why === 'stuck' && S.turn === 3, 'a side that cannot move is out when its turn comes');
+        ok(S.out[2] && S.quiet === 0 && r.fell[0].why === 'stuck' && S.turn === 3, 'a side that cannot move is out when its turn comes');
 
         // the whale shows the pearl, to everybody
         S = pos([[a(1, 0, 2), 1, PUFFER], [mid, 2, WHALE]], false);
         r = F.apply(S, { from: a(1, 0, 2), to: mid });
         ok(r.out === 'both' && S.shown[2] && !F.unseen(S, a(2, 5, 1), 4) && F.unseen(S, a(3, 5, 1), 4), 'a lost whale shows its pearl to all sides');
 
-        // a long quiet stretch
-        S = pos([[a(1, 0, 0), 1, 9]], false); S.quiet = F.QUIET - 1;
-        F.apply(S, { from: a(1, 0, 0), to: a(1, 1, 0) });
-        ok(S.result && S.result.why === 'quiet' && J(S.result.winners) === '[1]', 'after a long quiet stretch the strongest side wins');
-        S = pos([], false); S.quiet = F.QUIET - 1;
-        F.apply(S, { from: a(1, 3, 2), to: a(1, 2, 2) });
-        ok(S.result && J(S.result.winners) === '[]', 'and equals draw');
+        // who was beaten is known to those who could see it
+        [true, false].forEach((shared) => {
+          S = pos([[a(1, 0, 2), 1, 7], [mid, 2, 5]], shared);
+          F.apply(S, { from: a(1, 0, 2), to: mid });
+          ok(J(S.beat[mid]) === J([0, 0, 5, 0, shared ? 5 : 0]), (shared ? 'partner in view: the loser’s partner knows' : 'all hidden: only the loser knows') + ' what was beaten (' + J(S.beat[mid]) + ')');
+        });
+
+        // a long quiet stretch: thirty moves for each side, as in the game for two
+        ok(E.QUIET === 60 && F.QUIET === 30, 'thirty moves a side, as for two');
+        const still = (S, quiet) => { S.quiet = quiet; F.apply(S, { from: a(1, 3, 2), to: a(1, 2, 2) }); return S.result; };
+        ok(still(pos([], false), 118) === null && J(still(pos([], false), 119)) === J({ winners: [], why: 'quiet' }), 'four sides: 120 moves, and equals draw');
+        ok(still(gone(pos([], false), [4]), 88) === null && J(still(gone(pos([], false), [4]), 89)) === J({ winners: [1, 3], why: 'quiet' }), 'three sides: 90, and the stronger pair wins');
+        // side 1 alone is the strongest of the four, side 2 and side 4 together outweigh the pair
+        ok(J(still(pos([[a(1, 2, 0), 1, 8], [a(2, 2, 0), 2, 7], [a(4, 2, 0), 4, 7]], false), 119).winners) === '[2,4]', 'pairs are weighed, not sides');
 
         // guesses
+        const put = { [mid]: 5, [a(3, 3, 2)]: 14, [a(1, 3, 2)]: 3, 128: 2, 500: 1 }, kept = (shared) => Object.keys(F.keepMarks(pos([[mid, 2, 5]], shared, 2), put, 1)).map(Number).sort((x, y) => x - y);
+        ok(J(kept(false)) === J([a(3, 3, 2), mid].sort((x, y) => x - y)), 'all hidden: guesses lie on hidden rivals and on the partner');
+        ok(J(kept(true)) === J([mid]), 'partner in view: on rivals only');
         S = pos([[mid, 2, 5]], false, 2);
-        const marks = F.keepMarks(S, { [mid]: 5, [a(3, 3, 2)]: 14, [a(1, 3, 2)]: 3, 128: 2, 500: 1 }, 1);
-        ok(J(Object.keys(marks).map(Number).sort((x, y) => x - y)) === J([a(3, 3, 2), mid].sort((x, y) => x - y)), 'guesses lie on hidden rivals only');
+        const marks = F.keepMarks(S, put, 1);
         r = F.apply(S, { from: mid, to: 125 });
         ok(J(F.carryMarks(S, marks, r, 1)) === J({ [a(3, 3, 2)]: 14, 125: 5 }), 'and walk with them');
         r = F.apply(S, { from: a(3, 3, 2), to: a(3, 2, 2) });
@@ -136,28 +159,34 @@ module.exports = function (T) {
 
         // what a side cannot see is shuffled under it; its choice must not change. Shuffling what
         // it can see must change something, or this would prove nothing
-        let same = 0, tried = 0, changed = 0, other = 0;
+        let same = 0, tried = 0, changed = 0, mates = 0;
         for (let n = 0; n < 12; n++) {
           const S = play(300 + n, n % 2 === 0, 'medium', (x) => x.plies >= 15 + n * 5).S;
           if (S.result) continue;
           ['easy', 'medium', 'hard'].forEach((level) => {
-            const mix = (hidden) => {
+            const mix = () => {
               const X = JSON.parse(J(S)), r = rng(n * 7 + 1);
               for (let s = 1; s <= 4; s++) {
-                const at = []; X.board.forEach((v, p) => { if (v && E.sideOf(v) === s && F.unseen(X, p, X.turn) === hidden) at.push(p); });
+                const at = []; X.board.forEach((v, p) => { if (v && E.sideOf(v) === s && (S.shared ? (s + X.turn) % 2 === 1 : s !== X.turn) && !(X.shown[s] && E.kindOf(v) === PEARL)) at.push(p); });
                 const kinds = at.map((p) => X.board[p]).sort(() => r() - 0.5);
-                at.forEach((p, i) => { if (X.board[p] !== kinds[i]) hidden ? changed++ : other++; X.board[p] = kinds[i]; });
+                at.forEach((p, i) => { if (X.board[p] !== kinds[i]) { changed++; if (s !== X.turn && (s + X.turn) % 2 === 0) mates++; } X.board[p] = kinds[i]; });
               }
               return X;
             };
             const pick = (X) => J(F.aiMove(X, level, rng(5)));
             tried++;
-            if (pick(S) === pick(mix(true))) same++;
+            if (pick(S) === pick(mix())) same++;
           });
         }
-        ok(tried >= 24 && changed > 200 && same === tried, 'a computer chooses the same whatever the hidden creatures are (' + same + ' of ' + tried + ')');
+        ok(tried >= 24 && changed > 200 && mates > 60 && same === tried, 'a computer chooses the same whatever the hidden creatures are, its hidden partner’s too (' + same + ' of ' + tried + ', ' + mates + ' of the partner’s changed)');
         const V = F.veil(play(300, false, 'easy', (x) => x.plies >= 8).S, 1);
-        ok(V.board.filter((v) => v && E.sideOf(v) !== 1).length > 40 && V.board.every((v) => !v || E.sideOf(v) === 1 || v % 100 === 0), 'what it is handed names no rival creature');
+        ok(V.board.filter((v) => v && E.sideOf(v) !== 1).length > 40 && V.board.some((v) => E.sideOf(v) === 3) && V.board.every((v) => !v || E.sideOf(v) === 1 || v % 100 === 0), 'all hidden: what it is handed names no creature but its own');
+        const W = F.veil(play(300, true, 'easy', (x) => x.plies >= 8).S, 1);
+        ok(W.board.some((v) => E.sideOf(v) === 3) && W.board.every((v) => !v || (v % 100 === 0) === (E.sideOf(v) % 2 === 0)), 'partner in view: its own and its partner’s');
+        // a partner it cannot see is neither feared nor hunted
+        let S = pos([[F.at(1, 0, 2), 1, 5], [124, 3, 9]], false);
+        const before = J(F.veil(S, 1).board), alone = pos([[F.at(1, 0, 2), 1, 5]], false);
+        ok(before.indexOf('309') < 0 && ['easy', 'medium', 'hard'].every((l) => { const m = F.aiMove(S, l, rng(3)); return E.sideOf(S.board[m.to]) === 0 && F.destinations(alone, m.from).indexOf(m.to) >= 0; }), 'a hidden partner is never attacked');
       }
     },
 
@@ -176,9 +205,9 @@ module.exports = function (T) {
           const WHOLE = '[0,0,850,850]';
 
           // ---- arranging: one's own water first, then the whole board
-          await pg.open({ prefs: { mode: 'ai', game: 'four', level: 'easy', team: true } });
+          await pg.open({ prefs: { mode: 'ai', game: 'four', level: 'easy', shared: true } });
           let v = await view(), s = await saved();
-          ok(s.game === 'four' && s.team === true && s.layouts.length === 4, 'the chosen game is arranged for four sides');
+          ok(s.game === 'four' && s.shared === true && s.layouts.length === 4, 'the chosen game is arranged for four sides');
           ok(v[2] < 400 && v[1] > 450, 'on a phone it opens on one’s own water (' + J(v) + ')');
           const own = Object.keys(s.layouts[0]).map(Number).filter((p) => s.layouts[0][p] < PUFFER && F.depth(p) < 4), x = own[0], y = own.find((p) => s.layouts[0][p] !== s.layouts[0][x]);
           await tapPost(x); await tapPost(y);
@@ -212,9 +241,25 @@ module.exports = function (T) {
           await pg.reload();
           ok(J(await slips()) === '[7]', 'and there after a reload');
 
+          // ---- all hidden: the partner is a partner, unseen, and can be marked
+          ok(await pg.ev("document.querySelector('.pr-crew').textContent.indexOf('Partner') >= 0 && document.querySelector('.ch-badge').textContent.indexOf('All hidden') >= 0"), 'the top side is named as the partner');
+          await pg.open(session(g));
+          const mate = g.S.board.findIndex((q, p) => E.sideOf(q) === 3 && F.homeOf(p) === 3);
+          await tapPost(mate); await pg.sleep(350); await tapPost(mate); await pg.sleep(300);
+          await pg.tapOn("document.querySelector('.pr-marks [data-code=\"4\"]')"); await pg.until("!document.querySelector('.ch-scrim')");
+          ok(J(await slips()) === '[4]' && (await saved()).marks[0][mate] === 4, 'a guess goes on the partner’s hidden creature too');
+
+          // ---- one's own side out: the partner plays on
+          const ends = (S) => F.actions(S, S.turn).some((m) => { const X = JSON.parse(J(S)); F.apply(X, m); return X.result; });
+          let fell = null;
+          for (let n = 0; n < 60 && !fell; n++) { const e = play(700 + n, false, 'easy', (x) => x.out[1]); if (!e.S.result && !ends(e.S)) fell = e; }
+          ok(!!fell, 'there is a game to watch');
+          await pg.open(session(fell));
+          ok(await pg.until(`((JSON.parse(localStorage.getItem('chogan.pearlreef.session')) || { s: {} }).s.moves || []).length > ${fell.moves.length}`, 200) && J((await saved()).start) === J(fell.start), 'all hidden: with one’s own side out the partner’s game goes on');
+
           // ---- the last move of a game
           let last = null;
-          for (let n = 0; n < 200 && !last; n++) { const e = play(500 + n, true, 'easy'); if (e.S.result.winners.indexOf(1) >= 0 && e.S.last.side === 1) last = e; }
+          for (let n = 0; n < 200 && !last; n++) { const e = play(500 + n, n % 2 === 0, 'easy'); if (e.S.result.winners.indexOf(1) >= 0 && e.S.last.side === 1) last = e; }
           ok(!!last, 'there is a game to finish');
           const end = last.moves.pop(), why = { pearl: 'The pearl was taken', stuck: 'No move was left', quiet: 'the strengths were weighed' }[last.S.result.why];
           await pg.open(session(last));
