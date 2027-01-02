@@ -119,6 +119,55 @@ module.exports = function (T) {
     }
     ok(asked >= 4 && same === asked, 'the hidden-setup bot moves the same when unseen creatures are swapped (' + same + '/' + asked + ')');
 
+    // #2142: six early positions never showed it. Urchins and crabs move differently from the
+    // rest, so look at many later positions, where the creatures stand close enough to matter
+    let alike = 0, looked = 0;
+    for (let g = 0; g < 12; g++) {
+      const S = E.newSetup(E.autoLayout(1, rng(200 + g)), E.autoLayout(2, rng(300 + g)));
+      const play = rng(400 + g);
+      for (let i = 0; i < 160 && !S.result; i++) {
+        E.apply(S, E.aiMove(S, 'easy', play));
+        if (S.result || i < 20 || i % 7) continue;
+        const me = S.turn, other = JSON.parse(JSON.stringify(S));
+        const groups = {};
+        other.board.forEach((v, p) => {
+          if (!v || E.sideOf(v) === me || S.floor[p] || E.kindOf(v) === E.PEARL) return;
+          const key = S.moved[p] ? 'moved' : E.depth(p, E.sideOf(v)) >= 4 ? 'back' : 'front';
+          (groups[key] = groups[key] || []).push(p);
+        });
+        Object.keys(groups).forEach((key) => {
+          const ps = groups[key], vs = ps.map((p) => other.board[p]).reverse();
+          ps.forEach((p, j) => { other.board[p] = vs[j]; });
+        });
+        looked++;
+        if (JSON.stringify(E.aiMove(S, 'hard', rng(9))) === JSON.stringify(E.aiMove(other, 'hard', rng(9)))) alike++;
+      }
+    }
+    ok(looked >= 60 && alike === looked, 'and does so in the middle of a game too (' + alike + '/' + looked + ')');
+
+    // swapping keeps the rival's total strength, which the long-quiet rule once read
+    let steady = 0, weighed = 0;
+    for (let g = 0; g < 8; g++) {
+      const S = E.newSetup(E.autoLayout(1, rng(500 + g)), E.autoLayout(2, rng(600 + g)));
+      const play = rng(700 + g);
+      for (let i = 0; i < 160 && !S.result; i++) {
+        E.apply(S, E.aiMove(S, 'easy', play));
+        if (S.result || i < 30 || i % 11) continue;
+        const me = S.turn, now = JSON.parse(JSON.stringify(S));
+        now.quiet = E.QUIET - 5;
+        const runs = [2, E.WHALE].map((kind) => {
+          const other = JSON.parse(JSON.stringify(now));
+          other.board.forEach((v, p) => {
+            if (v && E.sideOf(v) !== me && E.kindOf(v) !== E.PEARL) other.board[p] = E.sideOf(v) * 100 + kind;
+          });
+          return JSON.stringify(E.aiMove(other, 'hard', rng(9)));
+        });
+        weighed++;
+        if (runs[0] === runs[1]) steady++;
+      }
+    }
+    ok(weighed >= 30 && steady === weighed, 'how strong the unseen creatures are does not change its move late in a quiet stretch (' + steady + '/' + weighed + ')');
+
     // whole games by the real rules, and a saved history replays to the same water
     const start = (mode, r1, open) => mode === 'setup' ? E.newSetup(E.autoLayout(1, r1), E.autoLayout(2, r1), open) : E.newFlip(E.deal(r1), open);
     const playOut = (mode, levels, seed, open) => {
