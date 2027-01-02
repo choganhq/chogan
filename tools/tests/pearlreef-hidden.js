@@ -33,9 +33,9 @@ location.replace('/games/pearlreef/index.html');
     var told = function () { return ${JSON.stringify(KINDS)}.filter(function (k) { return status().indexOf(k) >= 0; }); };
     var button = function (t) { return all('button').filter(function (b) { return b.textContent.indexOf(t) === 0 && b.offsetParent; })[0]; };
     var covered = function () { return !!button('Pass to'); };
-    // side 1's seat, phone upright
-    var tap = function (p) { var r = svg.getBoundingClientRect(), row = Math.floor(p / 5), x = (p % 5) * 72 + 36, y = 31 + row * 50 + (row > 5 ? 28 : 0);
-      svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + x / 360 * r.width, clientY: r.top + y / 640 * r.height })); };
+    // side 1's seat, phone upright; read through the window a chosen creature opens (#2131)
+    var tap = function (p) { var r = svg.getBoundingClientRect(), row = Math.floor(p / 5), x = (p % 5) * 72 + 36, y = 31 + row * 50 + (row > 5 ? 28 : 0), v = svg.getAttribute('viewBox').split(' ').map(Number);
+      svg.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + (x - v[0]) / v[2] * r.width, clientY: r.top + (y - v[1]) / v[3] * r.height })); };
     var away = function () { window.dispatchEvent(new Event('pagehide')); };
     var out = {};`;
   const js = (body) => `(async function () { ${LIB}\n${body}\nreturn out; })()`;
@@ -114,7 +114,7 @@ location.replace('/games/pearlreef/index.html');
       ok(!!move, 'the fixed deal has a quiet first move');
       await withPage(async (play) => {
         const begin = `out.cover0 = covered(); out.seen0 = seen(); button('Pass to').click(); await tick(); out.mine = seen(); `;
-        const moved = `tap(${move.from}); await tick(); tap(${move.to}); await tick(); out.moved = seen(); out.open = !covered(); `;
+        const moved = `tap(${move.from}); await tick(400); tap(${move.to}); await tick(); out.moved = seen(); out.open = !covered(); `;
         let o = await play({ s: playing() }, begin + moved + `
           window.dispatchEvent(new Event('resize')); await tick(); out.turned = seen(); out.still = !covered();
           await tick(1500); out.after = seen(); out.end = covered();`);
@@ -151,7 +151,7 @@ location.replace('/games/pearlreef/index.html');
       await withPage(async (play) => {
         const both = (o) => !!o && o.a === 25 && o.b === 25;
         let o = await play({ s: playing({ open: true }) }, `out.cover = covered(); out.seen = seen();
-          tap(${move.from}); await tick(); tap(${move.to}); await tick(1500); out.after = seen(); out.cover2 = covered(); out.status = status();
+          tap(${move.from}); await tick(400); tap(${move.to}); await tick(1500); out.after = seen(); out.cover2 = covered(); out.status = status();
           away(); await tick(); out.cover3 = covered();
           out.saved = JSON.parse(localStorage.getItem('chogan.pearlreef.session')).s;`);
         ok(!o.cover && both(o.seen), 'an open arranged game shows all fifty creatures and no cover (' + J(o.seen) + ')');
