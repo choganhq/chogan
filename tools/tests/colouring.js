@@ -6,7 +6,12 @@ module.exports = function (T) {
   function testColouring() {
     head('Colouring Book');
     const E = loadEngine('colouring', 'ColouringEngineFactory');
-    ok(E.IDS.length === 12 && new Set(E.IDS).size === 12, 'twelve different drawings (' + E.IDS.length + ')');
+    ok(E.IDS.length === 23 && new Set(E.IDS).size === 23, '23 different drawings (' + E.IDS.length + ')');
+    // #2137: animals, birds, nature and sea life asked for on the web form
+    const more = ['elephant', 'rabbit', 'lion', 'penguin', 'parrot', 'sunflower', 'mushroom', 'whale', 'octopus', 'turtle', 'crab'];
+    ok(more.every((id) => E.IDS.includes(id)), 'animals, birds, nature and sea life were added');
+    // a digit missing or extra would leave Surprise with a hole or shift every colour
+    ok(E.IDS.every((id) => E.look(id).length === E.picture(id).areas.length), 'one Surprise colour per area');
     for (const id of E.IDS) {
       const pic = E.picture(id), n = pic.areas.length, poles = E.poles(pic.areas);
       const bad = poles.map((q, i) => (q && q.r >= E.MIN_R && E.at(pic.areas, q.x, q.y) === i ? null : i)).filter((i) => i !== null);
@@ -40,6 +45,8 @@ module.exports = function (T) {
 
     const g = JSON.parse(read('www/games.json')).games.find((x) => x.id === 'colouring');
     ok(!!g && g.cat === 'puzzle' && g.daily === false && LOCALE_CODES.every((l) => g.name[l] && g.summary[l]), 'in the catalogue, named everywhere, not a daily game');
+    // the awards must not name a number of pictures that stops being true when the book grows
+    ok(!/id: 'clg-all',.*(twelve|دوازده)/.test(read('www/lib/awards.js')), '"the whole book" does not say twelve');
     const aw = ['clg-first', 'clg-six', 'clg-all', 'clg-rainbow'];
     const core = read('www/lib/chogan.js'), rows = read('www/lib/awards.js');
     ok(aw.every((a) => html.includes("'" + a + "'") && core.includes("id: '" + a + "'") && rows.includes("id: '" + a + "'")), 'four awards are unlocked, listed and named');
