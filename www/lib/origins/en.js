@@ -93,6 +93,7 @@ Chogan.originsLoaded('en', {
   "liarsdice": ["A family of bluffing dice games. It is said to come from Dudo, a 15th-century game of the Inca Empire, and to have reached Europe with the Spanish conquistadors.", "https://en.wikipedia.org/wiki/Liar%27s_dice"],
   "lights": ["Puzzles of switching off a grid of lights appeared in handheld electronic games: a 3×3 version in the 1970s and a well-known 5×5 one in 1995.", "https://en.wikipedia.org/wiki/Lights_Out_(game)"],
   "linkup": ["A connection game known as Gale, invented by the American mathematician David Gale in the late 1950s.", "https://en.wikipedia.org/wiki/Shannon_switching_game"],
+  "littleboat": ["Made for Chogan from a player’s suggestion: a little boat that takes a push from each tap and glides on. The levels are our own."],
   "longhound": ["The dachshund, long in the body and short in the leg, was bred in Germany to go into badger setts; its name means \"badger dog\".", "https://en.wikipedia.org/wiki/Dachshund"],
   "ludo": ["It belongs to the same family as the Indian game Pachisi, and was marketed as “Ludo” in England in 1896.", "https://en.wikipedia.org/wiki/Ludo"],
   "mahjong": ["Brodie Lockard created the computer game in 1981 on the PLATO system. It uses mahjong tiles, but its play is unrelated to the four-player game of mahjong.", "https://en.wikipedia.org/wiki/Mahjong_solitaire"],
