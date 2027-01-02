@@ -93,6 +93,7 @@ Chogan.originsLoaded('pt', {
   "liarsdice": ["Uma família de jogos de dados baseados no blefe. Diz-se que vem do Dudo, jogo do Império Inca do século XV, e que chegou à Europa com os conquistadores espanhóis.", "https://pt.wikipedia.org/wiki/Liar%27s_Dice_(jogo)"],
   "lights": ["Os puzzles de apagar uma grelha de luzes surgiram em jogos eletrónicos portáteis: uma versão 3×3 nos anos 1970 e uma conhecida 5×5 em 1995.", "https://en.wikipedia.org/wiki/Lights_Out_(game)"],
   "linkup": ["Um jogo de conexão conhecido como Gale, inventado pelo matemático americano David Gale no fim dos anos 1950.", "https://en.wikipedia.org/wiki/Shannon_switching_game"],
+  "littleboat": ["Feito para o Chogan a partir da sugestão de um jogador: um barquinho que cada toque empurra e que continua a deslizar. Os níveis são nossos."],
   "longhound": ["O dachshund, de corpo comprido e pernas curtas, foi criado na Alemanha para entrar em tocas de texugo; o nome alemão significa “cão de texugo”.", "https://pt.wikipedia.org/wiki/Dachshund"],
   "ludo": ["Pertence à mesma família do jogo indiano pachisi e foi comercializado como “Ludo” em Inglaterra em 1896.", "https://pt.wikipedia.org/wiki/Ludo"],
   "mahjong": ["Brodie Lockard criou o jogo de computador em 1981, no sistema PLATO. Usa as peças do mahjong, mas a forma de jogar não tem relação com o jogo para quatro.", "https://en.wikipedia.org/wiki/Mahjong_solitaire"],

@@ -93,6 +93,7 @@ Chogan.originsLoaded('es', {
   "liarsdice": ["Una familia de juegos de dados basados en el farol. Se dice que viene del Dudo, un juego del Imperio inca del siglo XV, y que llegó a Europa con los conquistadores españoles.", "https://en.wikipedia.org/wiki/Liar%27s_dice"],
   "lights": ["Los rompecabezas de apagar una cuadrícula de luces aparecieron en juegos electrónicos de mano: una versión 3×3 en los años setenta y una famosa 5×5 en 1995.", "https://es.wikipedia.org/wiki/Lights_Out_(juego)"],
   "linkup": ["Un juego de conexión conocido como Gale, inventado por el matemático estadounidense David Gale a finales de los años cincuenta.", "https://es.wikipedia.org/wiki/Juego_de_cambio_de_Shannon"],
+  "littleboat": ["Hecho para Chogan a partir de la sugerencia de un jugador: una barca que recibe un empujón con cada toque y sigue deslizándose. Los niveles son nuestros."],
   "longhound": ["El teckel, de cuerpo largo y patas cortas, se crio en Alemania para entrar en las madrigueras de tejón; su nombre alemán significa «perro tejonero».", "https://es.wikipedia.org/wiki/Dachshund"],
   "ludo": ["Pertenece a la misma familia que el juego indio pachisi y se comercializó como «Ludo» en Inglaterra en 1896.", "https://es.wikipedia.org/wiki/Ludo"],
   "mahjong": ["Brodie Lockard creó el juego de ordenador en 1981 en el sistema PLATO. Usa las fichas del mahjong, pero no tiene relación con el juego de cuatro jugadores.", "https://en.wikipedia.org/wiki/Mahjong_solitaire"],
