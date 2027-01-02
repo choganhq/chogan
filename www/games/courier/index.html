@@ -19,9 +19,14 @@
   .cr-say { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 3em; color: var(--c-text-dim); font-weight: 700; }
   .cr-tools { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
   .cr-counts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
-  .cr-btns { display: flex; align-items: center; gap: var(--s-3); }
-  .cr-brake { min-width: 8.5rem; min-height: 3.25rem; touch-action: none; }
+  .cr-btns { display: flex; align-self: stretch; justify-content: center; align-items: center; gap: var(--s-3); }
+  /* a wide window's side column can be 240px: the pedal gives way so pause and gear are not clipped */
+  .cr-brake { flex: 0 1 8.5rem; min-width: 0; min-height: 3.25rem; touch-action: none; }
   .cr-brake.is-down { transform: scale(0.96); filter: brightness(0.85); }
+  /* the city has more counts to show than a town: kept small so the map keeps its room */
+  .cr-counts.is-city { gap: var(--s-1); }
+  .cr-counts.is-city > .ch-badge { font-size: 0.75rem; }
+  .cr-towns.cr-zones { grid-template-columns: repeat(5, 1fr); }
   .cr-towns { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-2); }
   .cr-town { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 3.5rem; padding: var(--s-1); }
   .cr-town[aria-current="true"] { outline: 3px solid var(--c-accent); }
@@ -53,6 +58,13 @@ function CourierEngineFactory() {
     [5, 6, 4, 4, 2, 6, 4], [5, 6, 4, 4, 3, 8, 4], [5, 6, 5, 5, 3, 8, 5], [5, 7, 5, 6, 4, 10, 5]
   ];
   var DAILY = [4, 6, 3, 3, 2, 4, 3];
+  // the big city (#2121): a map about three screens wide and two high, played against a clock.
+  // errands, traffic lights, zebras, closed streets, other cars, people on the pavements, rival speed
+  var CITY_W = 13, CITY_H = 12, CLOCK = 240, BONUS = 2, BUMPS = 3, COINS = 14, LOOK = 2;
+  var ZONES = [
+    [3, 8, 6, 14, 6, 40, 0.45], [3, 12, 9, 18, 9, 90, 0.5], [4, 16, 12, 22, 12, 145, 0.53],
+    [4, 20, 15, 26, 16, 200, 0.56], [5, 24, 18, 30, 20, 250, 0.6]
+  ];
 
   function mulberry(seed) {
     var a = seed >>> 0;
@@ -111,10 +123,10 @@ function CourierEngineFactory() {
     return all;
   }
 
-  // level 1..12 is the same town for everyone; level 0 is the daily town and takes its seed
-  function create(level, seed) {
-    var cfg = level ? LEVELS[level - 1] : DAILY;
-    var rnd = mulberry(level ? 2105 + level * 977 : seed);
+  // streets, stops, crossings, lights and traffic; `jobs` names the stops in driving order and each
+  // one is `near`..`far` blocks from the one before. The order of the random draws is the layout of
+  // every shipped town and saved daily, so it must not change
+  function build(level, rnd, cfg, jobs, near0, far) {
     var W = cfg[0], H = cfg[1];
     var S = { v: 1, level: level, W: W, H: H, closed: [], lights: [], zebras: [], cars: [], stops: [], i: 0,
       x: 0, y: 0, d: RIGHT, want: -1, spd: 0, t: 0, hold: 0, red: 0, idle: true, over: false };
@@ -128,14 +140,15 @@ function CourierEngineFactory() {
     }
     var open = shuffle(streets(W, H).filter(function (s) { return S.closed.indexOf(key(s[0], s[1])) < 0; }), rnd);
     // stops first, each a fair drive from the one before
-    var home = open.shift(), last = home, jobs = cfg[2];
-    for (k = 0; k < jobs * 2; k++) {
+    var home = open.shift(), last = home;
+    for (k = 0; k < jobs.length; k++) {
       var at = 0;
       for (c = 0; c < open.length; c++) {
-        if (Math.abs(open[c][0] - last[0]) + Math.abs(open[c][1] - last[1]) >= 2) { at = c; break; }
+        var leg = Math.abs(open[c][0] - last[0]) + Math.abs(open[c][1] - last[1]);
+        if (leg >= near0 && leg <= far) { at = c; break; }
       }
       last = open.splice(at, 1)[0];
-      S.stops.push({ x: last[0], y: last[1], kind: (k % 2 ? 'drop' : 'pick'), who: (Math.floor(k / 2) + (level || 0)) % 2 ? 'rider' : 'parcel' });
+      S.stops.push({ x: last[0], y: last[1], kind: jobs[k].kind, who: jobs[k].who });
     }
     S.stops.push({ x: home[0], y: home[1], kind: 'home', who: 'home' });
     for (k = 0; k < open.length && S.zebras.length < cfg[4]; k++) {
@@ -165,6 +178,75 @@ function CourierEngineFactory() {
         r: (rnd() * 4294967296) >>> 0, wait: 0, go: false });
     }
     return S;
+  }
+
+  function errands(n, level) {
+    var list = [];
+    for (var k = 0; k < n * 2; k++) list.push({ kind: k % 2 ? 'drop' : 'pick', who: (Math.floor(k / 2) + level) % 2 ? 'rider' : 'parcel' });
+    return list;
+  }
+
+  // level 1..12 is the same town for everyone; level 0 is the daily town and takes its seed
+  function create(level, seed) {
+    var cfg = level ? LEVELS[level - 1] : DAILY;
+    var rnd = mulberry(level ? 2105 + level * 977 : seed);
+    return build(level, rnd, cfg, errands(cfg[2], level || 0), 2, Infinity);
+  }
+
+  // zone 1..5 of the big city, the same for everyone
+  function createCity(zone) {
+    var z = ZONES[zone - 1], rnd = mulberry(2121 + zone * 7919);
+    // a photo spot after the first errand and a waiting spot after the second
+    var jobs = errands(z[0], zone);
+    jobs.splice(4, 0, { kind: 'wait', who: 'wait' });
+    jobs.splice(2, 0, { kind: 'photo', who: 'photo' });
+    var S = build(0, rnd, [CITY_W, CITY_H, z[0], z[1], z[2], z[3], z[4]], jobs, 4, 8);
+    S.city = zone; S.clock = CLOCK; S.began = false; S.bumps = 0; S.bumped = false; S.got = 0; S.lost = '';
+    var taken = function (m) {
+      return S.stops.some(function (t) { return t.x === m[0] && t.y === m[1]; }) ||
+        S.zebras.some(function (t) { return t.x === m[0] && t.y === m[1]; });
+    };
+    var free = shuffle(streets(CITY_W, CITY_H).filter(function (m) {
+      return S.closed.indexOf(key(m[0], m[1])) < 0 && !taken(m);
+    }), rnd);
+    var home = S.stops[S.stops.length - 1];
+    var far = function (a, b) { return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]); };
+    // two portals on streets running the same way, so the car comes out still facing forward.
+    // The town must stay in one piece without them, or the rival could not get round
+    S.portals = [];
+    var across = free.filter(function (m) { return m[0] % 1 && far(m, [home.x, home.y]) >= 2; });
+    for (var i = 0; i < across.length && !S.portals.length; i++) {
+      for (var j = i + 1; j < across.length; j++) {
+        if (far(across[i], across[j]) < 12) continue;
+        var shut = S.closed.concat([key(across[i][0], across[i][1]), key(across[j][0], across[j][1])]);
+        if (!connected({ W: S.W, H: S.H, closed: shut })) continue;
+        S.portals = [{ x: across[i][0], y: across[i][1] }, { x: across[j][0], y: across[j][1] }];
+        break;
+      }
+    }
+    S.coins = free.filter(function (m) {
+      return far(m, [home.x, home.y]) >= 1 && !S.portals.some(function (p) { return p.x === m[0] && p.y === m[1]; });
+    }).slice(0, COINS).map(function (m) { return { x: m[0], y: m[1] }; });
+    S.rival = { x: home.x, y: home.y, d: S.d, i: 0, hold: 0 };
+    return S;
+  }
+
+  // the streets the rival and the autopilot plan over: a portal would fling them somewhere else
+  function nav(S) {
+    if (!S.city) return S;
+    return { W: S.W, H: S.H, closed: S.closed.concat(S.portals.map(function (p) { return key(p.x, p.y); })) };
+  }
+
+  // how long the car has to stand in the current spot
+  function need(t) { return t && (t.kind === 'photo' || t.kind === 'wait') ? LOOK : SERVE; }
+
+  // one of the people strolling the pavements, worked out from the clock so a save stays small
+  function folk(S, i) {
+    var h = Math.imul(i + 1 + S.city * 1009, 2654435761) >>> 0;
+    var across = h & 1, x = (h >>> 1) % (S.W - (across ? 1 : 0)), y = (h >>> 9) % (S.H - (across ? 0 : 1));
+    var p = (S.t * (0.05 + ((h >>> 17) % 5) * 0.012) + ((h >>> 20) % 97) / 97) % 2;
+    var along = 0.22 + 0.56 * (p > 1 ? 2 - p : p), side = (h >>> 27) & 1 ? 0.22 : -0.22;
+    return across ? [x + along, y + side] : [x + side, y + along];
   }
 
   function lightAt(S, x, y) {
@@ -205,6 +287,8 @@ function CourierEngineFactory() {
   function turn(S, d) {
     if (S.over || d < 0) return;
     S.idle = false;
+    S.began = S.began || !!S.city;
+    if (S.bumped) S.bumped = false;
     S.want = d;
     // a swipe that comes a moment late still takes the turn just passed
     if (!atNode(S) && d % 2 !== S.d % 2) {
@@ -305,7 +389,17 @@ function CourierEngineFactory() {
       S.x = Math.round(S.x); S.y = Math.round(S.y);
       var turnBack = S.want >= 0 && S.want === opp(S.d);
       if (S.want >= 0 && exit(S, S.x, S.y, S.want) && !(turnBack && S.spd > 0)) { S.d = S.want; S.want = -1; }
-      else if (!exit(S, S.x, S.y, S.d)) { S.spd = 0; return; }
+      else if (!exit(S, S.x, S.y, S.d)) {
+        if (!S.city) { S.spd = 0; return; }
+        // in the city the road bends by itself at a corner, as there is nothing to choose
+        var ways = [0, 1, 2, 3].filter(function (d) { return d !== opp(S.d) && exit(S, S.x, S.y, d); });
+        if (ways.length === 1) S.d = ways[0];
+        else {
+          // arriving at speed with nothing swiped is a bump; a swipe back in time never is
+          if (S.spd > 0.5 && S.want !== opp(S.d)) bump(S, ev); else S.spd = 0;
+          return;
+        }
+      }
     }
     if (S.want >= 0 && S.want === opp(S.d)) {
       if (S.spd > 0) { brake = true; } else { S.d = S.want; S.want = -1; return; }
@@ -322,6 +416,8 @@ function CourierEngineFactory() {
       var t = target(S), bay = ahead(S, t.x, t.y);
       mark(bay);
       if (light && colour(S, light, S.d % 2 ? 0 : 1) !== 'green') mark(rest - LINE);
+      // the pedal stops the car at a wall, so a careful driver never bumps
+      if (S.city && !exit(S, nx, ny, S.d)) mark(rest);
     }
     for (i = 0; i < S.zebras.length; i++) {
       var z = S.zebras[i];
@@ -346,18 +442,92 @@ function CourierEngineFactory() {
       if (line >= -EPS && line - move < -EPS && colour(S, light, S.d % 2 ? 0 : 1) === 'red') { S.red++; ev.push({ t: 'red' }); }
     }
     // snap away the rounding so a saved town and the crossroads test stay exact
+    if (S.portals && warp(S, move, ev)) return;
     settle(S, move);
     if (snap) S.spd = 0;
+  }
+
+  function bump(S, ev) {
+    S.bumps++;
+    S.clock = Math.max(0, S.clock - BONUS);
+    // turned round and stopped: one mistake cannot turn into a second bump by itself
+    S.d = opp(S.d); S.want = -1; S.spd = 0; S.idle = true; S.bumped = true;
+    ev.push({ t: 'bump' });
+    if (S.bumps >= BUMPS) { S.over = true; S.lost = 'walls'; }
+  }
+
+  // driving onto one portal comes out of the other, with the rest of the move still to go
+  function warp(S, move, ev) {
+    for (var i = 0; i < S.portals.length; i++) {
+      var p = S.portals[i], a = ahead(S, p.x, p.y);
+      if (a === null || a <= EPS || a > move + EPS) continue;
+      var out = S.portals[1 - i];
+      S.x = out.x; S.y = out.y;
+      settle(S, Math.max(0, move - a));
+      ev.push({ t: 'portal' });
+      return true;
+    }
+    return false;
+  }
+
+  function pickUp(S, ev) {
+    for (var i = S.coins.length - 1; i >= 0; i--) {
+      if (Math.abs(S.coins[i].x - S.x) + Math.abs(S.coins[i].y - S.y) > 0.1) continue;
+      S.coins.splice(i, 1);
+      S.got++;
+      ev.push({ t: 'coin' });
+    }
+  }
+
+  // the way the rival turns: the next street on the shortest road to its own next stop
+  function route(M, r, t) {
+    var dist = distances(M, t.x, t.y);
+    if (!atNode(r)) {
+      var on = ahead(r, t.x, t.y);
+      if (on !== null) return on < 0 ? opp(r.d) : r.d;
+      var rest = toNode(r), x = Math.round(r.x + DX[r.d] * rest), y = Math.round(r.y + DY[r.d] * rest);
+      return 1 - rest + dist[(y - DY[r.d]) * M.W + x - DX[r.d]] < rest + dist[y * M.W + x] ? opp(r.d) : r.d;
+    }
+    var best = r.d, bestD = Infinity;
+    for (var d = 0; d < 4; d++) {
+      if (!exit(M, r.x, r.y, d)) continue;
+      var v = Math.abs(r.x + DX[d] / 2 - t.x) < EPS && Math.abs(r.y + DY[d] / 2 - t.y) < EPS ? -1 : dist[(r.y + DY[d]) * M.W + r.x + DX[d]];
+      if (v < bestD) { bestD = v; best = d; }
+    }
+    return best;
+  }
+
+  // another courier on the same round: it waits at red lights and crossings, and is in nobody's way
+  function race(S, dt) {
+    var r = S.rival, t = S.stops[r.i];
+    if (!t) return;
+    if (Math.abs(t.x - r.x) + Math.abs(t.y - r.y) < 0.001) {
+      r.hold += dt;
+      if (r.hold >= need(t) + 1) { r.hold = 0; r.i++; }
+      return;
+    }
+    if (atNode(r)) { r.x = Math.round(r.x); r.y = Math.round(r.y); }
+    r.d = route(nav(S), r, t);
+    var rest = toNode(r), move = Math.min(ZONES[S.city - 1][6] * dt, rest), on = ahead(r, t.x, t.y);
+    if (on !== null && on >= 0) move = Math.min(move, on);
+    var light = lightAt(S, Math.round(r.x + DX[r.d] * rest), Math.round(r.y + DY[r.d] * rest)), line = rest - LINE;
+    if (light && line >= -EPS && line - move < -EPS && colour(S, light, r.d % 2 ? 0 : 1) !== 'green') move = Math.max(0, line);
+    for (var k = 0; k < S.zebras.length; k++) {
+      var z = S.zebras[k], a = z.walk > 0 ? ahead(r, z.x, z.y) : null;
+      if (a !== null && a - ZLINE >= -EPS) move = Math.min(move, Math.max(0, a - ZLINE));
+    }
+    settle(r, move);
   }
 
   function serve(S, dt, ev) {
     // idle after an errand must not count the same bay again; the next stop is elsewhere
     if (!inBay(S)) { S.hold = 0; return; }
     S.hold += dt;
-    if (S.hold < SERVE) return;
+    if (S.hold < need(target(S))) return;
     S.hold = 0; S.idle = true; S.want = -1;
     ev.push({ t: 'served', stop: S.stops[S.i] });
     S.i++;
+    if (S.city) { S.clock += BONUS; if (S.i >= S.stops.length) S.beat = S.rival.i < S.stops.length; }
     if (S.i >= S.stops.length) { S.over = true; ev.push({ t: 'done' }); }
   }
 
@@ -370,7 +540,16 @@ function CourierEngineFactory() {
       S.t += h;
       walkers(S, h);
       traffic(S, h);
+      if (S.city && S.began) race(S, h);
       drive(S, h, brake, ev);
+      if (S.city) {
+        pickUp(S, ev);
+        // the clock runs from the first swipe, and a finish on the last tick still counts
+        if (S.began && !S.over) {
+          S.clock = Math.max(0, S.clock - h);
+          if (!S.clock) { S.over = true; S.lost = 'time'; }
+        }
+      }
     }
     return ev;
   }
@@ -388,7 +567,13 @@ function CourierEngineFactory() {
   }
   // seconds for the third star: a relaxed drive, waiting at a few lights
   function par(S) { return Math.round(tour(S) * 1.6 + S.stops.length * 2.5 + S.lights.length * 2.5 + S.zebras.length * 2 + S.cars.length * 3); }
-  function stars(S) { return 1 + (S.red === 0 ? 1 : 0) + (S.t <= par(S) ? 1 : 0); }
+  function stars(S) {
+    if (!S.city) return 1 + (S.red === 0 ? 1 : 0) + (S.t <= par(S) ? 1 : 0);
+    return S.lost ? 0 : 1 + (S.red === 0 && S.bumps === 0 ? 1 : 0) + (S.beat ? 1 : 0);
+  }
+  // seconds left count only for a finished round
+  function bonus(S) { return S.city && !S.lost ? Math.ceil(S.clock) : 0; }
+  function score(S) { return S.i * 100 + S.got * 20 + bonus(S) * 5 + (S.beat && !S.lost ? 200 : 0); }
 
   // an autopilot that only uses turn() and the brake pedal: the proof that a town can be finished
   function think(S) {
@@ -402,7 +587,7 @@ function CourierEngineFactory() {
       Math.abs(t.y - (S.y - DY[S.d] * (1 - rest) + DY[S.d] / 2)) < EPS;
     if (bay !== null && bay >= -BAY) { out.turn = S.d; out.brake = bay <= 0.55; return out; }
     if (back) { out.turn = opp(S.d); return out; }
-    var dist = distances(S, t.x, t.y);
+    var M = nav(S), dist = distances(M, t.x, t.y);
     var x = Math.round(S.x + DX[S.d] * rest), y = Math.round(S.y + DY[S.d] * rest);
     if (!node) {
       var ux = x - DX[S.d], uy = y - DY[S.d];
@@ -410,7 +595,7 @@ function CourierEngineFactory() {
     }
     var best = -1, bestD = Infinity;
     for (var d = 0; d < 4; d++) {
-      if (!exit(S, x, y, d)) continue;
+      if (!exit(M, x, y, d)) continue;
       var v = dist[(y + DY[d]) * S.W + x + DX[d]] + (!node && d === opp(S.d) ? 100 : 0);
       // arriving at the street with the bay: take it
       if (Math.abs(x + DX[d] / 2 - t.x) < EPS && Math.abs(y + DY[d] / 2 - t.y) < EPS) v = -1;
@@ -428,7 +613,9 @@ function CourierEngineFactory() {
     UP: UP, RIGHT: RIGHT, DOWN: DOWN, LEFT: LEFT, LEVELS: LEVELS, BAY: BAY, LINE: LINE,
     GAP: GAP, create: create, turn: turn, go: go, step: step, think: think, exit: exit, degree: degree,
     connected: connected, distances: distances, colour: colour, lightAt: lightAt, inBay: inBay,
-    toNode: toNode, tour: tour, par: par, stars: stars, key: key
+    toNode: toNode, tour: tour, par: par, stars: stars, key: key,
+    ZONES: ZONES, CLOCK: CLOCK, BONUS: BONUS, BUMPS: BUMPS, createCity: createCity, need: need,
+    nav: nav, folk: folk, bonus: bonus, score: score
   };
   if (typeof self !== 'undefined') self.CourierEngine = api;
   return api;
@@ -462,7 +649,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'پیچیدن', lockedT: 'اول محله‌ی قبلی را تمام کن', txt1: 'ماشین خودش جلو می‌رود. انگشتت را به طرفی بکش تا سر چهارراه بعد همان طرف بپیچد.',
         txt2: 'ترمز را نگه دار (دکمه، یا انگشت روی صفحه). نزدیک جای مشخص‌شده، ماشین خودش همان‌جا می‌ایستد.', txt3: 'پشت چراغ قرمز ترمز کن. عابرها همیشه حق تقدم دارند و ماشین برایشان می‌ایستد.', txt5: 'از محله‌ی دوم ماشین‌های دیگر هم در خیابان‌اند و چراغ را رعایت می‌کنند. تصادفی در کار نیست: پشتشان می‌ایستی تا راه باز شود.', txt4: 'سه ستاره: همه‌ی کارها را تمام کن، از چراغ قرمز رد نشو و زیاد معطل نکن. شکست خوردنی در کار نیست.',
         tut1: 'فرمان بده', tut2: 'دقیق پارک کن', tut3: 'قانون خیابان',
-        tut4: 'سه ستاره بگیر', dailyT: 'محله‌ی امروز'
+        tut4: 'سه ستاره بگیر', dailyT: 'محله‌ی امروز',
+        cityT: 'شهر بزرگ', zoneL: 'منطقه', clockL: 'زمان', bumpL: 'برخورد', rivalL: 'رقیب', coinL: 'سکه‌های برداشته', bonusL: 'پاداش زمان', scoreL: 'امتیاز', photoP: 'جای عکاسی: بایست تا عکس بگیری', waitP: 'کسی گفته منتظر بمانی: کمی همین‌جا بایست', bumpT: 'خوردی به دیوار! بکش تا ادامه بدهی', timeUpT: 'وقت تمام شد', wrecksT: 'سه برخورد: شیفت تمام شد', beatT: 'زودتر از رقیب رسیدی', secondT: 'رقیب زودتر به خانه رسید', cityWinT: 'شیفت تمام شد!', nextZ: 'منطقه‌ی بعد', zonesT: 'منطقه‌ها یکی‌یکی باز می‌شوند', txt6: 'شهر بزرگ (پشت چرخ‌دنده): نقشه بزرگ‌تر از صفحه است، پیکان راه را نشان می‌دهد و ساعت از ۲۴۰ ثانیه شروع می‌شود. هر توقف ۲ ثانیه اضافه می‌کند، سکه امتیاز دارد و درگاه‌ها تو را آن سر شهر می‌برند. پیک رقیب همین مسیر را می‌رود؛ زودتر به خانه برس.', txt7: 'خوردن به خیابان بسته یا لبه‌ی شهر ۲ ثانیه کم می‌کند و سه برخورد شیفت را تمام می‌کند. پیش از چهارراه بکش، یا ترمز را نگه دار.'
       },
       en: {
         board: 'Town map', brakeB: 'Brake', townL: 'Town',
@@ -474,7 +662,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'Turn', lockedT: 'Finish the town before this one first', txt1: 'The car drives on by itself. Swipe the way you want to go and it turns at the next crossroads.',
         txt2: 'Hold the brake (the button, or a finger on the map). Near the marked spot the car stops right in it.', txt3: 'Brake at a red light. People on crossings always go first, and the car waits for them.', txt5: 'From town 2 there are other cars, and they obey the lights. There are no crashes: you just wait behind them until the way is clear.', txt4: 'Three stars: finish every errand, run no red light and do not dawdle. There is no way to lose.',
         tut1: 'Steer', tut2: 'Park on the spot', tut3: 'Rules of the road',
-        tut4: 'Earn three stars', dailyT: 'Today\'s town'
+        tut4: 'Earn three stars', dailyT: 'Today\'s town',
+        cityT: 'Big city', zoneL: 'Zone', clockL: 'Time', bumpL: 'Bumps', rivalL: 'Rival', coinL: 'Coins picked up', bonusL: 'Time bonus', scoreL: 'Score', photoP: 'Photo spot: stop and take the picture', waitP: 'Someone asked you to wait: stop here a moment', bumpT: 'Bump! Swipe to go on', timeUpT: 'Time is up', wrecksT: 'Three bumps: the shift is over', beatT: 'You beat the rival', secondT: 'The rival got home first', cityWinT: 'Shift done!', nextZ: 'Next zone', zonesT: 'Zones open one after another', txt6: 'Big city (behind the gear): the map is larger than the screen, an arrow shows the way and the clock starts at 240 seconds. Every stop adds 2 seconds, coins add to your score and portals carry you across town. A rival courier drives the same round: get home first.', txt7: 'Running into road works or the edge of town costs 2 seconds, and three bumps end the shift. Swipe before the crossroads, or hold the brake.'
       },
       zh: {
         board: '城区地图', brakeB: '刹车', townL: '城区',
@@ -486,7 +675,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: '转向', lockedT: '请先完成上一个城区', txt1: '车会自己往前开。朝想去的方向滑动，它会在下一个路口转弯。',
         txt2: '按住刹车（按钮，或手指按住地图）。靠近标记处时，车会正好停进去。', txt3: '红灯时刹车。斑马线上的行人永远优先，车会等他们。', txt5: '从第 2 个城区起，街上还有别的车，它们遵守红绿灯。不会撞车：你只需在后面等到路通。', txt4: '三颗星：完成全部任务、不闯红灯、别磨蹭。这里没有失败。',
         tut1: '掌握方向', tut2: '停到位', tut3: '交通规则',
-        tut4: '拿三颗星', dailyT: '今日城区'
+        tut4: '拿三颗星', dailyT: '今日城区',
+        cityT: '大城市', zoneL: '区域', clockL: '时间', bumpL: '碰撞', rivalL: '对手', coinL: '捡到的硬币', bonusL: '时间奖励', scoreL: '得分', photoP: '拍照点：停下拍张照片', waitP: '有人请你等一等：在这里停一会儿', bumpT: '撞墙了！滑动继续', timeUpT: '时间到', wrecksT: '撞了三次：本班结束', beatT: '你赢过了对手', secondT: '对手先到家了', cityWinT: '本班完成！', nextZ: '下一个区域', zonesT: '区域依次解锁', txt6: '大城市（在齿轮里）：地图比屏幕大，箭头指路，时钟从 240 秒开始。每次停靠加 2 秒，硬币计分，传送门带你到城市另一头。一位对手快递员跑同一条路线：要比他先到家。', txt7: '撞上施工路段或城市边缘扣 2 秒，撞三次本班结束。请在路口前滑动，或按住刹车。'
       },
       de: {
         board: 'Stadtplan', brakeB: 'Bremse', townL: 'Viertel',
@@ -498,7 +688,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'Abbiegen', lockedT: 'Schließe zuerst das vorige Viertel ab', txt1: 'Das Auto fährt von selbst. Wische in deine Richtung, und es biegt an der nächsten Kreuzung ab.',
         txt2: 'Halte die Bremse (Knopf oder Finger auf dem Plan). Nahe am markierten Platz bleibt das Auto genau darin stehen.', txt3: 'Bremse bei Rot. Menschen am Zebrastreifen gehen immer zuerst, das Auto wartet auf sie.', txt5: 'Ab Viertel 2 sind andere Autos unterwegs, und sie halten sich an die Ampeln. Unfälle gibt es nicht: Du wartest dahinter, bis der Weg frei ist.', txt4: 'Drei Sterne: alle Aufträge, keine rote Ampel und nicht trödeln. Verlieren kann man nicht.',
         tut1: 'Lenken', tut2: 'Genau parken', tut3: 'Verkehrsregeln',
-        tut4: 'Drei Sterne holen', dailyT: 'Viertel des Tages'
+        tut4: 'Drei Sterne holen', dailyT: 'Viertel des Tages',
+        cityT: 'Großstadt', zoneL: 'Zone', clockL: 'Zeit', bumpL: 'Rempler', rivalL: 'Rivale', coinL: 'Eingesammelte Münzen', bonusL: 'Zeitbonus', scoreL: 'Punkte', photoP: 'Fotopunkt: anhalten und knipsen', waitP: 'Jemand bittet dich zu warten: halte kurz hier', bumpT: 'Rumms! Wische, um weiterzufahren', timeUpT: 'Die Zeit ist um', wrecksT: 'Drei Rempler: Schicht vorbei', beatT: 'Du warst schneller als der Rivale', secondT: 'Der Rivale war zuerst daheim', cityWinT: 'Schicht geschafft!', nextZ: 'Nächste Zone', zonesT: 'Die Zonen öffnen sich nacheinander', txt6: 'Großstadt (hinter dem Zahnrad): Der Plan ist größer als der Bildschirm, ein Pfeil zeigt den Weg, und die Uhr startet bei 240 Sekunden. Jeder Halt bringt 2 Sekunden, Münzen bringen Punkte, Portale tragen dich quer durch die Stadt. Ein Rivale fährt dieselbe Runde: Sei zuerst daheim.', txt7: 'Wer in eine Baustelle oder an den Stadtrand fährt, verliert 2 Sekunden; nach drei Remplern ist die Schicht vorbei. Wische vor der Kreuzung oder halte die Bremse.'
       },
       es: {
         board: 'Plano del barrio', brakeB: 'Freno', townL: 'Barrio',
@@ -510,7 +701,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'Girar', lockedT: 'Termina antes el barrio anterior', txt1: 'El coche avanza solo. Desliza hacia donde quieras ir y girará en el próximo cruce.',
         txt2: 'Mantén el freno (el botón o un dedo en el plano). Cerca del sitio marcado, el coche se detiene justo en él.', txt3: 'Frena en rojo. Quien cruza por el paso siempre va primero y el coche le espera.', txt5: 'Desde el barrio 2 hay otros coches, y respetan los semáforos. No hay choques: esperas detrás hasta que el paso queda libre.', txt4: 'Tres estrellas: haz todos los encargos, no te saltes semáforos y no te entretengas. No se puede perder.',
         tut1: 'Conduce', tut2: 'Aparca en el sitio', tut3: 'Normas de circulación',
-        tut4: 'Gana tres estrellas', dailyT: 'Barrio de hoy'
+        tut4: 'Gana tres estrellas', dailyT: 'Barrio de hoy',
+        cityT: 'Gran ciudad', zoneL: 'Zona', clockL: 'Tiempo', bumpL: 'Choques', rivalL: 'Rival', coinL: 'Monedas recogidas', bonusL: 'Bonus de tiempo', scoreL: 'Puntuación', photoP: 'Punto de foto: detente y haz la foto', waitP: 'Te piden que esperes: detente aquí un momento', bumpT: '¡Golpe! Desliza para seguir', timeUpT: 'Se acabó el tiempo', wrecksT: 'Tres golpes: fin del turno', beatT: 'Has ganado al rival', secondT: 'El rival llegó antes a casa', cityWinT: '¡Turno completado!', nextZ: 'Siguiente zona', zonesT: 'Las zonas se abren una tras otra', txt6: 'Gran ciudad (tras el engranaje): el plano es mayor que la pantalla, una flecha señala el camino y el reloj empieza en 240 segundos. Cada parada suma 2 segundos, las monedas puntúan y los portales te llevan al otro lado. Un mensajero rival hace el mismo recorrido: llega antes a casa.', txt7: 'Chocar con unas obras o con el borde de la ciudad quita 2 segundos, y tres golpes terminan el turno. Desliza antes del cruce o mantén el freno.'
       },
       pl: {
         board: 'Plan dzielnicy', brakeB: 'Hamulec', townL: 'Dzielnica',
@@ -522,7 +714,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'Skręt', lockedT: 'Najpierw ukończ poprzednią dzielnicę', txt1: 'Auto jedzie samo. Przesuń palcem w wybraną stronę, a skręci na najbliższym skrzyżowaniu.',
         txt2: 'Trzymaj hamulec (przycisk lub palec na planie). Blisko zaznaczonego miejsca auto staje dokładnie w nim.', txt3: 'Hamuj na czerwonym. Piesi na pasach zawsze mają pierwszeństwo, a auto na nich czeka.', txt5: 'Od dzielnicy 2 jeżdżą też inne auta i przestrzegają świateł. Kolizji nie ma: czekasz za nimi, aż droga się zwolni.', txt4: 'Trzy gwiazdki: zrób wszystkie zlecenia, nie przejeżdżaj na czerwonym i nie marudź. Nie da się przegrać.',
         tut1: 'Kieruj', tut2: 'Parkuj w miejscu', tut3: 'Zasady ruchu',
-        tut4: 'Zdobądź trzy gwiazdki', dailyT: 'Dzielnica dnia'
+        tut4: 'Zdobądź trzy gwiazdki', dailyT: 'Dzielnica dnia',
+        cityT: 'Wielkie miasto', zoneL: 'Strefa', clockL: 'Czas', bumpL: 'Stłuczki', rivalL: 'Rywal', coinL: 'Zebrane monety', bonusL: 'Premia za czas', scoreL: 'Wynik', photoP: 'Punkt widokowy: zatrzymaj się i zrób zdjęcie', waitP: 'Ktoś prosi, by poczekać: zatrzymaj się tu na chwilę', bumpT: 'Bum! Przesuń, aby jechać dalej', timeUpT: 'Czas minął', wrecksT: 'Trzy stłuczki: koniec zmiany', beatT: 'Wygrałeś z rywalem', secondT: 'Rywal dotarł do domu pierwszy', cityWinT: 'Zmiana skończona!', nextZ: 'Następna strefa', zonesT: 'Strefy otwierają się po kolei', txt6: 'Wielkie miasto (pod kołem zębatym): plan jest większy niż ekran, strzałka wskazuje drogę, a zegar startuje od 240 sekund. Każdy postój dodaje 2 sekundy, monety dają punkty, a portale przenoszą przez miasto. Rywal jedzie tę samą trasę: wróć do domu pierwszy.', txt7: 'Wjazd w roboty drogowe lub w skraj miasta kosztuje 2 sekundy, a trzy stłuczki kończą zmianę. Przesuń przed skrzyżowaniem albo trzymaj hamulec.'
       },
       fr: {
         board: 'Plan du quartier', brakeB: 'Frein', townL: 'Quartier',
@@ -534,7 +727,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'Tourner', lockedT: 'Finissez d’abord le quartier précédent', txt1: 'La voiture avance toute seule. Glissez vers où aller et elle tourne au prochain carrefour.',
         txt2: 'Tenez le frein (le bouton, ou un doigt sur le plan). Près de la place marquée, la voiture s’arrête pile dedans.', txt3: 'Freinez au rouge. Les piétons sur le passage sont toujours prioritaires et la voiture les attend.', txt5: 'À partir du quartier 2, d’autres voitures circulent et respectent les feux. Pas d’accident : vous attendez derrière que la voie se libère.', txt4: 'Trois étoiles : faites toutes les courses, sans griller de feu et sans traîner. On ne peut pas perdre.',
         tut1: 'Dirigez', tut2: 'Garez-vous juste', tut3: 'Code de la route',
-        tut4: 'Gagnez trois étoiles', dailyT: 'Quartier du jour'
+        tut4: 'Gagnez trois étoiles', dailyT: 'Quartier du jour',
+        cityT: 'Grande ville', zoneL: 'Zone', clockL: 'Temps', bumpL: 'Chocs', rivalL: 'Rival', coinL: 'Pièces ramassées', bonusL: 'Bonus de temps', scoreL: 'Score', photoP: 'Point photo : arrêtez-vous pour la photo', waitP: 'On vous demande d’attendre : restez ici un instant', bumpT: 'Boum ! Glissez pour continuer', timeUpT: 'Temps écoulé', wrecksT: 'Trois chocs : fin du service', beatT: 'Vous avez battu le rival', secondT: 'Le rival est rentré avant vous', cityWinT: 'Service terminé !', nextZ: 'Zone suivante', zonesT: 'Les zones s’ouvrent l’une après l’autre', txt6: 'Grande ville (derrière l’engrenage) : le plan dépasse l’écran, une flèche montre le chemin et le chrono part de 240 secondes. Chaque arrêt ajoute 2 secondes, les pièces comptent au score et les portails vous font traverser la ville. Un coursier rival fait la même tournée : rentrez le premier.', txt7: 'Foncer dans des travaux ou au bord de la ville coûte 2 secondes, et trois chocs mettent fin au service. Glissez avant le carrefour ou tenez le frein.'
       },
       ar: {
         board: 'خريطة الحي', brakeB: 'المكابح', townL: 'الحي',
@@ -546,7 +740,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'الانعطاف', lockedT: 'أنهِ الحي السابق أولًا', txt1: 'السيارة تسير وحدها. اسحب نحو الجهة التي تريدها فتنعطف عند التقاطع التالي.',
         txt2: 'أبقِ المكابح مضغوطة (الزر أو إصبعك على الخريطة). قرب المكان المحدد تتوقف السيارة داخله تمامًا.', txt3: 'توقف عند الإشارة الحمراء. المشاة على الممر لهم الأولوية دائمًا والسيارة تنتظرهم.', txt5: 'بدءًا من الحي 2 توجد سيارات أخرى تلتزم بالإشارات. لا حوادث: تنتظر خلفها حتى يخلو الطريق.', txt4: 'ثلاث نجوم: أنجز كل المهام ولا تتجاوز إشارة حمراء ولا تتباطأ. لا توجد خسارة.',
         tut1: 'وجّه السيارة', tut2: 'اركن بدقة', tut3: 'قواعد الطريق',
-        tut4: 'اجمع ثلاث نجوم', dailyT: 'حي اليوم'
+        tut4: 'اجمع ثلاث نجوم', dailyT: 'حي اليوم',
+        cityT: 'المدينة الكبيرة', zoneL: 'المنطقة', clockL: 'الوقت', bumpL: 'الاصطدامات', rivalL: 'المنافس', coinL: 'العملات الملتقطة', bonusL: 'مكافأة الوقت', scoreL: 'النتيجة', photoP: 'موقع تصوير: توقف والتقط الصورة', waitP: 'طُلب منك الانتظار: توقف هنا قليلًا', bumpT: 'اصطدمت! اسحب للمتابعة', timeUpT: 'انتهى الوقت', wrecksT: 'ثلاثة اصطدامات: انتهت المناوبة', beatT: 'سبقت المنافس', secondT: 'وصل المنافس إلى البيت أولًا', cityWinT: 'انتهت المناوبة بنجاح!', nextZ: 'المنطقة التالية', zonesT: 'تُفتح المناطق واحدة بعد أخرى', txt6: 'المدينة الكبيرة (خلف الترس): الخريطة أكبر من الشاشة، وسهم يدلك على الطريق، والساعة تبدأ من 240 ثانية. كل توقف يضيف ثانيتين، والعملات تزيد نتيجتك، والبوابات تنقلك عبر المدينة. ساعٍ منافس يقطع الجولة نفسها: ارجع إلى البيت قبله.', txt7: 'الاصطدام بأعمال الطريق أو بحافة المدينة يكلف ثانيتين، وثلاثة اصطدامات تنهي المناوبة. اسحب قبل التقاطع أو أبقِ المكابح.'
       },
       hi: {
         board: 'मोहल्ले का नक्शा', brakeB: 'ब्रेक', townL: 'मोहल्ला',
@@ -558,7 +753,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'मुड़ना', lockedT: 'पहले पिछला मोहल्ला पूरा करो', txt1: 'गाड़ी अपने आप चलती है। जिधर जाना हो उधर स्वाइप करो, वह अगले चौराहे पर मुड़ेगी।',
         txt2: 'ब्रेक दबाए रखो (बटन, या नक्शे पर उँगली)। निशान के पास गाड़ी ठीक उसी में रुक जाती है।', txt3: 'लाल बत्ती पर ब्रेक लगाओ। ज़ेब्रा पर पैदल लोग हमेशा पहले, गाड़ी उनका इंतज़ार करती है।', txt5: 'मोहल्ले 2 से सड़क पर दूसरी गाड़ियाँ भी हैं और वे बत्ती मानती हैं। टक्कर नहीं होती: रास्ता खुलने तक आप पीछे रुकते हैं।', txt4: 'तीन तारे: सारे काम करो, लाल बत्ती पार न करो और देर न लगाओ। हार होती ही नहीं।',
         tut1: 'दिशा दो', tut2: 'सही जगह लगाओ', tut3: 'सड़क के नियम',
-        tut4: 'तीन तारे पाओ', dailyT: 'आज का मोहल्ला'
+        tut4: 'तीन तारे पाओ', dailyT: 'आज का मोहल्ला',
+        cityT: 'बड़ा शहर', zoneL: 'इलाका', clockL: 'समय', bumpL: 'टक्करें', rivalL: 'प्रतिद्वंद्वी', coinL: 'उठाए सिक्के', bonusL: 'समय बोनस', scoreL: 'स्कोर', photoP: 'फ़ोटो की जगह: रुककर तस्वीर लो', waitP: 'किसी ने इंतज़ार को कहा है: यहाँ थोड़ा रुको', bumpT: 'धम! आगे बढ़ने के लिए स्वाइप करें', timeUpT: 'समय खत्म', wrecksT: 'तीन टक्करें: पाली खत्म', beatT: 'आपने प्रतिद्वंद्वी को हराया', secondT: 'प्रतिद्वंद्वी पहले घर पहुँच गया', cityWinT: 'पाली पूरी!', nextZ: 'अगला इलाका', zonesT: 'इलाके एक-एक करके खुलते हैं', txt6: 'बड़ा शहर (गियर के पीछे): नक्शा स्क्रीन से बड़ा है, तीर रास्ता दिखाता है और घड़ी 240 सेकंड से शुरू होती है। हर पड़ाव 2 सेकंड जोड़ता है, सिक्के स्कोर बढ़ाते हैं और पोर्टल शहर के पार ले जाते हैं। एक प्रतिद्वंद्वी कूरियर वही चक्कर लगाता है: उससे पहले घर पहुँचो।', txt7: 'बंद सड़क या शहर के किनारे से टकराने पर 2 सेकंड कटते हैं, और तीन टक्करों पर पाली खत्म। चौराहे से पहले स्वाइप करो या ब्रेक दबाए रखो।'
       },
       ru: {
         board: 'План квартала', brakeB: 'Тормоз', townL: 'Квартал',
@@ -570,7 +766,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'Поворот', lockedT: 'Сначала пройдите предыдущий квартал', txt1: 'Машина едет сама. Проведите в нужную сторону — она повернёт на следующем перекрёстке.',
         txt2: 'Держите тормоз (кнопку или палец на плане). Рядом с отметкой машина встанет точно в неё.', txt3: 'Тормозите на красный. Пешеходы на переходе всегда первые, машина их ждёт.', txt5: 'Со 2-го квартала по улицам ездят другие машины и соблюдают светофоры. Аварий нет: вы просто ждёте за ними, пока путь не освободится.', txt4: 'Три звезды: выполните всё, не проезжайте на красный и не мешкайте. Проиграть нельзя.',
         tut1: 'Рулите', tut2: 'Паркуйтесь точно', tut3: 'Правила дороги',
-        tut4: 'Три звезды', dailyT: 'Квартал дня'
+        tut4: 'Три звезды', dailyT: 'Квартал дня',
+        cityT: 'Большой город', zoneL: 'Зона', clockL: 'Время', bumpL: 'Удары', rivalL: 'Соперник', coinL: 'Собрано монет', bonusL: 'Бонус за время', scoreL: 'Счёт', photoP: 'Место для фото: остановитесь и сделайте снимок', waitP: 'Вас просят подождать: постойте здесь немного', bumpT: 'Бум! Проведите, чтобы ехать дальше', timeUpT: 'Время вышло', wrecksT: 'Три удара: смена окончена', beatT: 'Вы обогнали соперника', secondT: 'Соперник вернулся домой первым', cityWinT: 'Смена выполнена!', nextZ: 'Следующая зона', zonesT: 'Зоны открываются по очереди', txt6: 'Большой город (за шестерёнкой): план больше экрана, стрелка показывает путь, а часы идут с 240 секунд. Каждая остановка добавляет 2 секунды, монеты идут в счёт, а порталы переносят через весь город. Соперник едет по тому же маршруту: вернитесь домой первым.', txt7: 'Врезаться в ремонт дороги или край города — минус 2 секунды, а после трёх ударов смена окончена. Проведите до перекрёстка или держите тормоз.'
       },
       pt: {
         board: 'Mapa do bairro', brakeB: 'Freio', townL: 'Bairro',
@@ -582,7 +779,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'Virar', lockedT: 'Termine antes o bairro anterior', txt1: 'O carro anda sozinho. Deslize para onde quer ir e ele vira no próximo cruzamento.',
         txt2: 'Segure o freio (o botão ou um dedo no mapa). Perto da vaga marcada, o carro para bem nela.', txt3: 'Freie no vermelho. Quem está na faixa passa sempre primeiro, e o carro espera.', txt5: 'A partir do bairro 2 há outros carros, e eles respeitam os sinais. Não há batidas: você espera atrás até o caminho abrir.', txt4: 'Três estrelas: faça todas as tarefas, não fure sinal e não enrole. Não há como perder.',
         tut1: 'Dirija', tut2: 'Estacione certo', tut3: 'Regras da rua',
-        tut4: 'Ganhe três estrelas', dailyT: 'Bairro de hoje'
+        tut4: 'Ganhe três estrelas', dailyT: 'Bairro de hoje',
+        cityT: 'Cidade grande', zoneL: 'Zona', clockL: 'Tempo', bumpL: 'Batidas', rivalL: 'Rival', coinL: 'Moedas coletadas', bonusL: 'Bônus de tempo', scoreL: 'Pontuação', photoP: 'Ponto de foto: pare e tire a foto', waitP: 'Pediram para esperar: pare aqui um instante', bumpT: 'Bateu! Deslize para continuar', timeUpT: 'O tempo acabou', wrecksT: 'Três batidas: fim do turno', beatT: 'Você venceu o rival', secondT: 'O rival chegou antes em casa', cityWinT: 'Turno concluído!', nextZ: 'Próxima zona', zonesT: 'As zonas abrem uma após a outra', txt6: 'Cidade grande (atrás da engrenagem): o mapa é maior que a tela, uma seta mostra o caminho e o relógio começa em 240 segundos. Cada parada soma 2 segundos, moedas contam pontos e os portais levam você ao outro lado. Um entregador rival faz a mesma rota: chegue antes em casa.', txt7: 'Bater em obras ou na borda da cidade custa 2 segundos, e três batidas encerram o turno. Deslize antes do cruzamento ou segure o freio.'
       },
       it: {
         board: 'Mappa del quartiere', brakeB: 'Freno', townL: 'Quartiere',
@@ -594,7 +792,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'Svolta', lockedT: 'Finisci prima il quartiere precedente', txt1: 'L’auto va da sola. Scorri nella direzione voluta e svolterà al prossimo incrocio.',
         txt2: 'Tieni il freno (il pulsante o un dito sulla mappa). Vicino al posto segnato l’auto si ferma proprio lì.', txt3: 'Frena col rosso. Chi è sulle strisce passa sempre per primo e l’auto aspetta.', txt5: 'Dal quartiere 2 ci sono altre auto, che rispettano i semafori. Niente incidenti: aspetti dietro finché la strada si libera.', txt4: 'Tre stelle: fai tutte le commissioni, non passare col rosso e non gingillarti. Non si può perdere.',
         tut1: 'Guida', tut2: 'Parcheggia preciso', tut3: 'Regole della strada',
-        tut4: 'Prendi tre stelle', dailyT: 'Quartiere di oggi'
+        tut4: 'Prendi tre stelle', dailyT: 'Quartiere di oggi',
+        cityT: 'Grande città', zoneL: 'Zona', clockL: 'Tempo', bumpL: 'Urti', rivalL: 'Rivale', coinL: 'Monete raccolte', bonusL: 'Bonus tempo', scoreL: 'Punteggio', photoP: 'Punto foto: fermati e scatta', waitP: 'Ti chiedono di aspettare: fermati qui un momento', bumpT: 'Bum! Scorri per continuare', timeUpT: 'Tempo scaduto', wrecksT: 'Tre urti: turno finito', beatT: 'Hai battuto il rivale', secondT: 'Il rivale è tornato a casa prima', cityWinT: 'Turno completato!', nextZ: 'Prossima zona', zonesT: 'Le zone si aprono una dopo l’altra', txt6: 'Grande città (dietro l’ingranaggio): la mappa è più grande dello schermo, una freccia indica la strada e il cronometro parte da 240 secondi. Ogni fermata aggiunge 2 secondi, le monete danno punti e i portali ti portano dall’altra parte. Un corriere rivale fa lo stesso giro: torna a casa per primo.', txt7: 'Finire contro i lavori o il margine della città costa 2 secondi, e tre urti chiudono il turno. Scorri prima dell’incrocio o tieni il freno.'
       },
       el: {
         board: 'Χάρτης γειτονιάς', brakeB: 'Φρένο', townL: 'Γειτονιά',
@@ -606,7 +805,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'Στροφή', lockedT: 'Τελείωσε πρώτα την προηγούμενη γειτονιά', txt1: 'Το αμάξι προχωρά μόνο του. Σύρε προς τα εκεί που θες και θα στρίψει στην επόμενη διασταύρωση.',
         txt2: 'Κράτα το φρένο (το κουμπί ή ένα δάχτυλο στον χάρτη). Κοντά στη θέση το αμάξι σταματά ακριβώς μέσα.', txt3: 'Φρέναρε στο κόκκινο. Οι πεζοί στη διάβαση περνούν πάντα πρώτοι και το αμάξι περιμένει.', txt5: 'Από τη γειτονιά 2 κυκλοφορούν και άλλα αμάξια, που τηρούν τα φανάρια. Τρακαρίσματα δεν υπάρχουν: περιμένεις πίσω τους ώσπου να ανοίξει ο δρόμος.', txt4: 'Τρία αστέρια: κάνε όλες τις δουλειές, χωρίς κόκκινα και χωρίς χασομέρι. Δεν χάνεις ποτέ.',
         tut1: 'Οδήγησε', tut2: 'Πάρκαρε σωστά', tut3: 'Κανόνες του δρόμου',
-        tut4: 'Πάρε τρία αστέρια', dailyT: 'Γειτονιά της ημέρας'
+        tut4: 'Πάρε τρία αστέρια', dailyT: 'Γειτονιά της ημέρας',
+        cityT: 'Μεγάλη πόλη', zoneL: 'Ζώνη', clockL: 'Χρόνος', bumpL: 'Χτυπήματα', rivalL: 'Αντίπαλος', coinL: 'Νομίσματα που μάζεψες', bonusL: 'Μπόνους χρόνου', scoreL: 'Σκορ', photoP: 'Σημείο για φωτογραφία: σταμάτα και βγάλε την', waitP: 'Σου ζήτησαν να περιμένεις: στάσου εδώ λίγο', bumpT: 'Μπαμ! Σύρε για να συνεχίσεις', timeUpT: 'Ο χρόνος τελείωσε', wrecksT: 'Τρία χτυπήματα: τέλος βάρδιας', beatT: 'Νίκησες τον αντίπαλο', secondT: 'Ο αντίπαλος γύρισε πρώτος', cityWinT: 'Η βάρδια βγήκε!', nextZ: 'Επόμενη ζώνη', zonesT: 'Οι ζώνες ανοίγουν με τη σειρά', txt6: 'Μεγάλη πόλη (πίσω από το γρανάζι): ο χάρτης είναι μεγαλύτερος από την οθόνη, ένα βέλος δείχνει τον δρόμο και το ρολόι ξεκινά από τα 240 δευτερόλεπτα. Κάθε στάση δίνει 2 δευτερόλεπτα, τα νομίσματα μετρούν στο σκορ και οι πύλες σε πάνε στην άλλη άκρη. Ένας αντίπαλος κάνει την ίδια διαδρομή: γύρνα πρώτος.', txt7: 'Αν πέσεις σε έργα ή στην άκρη της πόλης χάνεις 2 δευτερόλεπτα, και τρία χτυπήματα τελειώνουν τη βάρδια. Σύρε πριν τη διασταύρωση ή κράτα το φρένο.'
       },
       ca: {
         board: 'Plànol del barri', brakeB: 'Fre', townL: 'Barri',
@@ -618,7 +818,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         turnL: 'Gira', lockedT: 'Acaba abans el barri anterior', txt1: 'El cotxe avança sol. Llisca cap on vulguis anar i girarà a la cruïlla següent.',
         txt2: 'Aguanta el fre (el botó o un dit al plànol). A prop del lloc marcat, el cotxe s’hi atura just dins.', txt3: 'Frena en vermell. Qui travessa pel pas sempre va primer i el cotxe l’espera.', txt5: 'A partir del barri 2 hi ha altres cotxes, i respecten els semàfors. No hi ha xocs: esperes darrere fins que el pas queda lliure.', txt4: 'Tres estrelles: fes tots els encàrrecs, no et saltis semàfors i no t’entretinguis. No es pot perdre.',
         tut1: 'Condueix', tut2: 'Aparca al lloc', tut3: 'Normes de circulació',
-        tut4: 'Guanya tres estrelles', dailyT: 'Barri d’avui'
+        tut4: 'Guanya tres estrelles', dailyT: 'Barri d’avui',
+        cityT: 'Gran ciutat', zoneL: 'Zona', clockL: 'Temps', bumpL: 'Cops', rivalL: 'Rival', coinL: 'Monedes recollides', bonusL: 'Bonificació de temps', scoreL: 'Puntuació', photoP: 'Punt de foto: atura’t i fes la foto', waitP: 'Et demanen que esperis: atura’t aquí un moment', bumpT: 'Patapam! Llisca per continuar', timeUpT: 'S’ha acabat el temps', wrecksT: 'Tres cops: fi del torn', beatT: 'Has guanyat el rival', secondT: 'El rival ha arribat abans a casa', cityWinT: 'Torn completat!', nextZ: 'Zona següent', zonesT: 'Les zones s’obren una rere l’altra', txt6: 'Gran ciutat (darrere l’engranatge): el plànol és més gran que la pantalla, una fletxa assenyala el camí i el rellotge comença en 240 segons. Cada parada suma 2 segons, les monedes puntuen i els portals et porten a l’altra banda. Un missatger rival fa el mateix recorregut: arriba abans a casa.', txt7: 'Xocar amb unes obres o amb la vora de la ciutat resta 2 segons, i tres cops acaben el torn. Llisca abans de la cruïlla o aguanta el fre.'
       }
     }
   });
@@ -641,8 +842,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
   var townB = el('span', { class: 'ch-badge' });
   var jobB = el('span', { class: 'ch-badge' });
   var redB = el('span', { class: 'ch-badge' });
+  var clockB = el('span', { class: 'ch-badge' });
+  var bumpB = el('span', { class: 'ch-badge' });
+  var rivalB = el('span', { class: 'ch-badge' });
+  var counts = el('div', { class: 'cr-counts' }, [townB, jobB, redB, clockB, bumpB, rivalB]);
   var tools = el('div', { class: 'cr-tools' }, [
-    el('div', { class: 'cr-counts' }, [townB, jobB, redB]),
+    counts,
     el('div', { class: 'cr-btns' }, [pauseBtn, brakeBtn, gearBtn])
   ]);
   var wrap = el('div', { class: 'cr-wrap ch-split' }, [fit, el('div', { class: 'ch-side' }, [status, tools])]);
@@ -813,13 +1018,84 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
     g.stroke();
     if (g.setLineDash) g.setLineDash([]);
     if (t.kind === 'home') house(g, x, y, s * 0.62, CO.goal);
+    else if (t.kind === 'photo') camera(g, x, y, s * 0.6);
+    else if (t.kind === 'wait') timerIcon(g, x, y, s * 0.6);
     else if (t.who === 'parcel') parcel(g, x, y, s * 0.46);
     else person(g, x, y, s * 0.6);
     // the parking ring fills while the car stands in the spot
     if (S.hold > 0) {
       g.strokeStyle = CO.goal; g.lineWidth = u * 0.07;
-      g.beginPath(); g.arc(x, y, u * 0.34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, S.hold / 0.6)); g.stroke();
+      g.beginPath(); g.arc(x, y, u * 0.34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, S.hold / E.need(t))); g.stroke();
     }
+  }
+
+  function camera(g, x, y, s) {
+    g.fillStyle = CO.goal;
+    g.fillRect(x - s * 0.45, y - s * 0.85, s * 0.9, s * 0.35);
+    rr(g, x - s, y - s * 0.6, s * 2, s * 1.35, s * 0.25); g.fill();
+    dot(g, x, y + s * 0.08, s * 0.42, CO.paper);
+    dot(g, x, y + s * 0.08, s * 0.22, CO.goal);
+  }
+  function timerIcon(g, x, y, s) {
+    dot(g, x, y, s, CO.goal);
+    dot(g, x, y, s * 0.72, CO.paper);
+    g.strokeStyle = CO.goal; g.lineWidth = s * 0.22;
+    g.beginPath(); g.moveTo(x, y - s * 0.5); g.lineTo(x, y); g.lineTo(x + s * 0.4, y); g.stroke();
+  }
+
+  // the city's own sights: people on the pavements, coins, portals and the other courier
+  function sights(g, u, seen) {
+    var i, many = E.ZONES[S.city - 1][5];
+    for (i = 0; i < many; i++) {
+      var f = E.folk(S, i);
+      if (seen(f[0], f[1])) dot(g, (f[0] + 0.5) * u, (f[1] + 0.5) * u, u * 0.028, i % 3 ? CO.skin : CO.ink2);
+    }
+    S.coins.forEach(function (c) {
+      var x = (c.x + 0.5) * u, y = (c.y + 0.5) * u;
+      dot(g, x, y, u * 0.085, CO.ink2);
+      dot(g, x, y, u * 0.065, CO.ink ? CO.paper : '#FFC83D');
+      dot(g, x, y, u * 0.022, CO.ink2);
+    });
+    // rings in two colours and a dashed rim, so they read as a pair on e-ink too
+    S.portals.forEach(function (p) {
+      var x = (p.x + 0.5) * u, y = (p.y + 0.5) * u;
+      dot(g, x, y, u * 0.17, CO.ink ? CO.ink2 : '#7B4FD0');
+      dot(g, x, y, u * 0.115, CO.paper);
+      dot(g, x, y, u * 0.065, CO.ink ? CO.ink2 : '#28B8D5');
+    });
+  }
+
+  function rival(g, u) {
+    var r = S.rival, x = (r.x + 0.5) * u, y = (r.y + 0.5) * u;
+    g.save();
+    g.translate(x, y);
+    g.rotate((r.d - 1) * Math.PI / 2);
+    g.fillStyle = CO.ink ? CO.paper : '#D6336C';
+    rr(g, -u * 0.17, -u * 0.09, u * 0.34, u * 0.18, u * 0.06); g.fill();
+    g.strokeStyle = CO.ink2; g.lineWidth = u * 0.03; g.stroke();
+    g.restore();
+    // a flag, so it is not taken for traffic
+    g.strokeStyle = CO.ink2; g.lineWidth = u * 0.025;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - u * 0.27); g.stroke();
+    g.fillStyle = CO.ink ? CO.ink2 : '#D6336C';
+    g.beginPath(); g.moveTo(x, y - u * 0.27); g.lineTo(x + u * 0.15, y - u * 0.22); g.lineTo(x, y - u * 0.17); g.closePath(); g.fill();
+  }
+
+  // the errand may be screens away: an arrow on the rim of the view points to it
+  function pointer(g, u, w, h, ox, oy) {
+    var t = S.stops[S.i];
+    if (!t) return;
+    var x = (t.x + 0.5) * u + ox, y = (t.y + 0.5) * u + oy;
+    if (x > 0 && x < w && y > 0 && y < h) return;
+    var m = u * 0.32, dx = x - w / 2, dy = y - h / 2;
+    var k = Math.min(dx ? (w / 2 - m) / Math.abs(dx) : Infinity, dy ? (h / 2 - m) / Math.abs(dy) : Infinity);
+    g.save();
+    g.translate(w / 2 + dx * k, h / 2 + dy * k);
+    dot(g, 0, 0, u * 0.25, CO.paper);
+    g.rotate(Math.atan2(dy, dx));
+    g.fillStyle = CO.goal; g.strokeStyle = CO.ink2; g.lineWidth = u * 0.025;
+    g.beginPath(); g.moveTo(u * 0.2, 0); g.lineTo(-u * 0.11, -u * 0.14); g.lineTo(-u * 0.04, 0); g.lineTo(-u * 0.11, u * 0.14); g.closePath(); g.fill(); g.stroke();
+    g.restore();
   }
 
   // with other cars about, everybody keeps to the right of the street
@@ -876,22 +1152,37 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
     }
   }
 
+  // blocks of the city across and down one screen
+  var VIEW_W = 4.5, VIEW_H = 6;
   function paintTown(g, w, h) {
-    var u = Math.min(w / S.W, h / S.H);
+    var city = !!S.city;
+    var u = city ? Math.max(w / VIEW_W, h / VIEW_H) : Math.min(w / S.W, h / S.H);
+    var ox = (w - u * S.W) / 2, oy = (h - u * S.H) / 2;
+    // the city scrolls with the car and stops at its own edges
+    if (city) {
+      ox = Math.min(0, Math.max(w - u * S.W, w / 2 - (S.x + 0.5) * u));
+      oy = Math.min(0, Math.max(h - u * S.H, h / 2 - (S.y + 0.5) * u));
+    }
     g.fillStyle = CO.grass;
     g.fillRect(0, 0, w, h);
     g.save();
-    g.translate((w - u * S.W) / 2, (h - u * S.H) / 2);
+    g.translate(ox, oy);
     scenery(g, u);
     roads(g, u);
     crossings(g, u);
     signals(g, u);
+    if (city) sights(g, u, function (x, y) {
+      var px = (x + 0.5) * u + ox, py = (y + 0.5) * u + oy;
+      return px > -u && px < w + u && py > -u && py < h + u;
+    });
     var home = S.stops[S.stops.length - 1];
     if (S.i < S.stops.length - 1) house(g, (home.x + 0.5) * u, (home.y + 0.5) * u, u * 0.12, CO.paper);
     bay(g, u);
     others(g, u);
+    if (city) rival(g, u);
     car(g, u);
     g.restore();
+    if (city) pointer(g, u, w, h, ox, oy);
   }
 
   function draw() {
@@ -907,6 +1198,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
     var t = S.stops[S.i];
     if (!t) return '';
     if (t.kind === 'home') return C.t('homeT');
+    if (t.kind === 'photo') return C.t('photoP');
+    if (t.kind === 'wait') return C.t('waitP');
     if (t.who === 'parcel') return C.t(t.kind === 'pick' ? 'pickP' : 'dropP');
     return C.t(t.kind === 'pick' ? 'pickR' : 'dropR');
   }
@@ -914,8 +1207,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
   function say() {
     if (S.over) return '';
     if (paused) return C.t('pausedT');
+    if (S.bumped) return C.t('bumpT');
     if (!started) return errand() + ' — ' + C.t('goT');
     var i, near = E.toNode(S);
+    // braked to a stop at a wall, the car waits for a swipe while the city clock runs (#2121)
+    if (S.spd === 0 && Math.abs(near - 1) < 0.001 && !E.exit(S, Math.round(S.x), Math.round(S.y), S.d)) return errand() + ' — ' + C.t('goT');
     for (i = 0; i < S.zebras.length; i++) {
       var z = S.zebras[i];
       if (z.walk > 0 && S.spd < 0.15 && !S.idle && Math.abs(z.x - S.x) + Math.abs(z.y - S.y) < 0.6) return C.t('walkT');
@@ -928,7 +1224,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
 
   function set(node, text) { if (node.textContent !== text) node.textContent = text; }
   function hud() {
-    set(townB, daily ? C.t('dailyT') : C.t('townL') + ': ' + C.num(S.level) + ' / ' + C.num(TOWNS));
+    var city = !!S.city;
+    set(townB, city ? C.t('zoneL') + ': ' + C.num(S.city) + ' / ' + C.num(E.ZONES.length)
+      : daily ? C.t('dailyT') : C.t('townL') + ': ' + C.num(S.level) + ' / ' + C.num(TOWNS));
+    counts.classList.toggle('is-city', city);
+    clockB.hidden = bumpB.hidden = rivalB.hidden = !city;
+    if (city) {
+      set(clockB, C.t('clockL') + ': ' + C.num(Math.ceil(S.clock)));
+      set(bumpB, C.t('bumpL') + ': ' + C.num(S.bumps) + ' / ' + C.num(E.BUMPS));
+      set(rivalB, C.t('rivalL') + ': ' + C.num(S.rival.i) + ' / ' + C.num(S.stops.length));
+    }
     set(jobB, C.t('errandL') + ': ' + C.num(Math.min(S.i + 1, S.stops.length)) + ' / ' + C.num(S.stops.length));
     set(redB, C.t('redL') + ': ' + C.num(S.red));
     set(status, say());
@@ -974,7 +1279,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
     var ev = E.step(S, dt, braking()), i, served = false;
     for (i = 0; i < ev.length; i++) {
       if (ev[i].t === 'served') { served = true; C.audio.sfx('coin'); C.haptic('success'); }
-      if (ev[i].t === 'red') { C.audio.sfx('bad'); C.haptic('error'); }
+      if (ev[i].t === 'red' || ev[i].t === 'bump') { C.audio.sfx('bad'); C.haptic('error'); }
+      if (ev[i].t === 'coin') C.audio.sfx('pop');
+      if (ev[i].t === 'portal') C.audio.sfx('chain');
+      if (ev[i].t === 'bump') served = true;
     }
     hud();
     draw();
@@ -984,19 +1292,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
     wake();
   }
 
-  function start(level, date) {
+  function start(level, date, zone) {
     var seed = 0;
     daily = date || null;
     if (daily) { seed = (C.daily('courier', daily).rng() * 4294967296) | 0; level = 0; }
-    S = E.create(level, seed);
+    S = zone ? E.createCity(zone) : E.create(level, seed);
     started = false; paused = false; pad = press = keyed = false;
+    // a finished round leaves no save, so this is how a reload finds the zone again (#2121)
+    if (!daily) { progress.zone = zone || 0; ctx.store.set('progress', progress); }
     shape();
     hud(); draw(); save();
   }
 
   // the town's shape decides the shape of the board
   function shape() {
-    fit.style.setProperty('--fit-ar', String(S.W / S.H));
+    // the city scrolls, so its board keeps the shape of one screen
+    fit.style.setProperty('--fit-ar', String(S.city ? 0.75 : S.W / S.H));
     resize();
   }
 
@@ -1013,7 +1324,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
     for (var n = 1; n <= TOWNS; n++) {
       (function (n) {
         var got = progress.stars[n] || 0, locked = n > top;
-        var b = el('button', { class: 'ch-btn cr-town', type: 'button', 'aria-label': C.t('townL') + ' ' + C.num(n), 'aria-current': S.level === n ? 'true' : 'false', onclick: function () { m.close(); start(n, null); } }, [
+        var b = el('button', { class: 'ch-btn cr-town', type: 'button', 'aria-label': C.t('townL') + ' ' + C.num(n), 'aria-current': !S.city && S.level === n ? 'true' : 'false', onclick: function () { m.close(); start(n, null); } }, [
           el('span', { text: C.num(n) }),
           el('span', { class: 'cr-stars', text: locked ? '🔒' : '★★★'.slice(0, got) + '☆☆☆'.slice(got) })
         ]);
@@ -1021,7 +1332,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
         grid.appendChild(b);
       })(n);
     }
-    m = C.ui.modal({ title: C.t('settingsT'), closeButton: true, body: [el('p', { class: 'ch-dim', text: C.t('lockedT') }), grid] });
+    var zones = el('div', { class: 'cr-towns cr-zones' });
+    var done = progress.city || {};
+    for (var z = 1; z <= E.ZONES.length; z++) {
+      (function (z) {
+        var rec = done[z], got = rec ? rec.stars : 0, locked = z > 1 && !done[z - 1];
+        var b = el('button', { class: 'ch-btn cr-town', type: 'button', 'aria-label': C.t('zoneL') + ' ' + C.num(z), 'aria-current': S.city === z ? 'true' : 'false', onclick: function () { m.close(); start(0, null, z); } }, [
+          el('span', { text: C.num(z) }),
+          el('span', { class: 'cr-stars', text: locked ? '🔒' : '★★★'.slice(0, got) + '☆☆☆'.slice(got) }),
+          el('span', { class: 'cr-stars ch-dim', text: rec ? C.num(rec.score) : '' })
+        ]);
+        b.disabled = locked;
+        zones.appendChild(b);
+      })(z);
+    }
+    m = C.ui.modal({ title: C.t('settingsT'), closeButton: true, body: [el('p', { class: 'ch-dim', text: C.t('lockedT') }), grid,
+      el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('cityT') }), el('p', { class: 'ch-dim', text: C.t('zonesT') }), zones] });
   }
 
   /* ------------------------------------------------------------ input */
@@ -1079,7 +1405,42 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
   window.addEventListener('blur', hold);
 
   /* ------------------------------------------------------------ end */
+  function finishCity() {
+    var town = S, zone = S.city, got = E.stars(S), lost = S.lost, points = E.score(S);
+    var title = lost === 'time' ? C.t('timeUpT') : lost ? C.t('wrecksT') : C.t('cityWinT');
+    if (!lost) {
+      var done = progress.city || (progress.city = {}), old = done[zone] || { stars: 0, score: 0 };
+      done[zone] = { stars: Math.max(got, old.stars), score: Math.max(points, old.score) };
+      ctx.store.set('progress', progress);
+    }
+    ctx.clearSave();
+    var next = !lost && zone < E.ZONES.length ? zone + 1 : 0;
+    setTimeout(function () {
+      if (S !== town) return;
+      ctx.finish({
+        won: !lost,
+        title: title,
+        stars: got,
+        note: lost ? undefined : C.t(town.beat ? 'beatT' : 'secondT'),
+        timeMs: Math.round(town.t * 1000), coins: town.got + (lost ? 0 : 4 + got * 3), points: lost ? 5 : 20 + got * 10 + zone * 4,
+        lines: [
+          { label: C.t('errandL'), value: C.num(town.i) + ' / ' + C.num(town.stops.length) },
+          { label: C.t('coinL'), value: C.num(town.got) },
+          { label: C.t('bumpL'), value: C.num(town.bumps) },
+          { label: C.t('redL'), value: C.num(town.red) },
+          { label: C.t('bonusL'), value: C.num(E.bonus(town)) },
+          { label: C.t('scoreL'), value: C.num(points) }
+        ],
+        shareText: C.shareHead(null) + '\n' + title + ' ' + C.t('scoreL') + ': ' + C.num(points),
+        paint: function (g, w, h) { if (S === town) paintTown(g, w, h); },
+        againLabel: next ? C.t('nextZ') : C.t('again'),
+        onAgain: function () { start(0, null, next || zone); }
+      });
+    }, C.ui.reduceMotion() ? 150 : 600);
+  }
+
   function finish() {
+    if (S.city) return finishCity();
     var got = E.stars(S), level = S.level;
     var coins = 4 + got * 3, points = 20 + got * 10 + level * 2;
     if (daily) { coins += 8; points += 25; }
@@ -1128,6 +1489,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
 
   function validSave(v) {
     var s = v && v.s;
+    // a city round carries more, and a save from before the city has none of it (#2121)
+    if (s && s.city && !(s.city >= 1 && s.city <= E.ZONES.length && s.clock > 0 && s.portals && s.coins && s.rival)) return false;
     return !!(s && s.v === 1 && !s.over && s.level >= 0 && s.level <= TOWNS && s.W > 1 && s.H > 1 &&
       s.stops && s.i >= 0 && s.i < s.stops.length && s.closed && s.lights && s.zebras && s.cars &&
       s.x >= 0 && s.x <= s.W - 1 && s.y >= 0 && s.y <= s.H - 1);
@@ -1139,7 +1502,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
     function kb(k, what) { return el('div', { class: 'ch-item' }, [el('div', { class: 'ch-item__label', text: what }), el('span', { class: 'ch-badge', text: k })]); }
     C.ui.modal({
       title: C.t('help'),
-      body: [C.t('txt1'), C.t('txt2'), C.t('txt3'), C.t('txt5'), C.t('txt4')].map(function (s) { return el('p', { class: 'ch-dim', text: s }); }).concat([
+      body: [C.t('txt1'), C.t('txt2'), C.t('txt3'), C.t('txt5'), C.t('txt4'), C.t('txt6'), C.t('txt7')].map(function (s) { return el('p', { class: 'ch-dim', text: s }); }).concat([
         el('h3', { style: { 'margin-top': 'var(--s-4)' }, text: C.t('keyboard') }),
         el('div', { class: 'ch-list' }, [kb('← ↑ → ↓ / WASD', C.t('turnL')), kb('Space', C.t('brakeB')), kb('P / Esc', C.t('pauseKey'))])
       ]),
@@ -1173,7 +1536,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = CourierEng
     S = saved.s; daily = saved.daily || null;
     started = true; paused = true;
     shape(); hud();
-  } else start(opened(), dailyDate);
+  } else start(opened(), dailyDate, !dailyDate && progress.zone >= 1 && progress.zone <= E.ZONES.length ? progress.zone : 0);
   if (dailyDate && C.stats.dailyDone('courier', dailyDate)) {
     var rec = C.stats.dailyOf(dailyDate).courier;
     C.ui.toast({ icon: 'check', title: C.t('dailyDone'), sub: rec && rec.label });

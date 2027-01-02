@@ -299,5 +299,199 @@ module.exports = function (T) {
     ok(S.over && !thrown, 'no error with every errand done' + (thrown ? ' (' + thrown + ')' : ''));
   }
 
-  return { testCourierTraffic, testCourierKeys, testCourierReplay, testCourierLastFrame, testCourierTowns, testCourierDaily, testCourierRules, testCourierSave, testCourierPage };
+  // a bare piece of the city: streets only, one errand, nobody else
+  const block = (E, more) => {
+    const S = E.createCity(1);
+    Object.assign(S, { W: 3, H: 3, closed: [], lights: [], zebras: [], cars: [], portals: [], coins: [], x: 0, y: 0, d: E.RIGHT, i: 0 });
+    S.stops = [{ x: 1.5, y: 2, kind: 'pick', who: 'parcel' }, { x: 0, y: 1.5, kind: 'home', who: 'home' }];
+    S.rival = { x: 0, y: 1.5, d: E.DOWN, i: 0, hold: 0 };
+    return Object.assign(S, more);
+  };
+
+  function testCourierCity() {
+    head('Corner Courier: five city zones on a scrolling map, all won against the clock (#2121)');
+    const E = load();
+    ok(!!E.ZONES && E.ZONES.length === 5, 'five zones');
+    const people = E.ZONES.map((z) => z[5]);
+    ok(people[0] === 40 && people[4] === 250 && people.every((n, i) => !i || n > people[i - 1]), '40 to 250 people, more in each zone (' + people.join(' ') + ')');
+    let cars = 0;
+    for (let z = 1; z <= 5; z++) {
+      const S = E.createCity(z);
+      const dead = [];
+      for (let y = 0; y < S.H; y++) for (let x = 0; x < S.W; x++) if (E.degree(S, x, y) < 2) dead.push(x + ',' + y);
+      ok(S.W >= 13 && S.H >= 12 && E.connected(S) && E.connected(E.nav(S)) && !dead.length, 'zone ' + z + ': a big town in one piece, with or without its portals');
+      const kinds = S.stops.map((s) => s.kind), names = S.stops.map((s) => E.key(s.x, s.y));
+      ok(kinds.includes('photo') && kinds.includes('wait') && kinds[kinds.length - 1] === 'home' && new Set(names).size === names.length, 'zone ' + z + ': photo and waiting stops among the errands');
+      const taken = names.concat(S.portals.map((p) => E.key(p.x, p.y)), S.coins.map((c) => E.key(c.x, c.y)));
+      ok(S.portals.length === 2 && S.coins.length === 14 && new Set(taken).size === taken.length && taken.every((k) => !S.closed.includes(k)),
+        'zone ' + z + ': two portals and fourteen coins, each on its own open street');
+      ok(S.cars.length > cars, 'zone ' + z + ': more traffic than the one before (' + S.cars.length + ')');
+      cars = S.cars.length;
+      ok(JSON.stringify(E.createCity(z)) === JSON.stringify(S), 'zone ' + z + ': the same for everyone');
+      let off = 0, coins = 0;
+      const ev = [];
+      let n = 0;
+      while (!S.over && n++ < 20000) {
+        const a = E.think(S);
+        if (a.turn >= 0) E.turn(S, a.turn);
+        ev.push(...E.step(S, 0.05, a.brake));
+        if (!onStreet(E, S)) off++;
+      }
+      coins = ev.filter((e) => e.t === 'coin').length;
+      ok(S.over && !S.lost && S.i === S.stops.length && S.clock > 30, 'zone ' + z + ': finished with time to spare (' + Math.ceil(S.clock) + ' s left)');
+      ok(!off && !S.bumps && coins === S.got && S.coins.length === 14 - S.got, 'zone ' + z + ': always on a street, no bump, coins counted');
+      ok(S.beat && E.stars(S) === 3, 'zone ' + z + ': the rival can be beaten, for three stars');
+      ok(E.bonus(S) === Math.ceil(S.clock) && E.score(S) === S.i * 100 + S.got * 20 + E.bonus(S) * 5 + 200, 'zone ' + z + ': the time left goes into the score');
+    }
+  }
+
+  function testCourierCityRules() {
+    head('Corner Courier: clock, bumps, portals, coins, stops and the rival (#2121)');
+    const E = load();
+    let S = block(E);
+    E.step(S, 2, false);
+    ok(S.clock === 240, 'the clock waits for the first swipe');
+    E.turn(S, E.RIGHT);
+    E.step(S, 1, false);
+    ok(Math.abs(S.clock - 239) < 0.05, 'and then runs (' + S.clock + ')');
+
+    // the road ends at a T on the edge of the map: arriving there at speed is a bump
+    S = block(E, { y: 1 });
+    E.step(S, 2, false);
+    E.turn(S, E.RIGHT);
+    E.step(S, 1, false);
+    let ev = E.step(S, 2, false);
+    ok(S.bumps === 1 && S.x === 2 && S.d === E.LEFT && S.idle && S.bumped && ev.some((e) => e.t === 'bump'), 'a bump turns the car round and stops it');
+    ok(Math.abs(S.clock - (240 - S.t + 2 - 2)) < 0.1 && S.clock < 236, 'and costs two seconds (' + S.clock.toFixed(2) + ' at ' + S.t.toFixed(2) + ' s)');
+    E.step(S, 2, false);
+    ok(S.bumps === 1 && S.x === 2, 'it does not bump again by itself');
+    for (let k = 0; k < 2; k++) { E.turn(S, S.d); E.step(S, 4, false); }
+    ok(S.bumps === 3 && S.over && S.lost === 'walls' && E.stars(S) === 0 && E.bonus(S) === 0, 'the third bump ends the round');
+
+    S = block(E, { y: 1 });
+    E.turn(S, E.RIGHT);
+    for (let n = 0; n < 200; n++) E.step(S, 0.05, S.x > 1.3);
+    ok(S.bumps === 0 && S.x === 2 && S.spd === 0, 'the brake stops at the wall without a bump (' + S.x + ')');
+
+    S = block(E, { closed: ['1.5,0'] });
+    E.turn(S, E.RIGHT);
+    E.step(S, 1.6, false);
+    ok(S.bumps === 0 && S.x === 1 && S.y > 0, 'at a corner the car follows the road (' + S.x + ', ' + S.y + ')');
+
+    S = block(E);
+    S.clock = 0.5;
+    E.turn(S, E.RIGHT);
+    ev = E.step(S, 1, false);
+    ok(S.over && S.lost === 'time' && S.clock === 0, 'time runs out');
+
+    S = block(E, { portals: [{ x: 0.5, y: 0 }, { x: 0.5, y: 2 }], coins: [{ x: 1.5, y: 2 }] });
+    E.turn(S, E.RIGHT);
+    ev = [];
+    for (let n = 0; n < 14; n++) ev.push(...E.step(S, 0.05, false));
+    ok(ev.filter((e) => e.t === 'portal').length === 1 && S.y === 2 && S.x > 0.5 && S.d === E.RIGHT, 'a portal sends the car across town, still facing the same way (' + S.x + ', ' + S.y + ')');
+    for (let n = 0; n < 22; n++) ev.push(...E.step(S, 0.05, false));
+    ok(S.got === 1 && !S.coins.length && ev.some((e) => e.t === 'coin'), 'a coin is picked up by driving over it');
+
+    // a photo stop takes two seconds, and every stop gives two back
+    S = block(E, { x: 1.5, y: 0, idle: true, began: true });
+    S.stops[0] = { x: 1.5, y: 0, kind: 'photo', who: 'photo' };
+    E.step(S, 1.5, false);
+    ok(S.i === 0, 'a photo takes a moment');
+    const before = S.clock;
+    ev = E.step(S, 0.7, false);
+    ok(S.i === 1 && ev.some((e) => e.t === 'served') && Math.abs(S.clock - (before + 2 - 0.7)) < 0.05, 'and the stop adds two seconds (' + (S.clock - before).toFixed(2) + ')');
+
+    S = block(E, { began: true });
+    for (let n = 0; n < 1200 && S.rival.i < 2; n++) E.step(S, 0.05, false);
+    ok(S.rival.i === 2, 'the rival drives the same round (' + S.rival.i + ')');
+    S.x = 0; S.y = 1.5; S.i = 1; S.idle = true;
+    E.step(S, 2, false);
+    ok(S.over && !S.lost && S.beat === false && E.stars(S) === 2, 'getting home after it still wins, without the rival star');
+
+    S = E.createCity(5);
+    const a = [], b = [];
+    for (let i = 0; i < 250; i++) a.push(E.folk(S, i));
+    S.t += 3;
+    for (let i = 0; i < 250; i++) b.push(E.folk(S, i));
+    const pavement = (p) => [p[0], p[1]].some((v) => Math.abs(Math.abs(v - Math.round(v)) - 0.22) < 1e-9);
+    ok(a.concat(b).every((p) => pavement(p) && p[0] > -0.3 && p[0] < S.W - 0.7 && p[1] > -0.3 && p[1] < S.H - 0.7), 'people keep to the pavements inside the map');
+    ok(a.filter((p, i) => String(p) !== String(b[i])).length > 240, 'and walk');
+  }
+
+  function testCourierCityPage() {
+    head('Corner Courier: a city round is saved, loaded and finished (#2121)');
+    const src = page(), E = load();
+    const valid = (/\n  function validSave\(v\) \{\n[^]*?\n  \}\n/.exec(src) || [''])[0];
+    ok(valid.length > 0, 'the page checks a save in one function');
+    const check = (s) => vm.runInNewContext(valid + '\nvalidSave(v);', { E, TOWNS: E.LEVELS.length, v: { s: JSON.parse(JSON.stringify(s)) } });
+    const a = E.createCity(3);
+    for (let n = 0; n < 300; n++) { const m = E.think(a); if (m.turn >= 0) E.turn(a, m.turn); E.step(a, 0.05, m.brake); }
+    const b = JSON.parse(JSON.stringify(a));
+    ok(a.i > 0 && check(a), 'a city round half way through can be continued');
+    drive(E, a); drive(E, b);
+    ok(a.over && JSON.stringify(a) === JSON.stringify(b), 'and ends the same way as the one never stored');
+    ok(check(E.create(9)), 'a town saved before the city still loads');
+    const broken = E.createCity(1); delete broken.rival;
+    ok(!check(broken), 'a city save with parts missing is dropped');
+
+    const finish = (/\n  function finishCity\(\) \{\n[^]*?\n  function finish\(\) \{\n[^]*?\n  \}\n/.exec(src) || [''])[0];
+    ok(finish.length > 0, 'the page ends a city round');
+    const end = (S, progress) => {
+      let result = null, again = null;
+      const sb = {
+        S, E, daily: null, TOWNS: E.LEVELS.length, progress,
+        C: { t: (k) => k, num: String, shareHead: () => '', ui: { reduceMotion: () => true }, achievements: { unlock: () => {} } },
+        ctx: { store: { set: () => {} }, clearSave: () => {}, finish: (o) => { result = o; } },
+        start: (l, d, z) => { again = z; }, paintTown: () => {}, setTimeout: (f) => f()
+      };
+      vm.runInNewContext(finish + '\nfinish();', sb);
+      if (result && result.onAgain) result.onAgain();
+      return { r: result || {}, again };
+    };
+    const progress = { stars: { 1: 3 } };
+    let out = end(drive(E, E.createCity(1)), progress);
+    ok(out.r.won === true && out.again === 2 && progress.city && progress.city[1].stars === 3 && progress.city[1].score > 0 && progress.stars[1] === 3,
+      'a won zone opens the next and keeps its stars and score beside the town stars');
+    const lost = E.createCity(2);
+    lost.over = true; lost.lost = 'time';
+    out = end(lost, progress);
+    ok(out.r.won === false && out.r.title === 'timeUpT' && out.again === 2 && !progress.city[2], 'a lost zone is tried again and records nothing');
+  }
+
+  function testCourierCityWaiting() {
+    head('Corner Courier: a car held at a wall says how to go on, and a reload keeps the zone (#2121)');
+    const src = page(), E = load();
+    const fn = (name) => (new RegExp('\\n  function ' + name + '\\([^)]*\\) \\{\\n[^]*?\\n  \\}\\n').exec(src) || [''])[0];
+    const say = fn('say');
+    ok(say.length > 0, 'the page words its message in one function');
+    const S = block(E, { y: 1 });
+    const words = () => vm.runInNewContext(say + '\nsay();', { S, E, paused: false, started: true, errand: () => 'errand', C: { t: (k) => k } });
+    E.turn(S, E.RIGHT);
+    for (let n = 0; n < 200; n++) E.step(S, 0.05, S.x > 1.3);
+    E.step(S, 1, false);
+    ok(S.x === 2 && S.spd === 0 && !S.bumps, 'the brake holds the car at the wall after it is let go (' + S.x + ')');
+    ok(words() === 'errand — goT', 'the message asks for a swipe (' + words() + ')');
+    E.turn(S, E.UP);
+    E.step(S, 0.3, false);
+    ok(words() === 'errand', 'and drops the hint once the car moves (' + words() + ')');
+
+    const start = fn('start');
+    const load_ = (/\n  var saved = ctx\.loadSave\(\);\n[^]*?\n  \} else start\([^\n]*\n/.exec(src) || [''])[0];
+    ok(start.length > 0 && load_.length > 0, 'the page starts and reloads a round');
+    const progress = { stars: {} };
+    const sb = () => ({
+      E, progress, daily: null, dailyDate: null, S: null, TOWNS: E.LEVELS.length,
+      ctx: { loadSave: () => null, store: { set: () => {} } }, validSave: () => false, opened: () => 2,
+      shape: () => {}, hud: () => {}, draw: () => {}, save: () => {}, C: {}
+    });
+    // a finished or lost round clears the save, so the next visit has only what start() kept
+    const reload = () => { const b = sb(); vm.runInNewContext(start + load_, b); return b.S; };
+    vm.runInNewContext(start + '\nstart(0, null, 3);', sb());
+    ok(reload().city === 3, 'a reload after a zone opens that zone');
+    vm.runInNewContext(start + '\nstart(2, null);', sb());
+    const town = reload();
+    ok(!town.city && town.level === 2, 'and after a town, the town');
+  }
+
+  return { testCourierCityWaiting, testCourierCity, testCourierCityRules, testCourierCityPage, testCourierTraffic, testCourierKeys, testCourierReplay, testCourierLastFrame, testCourierTowns, testCourierDaily, testCourierRules, testCourierSave, testCourierPage };
 };
